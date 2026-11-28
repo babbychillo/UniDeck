@@ -1,0 +1,1386 @@
+package com.unideck.app.ui
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.unideck.app.UniDeckApplication
+import com.unideck.app.backup.AutoBackupScheduler
+import com.unideck.app.backup.BackupManager
+import com.unideck.app.backup.PendingBackupImport
+import com.unideck.app.backup.SharedTimetableExportFile
+import com.unideck.app.data.local.AttendanceLogEntity
+import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.data.local.ClassNoteEntity
+import com.unideck.app.data.local.ClassScheduleEntity
+import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.HolidayEntity
+import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.examForEpochDay
+import com.unideck.app.data.local.isDateWithinSemester
+import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.prefs.GradeCutoffs
+import com.unideck.app.data.prefs.ThemeMode
+import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.data.repository.AuditLogUndoSnapshot
+import com.unideck.app.data.repository.BulkAttendanceSnapshot
+import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.AttendanceHealth
+import com.unideck.app.domain.AttendanceStats
+import com.unideck.app.domain.CourseScoreSummary
+import com.unideck.app.domain.GradeLetter
+import com.unideck.app.domain.HolidayEffectResolver
+import com.unideck.app.domain.HolidayEffectType
+import com.unideck.app.domain.UpcomingExamCountdown
+import com.unideck.app.notifications.BirthdayNotificationScheduler
+import com.unideck.app.notifications.ReminderScheduler
+import com.unideck.app.system.AppIconManager
+import com.unideck.app.ui.components.DailyTimelineItem
+import com.unideck.app.widget.WidgetUpdater
+import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.time.LocalDate
+
+@Immutable
+data class SplashScreenState(
+    val isThemePreferencesLoaded: Boolean = false,
+    val isInitialUiStateLoaded: Boolean = false,
+    val hasCompletedLaunchTransition: Boolean = false
+) {
+    val isReady: Boolean
+        get() = isThemePreferencesLoaded && isInitialUiStateLoaded
+}
+
+@Immutable
+data class AttendanceUiProjection(
+    val overallStats: AttendanceStats = AcademicCalculator.computeAttendanceStats(emptyList(), 75),
+    val courseStatsMap: Map<Long, AttendanceStats> = emptyMap(),
+    val coursesById: Map<Long, CourseEntity> = emptyMap(),
+    val lowCoursesCount: Int = 0,
+    val logsByDate: Map<Long, List<AttendanceLogEntity>> = emptyMap(),
+    val timelineItems: List<DailyTimelineItem> = emptyList(),
+    val unlinkedManualLogs: List<AttendanceLogEntity> = emptyList(),
+    val selectedHoliday: HolidayEntity? = null,
+    val isWithinSemester: Boolean = true,
+    val examDates: List<ExamDateEntity> = emptyList(),
+    val examEpochDays: Set<Long> = emptySet(),
+    val selectedDayExam: ExamDateEntity? = null,
+    val upcomingExamCountdown: UpcomingExamCountdown? = null,
+    val activeHolidayEffect: HolidayEffectType = HolidayEffectType.NONE,
+    val activeHolidayGreetingLabel: String? = null,
+    val finalSemesterClassEpochDay: Long? = null
+)
+
+@Immutable
+data class ScoresUiProjection(
+    val allSummaries: List<CourseScoreSummary> = emptyList(),
+    val theorySummaries: List<CourseScoreSummary> = emptyList(),
+    val labSummaries: List<CourseScoreSummary> = emptyList()
+)
+
+enum class SnackbarUndoAction {
+    NONE,
+    BULK_MARK,
+    AUDIT_LOG
+}
+
+data class UiSnackbarEvent(
+    val message: String,
+    val actionLabel: String? = null,
+    val undoAction: SnackbarUndoAction = SnackbarUndoAction.NONE,
+    val durationMs: Long? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class UniDeckViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as UniDeckApplication
+    private val prefsRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { app.preferencesRepository }
+    private val repository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { app.repository }
+
+    // Flips to true on Dispatchers.IO once lazy DataStore & Room instances are initialized off the main thread.
+    private val prefsIoReady = MutableStateFlow(false)
+    private val dbIoReady = MutableStateFlow(false)
+
+    val preferences: StateFlow<UserPreferences> = prefsIoReady
+        .filter { it }
+        .flatMapLatest { prefsRepo.preferencesFlow }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = UserPreferences()
+        )
+
+    val semesters: StateFlow<List<SemesterEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.semesters }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val activeSemester: StateFlow<SemesterEntity?> = semesters.map { list ->
+        list.firstOrNull { it.isCurrent } ?: list.firstOrNull()
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
+    )
+
+    val activeCourses: StateFlow<List<CourseEntity>> = activeSemester.flatMapLatest { sem ->
+        if (sem == null) flowOf(emptyList()) else repository.observeCoursesBySemester(sem.id)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    val allCourses: StateFlow<List<CourseEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.allCourses }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val activeSchedules: StateFlow<List<ClassScheduleEntity>> = activeSemester.flatMapLatest { sem ->
+        if (sem == null) flowOf(emptyList()) else repository.observeSchedulesBySemester(sem.id)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    val allAttendanceLogs: StateFlow<List<AttendanceLogEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.allAttendanceLogs }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val allClassNotes: StateFlow<List<ClassNoteEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.allClassNotes }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val activeHolidays: StateFlow<List<HolidayEntity>> = activeSemester.flatMapLatest { sem ->
+        if (sem == null) flowOf(emptyList()) else repository.observeHolidaysBySemester(sem.id)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    val activeExamDates: StateFlow<List<ExamDateEntity>> = activeSemester.flatMapLatest { sem ->
+        if (sem == null) flowOf(emptyList()) else repository.observeExamDatesBySemester(sem.id)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    val allExamDates: StateFlow<List<ExamDateEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.allExamDates }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val savedProfessors: StateFlow<List<String>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.distinctProfessors }
+        .map { rawList ->
+            val seen = LinkedHashMap<String, String>()
+            rawList.forEach { entry ->
+                val cleaned = entry.trim()
+                if (cleaned.isNotEmpty()) {
+                    val key = cleaned.lowercase()
+                    if (!seen.containsKey(key)) {
+                        seen[key] = cleaned
+                    }
+                }
+            }
+            seen.values.sortedWith(String.CASE_INSENSITIVE_ORDER)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    private val _unlockedArchivedSemesterIds = MutableStateFlow<Set<Long>>(emptySet())
+    val unlockedArchivedSemesterIds: StateFlow<Set<Long>> = _unlockedArchivedSemesterIds.asStateFlow()
+
+    val isActiveSemesterArchived: StateFlow<Boolean> = combine(
+        activeSemester,
+        preferences
+    ) { sem, prefs ->
+        if (sem == null) false
+        else isSemesterArchived(sem, prefs.completedSemesterIds)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false
+        )
+
+    val isActiveSemesterLocked: StateFlow<Boolean> = combine(
+        activeSemester,
+        preferences,
+        unlockedArchivedSemesterIds
+    ) { sem, prefs, unlocked ->
+        if (sem == null) false
+        else isSemesterReadOnlyLocked(sem, prefs.completedSemesterIds) && sem.id !in unlocked
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false
+        )
+
+    private val _selectedEpochDay = MutableStateFlow(LocalDate.now().toEpochDay())
+    val selectedEpochDay: StateFlow<Long> = _selectedEpochDay.asStateFlow()
+
+    private data class AttendanceBaseInput(
+        val semester: SemesterEntity?,
+        val courses: List<CourseEntity>,
+        val schedules: List<ClassScheduleEntity>,
+        val logs: List<AttendanceLogEntity>
+    )
+
+    private val attendanceBaseFlow = combine(
+        activeSemester,
+        activeCourses,
+        activeSchedules,
+        allAttendanceLogs
+    ) { semester, courses, schedules, logs ->
+        AttendanceBaseInput(semester, courses, schedules, logs)
+    }
+
+    private data class AttendanceExtrasInput(
+        val classNotes: List<ClassNoteEntity>,
+        val holidays: List<HolidayEntity>,
+        val examDates: List<ExamDateEntity>
+    )
+
+    private val attendanceExtrasFlow = combine(
+        allClassNotes,
+        activeHolidays,
+        activeExamDates
+    ) { classNotes, holidays, examDates ->
+        AttendanceExtrasInput(classNotes, holidays, examDates)
+    }
+
+    private data class AttendancePrefSlice(
+        val threshold: Int,
+        val festiveEffectsEnabled: Boolean
+    )
+
+    /**
+     * All Attendance calculations (overall stats, per-course bunk/needed stats, daily timeline,
+     * class notes, holiday banner, exam date suppression, upcoming exam countdown, and festive
+     * effect resolution) computed off the main thread on Dispatchers.Default.
+     */
+    val attendanceProjection: StateFlow<AttendanceUiProjection> = combine(
+        attendanceBaseFlow,
+        attendanceExtrasFlow,
+        selectedEpochDay,
+        preferences.map { AttendancePrefSlice(it.minAttendanceThreshold, it.festiveEffectsEnabled) }
+    ) { base, extras, epochDay, prefSlice ->
+        val threshold = prefSlice.threshold
+        val coursesById = base.courses.associateBy { it.id }
+        val activeCourseIds = coursesById.keys
+        val semesterLogs = base.logs.filter { it.courseId in activeCourseIds }
+        val logsByDate = semesterLogs.groupBy { it.dateEpochDay }
+        val logsByCourse = semesterLogs.groupBy { it.courseId }
+
+        val totalInitAttended = base.courses.sumOf { it.initialAttended.coerceAtLeast(0) }
+        val totalInitClasses = base.courses.sumOf { it.initialTotal.coerceAtLeast(0) }
+        val overallStats = AcademicCalculator.computeAttendanceStats(
+            logs = semesterLogs,
+            thresholdPercent = threshold,
+            initialAttended = totalInitAttended,
+            initialTotal = totalInitClasses
+        )
+
+        val courseStatsMap = base.courses.associate { course ->
+            val cLogs = logsByCourse[course.id].orEmpty()
+            course.id to AcademicCalculator.computeAttendanceStats(
+                logs = cLogs,
+                thresholdPercent = threshold,
+                initialAttended = course.initialAttended,
+                initialTotal = course.initialTotal
+            )
+        }
+        val lowCoursesCount = courseStatsMap.values.count {
+            it.totalCounted > 0 && it.health == AttendanceHealth.DANGER
+        }
+
+        val selectedDate = LocalDate.ofEpochDay(epochDay)
+        val isWithinSemester = base.semester?.isDateWithinSemester(epochDay) ?: true
+        val selectedDayExam = extras.examDates.examForEpochDay(epochDay)
+        val examEpochDays = buildSet {
+            for (exam in extras.examDates) {
+                val lo = minOf(exam.startDateEpochDay, exam.endDateEpochDay)
+                val hi = minOf(maxOf(exam.startDateEpochDay, exam.endDateEpochDay), lo + 120L)
+                var day = lo
+                while (day <= hi) {
+                    add(day)
+                    day++
+                }
+            }
+        }
+        val upcomingExamCountdown = AcademicCalculator.computeUpcomingExamCountdown(
+            examDates = extras.examDates,
+            today = LocalDate.now()
+        )
+        val finalSemesterClassEpochDay = AcademicCalculator.resolveFinalScheduledClassEpochDay(
+            semester = base.semester,
+            schedules = base.schedules,
+            examDates = extras.examDates
+        )
+
+        val dayLogs = logsByDate[epochDay].orEmpty()
+        val dayNotesByKey = extras.classNotes
+            .filter { it.dateEpochDay == epochDay && it.courseId in activeCourseIds }
+            .associateBy { "${it.courseId}|${it.componentType}" }
+
+        // Suppress regular recurring classes on active Mid-Sem / End-Sem exam days
+        val timelineItems = if (isWithinSemester && selectedDayExam == null) {
+            base.schedules
+                .filter { it.dayOfWeek == selectedDate.dayOfWeek.value }
+                .mapNotNull { slot ->
+                    val course = coursesById[slot.courseId] ?: return@mapNotNull null
+                    val existingLog = dayLogs.firstOrNull {
+                        it.courseId == course.id && !it.isManualEntry && it.componentType == slot.componentType
+                    }
+                    val savedNote = dayNotesByKey["${course.id}|${slot.componentType}"]?.note.orEmpty()
+                    val resolvedNote = existingLog?.note?.takeIf { it.isNotBlank() } ?: savedNote
+                    DailyTimelineItem(
+                        key = "sched_${slot.id}",
+                        course = course,
+                        startTime = slot.startTime,
+                        endTime = slot.endTime,
+                        roomNumber = slot.roomNumber,
+                        componentType = slot.componentType,
+                        activeStatus = existingLog?.status?.let(AttendanceStatus::normalize),
+                        note = resolvedNote
+                    )
+                }
+                .sortedWith(
+                    compareBy<DailyTimelineItem> { it.startTime }
+                        .thenBy { it.key }
+                )
+        } else {
+            emptyList()
+        }
+
+        val unlinkedManualLogs = dayLogs.filter { log ->
+            log.isManualEntry || !isWithinSemester || selectedDayExam != null
+        }
+        val selectedHoliday = extras.holidays.firstOrNull { it.dateEpochDay == epochDay }
+        val activeHolidayEffect = if (prefSlice.festiveEffectsEnabled) {
+            HolidayEffectResolver.resolve(
+                date = selectedDate,
+                customHolidayName = selectedHoliday?.name
+            )
+        } else {
+            HolidayEffectType.NONE
+        }
+        val activeHolidayGreetingLabel = if (activeHolidayEffect != HolidayEffectType.NONE) {
+            HolidayEffectResolver.resolveGreetingLabel(
+                date = selectedDate,
+                customHolidayName = selectedHoliday?.name,
+                effectType = activeHolidayEffect
+            )
+        } else {
+            null
+        }
+
+        AttendanceUiProjection(
+            overallStats = overallStats,
+            courseStatsMap = courseStatsMap,
+            coursesById = coursesById,
+            lowCoursesCount = lowCoursesCount,
+            logsByDate = logsByDate,
+            timelineItems = timelineItems,
+            unlinkedManualLogs = unlinkedManualLogs,
+            selectedHoliday = selectedHoliday,
+            isWithinSemester = isWithinSemester,
+            examDates = extras.examDates,
+            examEpochDays = examEpochDays,
+            selectedDayExam = selectedDayExam,
+            upcomingExamCountdown = upcomingExamCountdown,
+            activeHolidayEffect = activeHolidayEffect,
+            activeHolidayGreetingLabel = activeHolidayGreetingLabel,
+            finalSemesterClassEpochDay = finalSemesterClassEpochDay
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AttendanceUiProjection()
+        )
+
+    /**
+     * All Exam Score breakdowns, grade cutoffs, and A+ target matrices computed off the main thread.
+     */
+    val scoresProjection: StateFlow<ScoresUiProjection> = combine(
+        activeCourses,
+        preferences.map { it.gradeCutoffs }
+    ) { courses, cutoffs ->
+        val all = courses.map { AcademicCalculator.summarizeCourseScore(it, cutoffs) }
+        ScoresUiProjection(
+            allSummaries = all,
+            theorySummaries = all.filter { !it.course.isLab },
+            labSummaries = all.filter { it.course.isLab }
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ScoresUiProjection()
+        )
+
+    private val _whatIfGrades = MutableStateFlow<Map<Long, GradeLetter>>(emptyMap())
+    val whatIfGrades: StateFlow<Map<Long, GradeLetter>> = _whatIfGrades.asStateFlow()
+
+    private val _pdfVersion = MutableStateFlow(0)
+    val pdfVersion: StateFlow<Int> = _pdfVersion.asStateFlow()
+
+    val activeTimetablePdfFile: StateFlow<File?> = combine(
+        dbIoReady.filter { it },
+        activeSemester,
+        _pdfVersion
+    ) { _, sem, _ ->
+        val semId = sem?.id ?: return@combine null
+        val file = repository.getTimetablePdfFile(semId)
+        if (file.exists() && file.length() > 0L) file else null
+    }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
+
+    private val _isBackingUpNow = MutableStateFlow(false)
+    val isBackingUpNow: StateFlow<Boolean> = _isBackingUpNow.asStateFlow()
+
+    private val _pendingBackupImport = MutableStateFlow<PendingBackupImport?>(null)
+    val pendingBackupImport: StateFlow<PendingBackupImport?> = _pendingBackupImport.asStateFlow()
+
+    private val _isImportingBackup = MutableStateFlow(false)
+    val isImportingBackup: StateFlow<Boolean> = _isImportingBackup.asStateFlow()
+
+    private val _isSharingSemester = MutableStateFlow(false)
+    val isSharingSemester: StateFlow<Boolean> = _isSharingSemester.asStateFlow()
+
+    private val _shareTimetableEvents = MutableSharedFlow<SharedTimetableExportFile>(extraBufferCapacity = 2)
+    val shareTimetableEvents: SharedFlow<SharedTimetableExportFile> = _shareTimetableEvents.asSharedFlow()
+
+    private val _snackbarEvents = MutableSharedFlow<UiSnackbarEvent>(extraBufferCapacity = 6)
+    val snackbarEvents: SharedFlow<UiSnackbarEvent> = _snackbarEvents.asSharedFlow()
+
+    private val _birthdayCelebrationEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val birthdayCelebrationEvents: SharedFlow<Unit> = _birthdayCelebrationEvents.asSharedFlow()
+
+    private val _semesterCompleteEvents = MutableSharedFlow<String>(extraBufferCapacity = 2)
+    val semesterCompleteEvents: SharedFlow<String> = _semesterCompleteEvents.asSharedFlow()
+
+    private val _splashState = MutableStateFlow(SplashScreenState())
+    val splashState: StateFlow<SplashScreenState> = _splashState.asStateFlow()
+
+    fun markLaunchTransitionCompleted() {
+        _splashState.update { it.copy(hasCompletedLaunchTransition = true) }
+    }
+
+    private var lastBulkSnapshot: BulkAttendanceSnapshot? = null
+    private var lastAuditUndo: AuditLogUndoSnapshot? = null
+
+    private fun emitMessage(message: String) {
+        _snackbarEvents.tryEmit(UiSnackbarEvent(message = message))
+    }
+
+    private fun formatStatusDisplay(status: String): String = when (AttendanceStatus.normalize(status)) {
+        AttendanceStatus.PRESENT -> "Present"
+        AttendanceStatus.ABSENT -> "Absent"
+        AttendanceStatus.CANCELLED -> "Cancelled"
+        else -> status.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+    init {
+        // Initialize DataStore & Room strictly off the main thread on Dispatchers.IO while
+        // MainActivity immediately displays the Material You Expressive loading screen on frame 1.
+        // Minimum loader display duration is timed from the first real rendered Compose frame
+        // in MainActivity rather than prematurely inside ViewModel.init.
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefsJob = launch {
+                val repo = prefsRepo
+                prefsIoReady.value = true
+                withTimeoutOrNull(1_500L) {
+                    repo.preferencesFlow.first()
+                }
+                _splashState.update { it.copy(isThemePreferencesLoaded = true) }
+            }
+            val dataJob = launch {
+                val repo = repository
+                dbIoReady.value = true
+                withTimeoutOrNull(1_500L) {
+                    repo.ensureInitialSemester()
+                    repo.semesters.first { it.isNotEmpty() }
+                }
+                _splashState.update { it.copy(isInitialUiStateLoaded = true) }
+            }
+            prefsJob.join()
+            dataJob.join()
+            // Ensure ready even if a timeout fired
+            _splashState.update {
+                it.copy(
+                    isThemePreferencesLoaded = true,
+                    isInitialUiStateLoaded = true
+                )
+            }
+
+            // Defer non-critical background schedulers, notification channels, and WorkManager
+            // until after the launch transition finishes so they never contend with startup frames.
+            delay(1_200L)
+            runCatching {
+                ReminderScheduler.createNotificationChannels(app)
+                ReminderScheduler.scheduleNextReminder(app)
+                BirthdayNotificationScheduler.scheduleFromPreferences(app)
+                WidgetUpdater.refreshAll(app)
+                val currentPrefs = prefsRepo.getPreferencesSync()
+                if (currentPrefs.autoBackupEnabled && !currentPrefs.autoBackupFolderUri.isNullOrBlank()) {
+                    AutoBackupScheduler.scheduleDailyBackup(app)
+                }
+            }
+        }
+    }
+
+    fun selectDate(epochDay: Long) {
+        _selectedEpochDay.value = epochDay
+    }
+
+    fun jumpToToday() {
+        _selectedEpochDay.value = LocalDate.now().toEpochDay()
+    }
+
+    // --- Semester Operations ---
+    fun switchSemester(semesterId: Long) {
+        viewModelScope.launch {
+            repository.switchSemester(semesterId)
+            _whatIfGrades.value = emptyMap()
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+
+    fun addSemester(
+        name: String,
+        startDateEpochDay: Long? = null,
+        endDateEpochDay: Long? = null
+    ) {
+        viewModelScope.launch {
+            repository.addSemester(
+                name = name,
+                makeCurrent = true,
+                startDateEpochDay = startDateEpochDay,
+                endDateEpochDay = endDateEpochDay
+            )
+            _whatIfGrades.value = emptyMap()
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("Added $name")
+        }
+    }
+
+    fun updateSemester(semester: SemesterEntity) {
+        viewModelScope.launch {
+            repository.updateSemester(semester)
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("Updated ${semester.name}")
+        }
+    }
+
+    fun renameSemester(semester: SemesterEntity, newName: String) {
+        viewModelScope.launch {
+            repository.renameSemester(semester, newName)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+
+    fun deleteSemester(semester: SemesterEntity) {
+        viewModelScope.launch {
+            if (semesters.value.size <= 1) {
+                emitMessage("At least one semester is required")
+                return@launch
+            }
+            repository.deleteSemester(semester)
+            _whatIfGrades.value = emptyMap()
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("Deleted ${semester.name}")
+        }
+    }
+
+    fun toggleSemesterCompleted(semesterId: Long) {
+        viewModelScope.launch {
+            val currentlyCompleted = semesterId in preferences.value.completedSemesterIds
+            prefsRepo.setSemesterCompleted(semesterId, !currentlyCompleted)
+            if (!currentlyCompleted) {
+                _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value - semesterId
+                emitMessage("Semester marked completed (read-only)")
+            } else {
+                emitMessage("Semester reopened for editing")
+            }
+        }
+    }
+
+    fun unlockActiveArchivedSemester() {
+        val semId = activeSemester.value?.id ?: return
+        _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value + semId
+        emitMessage("Archived semester unlocked for this session")
+    }
+
+    // --- Course Operations ---
+    fun saveCourse(course: CourseEntity) {
+        viewModelScope.launch {
+            val semId = if (course.semesterId == 0L) {
+                activeSemester.value?.id ?: repository.ensureInitialSemester().id
+            } else {
+                course.semesterId
+            }
+            repository.saveCourse(course.copy(semesterId = semId))
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+
+    fun updateCourseProfessorIfChanged(courseId: Long, professorName: String) {
+        val trimmed = professorName.trim()
+        val course = allCourses.value.firstOrNull { it.id == courseId } ?: return
+        if (course.professorName.trim() != trimmed) {
+            saveCourse(course.copy(professorName = trimmed))
+        }
+    }
+
+    fun deleteCourse(course: CourseEntity) {
+        viewModelScope.launch {
+            repository.deleteCourse(course)
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("Removed ${course.code}")
+        }
+    }
+
+    // --- Timetable Schedule Operations ---
+    fun saveSchedule(schedule: ClassScheduleEntity) {
+        viewModelScope.launch {
+            val semId = if (schedule.semesterId == 0L) {
+                activeSemester.value?.id ?: repository.ensureInitialSemester().id
+            } else {
+                schedule.semesterId
+            }
+            repository.saveSchedule(schedule.copy(semesterId = semId))
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+
+    fun deleteSchedule(schedule: ClassScheduleEntity) {
+        viewModelScope.launch {
+            repository.deleteSchedule(schedule)
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+
+    // --- Attendance Logging ---
+    fun markScheduledClass(
+        course: CourseEntity,
+        dateEpochDay: Long,
+        componentType: String,
+        status: String
+    ) {
+        viewModelScope.launch {
+            val threshold = preferences.value.minAttendanceThreshold
+            val beforeLogs = allAttendanceLogs.value.filter { it.courseId == course.id }
+            val beforeStats = AcademicCalculator.computeAttendanceStats(
+                logs = beforeLogs,
+                thresholdPercent = threshold,
+                initialAttended = course.initialAttended,
+                initialTotal = course.initialTotal
+            )
+
+            repository.markScheduledAttendance(course.id, dateEpochDay, componentType, status)
+            WidgetUpdater.refreshAll(app)
+
+            if (status == AttendanceStatus.ABSENT) {
+                checkAndAlertLowAttendance(course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+            }
+            maybeTriggerSemesterCompletionCelebration(course.semesterId, dateEpochDay)
+        }
+    }
+
+    fun logManualAttendance(
+        course: CourseEntity,
+        status: String,
+        componentType: String,
+        dateEpochDay: Long = _selectedEpochDay.value
+    ) {
+        viewModelScope.launch {
+            val threshold = preferences.value.minAttendanceThreshold
+            val beforeLogs = allAttendanceLogs.value.filter { it.courseId == course.id }
+            val beforeStats = AcademicCalculator.computeAttendanceStats(
+                logs = beforeLogs,
+                thresholdPercent = threshold,
+                initialAttended = course.initialAttended,
+                initialTotal = course.initialTotal
+            )
+
+            repository.addManualAttendance(course.id, dateEpochDay, status, componentType)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("${course.code} marked ${formatStatusDisplay(status)}")
+
+            if (status == AttendanceStatus.ABSENT) {
+                checkAndAlertLowAttendance(course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+            }
+        }
+    }
+
+    fun updateAttendanceLogStatus(logId: Long, newStatus: String) {
+        viewModelScope.launch {
+            val snapshot = repository.updateAttendanceLogStatusWithUndo(logId, newStatus) ?: return@launch
+            lastAuditUndo = snapshot
+            WidgetUpdater.refreshAll(app)
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent(
+                    message = "Log updated to ${formatStatusDisplay(newStatus)}",
+                    actionLabel = "Undo",
+                    undoAction = SnackbarUndoAction.AUDIT_LOG,
+                    durationMs = 3_000L
+                )
+            )
+        }
+    }
+
+    fun deleteAttendanceLog(logId: Long) {
+        viewModelScope.launch {
+            val snapshot = repository.deleteAttendanceLogWithUndo(logId) ?: return@launch
+            lastAuditUndo = snapshot
+            WidgetUpdater.refreshAll(app)
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent(
+                    message = "Log entry deleted",
+                    actionLabel = "Undo",
+                    undoAction = SnackbarUndoAction.AUDIT_LOG,
+                    durationMs = 3_000L
+                )
+            )
+        }
+    }
+
+    fun bulkMarkSelectedDay(targetStatus: String, holidayName: String? = null) {
+        viewModelScope.launch {
+            val semId = activeSemester.value?.id ?: return@launch
+            val epochDay = _selectedEpochDay.value
+            val snapshot = repository.bulkMarkDayAttendance(
+                semesterId = semId,
+                dateEpochDay = epochDay,
+                targetStatus = targetStatus,
+                holidayName = holidayName
+            )
+            if (snapshot.affectedCount > 0 || snapshot.holidayModified) {
+                lastBulkSnapshot = snapshot
+                WidgetUpdater.refreshAll(app)
+                val msg = if (targetStatus == AttendanceStatus.PRESENT) {
+                    "Marked ${snapshot.affectedCount} ${if (snapshot.affectedCount == 1) "class" else "classes"} Present"
+                } else {
+                    val label = holidayName?.trim().takeUnless { it.isNullOrBlank() } ?: "Holiday"
+                    if (snapshot.affectedCount > 0) {
+                        "Marked ${snapshot.affectedCount} ${if (snapshot.affectedCount == 1) "class" else "classes"} as $label"
+                    } else {
+                        "Marked $label"
+                    }
+                }
+                _snackbarEvents.tryEmit(
+                    UiSnackbarEvent(
+                        message = msg,
+                        actionLabel = "Undo",
+                        undoAction = SnackbarUndoAction.BULK_MARK
+                    )
+                )
+                maybeTriggerSemesterCompletionCelebration(semId, epochDay)
+            }
+        }
+    }
+
+    // --- Exam Dates (Mid-Sem / End-Sem) ---
+    fun saveExamDate(exam: ExamDateEntity) {
+        viewModelScope.launch {
+            val semId = if (exam.semesterId == 0L) {
+                activeSemester.value?.id ?: repository.ensureInitialSemester().id
+            } else {
+                exam.semesterId
+            }
+            repository.saveExamDate(exam.copy(semesterId = semId))
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("${exam.examType.shortLabel} dates saved")
+        }
+    }
+
+    fun deleteExamDate(exam: ExamDateEntity) {
+        viewModelScope.launch {
+            repository.deleteExamDate(exam)
+            ReminderScheduler.scheduleNextReminder(app)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("${exam.examType.shortLabel} dates removed")
+        }
+    }
+
+    fun saveClassNote(item: DailyTimelineItem, dateEpochDay: Long, note: String) {
+        viewModelScope.launch {
+            repository.saveScheduledClassNote(
+                courseId = item.course.id,
+                dateEpochDay = dateEpochDay,
+                componentType = item.componentType,
+                rawNote = note
+            )
+            emitMessage(if (note.isBlank()) "Class note cleared" else "Class note saved")
+        }
+    }
+
+    fun updateSelectedDayHolidayName(holidayName: String) {
+        viewModelScope.launch {
+            val semId = activeSemester.value?.id ?: return@launch
+            val epochDay = _selectedEpochDay.value
+            repository.upsertHoliday(semId, epochDay, holidayName)
+            val label = holidayName.trim().ifBlank { "Holiday" }
+            emitMessage("Holiday updated: $label")
+        }
+    }
+
+    fun clearSelectedDayHoliday() {
+        viewModelScope.launch {
+            val semId = activeSemester.value?.id ?: return@launch
+            val epochDay = _selectedEpochDay.value
+            repository.clearHoliday(semId, epochDay)
+            emitMessage("Holiday label removed")
+        }
+    }
+
+    fun performUndo(action: SnackbarUndoAction) {
+        when (action) {
+            SnackbarUndoAction.BULK_MARK -> undoLastBulkMark()
+            SnackbarUndoAction.AUDIT_LOG -> undoLastAuditLogChange()
+            SnackbarUndoAction.NONE -> Unit
+        }
+    }
+
+    fun undoLastBulkMark() {
+        val snapshot = lastBulkSnapshot ?: return
+        lastBulkSnapshot = null
+        viewModelScope.launch {
+            repository.restoreBulkAttendanceSnapshot(snapshot)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("Restored previous attendance")
+        }
+    }
+
+    fun undoLastAuditLogChange() {
+        val snapshot = lastAuditUndo ?: return
+        lastAuditUndo = null
+        viewModelScope.launch {
+            repository.restoreAuditLogSnapshot(snapshot)
+            WidgetUpdater.refreshAll(app)
+            emitMessage("Attendance change undone")
+        }
+    }
+
+    private suspend fun maybeTriggerSemesterCompletionCelebration(
+        semesterId: Long,
+        markedEpochDay: Long
+    ) {
+        val currentPrefs = preferences.value
+        if (!currentPrefs.festiveEffectsEnabled) return
+        if (currentPrefs.lastCelebratedSemesterId == semesterId) return
+
+        val sem = activeSemester.value?.takeIf { it.id == semesterId } ?: return
+        val endEpoch = sem.endDateEpochDay ?: return
+
+        val dao = app.database.uniDeckDao()
+        val schedules = dao.getSchedulesBySemesterSync(sem.id)
+        val examDates = dao.getExamDatesBySemesterSync(sem.id)
+        val finalClassEpoch = AcademicCalculator.resolveFinalScheduledClassEpochDay(
+            semester = sem,
+            schedules = schedules,
+            examDates = examDates
+        ) ?: endEpoch
+
+        if (markedEpochDay != endEpoch && markedEpochDay != finalClassEpoch) return
+
+        val date = LocalDate.ofEpochDay(markedEpochDay)
+        val withinSemester = sem.isDateWithinSemester(markedEpochDay)
+        val isExamDay = examDates.isExamEpochDay(markedEpochDay)
+        val recurringSlots = if (withinSemester && !isExamDay) {
+            schedules
+                .filter { it.dayOfWeek == date.dayOfWeek.value }
+                .distinctBy { it.courseId to it.componentType }
+        } else {
+            emptyList()
+        }
+        if (recurringSlots.isEmpty()) return
+
+        val dayLogs = dao.getAllAttendanceLogsSync().filter { it.dateEpochDay == markedEpochDay }
+
+        val allRecurringMarked = recurringSlots.all { slot ->
+            dayLogs.any { log ->
+                !log.isManualEntry &&
+                    log.courseId == slot.courseId &&
+                    log.componentType == slot.componentType
+            }
+        }
+
+        if (allRecurringMarked) {
+            prefsRepo.setLastCelebratedSemesterId(sem.id)
+            _semesterCompleteEvents.tryEmit(sem.name)
+        }
+    }
+
+    private suspend fun checkAndAlertLowAttendance(
+        course: CourseEntity,
+        previousPercent: Double,
+        previousTotal: Int,
+        threshold: Int
+    ) {
+        val updatedLogs = app.database.uniDeckDao().getAllAttendanceLogsSync().filter { it.courseId == course.id }
+        val afterStats = AcademicCalculator.computeAttendanceStats(
+            logs = updatedLogs,
+            thresholdPercent = threshold,
+            initialAttended = course.initialAttended,
+            initialTotal = course.initialTotal
+        )
+        val crossedDown = (previousTotal == 0 || previousPercent >= threshold) &&
+            afterStats.totalCounted > 0 && afterStats.percentage < threshold
+        if (crossedDown) {
+            ReminderScheduler.postLowAttendanceAlert(
+                context = app,
+                courseCode = course.code,
+                courseName = course.name,
+                currentPercent = afterStats.percentage,
+                threshold = threshold,
+                classesNeeded = afterStats.classesNeeded
+            )
+        }
+    }
+
+    // --- What-If GPA Simulator ---
+    fun setWhatIfGrade(courseId: Long, grade: GradeLetter?) {
+        val current = _whatIfGrades.value.toMutableMap()
+        if (grade == null) current.remove(courseId) else current[courseId] = grade
+        _whatIfGrades.value = current
+    }
+
+    fun resetWhatIf() {
+        _whatIfGrades.value = emptyMap()
+    }
+
+    // --- Timetable PDF ---
+    fun getActiveTimetablePdfFile(): File? {
+        val semId = activeSemester.value?.id ?: return null
+        val file = repository.getTimetablePdfFile(semId)
+        return if (file.exists() && file.length() > 0L) file else null
+    }
+
+    fun importTimetablePdf(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val semId = activeSemester.value?.id ?: repository.ensureInitialSemester().id
+            repository.importTimetablePdf(semId, uri)
+                .onSuccess {
+                    _pdfVersion.value += 1
+                    emitMessage("Timetable PDF saved offline")
+                }
+                .onFailure {
+                    emitMessage("Failed to import PDF: ${it.localizedMessage ?: "Unknown error"}")
+                }
+        }
+    }
+
+    fun removeTimetablePdf() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val semId = activeSemester.value?.id ?: return@launch
+            repository.removeTimetablePdf(semId)
+            _pdfVersion.value += 1
+            emitMessage("Timetable PDF removed")
+        }
+    }
+
+    // --- Preferences ---
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
+        runCatching {
+            prefsRepo.setThemeMode(mode)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+    fun setPitchBlack(enabled: Boolean) = viewModelScope.launch {
+        runCatching {
+            prefsRepo.setPitchBlack(enabled)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+    fun setDynamicMonet(enabled: Boolean) = viewModelScope.launch {
+        runCatching {
+            prefsRepo.setDynamicMonet(enabled)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+    fun setAccentKey(key: String) = viewModelScope.launch {
+        runCatching {
+            prefsRepo.setAccentKey(key, disableDynamicMonet = true)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+    fun setPaletteIndex(index: Int) = viewModelScope.launch {
+        runCatching {
+            prefsRepo.setPaletteIndex(index)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+    fun setCutCorners(enabled: Boolean) = viewModelScope.launch {
+        runCatching { prefsRepo.setCutCorners(enabled) }
+    }
+    fun setPaletteStyle(style: String) = viewModelScope.launch {
+        runCatching {
+            prefsRepo.setPaletteStyle(style)
+            WidgetUpdater.refreshAll(app)
+        }
+    }
+    fun setUseSystemFont(useSystem: Boolean) = viewModelScope.launch {
+        runCatching { prefsRepo.setUseSystemFont(useSystem) }
+    }
+    fun setDefaultAttendanceTab(tabIndex: Int) = viewModelScope.launch {
+        runCatching { prefsRepo.setDefaultAttendanceTab(tabIndex) }
+    }
+    fun setEmptyStateCompanion(companion: com.unideck.app.data.prefs.EmptyStateCompanion) = viewModelScope.launch {
+        runCatching { prefsRepo.setEmptyStateCompanion(companion) }
+    }
+    fun setFestiveEffectsEnabled(enabled: Boolean) = viewModelScope.launch {
+        runCatching { prefsRepo.setFestiveEffectsEnabled(enabled) }
+    }
+    fun completeOnboarding() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setOnboardingCompleted(true)
+            BirthdayNotificationScheduler.scheduleFromPreferences(app)
+        }
+    }
+    fun saveUserProfile(
+        userName: String,
+        birthMonth: Int?,
+        birthDay: Int?,
+        showConfirmation: Boolean = true
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setUserProfile(userName, birthMonth, birthDay)
+            if (birthMonth != null && birthDay != null) {
+                BirthdayNotificationScheduler.scheduleBirthdayAlarm(app, birthMonth, birthDay)
+            } else {
+                BirthdayNotificationScheduler.cancelBirthdayAlarm(app)
+            }
+            if (showConfirmation) {
+                emitMessage("Profile saved")
+            }
+        }
+    }
+    fun clearBirthdate() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.clearBirthdate()
+            BirthdayNotificationScheduler.cancelBirthdayAlarm(app)
+            emitMessage("Birthdate cleared")
+        }
+    }
+    fun openBirthdayCelebrationFromNotification() {
+        jumpToToday()
+        _birthdayCelebrationEvents.tryEmit(Unit)
+    }
+    fun setAcademicNotes(notes: List<com.unideck.app.data.prefs.AcademicNoteItem>) = viewModelScope.launch {
+        prefsRepo.setAcademicNotes(notes)
+    }
+    fun setAcademicTasks(tasks: List<com.unideck.app.data.prefs.AcademicTaskItem>) = viewModelScope.launch {
+        prefsRepo.setAcademicTasks(tasks)
+    }
+    fun setAcademicMilestones(milestones: List<com.unideck.app.data.prefs.AcademicMilestoneItem>) = viewModelScope.launch {
+        prefsRepo.setAcademicMilestones(milestones)
+    }
+    fun setMinAttendanceThreshold(threshold: Int) = viewModelScope.launch {
+        prefsRepo.setMinAttendanceThreshold(threshold)
+        WidgetUpdater.refreshAll(app)
+    }
+    fun setUse24HourFormat(use24Hour: Boolean) = viewModelScope.launch {
+        prefsRepo.setUse24HourFormat(use24Hour)
+        ReminderScheduler.scheduleNextReminder(app)
+        WidgetUpdater.refreshAll(app)
+    }
+    fun setGradeCutoffs(cutoffs: GradeCutoffs) = viewModelScope.launch {
+        prefsRepo.setGradeCutoffs(cutoffs)
+        WidgetUpdater.refreshAll(app)
+        emitMessage("Grading scale updated")
+    }
+    fun setReminderLeadMinutes(minutes: Int) = viewModelScope.launch {
+        prefsRepo.setReminderLeadMinutes(minutes)
+        ReminderScheduler.scheduleNextReminder(app)
+        val label = if (minutes == 0) "Class reminders turned off" else "Reminders set to $minutes min before class"
+        emitMessage(label)
+    }
+    fun setLiveClassNotificationEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepo.setLiveClassNotificationEnabled(enabled)
+        ReminderScheduler.updateLiveOngoingClassNotification(app)
+    }
+    fun selectAppIcon(iconKey: String) = viewModelScope.launch {
+        AppIconManager.switchIcon(app, iconKey)
+        prefsRepo.setActiveIconKey(iconKey)
+        emitMessage("App icon updated (launcher may refresh shortly)")
+    }
+
+    // --- Dual .unideck / .json Backup Export & Safe Merge Import ---
+    fun exportBackup(uri: Uri, formatLabel: String = ".unideck") = viewModelScope.launch(Dispatchers.IO) {
+        repository.exportBackupToUri(uri)
+            .onSuccess { emitMessage("Backup exported ($formatLabel)") }
+            .onFailure { emitMessage("Export failed: ${it.localizedMessage ?: "Error"}") }
+    }
+
+    fun handleIncomingBackupUri(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        repository.inspectBackupUri(uri)
+            .onSuccess { pending ->
+                _pendingBackupImport.value = pending
+            }
+            .onFailure {
+                emitMessage("Not a valid UniDeck backup file")
+            }
+    }
+
+    fun dismissPendingBackupImport() {
+        if (!_isImportingBackup.value) {
+            _pendingBackupImport.value = null
+        }
+    }
+
+    fun shareCurrentSemesterTimetable() = viewModelScope.launch(Dispatchers.IO) {
+        if (_isSharingSemester.value) return@launch
+        _isSharingSemester.value = true
+        try {
+            repository.createSharedTimetableFile()
+                .onSuccess { exportFile ->
+                    _shareTimetableEvents.tryEmit(exportFile)
+                }
+                .onFailure { err ->
+                    emitMessage("Could not share semester: ${err.localizedMessage ?: "Error"}")
+                }
+        } finally {
+            _isSharingSemester.value = false
+        }
+    }
+
+    fun confirmPendingBackupImport() = viewModelScope.launch(Dispatchers.IO) {
+        val pending = _pendingBackupImport.value ?: return@launch
+        if (_isImportingBackup.value) return@launch
+        _isImportingBackup.value = true
+        try {
+            when (pending) {
+                is PendingBackupImport.FullBackup -> {
+                    repository.mergeBackupPayload(pending.payload)
+                        .onSuccess { result ->
+                            _pendingBackupImport.value = null
+                            _whatIfGrades.value = emptyMap()
+                            ReminderScheduler.scheduleNextReminder(app)
+                            WidgetUpdater.refreshAll(app)
+                            val totalAdded = result.semestersAdded + result.coursesAdded +
+                                result.schedulesAdded + result.logsAdded + result.oneOffsAdded +
+                                result.examDatesAdded
+                            val summary = if (totalAdded == 0) {
+                                "Backup already up to date — existing data preserved"
+                            } else {
+                                val parts = buildList {
+                                    if (result.semestersAdded > 0) add("${result.semestersAdded} sem")
+                                    if (result.coursesAdded > 0) add("${result.coursesAdded} courses")
+                                    if (result.schedulesAdded > 0) add("${result.schedulesAdded} slots")
+                                    if (result.examDatesAdded > 0) add("${result.examDatesAdded} exams")
+                                    if (result.logsAdded > 0) add("${result.logsAdded} logs")
+                                }.ifEmpty { listOf("$totalAdded items") }
+                                "Merged into UniDeck (+${parts.joinToString(", ")})"
+                            }
+                            emitMessage(summary)
+                        }
+                        .onFailure { err ->
+                            _pendingBackupImport.value = null
+                            emitMessage("Import failed: ${err.localizedMessage ?: "Error"}")
+                        }
+                }
+
+                is PendingBackupImport.TimetableShare -> {
+                    repository.importSharedTimetablePayload(pending.payload)
+                        .onSuccess { result ->
+                            _pendingBackupImport.value = null
+                            ReminderScheduler.scheduleNextReminder(app)
+                            WidgetUpdater.refreshAll(app)
+                            val courseWord = if (result.coursesAdded == 1) "course" else "courses"
+                            val slotWord = if (result.schedulesAdded == 1) "slot" else "slots"
+                            emitMessage(
+                                "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord)"
+                            )
+                        }
+                        .onFailure { err ->
+                            _pendingBackupImport.value = null
+                            emitMessage("Import failed: ${err.localizedMessage ?: "Error"}")
+                        }
+                }
+            }
+        } finally {
+            _isImportingBackup.value = false
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        handleIncomingBackupUri(uri)
+    }
+
+    // --- Automatic Daily Local Backup (SAF + WorkManager) ---
+    fun onAutoBackupFolderSelected(treeUri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val persisted = runCatching {
+            app.contentResolver.takePersistableUriPermission(treeUri, flags)
+        }.isSuccess
+        if (!persisted) {
+            emitMessage("Could not persist access to selected folder")
+            return@launch
+        }
+        val displayName = BackupManager.resolveFolderDisplayName(app, treeUri)
+        prefsRepo.setAutoBackupFolder(
+            uriString = treeUri.toString(),
+            displayName = displayName,
+            enable = true
+        )
+        AutoBackupScheduler.scheduleDailyBackup(app)
+        emitMessage("Auto daily backup enabled in \"$displayName\"")
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        if (!enabled) {
+            prefsRepo.setAutoBackupEnabled(false)
+            AutoBackupScheduler.cancelDailyBackup(app)
+            emitMessage("Auto daily backup turned off")
+            return@launch
+        }
+        val uriStr = preferences.value.autoBackupFolderUri
+        val treeUri = uriStr?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (treeUri == null || !app.backupManager.hasPersistedWritePermission(treeUri)) {
+            prefsRepo.setAutoBackupEnabled(false)
+            AutoBackupScheduler.cancelDailyBackup(app)
+            emitMessage("Please choose a local backup folder first")
+            return@launch
+        }
+        prefsRepo.setAutoBackupEnabled(true)
+        AutoBackupScheduler.scheduleDailyBackup(app)
+        emitMessage("Auto daily backup scheduled every 24h")
+    }
+
+    fun runAutoBackupNow() = viewModelScope.launch(Dispatchers.IO) {
+        if (_isBackingUpNow.value) return@launch
+        val uriStr = preferences.value.autoBackupFolderUri
+        val treeUri = uriStr?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (treeUri == null) {
+            emitMessage("Choose a local backup folder first")
+            return@launch
+        }
+        _isBackingUpNow.value = true
+        try {
+            repository.performDailyLocalBackup(treeUri)
+                .onSuccess { fileName ->
+                    emitMessage("Saved $fileName")
+                }
+                .onFailure { err ->
+                    emitMessage("Backup failed: ${err.localizedMessage ?: "Error"}")
+                }
+        } finally {
+            _isBackingUpNow.value = false
+        }
+    }
+
+    companion object {
+        fun isSemesterArchived(
+            semester: SemesterEntity,
+            completedSemesterIds: Set<Long>,
+            todayEpochDay: Long = LocalDate.now().toEpochDay()
+        ): Boolean {
+            val endedInPast = semester.endDateEpochDay != null && semester.endDateEpochDay < todayEpochDay
+            return endedInPast || semester.id in completedSemesterIds
+        }
+
+        /**
+         * Semesters within the current academic/calendar year always remain directly editable.
+         * Read-only archival locking only applies to older, previous-year semesters.
+         */
+        fun isSemesterReadOnlyLocked(
+            semester: SemesterEntity,
+            completedSemesterIds: Set<Long>,
+            todayEpochDay: Long = LocalDate.now().toEpochDay()
+        ): Boolean {
+            val today = LocalDate.ofEpochDay(todayEpochDay)
+            val currentAcademicYearStart = LocalDate.of(
+                if (today.monthValue >= 7) today.year else today.year - 1,
+                7,
+                1
+            )
+            val endDate = semester.endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+            val startDate = semester.startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+
+            val isPreviousYearSemester = when {
+                endDate != null -> endDate.year < today.year && endDate.isBefore(currentAcademicYearStart)
+                startDate != null -> startDate.year < today.year && startDate.isBefore(currentAcademicYearStart)
+                else -> false
+            }
+
+            if (!isPreviousYearSemester) return false
+            return isSemesterArchived(semester, completedSemesterIds, todayEpochDay)
+        }
+    }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.UniDeck" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#101218</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.UniDeck.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#101218</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_splash_loader</item>
+        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/Theme.UniDeck</item>
+    </style>
+</resources>

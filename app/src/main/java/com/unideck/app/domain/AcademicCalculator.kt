@@ -1,0 +1,776 @@
+package com.unideck.app.domain
+
+import androidx.compose.runtime.Immutable
+import com.unideck.app.data.local.AttendanceLogEntity
+import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.data.local.ClassScheduleEntity
+import com.unideck.app.data.local.ComponentType
+import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.OneOffClassEntity
+import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.isDateWithinSemester
+import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.prefs.GradeCutoffs
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
+
+enum class AttendanceHealth {
+    SAFE, MARGIN, DANGER, NONE
+}
+
+enum class GradeLetter(val label: String, val points: Int) {
+    A_PLUS("A+", 10),
+    A("A", 9),
+    B("B", 8),
+    C("C", 7),
+    D("D", 6),
+    E("E", 5),
+    F("F", 0);
+
+    companion object {
+        val selectablePills = listOf(A_PLUS, A, B, C, D, E)
+
+        fun fromLabel(label: String?): GradeLetter? {
+            val trimmed = label?.trim().orEmpty()
+            if (trimmed.isEmpty()) return null
+            return when (trimmed.uppercase()) {
+                "O" -> A_PLUS
+                "B+", "B_PLUS" -> C
+                else -> entries.firstOrNull {
+                    it.label.equals(trimmed, ignoreCase = true) ||
+                        it.name.equals(trimmed, ignoreCase = true)
+                }
+            }
+        }
+    }
+}
+
+@Immutable
+data class AttendanceStats(
+    val present: Int,
+    val absent: Int,
+    val cancelled: Int,
+    val totalCounted: Int,
+    val percentage: Double,
+    val health: AttendanceHealth,
+    val safeBunks: Int,
+    val classesNeeded: Int,
+    val statusHint: String
+)
+
+@Immutable
+data class ComponentBreakdown(
+    val componentType: String,
+    val timetablePresent: Int,
+    val timetableTotal: Int,
+    val manualPresent: Int,
+    val manualTotal: Int,
+    val slotWeight: Int
+) {
+    val totalPresent: Int get() = timetablePresent + manualPresent
+    val totalCounted: Int get() = timetableTotal + manualTotal
+    val percentage: Double get() = if (totalCounted == 0) 0.0 else (totalPresent * 100.0) / totalCounted
+}
+
+@Immutable
+data class TrendPoint(
+    val epochDay: Long,
+    val date: LocalDate,
+    val cumulativePercentage: Double,
+    val presentCount: Int,
+    val totalCount: Int
+)
+
+@Immutable
+data class WeekdayAttendanceStat(
+    val dayOfWeek: DayOfWeek,
+    val shortLabel: String,
+    val present: Int,
+    val total: Int,
+    val percentage: Double
+)
+
+@Immutable
+data class CourseScoreSummary(
+    val course: CourseEntity,
+    val internalEarned: Float,
+    val internalMax: Float,
+    val endSemEarned: Float,
+    val endSemMax: Float,
+    val totalPercentage: Float,
+    val resolvedGrade: GradeLetter,
+    val endSemNeededForAPlus: String,
+    val targetMatrix: Map<GradeLetter, String>
+)
+
+@Immutable
+data class SemesterGpaPoint(
+    val semester: SemesterEntity,
+    val credits: Double,
+    val courseCount: Int = 0,
+    val sgpa: Double,
+    val cumulativeCgpa: Double
+)
+
+@Immutable
+data class NextClassInfo(
+    val courseCode: String,
+    val courseName: String,
+    val professorName: String,
+    val componentType: String,
+    val startTime: Int,
+    val endTime: Int,
+    val roomNumber: String,
+    val dayOffset: Int,
+    val dayLabel: String,
+    val isOngoing: Boolean
+)
+
+@Immutable
+data class DailyAttendanceSnapshot(
+    val presentCount: Int,
+    val absentCount: Int,
+    val cancelledCount: Int,
+    val totalCounted: Int,
+    val percentage: Double?,
+    val scheduledTodayCount: Int
+)
+
+@Immutable
+data class UpcomingExamCountdown(
+    val exam: ExamDateEntity,
+    val daysUntil: Int,
+    val chipText: String,
+    val isUrgent: Boolean
+)
+
+object AcademicCalculator {
+
+    private data class CandidateSlot(
+        val course: CourseEntity,
+        val componentType: String,
+        val startTime: Int,
+        val endTime: Int,
+        val roomNumber: String
+    )
+
+    fun computeNextClass(
+        courses: List<CourseEntity>,
+        schedules: List<ClassScheduleEntity>,
+        oneOffClasses: List<OneOffClassEntity>,
+        today: LocalDate = LocalDate.now(),
+        nowMinutes: Int = LocalTime.now().let { it.hour * 60 + it.minute },
+        startDateEpochDay: Long? = null,
+        endDateEpochDay: Long? = null,
+        examDates: List<ExamDateEntity> = emptyList()
+    ): NextClassInfo? {
+        val courseMap = courses.associateBy { it.id }
+        if (courseMap.isEmpty()) return null
+
+        val maxOffset = if (examDates.isEmpty()) 6 else 14
+        for (dayOffset in 0..maxOffset) {
+            val targetDate = today.plusDays(dayOffset.toLong())
+            val targetDow = targetDate.dayOfWeek.value
+            val targetEpoch = targetDate.toEpochDay()
+            val withinSemester = (startDateEpochDay == null || targetEpoch >= startDateEpochDay) &&
+                (endDateEpochDay == null || targetEpoch <= endDateEpochDay)
+            val isExamDay = examDates.isExamEpochDay(targetEpoch)
+
+            val recurring = if (withinSemester && !isExamDay) {
+                schedules
+                    .filter { it.dayOfWeek == targetDow }
+                    .mapNotNull { slot ->
+                        val course = courseMap[slot.courseId] ?: return@mapNotNull null
+                        CandidateSlot(
+                            course = course,
+                            componentType = slot.componentType,
+                            startTime = slot.startTime,
+                            endTime = slot.endTime,
+                            roomNumber = slot.roomNumber
+                        )
+                    }
+            } else {
+                emptyList()
+            }
+
+            val oneOffs = oneOffClasses
+                .filter { it.dateEpochDay == targetEpoch && it.startTime >= 0 && it.endTime > it.startTime }
+                .mapNotNull { extra ->
+                    val course = courseMap[extra.courseId] ?: return@mapNotNull null
+                    CandidateSlot(
+                        course = course,
+                        componentType = extra.componentType,
+                        startTime = extra.startTime,
+                        endTime = extra.endTime,
+                        roomNumber = extra.roomNumber
+                    )
+                }
+
+            val candidates = (recurring + oneOffs)
+                .filter { dayOffset > 0 || it.endTime > nowMinutes }
+                .sortedWith(compareBy<CandidateSlot> { it.startTime }.thenBy { it.endTime })
+
+            val next = candidates.firstOrNull()
+            if (next != null) {
+                val label = when (dayOffset) {
+                    0 -> "Today"
+                    1 -> "Tomorrow"
+                    else -> targetDate.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                }
+                return NextClassInfo(
+                    courseCode = next.course.code,
+                    courseName = next.course.name,
+                    professorName = next.course.professorName,
+                    componentType = next.componentType,
+                    startTime = next.startTime,
+                    endTime = next.endTime,
+                    roomNumber = next.roomNumber,
+                    dayOffset = dayOffset,
+                    dayLabel = label,
+                    isOngoing = dayOffset == 0 && next.startTime <= nowMinutes
+                )
+            }
+        }
+        return null
+    }
+
+    /**
+     * Projects upcoming weekly classes for a single course while strictly respecting
+     * the parent semester's start/end dates, exam date ranges, and completed status:
+     * - Returns empty if the semester is completed or today is already past endDate.
+     * - If today is before startDate, projects starting from startDate.
+     * - Skips any date falling inside a Mid-Sem or End-Sem exam range.
+     * - Never emits any class date past endDate.
+     */
+    fun computeUpcomingCourseClasses(
+        schedules: List<ClassScheduleEntity>,
+        startDateEpochDay: Long? = null,
+        endDateEpochDay: Long? = null,
+        isSemesterCompleted: Boolean = false,
+        today: LocalDate = LocalDate.now(),
+        limit: Int = 5,
+        examDates: List<ExamDateEntity> = emptyList()
+    ): List<Pair<LocalDate, ClassScheduleEntity>> {
+        if (isSemesterCompleted || schedules.isEmpty() || limit <= 0) return emptyList()
+        val endDate = endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+        if (endDate != null && today.isAfter(endDate)) return emptyList()
+        val startDate = startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+        val baseDate = if (startDate != null && today.isBefore(startDate)) startDate else today
+
+        val results = mutableListOf<Pair<LocalDate, ClassScheduleEntity>>()
+        val maxOffset = if (examDates.isEmpty()) 6 else 20
+        for (offset in 0..maxOffset) {
+            val date = baseDate.plusDays(offset.toLong())
+            if (endDate != null && date.isAfter(endDate)) break
+            if (examDates.isExamEpochDay(date.toEpochDay())) continue
+            val matching = schedules
+                .filter { it.dayOfWeek == date.dayOfWeek.value }
+                .sortedBy { it.startTime }
+            for (slot in matching) {
+                results.add(date to slot)
+                if (results.size >= limit) return results
+            }
+        }
+        return results
+    }
+
+    fun computeDailyAttendance(
+        courses: List<CourseEntity>,
+        schedules: List<ClassScheduleEntity>,
+        oneOffClasses: List<OneOffClassEntity>,
+        logs: List<AttendanceLogEntity>,
+        today: LocalDate = LocalDate.now(),
+        startDateEpochDay: Long? = null,
+        endDateEpochDay: Long? = null,
+        examDates: List<ExamDateEntity> = emptyList()
+    ): DailyAttendanceSnapshot {
+        val todayEpoch = today.toEpochDay()
+        val courseIds = courses.map { it.id }.toSet()
+        val todayLogs = logs.filter { it.dateEpochDay == todayEpoch && it.courseId in courseIds }
+        val present = todayLogs.count { AttendanceStatus.isAttended(it.status) }
+        val absent = todayLogs.count { it.status == AttendanceStatus.ABSENT }
+        val cancelled = todayLogs.count { it.status == AttendanceStatus.CANCELLED }
+        val total = present + absent
+        val pct = if (total == 0) null else (present * 100.0) / total
+        val withinSemester = (startDateEpochDay == null || todayEpoch >= startDateEpochDay) &&
+            (endDateEpochDay == null || todayEpoch <= endDateEpochDay)
+        val isExamDay = examDates.isExamEpochDay(todayEpoch)
+        val recurringToday = if (withinSemester && !isExamDay) {
+            schedules.count { it.dayOfWeek == today.dayOfWeek.value && it.courseId in courseIds }
+        } else 0
+        val scheduledToday = recurringToday +
+            oneOffClasses.count { it.dateEpochDay == todayEpoch && it.courseId in courseIds }
+
+        return DailyAttendanceSnapshot(
+            presentCount = present,
+            absentCount = absent,
+            cancelledCount = cancelled,
+            totalCounted = total,
+            percentage = pct,
+            scheduledTodayCount = scheduledToday
+        )
+    }
+
+    /**
+     * Finds the nearest upcoming exam for the active semester strictly within 1..14 days from [today].
+     * Automatically returns null whenever [today] falls inside any active exam date range.
+     */
+    fun computeUpcomingExamCountdown(
+        examDates: List<ExamDateEntity>,
+        today: LocalDate = LocalDate.now()
+    ): UpcomingExamCountdown? {
+        if (examDates.isEmpty()) return null
+        val todayEpoch = today.toEpochDay()
+        if (examDates.isExamEpochDay(todayEpoch)) return null
+
+        val nearest = examDates
+            .map { exam -> exam to minOf(exam.startDateEpochDay, exam.endDateEpochDay) }
+            .filter { (_, startEpoch) -> startEpoch > todayEpoch }
+            .minByOrNull { (_, startEpoch) -> startEpoch }
+            ?: return null
+
+        val (exam, startEpoch) = nearest
+        val daysUntil = (startEpoch - todayEpoch).toInt()
+        if (daysUntil !in 1..14) return null
+
+        val label = exam.examType.shortLabel
+        val chipText = if (daysUntil == 1) "$label tomorrow" else "$label in ${daysUntil}d"
+        return UpcomingExamCountdown(
+            exam = exam,
+            daysUntil = daysUntil,
+            chipText = chipText,
+            isUrgent = daysUntil <= 3
+        )
+    }
+
+    /**
+     * Resolves the final scheduled class day on or before the semester's end date
+     * (excluding exam ranges). Returns null if the semester has no end date configured.
+     */
+    fun resolveFinalScheduledClassEpochDay(
+        semester: SemesterEntity?,
+        schedules: List<ClassScheduleEntity>,
+        examDates: List<ExamDateEntity> = emptyList()
+    ): Long? {
+        val endEpoch = semester?.endDateEpochDay ?: return null
+        val startEpoch = semester.startDateEpochDay
+        val scheduledDays = schedules.mapTo(HashSet()) { it.dayOfWeek }
+        if (scheduledDays.isEmpty()) return endEpoch
+
+        for (backOffset in 0L..14L) {
+            val candidateEpoch = endEpoch - backOffset
+            if (startEpoch != null && candidateEpoch < startEpoch) break
+            if (examDates.isExamEpochDay(candidateEpoch)) continue
+            val dow = LocalDate.ofEpochDay(candidateEpoch).dayOfWeek.value
+            if (dow in scheduledDays) {
+                return candidateEpoch
+            }
+        }
+        return endEpoch
+    }
+
+    /**
+     * Equal-weight attendance math (confirmed): every logged PRESENT or ABSENT session counts as 1.
+     * CANCELLED classes are excluded from the denominator.
+     * Optional mid-semester starting offsets (initialAttended / initialTotal) are folded seamlessly into totals.
+     */
+    fun computeAttendanceStats(
+        logs: List<AttendanceLogEntity>,
+        thresholdPercent: Int,
+        initialAttended: Int = 0,
+        initialTotal: Int = 0
+    ): AttendanceStats {
+        val safeInitTotal = initialTotal.coerceAtLeast(0)
+        val safeInitAttended = initialAttended.coerceIn(0, safeInitTotal)
+        val safeInitAbsent = safeInitTotal - safeInitAttended
+
+        val present = safeInitAttended + logs.count { AttendanceStatus.isAttended(it.status) }
+        val absent = safeInitAbsent + logs.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.ABSENT }
+        val cancelled = logs.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.CANCELLED }
+        val total = present + absent
+        if (total == 0) {
+            return AttendanceStats(
+                present = 0,
+                absent = 0,
+                cancelled = cancelled,
+                totalCounted = 0,
+                percentage = 0.0,
+                health = AttendanceHealth.NONE,
+                safeBunks = 0,
+                classesNeeded = 0,
+                statusHint = "No classes logged yet"
+            )
+        }
+        val pct = (present * 100.0) / total
+        val target = thresholdPercent / 100.0
+
+        val health = when {
+            pct < thresholdPercent -> AttendanceHealth.DANGER
+            pct < thresholdPercent + 5.0 -> AttendanceHealth.MARGIN
+            else -> AttendanceHealth.SAFE
+        }
+
+        val safeBunks = if (pct >= thresholdPercent && target > 0.0) {
+            floor((present / target) - total).toInt().coerceAtLeast(0)
+        } else 0
+
+        val classesNeeded = if (pct < thresholdPercent && target < 1.0) {
+            ceil((target * total - present) / (1.0 - target)).toInt().coerceAtLeast(1)
+        } else 0
+
+        val hint = when {
+            pct < thresholdPercent -> "Attend next $classesNeeded ${if (classesNeeded == 1) "class" else "classes"} for $thresholdPercent%"
+            safeBunks == 0 -> "On the edge — don't miss the next class"
+            else -> "Can safely miss $safeBunks ${if (safeBunks == 1) "class" else "classes"}"
+        }
+
+        return AttendanceStats(
+            present = present,
+            absent = absent,
+            cancelled = cancelled,
+            totalCounted = total,
+            percentage = pct,
+            health = health,
+            safeBunks = safeBunks,
+            classesNeeded = classesNeeded,
+            statusHint = hint
+        )
+    }
+
+    /**
+     * Computes aggregated equal-weight attendance across all courses belonging to a single semester,
+     * folding in each course's starting mid-semester attendance offsets.
+     */
+    fun computeSemesterAttendanceStats(
+        courses: List<CourseEntity>,
+        allLogs: List<AttendanceLogEntity>,
+        thresholdPercent: Int
+    ): AttendanceStats {
+        if (courses.isEmpty()) {
+            return computeAttendanceStats(emptyList(), thresholdPercent)
+        }
+        val courseIds = courses.map { it.id }.toSet()
+        val semesterLogs = allLogs.filter { it.courseId in courseIds }
+        val totalInitAttended = courses.sumOf { it.initialAttended.coerceAtLeast(0) }
+        val totalInitClasses = courses.sumOf { it.initialTotal.coerceAtLeast(0) }
+        return computeAttendanceStats(
+            logs = semesterLogs,
+            thresholdPercent = thresholdPercent,
+            initialAttended = totalInitAttended,
+            initialTotal = totalInitClasses
+        )
+    }
+
+    fun computeMonthlyPercentage(
+        logs: List<AttendanceLogEntity>,
+        month: YearMonth = YearMonth.now()
+    ): Double? {
+        val monthLogs = logs.filter {
+            val d = LocalDate.ofEpochDay(it.dateEpochDay)
+            d.year == month.year && d.month == month.month && it.status != AttendanceStatus.CANCELLED
+        }
+        if (monthLogs.isEmpty()) return null
+        val present = monthLogs.count { AttendanceStatus.isAttended(it.status) }
+        return (present * 100.0) / monthLogs.size
+    }
+
+    fun computeTrendPoints(
+        logs: List<AttendanceLogEntity>,
+        initialAttended: Int = 0,
+        initialTotal: Int = 0
+    ): List<TrendPoint> {
+        val safeInitTotal = initialTotal.coerceAtLeast(0)
+        val safeInitAttended = initialAttended.coerceIn(0, safeInitTotal)
+        val counted = logs.filter { it.status != AttendanceStatus.CANCELLED }
+            .sortedWith(compareBy<AttendanceLogEntity> { it.dateEpochDay }.thenBy { it.id })
+        if (counted.isEmpty()) return emptyList()
+
+        val groupedByDay = counted.groupBy { it.dateEpochDay }.toSortedMap()
+        var runningPresent = safeInitAttended
+        var runningTotal = safeInitTotal
+        return groupedByDay.map { (epochDay, dayLogs) ->
+            runningPresent += dayLogs.count { AttendanceStatus.isAttended(it.status) }
+            runningTotal += dayLogs.size
+            TrendPoint(
+                epochDay = epochDay,
+                date = LocalDate.ofEpochDay(epochDay),
+                cumulativePercentage = (runningPresent * 100.0) / runningTotal,
+                presentCount = runningPresent,
+                totalCount = runningTotal
+            )
+        }
+    }
+
+    fun computeWeekdayBreakdown(logs: List<AttendanceLogEntity>): List<WeekdayAttendanceStat> {
+        val counted = logs.filter { it.status != AttendanceStatus.CANCELLED }
+        val days = listOf(
+            DayOfWeek.MONDAY to "Mon",
+            DayOfWeek.TUESDAY to "Tue",
+            DayOfWeek.WEDNESDAY to "Wed",
+            DayOfWeek.THURSDAY to "Thu",
+            DayOfWeek.FRIDAY to "Fri",
+            DayOfWeek.SATURDAY to "Sat"
+        )
+        return days.map { (day, label) ->
+            val dayLogs = counted.filter { LocalDate.ofEpochDay(it.dateEpochDay).dayOfWeek == day }
+            val present = dayLogs.count { AttendanceStatus.isAttended(it.status) }
+            val total = dayLogs.size
+            WeekdayAttendanceStat(
+                dayOfWeek = day,
+                shortLabel = label,
+                present = present,
+                total = total,
+                percentage = if (total == 0) 0.0 else (present * 100.0) / total
+            )
+        }
+    }
+
+    fun computeCurrentStreak(logs: List<AttendanceLogEntity>): Int {
+        val counted = logs.filter { it.status != AttendanceStatus.CANCELLED }
+            .sortedWith(compareByDescending<AttendanceLogEntity> { it.dateEpochDay }.thenByDescending { it.id })
+        var streak = 0
+        for (log in counted) {
+            if (AttendanceStatus.isAttended(log.status)) streak++ else break
+        }
+        return streak
+    }
+
+    fun projectAttendance(present: Int, total: Int, deltaClasses: Int): Double {
+        if (deltaClasses == 0) return if (total == 0) 0.0 else (present * 100.0) / total
+        val newTotal = total + kotlin.math.abs(deltaClasses)
+        val newPresent = if (deltaClasses > 0) present + deltaClasses else present
+        return if (newTotal == 0) 0.0 else (newPresent * 100.0) / newTotal
+    }
+
+    fun computeComponentBreakdowns(
+        logs: List<AttendanceLogEntity>,
+        schedules: List<ClassScheduleEntity>
+    ): List<ComponentBreakdown> {
+        return ComponentType.all.map { type ->
+            val typeLogs = logs.filter { it.componentType == type && it.status != AttendanceStatus.CANCELLED }
+            val ttLogs = typeLogs.filter { !it.isManualEntry }
+            val manLogs = typeLogs.filter { it.isManualEntry }
+            val weight = schedules.firstOrNull { it.componentType == type }?.weight ?: 1
+            ComponentBreakdown(
+                componentType = type,
+                timetablePresent = ttLogs.count { AttendanceStatus.isAttended(it.status) },
+                timetableTotal = ttLogs.size,
+                manualPresent = manLogs.count { AttendanceStatus.isAttended(it.status) },
+                manualTotal = manLogs.size,
+                slotWeight = weight
+            )
+        }
+    }
+
+    // --- Scores & 10-Point Grade Engine ---
+
+    /**
+     * University half-up rounding for total scores: .5 rounds up to the next whole number
+     * (e.g. 69.5 -> 70, 89.5 -> 90). Pre-rounds to 2 decimal places to eliminate binary float noise.
+     */
+    fun roundUniversityScore(rawScore: Float): Int {
+        val clamped = rawScore.coerceIn(0f, 100f)
+        val cleanHundredths = kotlin.math.round(clamped.toDouble() * 100.0) / 100.0
+        return BigDecimal.valueOf(cleanHundredths)
+            .setScale(0, RoundingMode.HALF_UP)
+            .toInt()
+            .coerceIn(0, 100)
+    }
+
+    fun gradeForScore(totalScore: Float, cutoffs: GradeCutoffs): GradeLetter {
+        val rounded = roundUniversityScore(totalScore)
+        return when {
+            rounded >= cutoffs.aPlusMin -> GradeLetter.A_PLUS
+            rounded >= cutoffs.aMin -> GradeLetter.A
+            rounded >= cutoffs.bMin -> GradeLetter.B
+            rounded >= cutoffs.cMin -> GradeLetter.C
+            rounded >= cutoffs.dMin -> GradeLetter.D
+            rounded >= cutoffs.eMin -> GradeLetter.E
+            else -> GradeLetter.F
+        }
+    }
+
+    fun cutoffForGrade(grade: GradeLetter, cutoffs: GradeCutoffs): Int = when (grade) {
+        GradeLetter.A_PLUS -> cutoffs.aPlusMin
+        GradeLetter.A -> cutoffs.aMin
+        GradeLetter.B -> cutoffs.bMin
+        GradeLetter.C -> cutoffs.cMin
+        GradeLetter.D -> cutoffs.dMin
+        GradeLetter.E -> cutoffs.eMin
+        GradeLetter.F -> 0
+    }
+
+    fun summarizeCourseScore(
+        course: CourseEntity,
+        cutoffs: GradeCutoffs
+    ): CourseScoreSummary {
+        val internalMax = if (course.isLab) 60f else 50f
+        val endSemMax = if (course.isLab) 40f else 50f
+        val internalEarned = if (course.isLab) {
+            course.midSem.coerceIn(0f, 60f)
+        } else {
+            (course.midSem.coerceIn(0f, 25f) +
+                course.quiz1.coerceIn(0f, 10f) +
+                course.quiz2.coerceIn(0f, 10f) +
+                course.assignment.coerceIn(0f, 5f)).coerceIn(0f, 50f)
+        }
+        val endSemEarned = course.endSem.coerceIn(0f, endSemMax)
+        val rawTotal = (internalEarned + endSemEarned).coerceIn(0f, 100f)
+        val roundedTotal = roundUniversityScore(rawTotal)
+        val total = roundedTotal.toFloat()
+
+        val resolvedGrade = if (course.relativeGradingEnabled && !course.customGradeOverride.isNullOrBlank()) {
+            GradeLetter.fromLabel(course.customGradeOverride) ?: gradeForScore(total, cutoffs)
+        } else {
+            gradeForScore(total, cutoffs)
+        }
+
+        // Once End-Sem is entered, all exam components for the course are complete
+        val isFinalized = endSemEarned > 0f
+        val remainingMax = if (isFinalized) {
+            0
+        } else if (course.isLab) {
+            (if (course.midSem <= 0f) 60 else 0) + (if (course.endSem <= 0f) 40 else 0)
+        } else {
+            (if (course.midSem <= 0f) 25 else 0) +
+                (if (course.quiz1 <= 0f) 10 else 0) +
+                (if (course.quiz2 <= 0f) 10 else 0) +
+                (if (course.assignment <= 0f) 5 else 0) +
+                (if (course.endSem <= 0f) 50 else 0)
+        }
+
+        val targetGrades = listOf(GradeLetter.A_PLUS, GradeLetter.A, GradeLetter.B, GradeLetter.C, GradeLetter.D)
+        val matrix = targetGrades.associateWith { grade ->
+            val cutoff = cutoffForGrade(grade, cutoffs)
+            val needed = cutoff - roundedTotal
+            when {
+                needed <= 0 -> "Secured"
+                isFinalized -> "Missed"
+                needed > remainingMax -> "Maxed"
+                else -> "+$needed"
+            }
+        }
+
+        val aPlusNeeded = cutoffForGrade(GradeLetter.A_PLUS, cutoffs) - roundedTotal
+        val aPlusHelper = when {
+            course.relativeGradingEnabled -> "Relative grading active (${resolvedGrade.label})"
+            isFinalized -> {
+                if (resolvedGrade == GradeLetter.A_PLUS) {
+                    "Final grade: A+ achieved ($roundedTotal%)"
+                } else {
+                    "Final grade: ${resolvedGrade.label} ($roundedTotal%)"
+                }
+            }
+            aPlusNeeded <= 0 -> "A+ achieved ($roundedTotal%)"
+            aPlusNeeded > remainingMax -> {
+                val aNeeded = (cutoffForGrade(GradeLetter.A, cutoffs) - roundedTotal).coerceAtLeast(0)
+                when {
+                    aNeeded == 0 -> "A secured ($roundedTotal%) • A+ unreachable"
+                    aNeeded <= remainingMax -> "$aNeeded required for A • A+ unreachable"
+                    else -> "A+ unreachable (max possible: ${(roundedTotal + remainingMax).coerceAtMost(100)}%)"
+                }
+            }
+            else -> "$aPlusNeeded required for A+"
+        }
+
+        return CourseScoreSummary(
+            course = course,
+            internalEarned = internalEarned,
+            internalMax = internalMax,
+            endSemEarned = endSemEarned,
+            endSemMax = endSemMax,
+            totalPercentage = total,
+            resolvedGrade = resolvedGrade,
+            endSemNeededForAPlus = aPlusHelper,
+            targetMatrix = matrix
+        )
+    }
+
+    fun computeSgpa(
+        courses: List<CourseEntity>,
+        cutoffs: GradeCutoffs,
+        whatIfOverrides: Map<Long, GradeLetter> = emptyMap()
+    ): Double {
+        val totalCredits = courses.sumOf { it.credits.coerceAtLeast(0.0) }
+        if (totalCredits <= 0.0) return 0.0
+        val weightedSum = courses.sumOf { course ->
+            val safeCredits = course.credits.coerceAtLeast(0.0)
+            val grade = whatIfOverrides[course.id] ?: summarizeCourseScore(course, cutoffs).resolvedGrade
+            grade.points.toDouble() * safeCredits
+        }
+        return weightedSum / totalCredits
+    }
+
+    fun computeSemesterTrajectory(
+        semesters: List<SemesterEntity>,
+        allCourses: List<CourseEntity>,
+        cutoffs: GradeCutoffs,
+        activeSemesterId: Long,
+        whatIfOverrides: Map<Long, GradeLetter> = emptyMap()
+    ): List<SemesterGpaPoint> {
+        var cumulativeWeighted = 0.0
+        var cumulativeCredits = 0.0
+        return semesters.map { semester ->
+            val semCourses = allCourses.filter { it.semesterId == semester.id }
+            val overrides = if (semester.id == activeSemesterId) whatIfOverrides else emptyMap()
+            val semCredits = semCourses.sumOf { it.credits.coerceAtLeast(0.0) }
+            val semWeighted = semCourses.sumOf { course ->
+                val safeCredits = course.credits.coerceAtLeast(0.0)
+                val grade = overrides[course.id] ?: summarizeCourseScore(course, cutoffs).resolvedGrade
+                grade.points.toDouble() * safeCredits
+            }
+            val sgpa = if (semCredits <= 0.0) 0.0 else semWeighted / semCredits
+            cumulativeWeighted += semWeighted
+            cumulativeCredits += semCredits
+            val cgpa = if (cumulativeCredits <= 0.0) 0.0 else cumulativeWeighted / cumulativeCredits
+            SemesterGpaPoint(
+                semester = semester,
+                credits = semCredits,
+                courseCount = semCourses.size,
+                sgpa = sgpa,
+                cumulativeCgpa = cgpa
+            )
+        }
+    }
+
+    fun formatCredits(credits: Double): String {
+        val safe = credits.coerceAtLeast(0.0)
+        val rounded = kotlin.math.round(safe * 100.0) / 100.0
+        return if (rounded % 1.0 == 0.0) {
+            rounded.toLong().toString()
+        } else {
+            BigDecimal.valueOf(rounded).stripTrailingZeros().toPlainString()
+        }
+    }
+
+    fun formatMark(value: Float): String {
+        val rounded = kotlin.math.round(value * 10f) / 10f
+        return if (rounded % 1f == 0f) rounded.toInt().toString() else "%.1f".format(rounded)
+    }
+
+    fun formatMinutes(minutesFromMidnight: Int, use24Hour: Boolean): String {
+        val safe = minutesFromMidnight.coerceIn(0, 1439)
+        val hour24 = safe / 60
+        val minute = safe % 60
+        return if (use24Hour) {
+            "%02d:%02d".format(hour24, minute)
+        } else {
+            val amPm = if (hour24 < 12) "AM" else "PM"
+            val hour12 = when {
+                hour24 == 0 -> 12
+                hour24 > 12 -> hour24 - 12
+                else -> hour24
+            }
+            "%d:%02d %s".format(hour12, minute, amPm)
+        }
+    }
+}

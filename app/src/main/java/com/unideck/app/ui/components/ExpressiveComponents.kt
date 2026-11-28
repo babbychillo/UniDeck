@@ -1,0 +1,1046 @@
+package com.unideck.app.ui.components
+
+import android.content.Context
+import android.os.PowerManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.domain.AttendanceHealth
+import com.unideck.app.ui.theme.LocalUniDeckColors
+import com.unideck.app.ui.theme.TABULAR_NUMS
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Uniform 24.dp rounded card shape used across standalone cards in UniDeck.
+ */
+val UniformCardShape = RoundedCornerShape(24.dp)
+
+/**
+ * 9-Sided Scalloped Organic Shape (Material 3 Expressive Cookie9Sided equivalent).
+ */
+val Cookie9SidedShape: Shape = object : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val path = Path()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val radius = min(cx, cy)
+        val baseR = radius * 0.90f
+        val ampR = radius * 0.10f
+        val steps = 108
+        for (i in 0..steps) {
+            val theta = (i.toFloat() / steps) * (2.0 * PI) - (PI / 2.0)
+            val r = baseR + ampR * cos(9.0 * theta).toFloat()
+            val x = cx + r * cos(theta).toFloat()
+            val y = cy + r * sin(theta).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
+}
+
+/**
+ * Connected grouped card shape: 24.dp outer corners at top/bottom of a stack and 8.dp inner corners.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun expressiveConnectedCardShape(
+    index: Int,
+    count: Int,
+    cutCorners: Boolean = false
+): CornerBasedShape {
+    val outer = 24.dp
+    val inner = 8.dp
+    val top = if (index == 0) outer else inner
+    val bottom = if (index >= count - 1) outer else inner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
+}
+
+@Suppress("UNUSED_PARAMETER")
+fun expressiveGroupShape(index: Int, count: Int): RoundedCornerShape = UniformCardShape
+
+/**
+ * Clean Material You Soft Squircle Grade Badge (`A+` through `F`).
+ */
+@Composable
+fun ScallopedGradeBadge(
+    gradeLabel: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 38.dp,
+    useTertiary: Boolean = false
+) {
+    val isFail = gradeLabel == "F"
+    val containerColor = when {
+        isFail -> MaterialTheme.colorScheme.errorContainer
+        useTertiary -> MaterialTheme.colorScheme.tertiaryContainer
+        gradeLabel == "A+" || gradeLabel == "A" -> MaterialTheme.colorScheme.primaryContainer
+        gradeLabel == "B" || gradeLabel == "C" -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = when {
+        isFail -> MaterialTheme.colorScheme.onErrorContainer
+        useTertiary -> MaterialTheme.colorScheme.onTertiaryContainer
+        gradeLabel == "A+" || gradeLabel == "A" -> MaterialTheme.colorScheme.onPrimaryContainer
+        gradeLabel == "B" || gradeLabel == "C" -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val badgeShape = RoundedCornerShape(12.dp)
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(badgeShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = gradeLabel,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = if (size >= 40.dp) 13.5.sp else 12.sp,
+                fontFeatureSettings = TABULAR_NUMS
+            ),
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+/**
+ * Material 3 Expressive Connected Pill Button Group (`height = 38.dp`, `3.dp` gap).
+ * Active tab morphs into a full pill (`CircleShape`) with primary/tertiary fill;
+ * inactive tabs use `surfaceContainerHigh` with `12.dp` corners.
+ */
+@Composable
+fun ExpressiveConnectedButtonGroup(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    testTags: List<String> = emptyList()
+) {
+    val haptics = rememberUniDeckHaptics()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEachIndexed { idx, label ->
+            val selected = idx == selectedIndex
+            val cornerRadius by animateDpAsState(
+                targetValue = if (selected) 19.dp else 12.dp,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                label = "pillCorner"
+            )
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = tween(200),
+                label = "pillBg"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = tween(200),
+                label = "pillFg"
+            )
+            val shape = RoundedCornerShape(cornerRadius)
+            val tag = testTags.getOrNull(idx) ?: "connected_tab_$idx"
+
+            Surface(
+                shape = shape,
+                color = containerColor,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .clickable {
+                        haptics.tick()
+                        onSelect(idx)
+                    }
+                    .testTag(tag)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UniDeckWordmark(
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 22.sp,
+    weight: FontWeight = FontWeight.Bold
+) {
+    val ext = LocalUniDeckColors.current
+    val leadingColor = if (ext.isDark) Color(0xFFFFFFFF) else ext.wordmarkLeading
+    val accentColor = MaterialTheme.colorScheme.primary
+
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = leadingColor)) {
+                append("Uni")
+            }
+            withStyle(SpanStyle(color = accentColor)) {
+                append("Deck")
+            }
+        },
+        style = MaterialTheme.typography.headlineSmall.copy(
+            fontSize = fontSize,
+            fontWeight = weight,
+            letterSpacing = (-0.5).sp
+        ),
+        modifier = modifier.semantics {
+            contentDescription = "UniDeck"
+        }
+    )
+}
+
+/**
+ * Explicit high-contrast SwitchColors so unchecked switches in Dark & Pure Black modes
+ * remain clearly separated from dark card surfaces.
+ */
+@Composable
+fun uniDeckSwitchColors(): SwitchColors {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (isDark) {
+        SwitchDefaults.colors(
+            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+            checkedTrackColor = MaterialTheme.colorScheme.primary,
+            checkedBorderColor = MaterialTheme.colorScheme.primary,
+            uncheckedThumbColor = Color(0xFFBDC4D6),
+            uncheckedTrackColor = Color(0xFF2A2E3B),
+            uncheckedBorderColor = Color(0xFF4A5060)
+        )
+    } else {
+        SwitchDefaults.colors(
+            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+            checkedTrackColor = MaterialTheme.colorScheme.primary,
+            checkedBorderColor = MaterialTheme.colorScheme.primary,
+            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            uncheckedBorderColor = MaterialTheme.colorScheme.outline
+        )
+    }
+}
+
+/**
+ * Slim single-line banner shown when viewing a past or manually completed semester.
+ */
+@Composable
+fun ArchivedSemesterBanner(
+    onUnlock: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("archived_semester_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = "Read-only",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Viewing archived semester • Read-only",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            val haptics = rememberUniDeckHaptics()
+            TextButton(
+                onClick = {
+                    haptics.confirm()
+                    onUnlock()
+                },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("unlock_archived_semester_button")
+            ) {
+                Text(
+                    text = "Unlock",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Hero card with subtle 10% opacity top-left radial tint of active primary color,
+ * uniform 20.dp rounded corners (or cut corners when enabled), and borderless tonal container.
+ */
+@Composable
+fun HeroTintCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val ext = LocalUniDeckColors.current
+    val primary = MaterialTheme.colorScheme.primary
+    val shape = MaterialTheme.shapes.large
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape),
+        shape = shape,
+        color = ext.cardSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(primary.copy(alpha = 0.10f), Color.Transparent),
+                            center = Offset(0f, 0f),
+                            radius = size.maxDimension * 0.85f
+                        )
+                    )
+                }
+                .padding(16.dp),
+            content = content
+        )
+    }
+}
+
+/**
+ * Uniform borderless tonal card with 20.dp rounded corners (or cut corners when enabled) and 16.dp internal padding.
+ */
+@Composable
+fun ExpressiveGroupedCard(
+    index: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    contentPadding: Dp = 16.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val ext = LocalUniDeckColors.current
+    val shape = MaterialTheme.shapes.large
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = shape,
+        color = ext.cardSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun healthColor(health: AttendanceHealth): Color {
+    val ext = LocalUniDeckColors.current
+    return when (health) {
+        AttendanceHealth.SAFE -> ext.safe
+        AttendanceHealth.MARGIN -> ext.margin
+        AttendanceHealth.DANGER -> ext.danger
+        AttendanceHealth.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+@Composable
+fun CircularAttendanceRing(
+    percentage: Double,
+    health: AttendanceHealth,
+    hasData: Boolean = true,
+    size: Dp = 56.dp,
+    strokeWidth: Dp = 5.5.dp,
+    modifier: Modifier = Modifier
+) {
+    val ringColor = if (hasData) healthColor(health) else MaterialTheme.colorScheme.outline
+    val trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    val animatedProgressState = animateFloatAsState(
+        targetValue = if (hasData) (percentage / 100.0).toFloat().coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+        label = "ringProgress"
+    )
+
+    val ringDescription = if (hasData) "${percentage.toInt()}% attendance" else "No attendance data"
+    val labelFontSize = when {
+        size >= 64.dp -> 15.sp
+        size <= 44.dp -> 10.5.sp
+        else -> 12.sp
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = ringDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = strokeWidth.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = ringColor,
+                startAngle = -90f,
+                sweepAngle = animatedProgressState.value * 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+        }
+        Text(
+            text = if (hasData) "${percentage.toInt()}%" else "--",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = labelFontSize,
+                fontFeatureSettings = TABULAR_NUMS
+            ),
+            color = if (hasData) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+fun AttendanceActionRow(
+    activeStatus: String?,
+    onSelectStatus: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    testTagPrefix: String = "att"
+) {
+    val ext = LocalUniDeckColors.current
+    val haptics = rememberUniDeckHaptics()
+    var flashStatus by remember { mutableStateOf<String?>(null) }
+    var flashTick by remember { mutableIntStateOf(0) }
+    var pulseIdx by remember { mutableStateOf<Int?>(null) }
+    var pulseTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(flashTick) {
+        if (flashStatus != null) {
+            delay(360L)
+            flashStatus = null
+        }
+    }
+    LaunchedEffect(pulseTick) {
+        if (pulseIdx != null) {
+            delay(260L)
+            pulseIdx = null
+        }
+    }
+
+    val interactionSources = remember { List(3) { MutableInteractionSource() } }
+    val pressed0 by interactionSources[0].collectIsPressedAsState()
+    val pressed1 by interactionSources[1].collectIsPressedAsState()
+    val pressed2 by interactionSources[2].collectIsPressedAsState()
+    val pressedStates = listOf(pressed0, pressed1, pressed2)
+    val pressedIdx = pressedStates.indexOfFirst { it }.takeIf { it >= 0 }
+    val focusIdx = pressedIdx ?: pulseIdx
+
+    fun triggerAction(idx: Int, status: String) {
+        haptics.forAttendanceStatus(status)
+        pulseIdx = idx
+        pulseTick++
+        if (activeStatus == null) {
+            flashStatus = status
+            flashTick++
+        }
+        onSelectStatus(status)
+    }
+
+    val items = listOf(
+        Triple(AttendanceStatus.PRESENT, "Present", "${testTagPrefix}_present"),
+        Triple(AttendanceStatus.ABSENT, "Absent", "${testTagPrefix}_absent"),
+        Triple(AttendanceStatus.CANCELLED, "Cancelled", "${testTagPrefix}_cancelled")
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.45f),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEachIndexed { idx, (statusKey, label, tag) ->
+            val isFocused = focusIdx == idx
+            val targetWeight = when {
+                isFocused -> 1.14f
+                focusIdx != null -> 0.93f
+                else -> 1f
+            }
+            val pillWeight by animateFloatAsState(
+                targetValue = targetWeight,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "attPillWeight"
+            )
+            val targetNudge = when {
+                focusIdx == null || isFocused -> 0.dp
+                idx < focusIdx -> (-3.5).dp
+                else -> 3.5.dp
+            }
+            val pillNudgeState = animateDpAsState(
+                targetValue = targetNudge,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "attPillNudge"
+            )
+
+            val normalizedActive = activeStatus?.let(AttendanceStatus::normalize)
+
+            val semanticFill = when (statusKey) {
+                AttendanceStatus.PRESENT -> ext.presentFill
+                AttendanceStatus.ABSENT -> ext.absentFill
+                else -> ext.cancelledFill
+            }
+            val semanticContent = when (statusKey) {
+                AttendanceStatus.PRESENT -> ext.presentContent
+                AttendanceStatus.ABSENT -> ext.absentContent
+                else -> ext.cancelledContent
+            }
+            val semanticSelectedBg = when (statusKey) {
+                AttendanceStatus.PRESENT -> ext.presentContent
+                AttendanceStatus.ABSENT -> ext.absentContent
+                else -> ext.cancelledSelected
+            }
+            val semanticSolidOnContent = when (statusKey) {
+                AttendanceStatus.PRESENT -> if (ext.isDark) Color(0xFF032112) else Color.White
+                else -> Color.White
+            }
+
+            TonalStatusButton(
+                label = label,
+                selected = normalizedActive == statusKey,
+                flashing = flashStatus == statusKey,
+                isPressed = pressedStates[idx],
+                isFocused = isFocused,
+                nudgeOffsetState = pillNudgeState,
+                interactionSource = interactionSources[idx],
+                semanticFill = semanticFill,
+                semanticContent = semanticContent,
+                semanticSelectedBg = semanticSelectedBg,
+                semanticSolidOnContent = semanticSolidOnContent,
+                enabled = enabled,
+                onClick = { triggerAction(idx, statusKey) },
+                modifier = Modifier
+                    .weight(pillWeight.coerceAtLeast(0.6f))
+                    .testTag(tag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TonalStatusButton(
+    label: String,
+    selected: Boolean,
+    flashing: Boolean,
+    isPressed: Boolean,
+    isFocused: Boolean,
+    nudgeOffsetState: State<Dp>,
+    interactionSource: MutableInteractionSource,
+    semanticFill: Color,
+    semanticContent: Color,
+    semanticSelectedBg: Color,
+    semanticSolidOnContent: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val isHighlighted = selected || flashing
+    val isMorphExpanded = isHighlighted || isPressed || isFocused
+
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isMorphExpanded) 18.dp else 14.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tonalStatusRadius"
+    )
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tonalStatusScale"
+    )
+    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
+
+    val targetBg = when {
+        isHighlighted -> semanticSelectedBg
+        isPressed -> semanticFill
+        else -> cs.surfaceContainerHigh
+    }
+    val targetFg = when {
+        isHighlighted -> semanticSolidOnContent
+        isPressed -> semanticContent
+        else -> cs.onSurfaceVariant
+    }
+
+    val bg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        label = "tonalStatusBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = targetFg,
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        label = "tonalStatusFg"
+    )
+
+    Surface(
+        modifier = modifier
+            .height(36.dp)
+            .graphicsLayer {
+                val s = pressScaleState.value
+                scaleX = s
+                scaleY = s
+                translationX = nudgeOffsetState.value.toPx()
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick
+            ),
+        shape = shape,
+        color = bg,
+        shadowElevation = if (isHighlighted) 2.dp else 0.dp
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 13.sp
+                ),
+                color = fg,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Immutable
+data class ExpressiveNavTab(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+/**
+ * PixelPlayer-inspired floating pill Material 3 Expressive navigation bar.
+ * Features a bouncy spring expanding active pill indicator, icon scale pop,
+ * generous floating margins, and proper system navigation bar inset handling.
+ */
+@Composable
+fun ExpressiveFloatingNavBar(
+    tabs: List<ExpressiveNavTab>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = cs.surfaceContainerHigh,
+            tonalElevation = 4.dp,
+            shadowElevation = 6.dp,
+            modifier = Modifier.widthIn(max = 420.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEachIndexed { idx, tab ->
+                    val selected = idx == selectedIndex
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+
+                    val pressScaleState = animateFloatAsState(
+                        targetValue = if (isPressed) 0.94f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "navTabPressScale"
+                    )
+
+                    val iconPopScale = remember { Animatable(1f) }
+                    LaunchedEffect(selected) {
+                        if (selected) {
+                            iconPopScale.snapTo(1f)
+                            iconPopScale.animateTo(
+                                targetValue = 1.12f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                            iconPopScale.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
+                    }
+
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) cs.primaryContainer else Color.Transparent,
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "navPillBg"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) cs.primary else cs.onSurfaceVariant,
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "navIconTint"
+                    )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = pillBg,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .defaultMinSize(minWidth = 56.dp)
+                            .graphicsLayer {
+                                val s = pressScaleState.value
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .clip(CircleShape)
+                            .semantics {
+                                semanticsSelected = selected
+                                contentDescription = tab.label
+                            }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Tab
+                            ) {
+                                haptics.tick()
+                                onSelect(idx)
+                            }
+                            .testTag(tab.testTag)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .padding(horizontal = if (selected) 18.dp else 16.dp)
+                                .animateContentSize(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconPopScale.value
+                                        scaleY = iconPopScale.value
+                                    }
+                            )
+                            AnimatedVisibility(
+                                visible = selected,
+                                enter = fadeIn(animationSpec = tween(150)) + expandHorizontally(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    ),
+                                    expandFrom = Alignment.Start
+                                ),
+                                exit = fadeOut(animationSpec = tween(100)) + shrinkHorizontally(
+                                    animationSpec = tween(130, easing = FastOutSlowInEasing),
+                                    shrinkTowards = Alignment.Start
+                                )
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = cs.onPrimaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Tracks whether the enclosing RootTabLayer is currently visible to the user so hidden
+ * tabs pause infinite Compose animations and Canvas frame loops to conserve battery.
+ */
+val LocalTabActive = compositionLocalOf { true }
+
+/**
+ * Returns true only when the current tab is visible, the host Activity is RESUMED,
+ * and Android Battery Saver mode is off — eliminating idle 60/120Hz GPU wakeups.
+ */
+@Composable
+fun rememberShouldAnimateInTab(extraCondition: Boolean = true): Boolean {
+    if (!extraCondition || !LocalTabActive.current) return false
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return false
+    val context = LocalContext.current
+    val powerManager = remember(context) {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    val isPowerSave = remember(powerManager, lifecycleState) {
+        powerManager?.isPowerSaveMode == true
+    }
+    return !isPowerSave
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun LaunchLoaderOverlay(
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    AnimatedVisibility(
+        visible = visible,
+        exit = fadeOut(
+            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+        ),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(cs.background)
+                .pointerInput(Unit) {
+                    // Absorb touches while the launch overlay is visible/fading out
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
+                        }
+                    }
+                }
+                .testTag("launch_loader_overlay"),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                LoadingIndicator(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("launch_expressive_loader"),
+                    color = cs.primary
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                UniDeckWordmark(
+                    fontSize = 20.sp,
+                    weight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
