@@ -6,6 +6,12 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -52,12 +58,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -82,7 +88,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
@@ -90,6 +98,7 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.ExpressiveGroupedCard
+import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
@@ -119,6 +128,7 @@ fun TimetableScreen(
     pdfVersion: Int,
     isReadOnly: Boolean = false,
     isEmbeddedInHome: Boolean = false,
+    snackbarHostState: SnackbarHostState? = null,
     onUnlockArchived: () -> Unit = {},
     onBack: () -> Unit,
     onSaveSchedule: (ClassScheduleEntity) -> Unit,
@@ -178,6 +188,14 @@ fun TimetableScreen(
     }
 
     Scaffold(
+        snackbarHost = {
+            if (!isEmbeddedInHome && snackbarHostState != null) {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = 76.dp)
+                )
+            }
+        },
         topBar = {
             if (!isEmbeddedInHome) {
                 TopAppBar(
@@ -229,23 +247,14 @@ fun TimetableScreen(
                 )
             }
 
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("In-App Timetable") },
-                    modifier = Modifier.testTag("timetable_tab_grid")
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Timetable PDF") },
-                    modifier = Modifier.testTag("timetable_tab_pdf")
-                )
-            }
+            ExpressiveSegmentedPillGroup(
+                items = listOf("In-App Timetable", "Timetable PDF"),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                testTags = listOf("timetable_tab_grid", "timetable_tab_pdf"),
+                showCheckmarkOnSelected = false,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
 
             if (selectedTab == 0) {
                 InAppTimetableTab(
@@ -293,18 +302,60 @@ private fun InAppTimetableTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "day_pills", contentType = "day_pills") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val haptics = rememberUniDeckHaptics()
+            val cs = MaterialTheme.colorScheme
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(
                     items = TIMETABLE_DAYS,
                     key = { it.first },
                     contentType = { "day_chip" }
                 ) { (dayInt, label) ->
-                    FilterChip(
-                        selected = selectedDay == dayInt,
-                        onClick = { onSelectDay(dayInt) },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("timetable_day_$dayInt")
+                    val selected = selectedDay == dayInt
+                    val pillCorner by animateDpAsState(
+                        targetValue = if (selected) 20.dp else 12.dp,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "dayPillCorner_$dayInt"
                     )
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) cs.primary else cs.surfaceContainerHigh,
+                        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                        label = "dayPillBg_$dayInt"
+                    )
+                    val pillFg by animateColorAsState(
+                        targetValue = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                        label = "dayPillFg_$dayInt"
+                    )
+                    val pillShape = RoundedCornerShape(pillCorner.coerceAtLeast(0.dp))
+                    Surface(
+                        shape = pillShape,
+                        color = pillBg,
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(pillShape)
+                            .clickable {
+                                haptics.tick()
+                                onSelectDay(dayInt)
+                            }
+                            .testTag("timetable_day_$dayInt")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                ),
+                                color = pillFg,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -345,12 +396,22 @@ private fun InAppTimetableTab(
                 key = { _, slot -> slot.id },
                 contentType = { _, _ -> "timetable_slot" }
             ) { idx, slot ->
+                val cs = MaterialTheme.colorScheme
                 val course = coursesById[slot.courseId]
                 val onSlotClick = remember(slot, isReadOnly, onEditSlot) {
                     if (isReadOnly) null else { { onEditSlot(slot) } }
                 }
-                val timeRangeLabel = remember(slot.startTime, slot.endTime, use24Hour) {
-                    "${AcademicCalculator.formatMinutes(slot.startTime, use24Hour)} – ${AcademicCalculator.formatMinutes(slot.endTime, use24Hour)}"
+                val startFormatted = remember(slot.startTime, use24Hour) {
+                    AcademicCalculator.formatMinutes(slot.startTime, use24Hour)
+                }
+                val endFormatted = remember(slot.endTime, use24Hour) {
+                    AcademicCalculator.formatMinutes(slot.endTime, use24Hour)
+                }
+                val startParts = remember(startFormatted, use24Hour) {
+                    if (use24Hour) startFormatted to "" else {
+                        val split = startFormatted.split(" ", limit = 2)
+                        (split.firstOrNull().orEmpty()) to (split.getOrNull(1).orEmpty())
+                    }
                 }
                 val meta = remember(slot.roomNumber, course?.professorName) {
                     listOfNotNull(
@@ -365,42 +426,132 @@ private fun InAppTimetableTab(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Expressive Time Block with bold condensed/tabular start numerals & crisp AM/PM badge
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            shape = RoundedCornerShape(16.dp),
+                            color = cs.primaryContainer,
+                            modifier = Modifier.width(96.dp)
                         ) {
-                            Text(
-                                text = timeRangeLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = TABULAR_NUMS
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = startParts.first,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 20.sp,
+                                            lineHeight = 22.sp,
+                                            letterSpacing = (-0.6).sp,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = cs.onPrimaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    if (startParts.second.isNotEmpty()) {
+                                        Text(
+                                            text = startParts.second,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 10.sp
+                                            ),
+                                            color = cs.primary,
+                                            modifier = Modifier.padding(bottom = 2.dp),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "to $endFormatted",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onPrimaryContainer.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        Text(
-                            text = "${slot.componentType} • ${slot.weight}x",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = course?.let { "${it.code} • ${it.name}" } ?: "Course",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (meta.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = course?.code ?: "COURSE",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = cs.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val showSlotBadge = slot.componentType != ComponentType.LECTURE || slot.weight != 1
+                                if (showSlotBadge) {
+                                    val badgeText = buildString {
+                                        append(
+                                            when (slot.componentType) {
+                                                ComponentType.LAB -> "Lab"
+                                                ComponentType.TUTORIAL -> "Tutorial"
+                                                else -> "Lecture"
+                                            }
+                                        )
+                                        if (slot.weight != 1) {
+                                            append(" • ${slot.weight}x")
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = cs.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.5.sp,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = cs.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = course?.name ?: "Course",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = cs.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (meta.isNotEmpty()) {
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -136,8 +136,8 @@ fun SettingsScreen(
             item(key = "settings_row_appearance") {
                 FlatSettingsRow(
                     icon = Icons.Filled.Palette,
-                    title = "Appearance",
-                    subtitle = "Theme, pure black, accent color, buddy, app icon, and font",
+                    title = "Themes & Icons",
+                    subtitle = "Theme colors, dark mode, wallpaper color & icons",
                     onClick = onOpenAppearance,
                     modifier = Modifier.testTag("settings_row_appearance")
                 )
@@ -180,8 +180,8 @@ fun SettingsScreen(
             item(key = "settings_row_replay_tutorial") {
                 FlatSettingsRow(
                     icon = Icons.Filled.AutoAwesome,
-                    title = "Replay Tutorial",
-                    subtitle = "Revisit the interactive buddy guide & setup wizard anytime",
+                    title = "Setup Wizard",
+                    subtitle = "Revisit profile, semester, reminders & backup setup anytime",
                     onClick = {
                         haptics.tick()
                         onReplayTutorial()
@@ -276,7 +276,7 @@ private fun ProfileEditorDialog(
                 )
 
                 Text(
-                    text = "Stored 100% locally for daily greetings and a 12:01 AM birthday wish from your buddy.",
+                    text = "Stored 100% locally for daily greetings and a birthday wish.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -90,6 +90,9 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.ExamDateBottomSheet
+import com.unideck.app.ui.components.ExpressiveBentoMetricTile
+import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
+import com.unideck.app.ui.components.ExpressiveTimeBlockTile
 import com.unideck.app.ui.components.SemesterEditorDialog
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.Instant
@@ -178,6 +181,31 @@ fun AcademicSettingsScreen(
                 .padding(innerPadding),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
+            item(key = "academic_bento_summary") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ExpressiveBentoMetricTile(
+                        label = "Min Target",
+                        value = "${preferences.minAttendanceThreshold}%",
+                        subtitle = "Attendance goal",
+                        emphasized = true,
+                        onClick = { showAttendanceDialog = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExpressiveBentoMetricTile(
+                        label = "Semesters",
+                        value = "${semesters.size}",
+                        subtitle = "${allExamDates.size} exam ${if (allExamDates.size == 1) "entry" else "entries"}",
+                        onClick = { showSemestersDialog = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             item(key = "academic_header") {
                 FlatSettingsSectionHeader("Academic")
             }
@@ -322,6 +350,19 @@ fun RemindersSettingsScreen(
         )
     }
 
+    val applyLeadMinutes: (Int) -> Unit = { mins ->
+        if (mins == 0) {
+            onSetReminderLeadMinutes(0)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !ReminderScheduler.hasNotificationPermission(context)
+        ) {
+            pendingLeadMinutes = mins
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onSetReminderLeadMinutes(mins)
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -338,11 +379,73 @@ fun RemindersSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 32.dp)
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 36.dp)
         ) {
+            // Expressive Time & Reminder Quick Block Grid
+            item(key = "expressive_time_tiles") {
+                val remindersOn = preferences.reminderLeadMinutes > 0
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ExpressiveTimeBlockTile(
+                        title = "Class Alert",
+                        timeMain = if (remindersOn) String.format("%02d", preferences.reminderLeadMinutes) else "OFF",
+                        meridiem = if (remindersOn) "MIN" else "",
+                        subtitle = if (remindersOn) "Before each class" else "Alerts paused",
+                        checked = remindersOn,
+                        onCheckedChange = { enabled ->
+                            applyLeadMinutes(if (enabled) 10 else 0)
+                        },
+                        onClick = { showReminderDialog = true },
+                        switchTestTag = "reminder_quick_tile_switch",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reminder_quick_tile")
+                    )
+
+                    ExpressiveTimeBlockTile(
+                        title = "Clock Style",
+                        timeMain = if (preferences.use24HourFormat) "14:30" else "02:30",
+                        meridiem = if (preferences.use24HourFormat) "24H" else "PM",
+                        subtitle = if (preferences.use24HourFormat) "24-hour numerals" else "12-hour AM / PM",
+                        checked = preferences.use24HourFormat,
+                        onCheckedChange = onSetUse24Hour,
+                        onClick = { onSetUse24Hour(!preferences.use24HourFormat) },
+                        switchTestTag = "time_format_quick_tile_switch",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("time_format_quick_tile")
+                    )
+                }
+            }
+
             item(key = "reminders_header") {
-                FlatSettingsSectionHeader("Notifications")
+                FlatSettingsSectionHeader("Reminder Lead Time")
+            }
+
+            item(key = "reminder_lead_segmented") {
+                val leadOptions = listOf(0 to "Off", 5 to "5m", 10 to "10m", 15 to "15m", 30 to "30m")
+                val selectedLeadIdx = leadOptions.indexOfFirst { it.first == preferences.reminderLeadMinutes }
+                    .coerceAtLeast(0)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ExpressiveSegmentedPillGroup(
+                        items = leadOptions.map { it.second },
+                        selectedIndex = selectedLeadIdx,
+                        onSelect = { idx -> applyLeadMinutes(leadOptions[idx].first) },
+                        testTags = leadOptions.map { "reminder_segment_${it.first}" },
+                        showCheckmarkOnSelected = false
+                    )
+                }
             }
 
             item(key = "row_class_reminders") {
@@ -447,6 +550,29 @@ fun BackupSettingsScreen(
                 .padding(innerPadding),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
+            item(key = "backup_bento_summary") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ExpressiveBentoMetricTile(
+                        label = "Auto Backup",
+                        value = if (preferences.autoBackupEnabled) "ON" else "OFF",
+                        subtitle = if (hasFolder) (preferences.autoBackupFolderName ?: "Folder linked") else "No folder chosen",
+                        emphasized = preferences.autoBackupEnabled,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExpressiveBentoMetricTile(
+                        label = "Last Saved",
+                        value = if (preferences.lastAutoBackupTimestamp == null) "--" else "Saved",
+                        subtitle = lastBackupText,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             item(key = "auto_backup_header") {
                 FlatSettingsSectionHeader("Automatic Local Backup")
             }
@@ -612,27 +738,13 @@ private fun MinAttendanceTargetDialog(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(65, 75, 80, 85).forEach { preset ->
-                        FilterChip(
-                            selected = value == preset,
-                            onClick = { value = preset },
-                            label = {
-                                Text(
-                                    text = "$preset%",
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+                val presets = remember { listOf(65, 75, 80, 85) }
+                ExpressiveSegmentedPillGroup(
+                    items = presets.map { "$it%" },
+                    selectedIndex = presets.indexOf(value),
+                    onSelect = { idx -> value = presets[idx] },
+                    showCheckmarkOnSelected = false
+                )
             }
         },
         confirmButton = {

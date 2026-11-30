@@ -46,9 +46,7 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchColors
@@ -166,7 +164,9 @@ fun expressiveConnectedCardShape(
 fun expressiveGroupShape(index: Int, count: Int): RoundedCornerShape = UniformCardShape
 
 /**
- * Clean Material You Soft Squircle Grade Badge (`A+` through `F`).
+ * Material 3 Expressive Grade Badge (`A+` through `F`).
+ * Applies subtle event-driven organic badge morphing on high-honor grades (`A+`/`A`)
+ * using a short spring transition — strictly scoped to small badges.
  */
 @Composable
 fun ScallopedGradeBadge(
@@ -176,21 +176,34 @@ fun ScallopedGradeBadge(
     useTertiary: Boolean = false
 ) {
     val isFail = gradeLabel == "F"
+    val isTopGrade = gradeLabel == "A+" || gradeLabel == "A"
     val containerColor = when {
         isFail -> MaterialTheme.colorScheme.errorContainer
         useTertiary -> MaterialTheme.colorScheme.tertiaryContainer
-        gradeLabel == "A+" || gradeLabel == "A" -> MaterialTheme.colorScheme.primaryContainer
+        isTopGrade -> MaterialTheme.colorScheme.primaryContainer
         gradeLabel == "B" || gradeLabel == "C" -> MaterialTheme.colorScheme.tertiaryContainer
         else -> MaterialTheme.colorScheme.secondaryContainer
     }
     val contentColor = when {
         isFail -> MaterialTheme.colorScheme.onErrorContainer
         useTertiary -> MaterialTheme.colorScheme.onTertiaryContainer
-        gradeLabel == "A+" || gradeLabel == "A" -> MaterialTheme.colorScheme.onPrimaryContainer
+        isTopGrade -> MaterialTheme.colorScheme.onPrimaryContainer
         gradeLabel == "B" || gradeLabel == "C" -> MaterialTheme.colorScheme.onTertiaryContainer
         else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
-    val badgeShape = RoundedCornerShape(12.dp)
+    val scallopDepth by animateFloatAsState(
+        targetValue = if (isTopGrade) 0.085f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "gradeBadgeScallop"
+    )
+    val badgeShape: Shape = if (scallopDepth > 0.01f) {
+        MorphingOrganicBadgeShape(lobes = 9, scallopDepth = scallopDepth)
+    } else {
+        RoundedCornerShape(12.dp)
+    }
 
     Box(
         modifier = modifier
@@ -734,12 +747,11 @@ private fun TonalStatusButton(
     val targetBg = when {
         isHighlighted -> semanticSelectedBg
         isPressed -> semanticFill
-        else -> cs.surfaceContainerHigh
+        else -> semanticFill.copy(alpha = 0.60f)
     }
     val targetFg = when {
         isHighlighted -> semanticSolidOnContent
-        isPressed -> semanticContent
-        else -> cs.onSurfaceVariant
+        else -> semanticContent
     }
 
     val bg by animateColorAsState(
@@ -994,53 +1006,4 @@ fun rememberShouldAnimateInTab(extraCondition: Boolean = true): Boolean {
         powerManager?.isPowerSaveMode == true
     }
     return !isPowerSave
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun LaunchLoaderOverlay(
-    visible: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val cs = MaterialTheme.colorScheme
-    AnimatedVisibility(
-        visible = visible,
-        exit = fadeOut(
-            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
-        ),
-        modifier = modifier
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .pointerInput(Unit) {
-                    // Absorb touches while the launch overlay is visible/fading out
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent()
-                        }
-                    }
-                }
-                .testTag("launch_loader_overlay"),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                LoadingIndicator(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("launch_expressive_loader"),
-                    color = cs.primary
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                UniDeckWordmark(
-                    fontSize = 20.sp,
-                    weight = FontWeight.Bold
-                )
-            }
-        }
-    }
 }

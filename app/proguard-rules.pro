@@ -1,23 +1,11 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Project-specific R8 / ProGuard rules for UniDeck (R8 Full Mode active)
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Preserve line numbers for readable stack traces
+# Preserve line numbers and essential metadata for stack traces, Kotlinx Serialization, and Room
 -keepattributes SourceFile,LineNumberTable
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations,AnnotationDefault,Signature,InnerClasses,EnclosingMethod
+-keep class kotlin.Metadata { *; }
 
-# Kotlinx Serialization
--keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+# Kotlinx Serialization (BackupManager .unideck/.json payloads, UserPreferences, Navigation routes)
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
@@ -26,6 +14,7 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class com.unideck.app.**$$serializer { *; }
+-keep @kotlinx.serialization.Serializable class com.unideck.app.** { *; }
 -keepclassmembers class com.unideck.app.** {
     *** Companion;
 }
@@ -33,22 +22,35 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Keep UniDeck backup payloads, preferences models, and Room entities/DAOs
--keep class com.unideck.app.backup.** { *; }
--keep class com.unideck.app.data.local.** { *; }
--keep class com.unideck.app.data.prefs.** { *; }
-
-# Room Database
--keep class * extends androidx.room.RoomDatabase
+# Room Database, Entities, and DAOs
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep @androidx.room.Entity class com.unideck.app.data.local.** { *; }
+-keep @androidx.room.Dao interface com.unideck.app.data.local.** { *; }
+-keep class * implements com.unideck.app.data.local.UniDeckDao { *; }
 -dontwarn androidx.room.paging.**
+
+# WorkManager Workers
+-keep class com.unideck.app.backup.DailyBackupWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# BroadcastReceivers (Class reminders, birthday wishes, boot reschedule)
+-keep class com.unideck.app.notifications.ClassReminderReceiver {
+    public <init>();
+}
+-keep class com.unideck.app.notifications.BirthdayNotificationReceiver {
+    public <init>();
+}
+-keep class com.unideck.app.notifications.BootCompletedReceiver {
+    public <init>();
+}
 
 # Jetpack Glance AppWidgets & Receivers
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { *; }
-
-# WorkManager Workers
--keep class * extends androidx.work.ListenableWorker {
-    public <init>(android.content.Context, androidx.work.WorkerParameters);
-}
-

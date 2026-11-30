@@ -3,7 +3,10 @@ package com.unideck.app.ui.screens
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,27 +46,18 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -82,15 +77,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.unideck.app.data.prefs.EmptyStateCompanion
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.system.AppIconOption
-import com.unideck.app.ui.components.CompanionMiniIcon
+import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
+import com.unideck.app.ui.components.ExpressiveSwitch
+import com.unideck.app.ui.components.MorphingOrganicBadgeShape
 import com.unideck.app.ui.components.expressiveConnectedCardShape
 import com.unideck.app.ui.components.rememberUniDeckHaptics
-import com.unideck.app.ui.components.uniDeckSwitchColors
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import com.unideck.app.ui.theme.UniDeckPalette
@@ -212,13 +207,9 @@ internal fun FlatSettingsSwitchRow(
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        ExpressiveSwitch(
             checked = checked,
-            onCheckedChange = {
-                haptics.tick()
-                onCheckedChange(it)
-            },
-            colors = uniDeckSwitchColors(),
+            onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(switchTestTag)
         )
     }
@@ -237,16 +228,11 @@ fun AppearanceScreen(
     onSelectAppIcon: (String) -> Unit,
     onSetUseSystemFont: (Boolean) -> Unit,
     onSetDefaultAttendanceTab: (Int) -> Unit,
-    onSetEmptyStateCompanion: (EmptyStateCompanion) -> Unit = {},
     onSetFestiveEffectsEnabled: (Boolean) -> Unit = {},
     onSetCutCorners: (Boolean) -> Unit = {},
     onSetPaletteStyle: (String) -> Unit = {}
 ) {
-    var showThemeDialog by remember { mutableStateOf(false) }
     var showIconSheet by remember { mutableStateOf(false) }
-    var showFontDialog by remember { mutableStateOf(false) }
-    var showDefaultViewDialog by remember { mutableStateOf(false) }
-    var showPaletteStyleDialog by remember { mutableStateOf(false) }
 
     val haptics = rememberUniDeckHaptics()
     val ext = LocalUniDeckColors.current
@@ -263,200 +249,6 @@ fun AppearanceScreen(
     val activeIcon = remember(preferences.activeIconKey) {
         AppIconManager.allIcons.firstOrNull { it.key == preferences.activeIconKey }
             ?: AppIconManager.allIcons.first()
-    }
-
-    if (showThemeDialog) {
-        val options = listOf(
-            ThemeMode.SYSTEM to "System",
-            ThemeMode.DARK to "Dark",
-            ThemeMode.LIGHT to "Light"
-        )
-        AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            title = { Text("Theme", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column {
-                    options.forEach { (mode, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    haptics.tick()
-                                    onSetThemeMode(mode)
-                                    showThemeDialog = false
-                                }
-                                .padding(horizontal = 4.dp, vertical = 10.dp)
-                                .testTag("theme_mode_${mode.name.lowercase()}"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = preferences.themeMode == mode,
-                                onClick = {
-                                    haptics.tick()
-                                    onSetThemeMode(mode)
-                                    showThemeDialog = false
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showThemeDialog = false }) { Text("Close") }
-            }
-        )
-    }
-
-    if (showPaletteStyleDialog) {
-        val styles = listOf(
-            "TonalSpot" to "Tonal Spot (Balanced Google Material You)",
-            "Vibrant" to "Vibrant (High-chroma accents)",
-            "Expressive" to "Expressive (Dynamic hue shift)"
-        )
-        AlertDialog(
-            onDismissRequest = { showPaletteStyleDialog = false },
-            title = { Text("Palette style", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column {
-                    styles.forEach { (styleKey, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    haptics.tick()
-                                    onSetPaletteStyle(styleKey)
-                                    showPaletteStyleDialog = false
-                                }
-                                .padding(horizontal = 4.dp, vertical = 10.dp)
-                                .testTag("palette_style_${styleKey.lowercase()}"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = preferences.paletteStyle == styleKey,
-                                onClick = {
-                                    haptics.tick()
-                                    onSetPaletteStyle(styleKey)
-                                    showPaletteStyleDialog = false
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPaletteStyleDialog = false }) { Text("Close") }
-            }
-        )
-    }
-
-    if (showFontDialog) {
-        val options = listOf(
-            true to "System",
-            false to "Plus Jakarta Sans"
-        )
-        AlertDialog(
-            onDismissRequest = { showFontDialog = false },
-            title = { Text("Font", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column {
-                    options.forEach { (useSystem, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    haptics.tick()
-                                    onSetUseSystemFont(useSystem)
-                                    showFontDialog = false
-                                }
-                                .padding(horizontal = 4.dp, vertical = 10.dp)
-                                .testTag(if (useSystem) "font_style_system" else "font_style_app"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = preferences.useSystemFont == useSystem,
-                                onClick = {
-                                    haptics.tick()
-                                    onSetUseSystemFont(useSystem)
-                                    showFontDialog = false
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showFontDialog = false }) { Text("Close") }
-            }
-        )
-    }
-
-    if (showDefaultViewDialog) {
-        val options = listOf(
-            0 to "Today",
-            1 to "Courses"
-        )
-        AlertDialog(
-            onDismissRequest = { showDefaultViewDialog = false },
-            title = { Text("Attendance default view", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column {
-                    options.forEach { (idx, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    haptics.tick()
-                                    onSetDefaultAttendanceTab(idx)
-                                    showDefaultViewDialog = false
-                                }
-                                .padding(horizontal = 4.dp, vertical = 10.dp)
-                                .testTag("attendance_default_view_$idx"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = preferences.defaultAttendanceTab.coerceIn(0, 1) == idx,
-                                onClick = {
-                                    haptics.tick()
-                                    onSetDefaultAttendanceTab(idx)
-                                    showDefaultViewDialog = false
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDefaultViewDialog = false }) { Text("Close") }
-            }
-        )
     }
 
     if (showIconSheet) {
@@ -482,7 +274,7 @@ fun AppearanceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Appearance", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("Themes & Icons", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("appearance_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -495,106 +287,44 @@ fun AppearanceScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 32.dp)
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp)
         ) {
-            // 1. Top "Wallpaper colors" Banner Card
-            item(key = "wallpaper_colors_banner") {
-                val monetSelected = preferences.dynamicMonetEnabled
-                val bannerShape = RoundedCornerShape(28.dp)
-                Surface(
-                    shape = bannerShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = if (monetSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .height(58.dp)
-                        .clip(bannerShape)
-                        .clickable {
-                            haptics.tick()
-                            onSetDynamicMonet(!preferences.dynamicMonetEnabled)
-                        }
-                        .testTag("wallpaper_colors_banner")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Wallpaper colors",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Text(
-                                    text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        "Dynamic Material You palette"
-                                    } else {
-                                        "Default color palette"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                        if (monetSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = "Wallpaper colors active",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
+            // 1. Curated High-Chroma Multi-Tone Swatch Carousel
+            item(key = "header_curated_themes") {
+                FlatSettingsSectionHeader(
+                    title = if (preferences.dynamicMonetEnabled) {
+                        "Curated Themes"
+                    } else {
+                        "Curated Themes • ${activePalette.name}"
                     }
-                }
+                )
             }
 
-            // 2. 4-Quadrant Tonal Swatch Carousel (16 Seed Themes, selected swatch morphs into CircleShape)
             item(key = "quadrant_swatch_carousel") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.testTag("tonal_swatch_carousel")
-                    ) {
-                        items(
-                            items = UniDeckPalettes,
-                            key = { it.key },
-                            contentType = { "tonal_swatch" }
-                        ) { pal ->
-                            val selected = !preferences.dynamicMonetEnabled && activePalette.key == pal.key
-                            FourQuadrantTonalSwatch(
-                                palette = pal,
-                                isDark = isDarkPreview,
-                                pureTheme = preferences.pitchBlackEnabled,
-                                paletteStyle = preferences.paletteStyle,
-                                selected = selected,
-                                onClick = {
-                                    haptics.tick()
-                                    onSetAccentKey(pal.key)
-                                }
-                            )
-                        }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.testTag("tonal_swatch_carousel")
+                ) {
+                    items(
+                        items = UniDeckPalettes,
+                        key = { it.key },
+                        contentType = { "tonal_swatch" }
+                    ) { pal ->
+                        val selected = !preferences.dynamicMonetEnabled && activePalette.key == pal.key
+                        FourQuadrantTonalSwatch(
+                            palette = pal,
+                            isDark = isDarkPreview,
+                            pureTheme = preferences.pitchBlackEnabled,
+                            paletteStyle = preferences.paletteStyle,
+                            selected = selected,
+                            onClick = {
+                                haptics.tick()
+                                onSetAccentKey(pal.key)
+                            }
+                        )
                     }
                 }
             }
@@ -603,7 +333,7 @@ fun AppearanceScreen(
                 FlatSettingsSectionHeader("Appearance")
             }
 
-            // 3. Grouped M3 Settings Cards (4.dp inner gap, 20.dp outer corners)
+            // Grouped M3 Settings Cards (4.dp inner gap, 20.dp outer corners)
             item(key = "grouped_appearance_cards") {
                 Column(
                     modifier = Modifier
@@ -620,7 +350,6 @@ fun AppearanceScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showThemeDialog = true }
                                 .padding(14.dp)
                                 .testTag("appearance_theme_row")
                         ) {
@@ -659,27 +388,13 @@ fun AppearanceScreen(
                                 ThemeMode.LIGHT to "Light",
                                 ThemeMode.DARK to "Dark"
                             )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                modes.forEachIndexed { idx, (mode, label) ->
-                                    SegmentedButton(
-                                        selected = preferences.themeMode == mode,
-                                        onClick = {
-                                            haptics.tick()
-                                            onSetThemeMode(mode)
-                                        },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelLarge.copy(
-                                                    fontWeight = if (preferences.themeMode == mode) FontWeight.Bold else FontWeight.Medium
-                                                ),
-                                                maxLines = 1
-                                            )
-                                        }
-                                    )
-                                }
-                            }
+                            val selectedModeIndex = modes.indexOfFirst { it.first == preferences.themeMode }.coerceAtLeast(0)
+                            ExpressiveSegmentedPillGroup(
+                                items = modes.map { it.second },
+                                selectedIndex = selectedModeIndex,
+                                onSelect = { idx -> onSetThemeMode(modes[idx].first) },
+                                testTags = modes.map { "theme_segment_${it.first.name.lowercase()}" }
+                            )
                         }
                     }
 
@@ -691,15 +406,15 @@ fun AppearanceScreen(
                     ) {
                         FlatSettingsSwitchRow(
                             icon = Icons.Filled.Contrast,
-                            title = "Pure theme",
-                            subtitle = "Pure #000000 AMOLED black / #FFFFFF white surface",
+                            title = "Pure AMOLED black",
+                            subtitle = "Pure black background in dark mode",
                             checked = preferences.pitchBlackEnabled,
                             onCheckedChange = onSetPitchBlack,
                             switchTestTag = "pitch_black_switch"
                         )
                     }
 
-                    // Card 3: Dynamic colors (Monet) Switch
+                    // Card 3: Single Wallpaper Dynamic Color Switch
                     Surface(
                         shape = expressiveConnectedCardShape(2, 4),
                         color = ext.cardSurface,
@@ -707,41 +422,67 @@ fun AppearanceScreen(
                     ) {
                         FlatSettingsSwitchRow(
                             icon = Icons.Filled.ColorLens,
-                            title = "Dynamic colors (Monet)",
-                            subtitle = "Follow Android 12+ wallpaper palette",
+                            title = "Wallpaper Dynamic Color",
+                            subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                "Match app colors to your wallpaper"
+                            } else {
+                                "Requires Android 12 or newer"
+                            },
                             checked = preferences.dynamicMonetEnabled,
                             onCheckedChange = onSetDynamicMonet,
                             switchTestTag = "dynamic_monet_switch"
                         )
                     }
 
-                    // Card 4: Palette Style
+                    // Card 4: Palette Style Segmented Row
                     Surface(
                         shape = expressiveConnectedCardShape(3, 4),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val activeStyleLabel = if (preferences.paletteStyle == "Neutral") "TonalSpot" else preferences.paletteStyle
-                        FlatSettingsRow(
-                            icon = Icons.Filled.Tune,
-                            title = "Palette style",
-                            subtitle = "Tonal harmony for custom seed colors",
-                            onClick = { showPaletteStyleDialog = true },
-                            modifier = Modifier.testTag("open_palette_style_dialog"),
-                            trailing = {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
-                                ) {
+                        val styles = listOf(
+                            "Vibrant" to "Vibrant",
+                            "TonalSpot" to "Tonal Spot",
+                            "Expressive" to "Expressive"
+                        )
+                        val activeStyleKey = if (preferences.paletteStyle == "Neutral") "Vibrant" else preferences.paletteStyle
+                        val selectedStyleIndex = styles.indexOfFirst { it.first == activeStyleKey }.coerceAtLeast(0)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                                .testTag("open_palette_style_dialog")
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
                                     Text(
-                                        text = activeStyleLabel,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        text = "Palette style",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Adjust color vibrancy",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                        )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveSegmentedPillGroup(
+                                items = styles.map { it.second },
+                                selectedIndex = selectedStyleIndex,
+                                onSelect = { idx -> onSetPaletteStyle(styles[idx].first) },
+                                testTags = styles.map { "palette_style_${it.first.lowercase()}" },
+                                showCheckmarkOnSelected = false
+                            )
+                        }
                     }
                 }
             }
@@ -758,13 +499,13 @@ fun AppearanceScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Surface(
-                        shape = expressiveConnectedCardShape(0, 5),
+                        shape = expressiveConnectedCardShape(0, 4),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         FlatSettingsRow(
                             icon = Icons.Filled.Apps,
-                            title = "Icon",
+                            title = "App Icon",
                             subtitle = "${activeIcon.label} • ${AppIconManager.allIcons.size} adaptive icons",
                             onClick = { showIconSheet = true },
                             modifier = Modifier.testTag("open_icon_switcher"),
@@ -778,158 +519,88 @@ fun AppearanceScreen(
                     }
 
                     Surface(
-                        shape = expressiveConnectedCardShape(1, 5),
+                        shape = expressiveConnectedCardShape(1, 4),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        FlatSettingsRow(
-                            icon = Icons.Filled.FontDownload,
-                            title = "Font",
-                            subtitle = if (preferences.useSystemFont) "System" else "Plus Jakarta Sans",
-                            onClick = { showFontDialog = true },
-                            modifier = Modifier.testTag("appearance_font_row")
-                        )
-                    }
-
-                    Surface(
-                        shape = expressiveConnectedCardShape(2, 5),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        val defaultTabLabel = if (preferences.defaultAttendanceTab == 1) "Courses" else "Today"
-                        FlatSettingsRow(
-                            icon = Icons.Filled.ViewAgenda,
-                            title = "Attendance default view",
-                            subtitle = defaultTabLabel,
-                            onClick = { showDefaultViewDialog = true },
-                            modifier = Modifier.testTag("appearance_default_view_row")
-                        )
-                    }
-
-                    Surface(
-                        shape = expressiveConnectedCardShape(3, 5),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                        val fontOptions = listOf(true to "System", false to "Plus Jakarta")
+                        val selectedFontIdx = if (preferences.useSystemFont) 0 else 1
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                                .testTag("appearance_companion_picker")
+                                .padding(14.dp)
+                                .testTag("appearance_font_row")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Pets,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column {
-                                        Text(
-                                            text = "Empty State Companion",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Shown on days with no scheduled classes",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.FontDownload,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "Font",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            val companionRows = remember { EmptyStateCompanion.entries.chunked(4) }
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                companionRows.forEach { rowCompanions ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        rowCompanions.forEach { companion ->
-                                            val isSelected = preferences.emptyStateCompanion == companion
-                                            val chipBg by animateColorAsState(
-                                                targetValue = if (isSelected) {
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                                },
-                                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                                label = "companionChipBg"
-                                            )
-                                            val chipFg by animateColorAsState(
-                                                targetValue = if (isSelected) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                                label = "companionChipFg"
-                                            )
-                                            val chipShape = RoundedCornerShape(14.dp)
-                                            Surface(
-                                                shape = chipShape,
-                                                color = chipBg,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(48.dp)
-                                                    .clip(chipShape)
-                                                    .clickable {
-                                                        haptics.tick()
-                                                        onSetEmptyStateCompanion(companion)
-                                                    }
-                                                    .testTag("companion_chip_${companion.name.lowercase()}")
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.Center
-                                                ) {
-                                                    CompanionMiniIcon(
-                                                        companion = companion,
-                                                        selected = isSelected,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.height(2.dp))
-                                                    Text(
-                                                        text = companion.displayName,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                                            fontSize = 11.sp
-                                                        ),
-                                                        color = chipFg,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            ExpressiveSegmentedPillGroup(
+                                items = fontOptions.map { it.second },
+                                selectedIndex = selectedFontIdx,
+                                onSelect = { idx -> onSetUseSystemFont(fontOptions[idx].first) },
+                                testTags = listOf("font_style_system", "font_style_app")
+                            )
                         }
                     }
 
                     Surface(
-                        shape = expressiveConnectedCardShape(4, 5),
+                        shape = expressiveConnectedCardShape(2, 4),
+                        color = ext.cardSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val viewOptions = listOf(0 to "Today", 1 to "Courses")
+                        val selectedViewIdx = preferences.defaultAttendanceTab.coerceIn(0, 1)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                                .testTag("appearance_default_view_row")
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.ViewAgenda,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "Attendance default view",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveSegmentedPillGroup(
+                                items = viewOptions.map { it.second },
+                                selectedIndex = selectedViewIdx,
+                                onSelect = { idx -> onSetDefaultAttendanceTab(viewOptions[idx].first) },
+                                testTags = listOf("attendance_default_view_0", "attendance_default_view_1")
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = expressiveConnectedCardShape(3, 4),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         FlatSettingsSwitchRow(
                             icon = Icons.Filled.AutoAwesome,
                             title = "Festive & Milestone Effects",
-                            subtitle = "Subtle holiday particles & semester-end celebrations",
+                            subtitle = "Holiday accents and semester milestone banners",
                             checked = preferences.festiveEffectsEnabled,
                             onCheckedChange = onSetFestiveEffectsEnabled,
                             switchTestTag = "festive_effects_switch"
@@ -956,9 +627,9 @@ fun AppearanceScreen(
 }
 
 /**
- * 58.dp × 58.dp 4-Quadrant Tonal Swatch previewing `secondaryContainer`, `surfaceContainerHighest`,
- * `primaryContainer`, and `primary` for each of the 16 seed palettes.
- * Morphs smoothly from a rounded square (16.dp) into a full CircleShape (29.dp) when selected.
+ * 62.dp × 62.dp Multi-Tone Swatch Preview Tile showcasing primary, secondary, tertiary,
+ * and dark container tones for each curated high-chroma palette.
+ * Morphs smoothly from a rounded square (16.dp) into a full CircleShape (31.dp) when selected.
  */
 @Composable
 private fun FourQuadrantTonalSwatch(
@@ -974,14 +645,46 @@ private fun FourQuadrantTonalSwatch(
         else buildLightScheme(palette, pureTheme, paletteStyle)
     }
     val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 29.dp else 16.dp,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = if (selected) 31.dp else 18.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "swatchCornerRadius"
     )
     val innerPadding by animateDpAsState(
         targetValue = if (selected) 4.dp else 0.dp,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "swatchInnerPadding"
+    )
+    val badgeScallop by animateFloatAsState(
+        targetValue = if (selected) 0.09f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "swatchOrganicScallop"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            previewScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        },
+        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+        label = "swatchBorderColor"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+        label = "swatchLabelColor"
     )
     val safeCornerRadius = cornerRadius.coerceAtLeast(0.dp)
     val safeInnerPadding = innerPadding.coerceAtLeast(0.dp)
@@ -997,15 +700,9 @@ private fun FourQuadrantTonalSwatch(
     ) {
         Box(
             modifier = Modifier
-                .size(58.dp)
+                .size(62.dp)
                 .clip(outerShape)
-                .then(
-                    if (selected) {
-                        Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, outerShape)
-                    } else {
-                        Modifier
-                    }
-                )
+                .border(if (selected) 2.5.dp else 1.dp, borderColor, outerShape)
                 .padding(safeInnerPadding)
                 .clip(outerShape),
             contentAlignment = Alignment.Center
@@ -1016,17 +713,19 @@ private fun FourQuadrantTonalSwatch(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
+                    // Top-Left: Primary accent
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .background(previewScheme.secondaryContainer)
+                            .background(previewScheme.primary)
                     )
+                    // Top-Right: Secondary accent
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .background(previewScheme.surfaceContainerHighest)
+                            .background(previewScheme.secondary)
                     )
                 }
                 Row(
@@ -1034,26 +733,29 @@ private fun FourQuadrantTonalSwatch(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
+                    // Bottom-Left: Tertiary accent
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(previewScheme.tertiary)
+                    )
+                    // Bottom-Right: Active mode Primary Container tone
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .background(previewScheme.primaryContainer)
                     )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(previewScheme.primary)
-                    )
                 }
             }
 
             if (selected) {
+                val badgeShape = MorphingOrganicBadgeShape(lobes = 9, scallopDepth = badgeScallop)
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
+                        .size(26.dp)
+                        .clip(badgeShape)
                         .background(previewScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1072,7 +774,7 @@ private fun FourQuadrantTonalSwatch(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = labelColor,
             maxLines = 1
         )
     }
@@ -1491,7 +1193,7 @@ private fun AppIconPickerSheet(
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "${AppIconManager.allIcons.size} colorful flat-outlined animal & deck adaptive icons",
+            text = "${AppIconManager.allIcons.size} adaptive launcher icons",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

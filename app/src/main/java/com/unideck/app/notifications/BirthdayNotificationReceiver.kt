@@ -20,7 +20,6 @@ class BirthdayNotificationReceiver : BroadcastReceiver() {
                 if (month != null && day != null) {
                     BirthdayNotificationScheduler.postBirthdayNotification(
                         context = appContext,
-                        companion = prefs.emptyStateCompanion,
                         userName = prefs.userName
                     )
                     BirthdayNotificationScheduler.scheduleBirthdayAlarm(

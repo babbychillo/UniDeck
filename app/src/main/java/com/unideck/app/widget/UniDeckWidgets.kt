@@ -60,6 +60,7 @@ import com.unideck.app.ui.theme.PitchBlackBackground
 import com.unideck.app.ui.theme.PitchBlackCard
 import com.unideck.app.ui.theme.PureWhiteBackground
 import com.unideck.app.ui.theme.PureWhiteCard
+import com.unideck.app.ui.theme.boostDynamicColorScheme
 import com.unideck.app.ui.theme.buildDarkScheme
 import com.unideck.app.ui.theme.buildLightScheme
 import com.unideck.app.ui.theme.resolveUniDeckPalette
@@ -92,31 +93,23 @@ private fun UniDeckGlanceTheme(
 
     val palette = resolveUniDeckPalette(preferences.accentKey)
     val lightScheme = if (preferences.dynamicMonetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val base = dynamicLightColorScheme(context)
-        if (preferences.pitchBlackEnabled) {
-            base.copy(
-                background = PureWhiteBackground,
-                surface = PureWhiteBackground,
-                surfaceVariant = lerp(PureWhiteCard, base.primary, 0.045f)
-            )
-        } else {
-            base
-        }
+        boostDynamicColorScheme(
+            base = dynamicLightColorScheme(context),
+            useDark = false,
+            pitchBlack = false,
+            pureTheme = preferences.pitchBlackEnabled
+        )
     } else {
         buildLightScheme(palette, preferences.pitchBlackEnabled, preferences.paletteStyle)
     }
 
     val darkScheme = if (preferences.dynamicMonetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val base = dynamicDarkColorScheme(context)
-        if (preferences.pitchBlackEnabled) {
-            base.copy(
-                background = PitchBlackBackground,
-                surface = PitchBlackBackground,
-                surfaceVariant = PitchBlackCard
-            )
-        } else {
-            base
-        }
+        boostDynamicColorScheme(
+            base = dynamicDarkColorScheme(context),
+            useDark = true,
+            pitchBlack = preferences.pitchBlackEnabled,
+            pureTheme = preferences.pitchBlackEnabled
+        )
     } else {
         buildDarkScheme(palette, preferences.pitchBlackEnabled, preferences.paletteStyle)
     }

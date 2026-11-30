@@ -2,14 +2,9 @@ package com.unideck.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -57,7 +52,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +78,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.AttendanceStats
+import com.unideck.app.domain.SubjectNameFormatter
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlinx.coroutines.delay
@@ -126,12 +121,17 @@ fun componentUnitLabel(componentType: String): String = when (componentType) {
 }
 
 fun formatTimelineBunkLine(stats: AttendanceStats, componentType: String, thresholdPercent: Int): String {
-    val unit = componentUnitLabel(componentType)
     return when {
-        stats.totalCounted == 0 -> "No classes logged yet."
-        stats.percentage < thresholdPercent -> "Attend next ${stats.classesNeeded} $unit."
-        stats.safeBunks == 0 -> "On edge — don't miss next ${unit.removeSuffix("(s)")}."
-        else -> "Can miss up to ${stats.safeBunks} $unit."
+        stats.totalCounted == 0 -> "No classes logged yet"
+        stats.percentage < thresholdPercent -> {
+            val word = if (stats.classesNeeded == 1) "class" else "classes"
+            "Attend next ${stats.classesNeeded} $word"
+        }
+        stats.safeBunks == 0 -> "On edge — don't miss next"
+        else -> {
+            val word = if (stats.safeBunks == 1) "class" else "classes"
+            "Can miss ${stats.safeBunks} $word"
+        }
     }
 }
 
@@ -177,23 +177,6 @@ fun DailyClassTimelineRow(
         }
     }
     val isLive = temporalState == TimelineSlotTemporalState.LIVE
-
-    // Only run the infinite wave transition on an actually LIVE class while the tab is visible,
-    // resumed, and Battery Saver is off — zero GPU wakeups when hidden or backgrounded.
-    val animateLiveWave = rememberShouldAnimateInTab(extraCondition = isLive)
-    val wavePhaseState: State<Float>? = if (animateLiveWave) {
-        rememberInfiniteTransition(label = "liveWave").animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1600, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "wavePhase"
-        )
-    } else {
-        null
-    }
 
     val bunkLine = remember(stats, item.componentType, thresholdPercent) {
         formatTimelineBunkLine(stats, item.componentType, thresholdPercent)
@@ -253,14 +236,13 @@ fun DailyClassTimelineRow(
                 val strokePx = 2.4.dp.toPx()
                 when (temporalState) {
                     TimelineSlotTemporalState.LIVE -> {
-                        val phase = wavePhaseState?.value ?: 0f
                         val path = Path()
-                        val amp = 3.2.dp.toPx()
+                        val amp = 3.0.dp.toPx()
                         val wavelength = 18.dp.toPx().coerceAtLeast(8f)
-                        val steps = 36
+                        val steps = 24
                         for (s in 0..steps) {
                             val y = (s.toFloat() / steps) * size.height
-                            val angle = (y / wavelength) * (2f * PI.toFloat()) + phase
+                            val angle = (y / wavelength) * (2f * PI.toFloat())
                             val x = centerX + amp * sin(angle)
                             if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
                         }
@@ -343,16 +325,19 @@ fun DailyClassTimelineRow(
                     Spacer(modifier = Modifier.width(10.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
+                        val shortTitle = remember(item.course.name, item.course.code) {
+                            SubjectNameFormatter.toShortName(item.course.name).ifBlank { item.course.code }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = item.course.name,
+                                text = shortTitle,
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 16.5.sp,
+                                    fontSize = 17.sp,
                                     lineHeight = 21.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = cardTitleColor,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
@@ -379,12 +364,11 @@ fun DailyClassTimelineRow(
 
                         val profLine = item.course.professorName.ifBlank { item.course.code }
                         Text(
-                            text = "$profLine • $bunkLine",
+                            text = profLine,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = TABULAR_NUMS
+                                fontWeight = FontWeight.Medium
                             ),
-                            color = if (stats.totalCounted > 0) bunkColor else cardSubColor,
+                            color = cardSubColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -422,6 +406,32 @@ fun DailyClassTimelineRow(
                         hasData = stats.totalCounted > 0,
                         size = 44.dp,
                         strokeWidth = 4.5.dp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Dedicated untruncated attendance buffer / recovery line
+                val bunkPillBg = when {
+                    isLive -> cs.surface.copy(alpha = 0.28f)
+                    stats.totalCounted == 0 -> cs.surfaceContainerHigh.copy(alpha = 0.72f)
+                    stats.health == AttendanceHealth.DANGER -> ext.absentFill.copy(alpha = 0.65f)
+                    stats.health == AttendanceHealth.MARGIN -> ext.margin.copy(alpha = 0.14f)
+                    else -> ext.presentFill.copy(alpha = 0.65f)
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = bunkPillBg,
+                    modifier = Modifier.testTag("timeline_bunk_status_${item.key}")
+                ) {
+                    Text(
+                        text = bunkLine,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = if (stats.totalCounted > 0) bunkColor else cardSubColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
 

@@ -37,10 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.InteractiveAttendanceTrendChart
 import com.unideck.app.ui.components.UniformCardShape
@@ -149,71 +151,36 @@ fun AttendanceAnalyticsScreen(
                 }
             }
 
-            // 2. Monthly vs Overall Delta
+            // 2. Monthly vs Overall Bento Tiles
             item(key = "monthly_vs_overall") {
                 val delta = if (monthlyPct != null && stats.totalCounted > 0) {
                     monthlyPct - stats.percentage
                 } else null
+                val deltaSubtitle = delta?.let {
+                    val sign = if (it >= 0) "+" else ""
+                    "$sign${"%.1f".format(it)}% vs overall"
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        shape = UniformCardShape,
-                        color = ext.cardSurface,
+                    ExpressiveBentoMetricTile(
+                        label = "This Month",
+                        value = monthlyPct?.let { "%.1f%%".format(it) } ?: "--",
+                        subtitle = deltaSubtitle,
+                        emphasized = true,
+                        accentColor = if (delta != null) {
+                            if (delta >= 0) ext.safe else ext.danger
+                        } else null,
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "This Month",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = monthlyPct?.let { "%.1f%%".format(it) } ?: "--",
-                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            if (delta != null) {
-                                val sign = if (delta >= 0) "+" else ""
-                                Text(
-                                    text = "$sign${"%.1f".format(delta)}% vs overall",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = if (delta >= 0) ext.safe else ext.danger
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = UniformCardShape,
-                        color = ext.cardSurface,
+                    )
+                    ExpressiveBentoMetricTile(
+                        label = "Overall",
+                        value = if (stats.totalCounted == 0) "--" else "%.1f%%".format(stats.percentage),
+                        subtitle = "${stats.present}/${stats.totalCounted} attended",
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Overall",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (stats.totalCounted == 0) "--" else "%.1f%%".format(stats.percentage),
-                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${stats.present}/${stats.totalCounted} attended",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    )
                 }
             }
 
@@ -285,12 +252,13 @@ fun AttendanceAnalyticsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                             modifier = Modifier.weight(1f)
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -298,29 +266,36 @@ fun AttendanceAnalyticsScreen(
                                     contentDescription = null,
                                     tint = ext.margin
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "$streak",
-                                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TABULAR_NUMS),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = "STREAK",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.6.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "Current Streak",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = "$streak",
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                             modifier = Modifier.weight(1f)
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -328,17 +303,23 @@ fun AttendanceAnalyticsScreen(
                                     contentDescription = null,
                                     tint = if (stats.safeBunks > 0) ext.safe else ext.danger
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = if (stats.percentage >= preferences.minAttendanceThreshold) "${stats.safeBunks}" else "-${stats.classesNeeded}",
-                                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TABULAR_NUMS),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = if (stats.percentage >= preferences.minAttendanceThreshold) "SAFE BUFFER" else "TO RECOVER",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.6.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = if (stats.percentage >= preferences.minAttendanceThreshold) "Safe Bunk Buffer" else "Needed to Recover",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = if (stats.percentage >= preferences.minAttendanceThreshold) "${stats.safeBunks}" else "-${stats.classesNeeded}",
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }

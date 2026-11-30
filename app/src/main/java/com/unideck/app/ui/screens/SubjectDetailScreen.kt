@@ -1,7 +1,12 @@
 package com.unideck.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -198,6 +205,8 @@ fun SubjectDetailScreen(
         )
     }
 
+    val listState = rememberLazyListState()
+
     Scaffold(
         snackbarHost = {
             snackbarHostState?.let { SnackbarHost(it) }
@@ -232,6 +241,7 @@ fun SubjectDetailScreen(
         }
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -712,7 +722,9 @@ fun SubjectDetailScreen(
                                 expandedLogId = if (isExpanded) null else log.id
                             }
                         },
-                        modifier = Modifier.testTag("log_history_row_${log.id}")
+                        modifier = Modifier
+                            .animateItem()
+                            .testTag("log_history_row_${log.id}")
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -765,9 +777,8 @@ fun SubjectDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = pillFill,
-                                    border = BorderStroke(1.dp, pillContent.copy(alpha = 0.45f))
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = pillFill
                                 ) {
                                     Text(
                                         text = statusLabel,
@@ -799,7 +810,7 @@ fun SubjectDetailScreen(
                                 HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     InlineLogActionChip(
@@ -807,6 +818,8 @@ fun SubjectDetailScreen(
                                         selected = normalizedStatus == AttendanceStatus.PRESENT,
                                         fill = ext.presentFill,
                                         content = ext.presentContent,
+                                        selectedBg = ext.presentContent,
+                                        selectedFg = if (ext.isDark) Color(0xFF032112) else Color.White,
                                         onClick = {
                                             haptics.forAttendanceStatus(AttendanceStatus.PRESENT)
                                             onUpdateLogStatus(log.id, AttendanceStatus.PRESENT)
@@ -821,6 +834,8 @@ fun SubjectDetailScreen(
                                         selected = normalizedStatus == AttendanceStatus.ABSENT,
                                         fill = ext.absentFill,
                                         content = ext.absentContent,
+                                        selectedBg = ext.absentContent,
+                                        selectedFg = Color.White,
                                         onClick = {
                                             haptics.forAttendanceStatus(AttendanceStatus.ABSENT)
                                             onUpdateLogStatus(log.id, AttendanceStatus.ABSENT)
@@ -835,6 +850,8 @@ fun SubjectDetailScreen(
                                         selected = normalizedStatus == AttendanceStatus.CANCELLED,
                                         fill = ext.cancelledFill,
                                         content = ext.cancelledContent,
+                                        selectedBg = ext.cancelledSelected,
+                                        selectedFg = Color.White,
                                         onClick = {
                                             haptics.forAttendanceStatus(AttendanceStatus.CANCELLED)
                                             onUpdateLogStatus(log.id, AttendanceStatus.CANCELLED)
@@ -845,12 +862,11 @@ fun SubjectDetailScreen(
                                             .testTag("edit_log_cancelled_${log.id}")
                                     )
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = cs.errorContainer.copy(alpha = 0.35f),
-                                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = cs.errorContainer.copy(alpha = 0.65f),
                                         modifier = Modifier
                                             .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable {
                                                 haptics.reject()
                                                 onDeleteLog(log.id)
@@ -881,27 +897,50 @@ fun SubjectDetailScreen(
 private fun InlineLogActionChip(
     label: String,
     selected: Boolean,
-    fill: androidx.compose.ui.graphics.Color,
-    content: androidx.compose.ui.graphics.Color,
+    fill: Color,
+    content: Color,
+    selectedBg: Color,
+    selectedFg: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pillRadius by animateDpAsState(
+        targetValue = if (selected) 18.dp else 14.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "auditPillRadius"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (selected) selectedBg else fill.copy(alpha = 0.65f),
+        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+        label = "auditPillBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) selectedFg else content,
+        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+        label = "auditPillFg"
+    )
+    val shape = RoundedCornerShape(pillRadius.coerceAtLeast(0.dp))
+
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) fill else fill.copy(alpha = 0.45f),
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) content else content.copy(alpha = 0.35f)),
+        shape = shape,
+        color = bg,
+        shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .clickable(onClick = onClick)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 13.sp
                 ),
-                color = content,
+                color = fg,
                 maxLines = 1,
                 softWrap = false
             )

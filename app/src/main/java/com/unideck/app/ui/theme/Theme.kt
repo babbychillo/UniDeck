@@ -16,9 +16,11 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -46,90 +48,255 @@ val UniDeckCutShapes = Shapes(
 @Suppress("UNUSED_PARAMETER")
 fun buildUniDeckShapes(cutCorners: Boolean = false): Shapes = UniDeckRoundedShapes
 
-/**
- * Adjusts primary & tertiary chroma/hue based on Material 3 Palette Style:
- * - TonalSpot (default balanced harmony)
- * - Vibrant (higher saturation + energetic tertiary shift)
- * - Expressive (bold complementary hue rotation)
- */
-private fun adjustForPaletteStyle(base: Color, paletteStyle: String, isDark: Boolean): Pair<Color, Color> {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(base.toArgb(), hsv)
-    val primaryHsv = hsv.clone()
-    val tertiaryHsv = hsv.clone()
 
-    when (paletteStyle) {
-        "Vibrant" -> {
-            primaryHsv[1] = (primaryHsv[1] * 1.18f).coerceIn(0.45f, 0.96f)
-            tertiaryHsv[0] = (tertiaryHsv[0] + 54f) % 360f
-            tertiaryHsv[1] = (tertiaryHsv[1] * 1.10f).coerceIn(0.42f, 0.92f)
+/**
+ * Boosts/clamps accent chroma in HSV space so low-saturation or dull wallpapers never produce
+ * muddy or grey Material You accents, while preserving the wallpaper's hue when chromatic.
+ */
+fun boostAccentChroma(
+    color: Color,
+    isDark: Boolean,
+    minSaturation: Float = if (isDark) 0.56f else 0.58f,
+    maxSaturation: Float = 0.94f,
+    fallbackHue: Float = 212f
+): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    if (hsv[1] < 0.14f) {
+        // Near-achromatic / grey wallpaper accent -> rescue to crisp electric cobalt hue
+        hsv[0] = fallbackHue
+        hsv[1] = minSaturation.coerceAtLeast(0.68f)
+    } else {
+        hsv[1] = (hsv[1] * 1.24f).coerceIn(minSaturation, maxSaturation)
+    }
+    hsv[2] = if (isDark) {
+        hsv[2].coerceIn(0.86f, 0.99f)
+    } else {
+        hsv[2].coerceIn(0.50f, 0.74f)
+    }
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private fun contrastingOnAccent(accent: Color): Color =
+    if (accent.luminance() > 0.42f) Color(0xFF041322) else Color.White
+
+private fun buildChromaticDarkContainer(accent: Color, weight: Float = 0.30f): Color =
+    lerp(Color(0xFF060B12), accent, weight)
+
+/**
+ * Applies chroma clamping/boosting to an Android 12+ Wallpaper Dynamic ColorScheme so accents stay
+ * punchy and legible while preserving true #000000 AMOLED backgrounds when pitchBlack is enabled.
+ */
+fun boostDynamicColorScheme(
+    base: ColorScheme,
+    useDark: Boolean,
+    pitchBlack: Boolean,
+    pureTheme: Boolean
+): ColorScheme {
+    val primary = boostAccentChroma(base.primary, isDark = useDark, fallbackHue = 212f)
+    val secondary = boostAccentChroma(base.secondary, isDark = useDark, fallbackHue = 198f)
+    val tertiary = boostAccentChroma(base.tertiary, isDark = useDark, fallbackHue = 236f)
+
+    return if (useDark) {
+        val bg = if (pitchBlack) PitchBlackBackground else lerp(StandardDarkBackground, primary, 0.05f)
+        val surfaceLow = if (pitchBlack) PitchBlackCard else lerp(StandardDarkCard, primary, 0.08f)
+        val surfaceContainer = lerp(surfaceLow, primary, if (pitchBlack) 0.06f else 0.08f)
+        val surfaceHigh = lerp(surfaceLow, primary, if (pitchBlack) 0.11f else 0.13f)
+        val surfaceHighest = lerp(surfaceLow, primary, if (pitchBlack) 0.17f else 0.19f)
+        val outline = lerp(if (pitchBlack) PitchBlackBorder else StandardDarkBorder, primary, 0.28f)
+
+        base.copy(
+            primary = primary,
+            onPrimary = contrastingOnAccent(primary),
+            primaryContainer = buildChromaticDarkContainer(primary, 0.30f),
+            onPrimaryContainer = lerp(primary, Color.White, 0.80f),
+            secondary = secondary,
+            onSecondary = contrastingOnAccent(secondary),
+            secondaryContainer = buildChromaticDarkContainer(secondary, 0.24f),
+            onSecondaryContainer = lerp(secondary, Color.White, 0.82f),
+            tertiary = tertiary,
+            onTertiary = contrastingOnAccent(tertiary),
+            tertiaryContainer = buildChromaticDarkContainer(tertiary, 0.26f),
+            onTertiaryContainer = lerp(tertiary, Color.White, 0.82f),
+            background = bg,
+            onBackground = Color(0xFFF3F7FF),
+            surface = bg,
+            onSurface = Color(0xFFF3F7FF),
+            surfaceVariant = surfaceContainer,
+            onSurfaceVariant = lerp(Color(0xFFA6B4CC), primary, 0.16f),
+            surfaceContainerLowest = bg,
+            surfaceContainerLow = surfaceLow,
+            surfaceContainer = surfaceContainer,
+            surfaceContainerHigh = surfaceHigh,
+            surfaceContainerHighest = surfaceHighest,
+            outline = outline,
+            outlineVariant = outline.copy(alpha = 0.72f),
+            error = DangerCoral,
+            onError = Color(0xFF2B060D),
+            errorContainer = Color(0xFF420D1A),
+            onErrorContainer = Color(0xFFFFB2C0)
+        )
+    } else {
+        val bg = if (pureTheme) PureWhiteBackground else lerp(Color(0xFFF9FAFD), primary, 0.03f)
+        val surfaceLow = if (pureTheme) PureWhiteCard else lerp(Color(0xFFF1F4FA), primary, 0.045f)
+        base.copy(
+            primary = primary,
+            onPrimary = Color.White,
+            primaryContainer = lerp(Color.White, primary, 0.20f),
+            onPrimaryContainer = lerp(primary, Color.Black, 0.45f),
+            secondary = secondary,
+            onSecondary = Color.White,
+            secondaryContainer = lerp(Color.White, secondary, 0.16f),
+            onSecondaryContainer = lerp(secondary, Color.Black, 0.48f),
+            tertiary = tertiary,
+            onTertiary = Color.White,
+            tertiaryContainer = lerp(Color.White, tertiary, 0.18f),
+            onTertiaryContainer = lerp(tertiary, Color.Black, 0.45f),
+            background = bg,
+            surface = bg,
+            surfaceContainerLowest = PureWhiteBackground,
+            surfaceContainerLow = surfaceLow,
+            error = Color(0xFFE51943),
+            onError = Color.White,
+            errorContainer = Color(0xFFFFDCE3),
+            onErrorContainer = Color(0xFF8C0924)
+        )
+    }
+}
+
+private data class PaletteAccentTriplet(
+    val primary: Color,
+    val secondary: Color,
+    val tertiary: Color
+)
+
+/**
+ * Tunes primary, secondary, and tertiary chroma/hue based on Material 3 Palette Style:
+ * - Vibrant (default): High-chroma punchy curated tones
+ * - TonalSpot: Balanced Material You harmony
+ * - Expressive: Bold complementary hue shift
+ */
+private fun resolveStyledAccents(
+    palette: UniDeckPalette,
+    paletteStyle: String,
+    isDark: Boolean
+): PaletteAccentTriplet {
+    if (isDark) {
+        return when (paletteStyle) {
+            "Expressive" -> {
+                val hsvP = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.darkPrimary.toArgb(), it) }
+                val hsvT = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.darkTertiary.toArgb(), it) }
+                hsvP[0] = (hsvP[0] + 14f) % 360f
+                hsvP[1] = (hsvP[1] * 1.08f).coerceIn(0.62f, 0.96f)
+                hsvT[0] = (hsvP[0] + 108f) % 360f
+                hsvT[1] = (hsvT[1] * 1.05f).coerceIn(0.58f, 0.94f)
+                hsvT[2] = hsvT[2].coerceIn(0.86f, 0.98f)
+                PaletteAccentTriplet(
+                    primary = Color(android.graphics.Color.HSVToColor(hsvP)),
+                    secondary = palette.darkSecondary,
+                    tertiary = Color(android.graphics.Color.HSVToColor(hsvT))
+                )
+            }
+            "TonalSpot" -> PaletteAccentTriplet(
+                primary = lerp(palette.darkPrimary, Color(0xFFE2E8F0), 0.08f),
+                secondary = lerp(palette.darkSecondary, Color(0xFFD8E4F2), 0.14f),
+                tertiary = lerp(palette.darkTertiary, Color(0xFFE2E8F0), 0.10f)
+            )
+            else -> { // Vibrant (Default)
+                PaletteAccentTriplet(
+                    primary = palette.darkPrimary,
+                    secondary = palette.darkSecondary,
+                    tertiary = palette.darkTertiary
+                )
+            }
         }
-        "Expressive" -> {
-            primaryHsv[0] = (primaryHsv[0] + 18f) % 360f
-            primaryHsv[1] = (primaryHsv[1] * 1.08f).coerceIn(0.38f, 0.90f)
-            tertiaryHsv[0] = (hsv[0] + 115f) % 360f
-            tertiaryHsv[1] = (hsv[1] * 0.95f).coerceIn(0.36f, 0.85f)
-        }
-        else -> { // TonalSpot
-            tertiaryHsv[0] = (tertiaryHsv[0] + 42f) % 360f
-            tertiaryHsv[1] = (tertiaryHsv[1] * 0.85f).coerceIn(0.28f, 0.72f)
+    } else {
+        return when (paletteStyle) {
+            "Expressive" -> {
+                val pHsv = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.lightPrimary.toArgb(), it) }
+                val sHsv = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.lightSecondary.toArgb(), it) }
+                val tHsv = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.lightTertiary.toArgb(), it) }
+                pHsv[0] = (pHsv[0] + 14f) % 360f
+                tHsv[0] = (pHsv[0] + 108f) % 360f
+                sHsv[2] = sHsv[2].coerceIn(0.48f, 0.72f)
+                tHsv[2] = tHsv[2].coerceIn(0.48f, 0.72f)
+                PaletteAccentTriplet(
+                    primary = Color(android.graphics.Color.HSVToColor(pHsv)),
+                    secondary = Color(android.graphics.Color.HSVToColor(sHsv)),
+                    tertiary = Color(android.graphics.Color.HSVToColor(tHsv))
+                )
+            }
+            "TonalSpot" -> PaletteAccentTriplet(
+                primary = lerp(palette.lightPrimary, Color(0xFF334155), 0.10f),
+                secondary = lerp(palette.lightSecondary, Color(0xFF334155), 0.14f),
+                tertiary = lerp(palette.lightTertiary, Color(0xFF334155), 0.12f)
+            )
+            else -> PaletteAccentTriplet(
+                primary = palette.lightPrimary,
+                secondary = palette.lightSecondary,
+                tertiary = palette.lightTertiary
+            )
         }
     }
-    tertiaryHsv[2] = if (isDark) 0.88f else 0.44f
-    return Color(android.graphics.Color.HSVToColor(primaryHsv)) to
-        Color(android.graphics.Color.HSVToColor(tertiaryHsv))
 }
 
 /**
- * Generates an authentic Google Material You Dark ColorScheme:
- * - When pureTheme == false (Default): Deep seed-tinted charcoal surfaces (tone ~6..17)
- * - When pureTheme == true: True #000000 AMOLED pitch-black canvas with subtle tinted elevation
+ * Generates a punchy, high-contrast Material 3 Expressive Dark ColorScheme:
+ * - When pureTheme == false (Default): Rich seed-tinted dark surfaces suitable for LCD & OLED displays
+ * - When pureTheme == true (Opt-in): True #000000 AMOLED pitch-black canvas with elevated dark cards
  */
 fun buildDarkScheme(
     palette: UniDeckPalette,
     pureTheme: Boolean,
-    paletteStyle: String = "TonalSpot"
+    paletteStyle: String = "Vibrant"
 ): ColorScheme {
-    val (primary, tertiary) = adjustForPaletteStyle(palette.darkPrimary, paletteStyle, isDark = true)
+    val accents = resolveStyledAccents(palette, paletteStyle, isDark = true)
+    val primary = accents.primary
+    val secondary = accents.secondary
+    val tertiary = accents.tertiary
 
-    val bg = if (pureTheme) PitchBlackBackground else lerp(Color(0xFF0E1014), primary, 0.065f)
-    val surfaceLow = if (pureTheme) PitchBlackCard else lerp(Color(0xFF14171D), primary, 0.095f)
-    val surfaceContainer = lerp(surfaceLow, primary, if (pureTheme) 0.045f else 0.065f)
-    val surfaceContainerHigh = lerp(surfaceLow, primary, if (pureTheme) 0.085f else 0.115f)
-    val surfaceContainerHighest = lerp(surfaceLow, primary, if (pureTheme) 0.13f else 0.165f)
+    val bg = if (pureTheme) PitchBlackBackground else lerp(StandardDarkBackground, primary, 0.055f)
+    val surfaceLow = if (pureTheme) PitchBlackCard else lerp(StandardDarkCard, primary, 0.085f)
+    val surfaceContainer = lerp(surfaceLow, primary, if (pureTheme) 0.055f else 0.075f)
+    val surfaceContainerHigh = lerp(surfaceLow, primary, if (pureTheme) 0.105f else 0.125f)
+    val surfaceContainerHighest = lerp(surfaceLow, primary, if (pureTheme) 0.16f else 0.185f)
 
-    val primaryContainer = lerp(bg, primary, 0.28f)
-    val secondary = lerp(primary, Color(0xFFD8DEE9), 0.36f)
-    val secondaryContainer = lerp(surfaceLow, primary, 0.20f)
-    val tertiaryContainer = lerp(bg, tertiary, 0.26f)
-    val outline = if (pureTheme) PitchBlackBorder else lerp(StandardDarkBorder, primary, 0.14f)
+    val primaryContainer = if (paletteStyle == "Vibrant") {
+        palette.darkContainer
+    } else {
+        lerp(palette.darkContainer, buildChromaticDarkContainer(primary, 0.30f), 0.5f)
+    }
+    val secondaryContainer = buildChromaticDarkContainer(secondary, 0.24f)
+    val tertiaryContainer = buildChromaticDarkContainer(tertiary, 0.26f)
+    val outline = lerp(if (pureTheme) PitchBlackBorder else StandardDarkBorder, primary, 0.34f)
+    val outlineVariant = lerp(if (pureTheme) PitchBlackBorder else StandardDarkBorder, primary, 0.18f)
 
     return darkColorScheme(
         primary = primary,
         onPrimary = palette.onDarkPrimary,
         primaryContainer = primaryContainer,
-        onPrimaryContainer = lerp(primary, Color.White, 0.82f),
+        onPrimaryContainer = lerp(primary, Color.White, 0.80f),
         secondary = secondary,
-        onSecondary = Color(0xFF141821),
+        onSecondary = contrastingOnAccent(secondary),
         secondaryContainer = secondaryContainer,
-        onSecondaryContainer = lerp(primary, Color.White, 0.86f),
+        onSecondaryContainer = lerp(secondary, Color.White, 0.84f),
         tertiary = tertiary,
-        onTertiary = Color(0xFF111A1E),
+        onTertiary = contrastingOnAccent(tertiary),
         tertiaryContainer = tertiaryContainer,
         onTertiaryContainer = lerp(tertiary, Color.White, 0.84f),
         background = bg,
-        onBackground = Color(0xFFF2F4FA),
+        onBackground = Color(0xFFF3F8FF),
         surface = bg,
-        onSurface = Color(0xFFF2F4FA),
+        onSurface = Color(0xFFF3F8FF),
         surfaceVariant = surfaceContainer,
-        onSurfaceVariant = lerp(Color(0xFFA2AABF), primary, 0.12f),
+        onSurfaceVariant = lerp(Color(0xFFA2B3CA), primary, 0.14f),
         surfaceContainerLowest = bg,
         surfaceContainerLow = surfaceLow,
         surfaceContainer = surfaceContainer,
         surfaceContainerHigh = surfaceContainerHigh,
         surfaceContainerHighest = surfaceContainerHighest,
         outline = outline,
-        outlineVariant = outline.copy(alpha = 0.65f),
+        outlineVariant = outlineVariant,
         error = DangerCoral,
         onError = Color(0xFF2B060D),
         errorContainer = Color(0xFF420D1A),
@@ -138,53 +305,55 @@ fun buildDarkScheme(
 }
 
 /**
- * Generates an authentic Google Material You Light ColorScheme:
- * - Soft seed-tinted canvas (tone ~98) with clean tonal elevation steps
+ * Generates a vibrant, high-contrast Material 3 Expressive Light ColorScheme
+ * with tinted tonal containers and crisp surface separation.
  */
 fun buildLightScheme(
     palette: UniDeckPalette,
     pureTheme: Boolean,
-    paletteStyle: String = "TonalSpot"
+    paletteStyle: String = "Vibrant"
 ): ColorScheme {
-    val (primary, tertiary) = adjustForPaletteStyle(palette.lightPrimary, paletteStyle, isDark = false)
+    val accents = resolveStyledAccents(palette, paletteStyle, isDark = false)
+    val primary = accents.primary
+    val secondary = accents.secondary
+    val tertiary = accents.tertiary
 
-    val bg = if (pureTheme) PureWhiteBackground else lerp(Color(0xFFFAF9FD), primary, 0.032f)
-    val surfaceLow = if (pureTheme) PureWhiteCard else lerp(Color(0xFFF3F2F8), primary, 0.048f)
-    val surfaceContainer = lerp(surfaceLow, primary, 0.038f)
-    val surfaceContainerHigh = lerp(surfaceLow, primary, 0.072f)
-    val surfaceContainerHighest = lerp(surfaceLow, primary, 0.11f)
+    val bg = if (pureTheme) PureWhiteBackground else lerp(Color(0xFFF9F8FE), primary, 0.042f)
+    val surfaceLow = if (pureTheme) PureWhiteCard else lerp(Color(0xFFF2F1FA), primary, 0.062f)
+    val surfaceContainer = lerp(surfaceLow, primary, 0.048f)
+    val surfaceContainerHigh = lerp(surfaceLow, primary, 0.095f)
+    val surfaceContainerHighest = lerp(surfaceLow, primary, 0.145f)
 
-    val primaryContainer = lerp(Color.White, primary, 0.18f)
-    val secondary = lerp(primary, Color(0xFF2B3142), 0.35f)
-    val secondaryContainer = lerp(Color.White, primary, 0.13f)
-    val tertiaryContainer = lerp(Color.White, tertiary, 0.18f)
+    val primaryContainer = lerp(Color.White, primary, 0.24f)
+    val secondaryContainer = lerp(Color.White, secondary, 0.20f)
+    val tertiaryContainer = lerp(Color.White, tertiary, 0.22f)
 
     return lightColorScheme(
         primary = primary,
         onPrimary = Color.White,
         primaryContainer = primaryContainer,
-        onPrimaryContainer = lerp(primary, Color.Black, 0.45f),
+        onPrimaryContainer = lerp(primary, Color.Black, 0.50f),
         secondary = secondary,
         onSecondary = Color.White,
         secondaryContainer = secondaryContainer,
-        onSecondaryContainer = lerp(primary, Color.Black, 0.52f),
+        onSecondaryContainer = lerp(secondary, Color.Black, 0.52f),
         tertiary = tertiary,
         onTertiary = Color.White,
         tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = lerp(tertiary, Color.Black, 0.45f),
+        onTertiaryContainer = lerp(tertiary, Color.Black, 0.48f),
         background = bg,
-        onBackground = Color(0xFF12141D),
+        onBackground = Color(0xFF11131C),
         surface = bg,
-        onSurface = Color(0xFF12141D),
+        onSurface = Color(0xFF11131C),
         surfaceVariant = surfaceContainer,
-        onSurfaceVariant = lerp(Color(0xFF535B70), primary, 0.10f),
+        onSurfaceVariant = lerp(Color(0xFF4D556A), primary, 0.12f),
         surfaceContainerLowest = PureWhiteBackground,
         surfaceContainerLow = surfaceLow,
         surfaceContainer = surfaceContainer,
         surfaceContainerHigh = surfaceContainerHigh,
         surfaceContainerHighest = surfaceContainerHighest,
-        outline = lerp(LightBorder, primary, 0.14f),
-        outlineVariant = LightBorder.copy(alpha = 0.7f),
+        outline = lerp(LightBorder, primary, 0.18f),
+        outlineVariant = LightBorder.copy(alpha = 0.75f),
         error = Color(0xFFE51943),
         onError = Color.White,
         errorContainer = Color(0xFFFFDCE3),
@@ -194,7 +363,6 @@ fun buildLightScheme(
 
 /**
  * Resolves the exact Material 3 ColorScheme for the active preferences and dark-mode state.
- * Shared between MainActivity startup window coloring and UniDeckTheme to prevent cold-start color flashes.
  */
 fun resolveUniDeckColorScheme(
     context: Context,
@@ -208,39 +376,12 @@ fun resolveUniDeckColorScheme(
     return when {
         preferences.dynamicMonetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val base = if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            val vibrantBase = if (useDark) {
-                base.copy(
-                    error = DangerCoral,
-                    onError = Color(0xFF2B060D),
-                    errorContainer = Color(0xFF420D1A),
-                    onErrorContainer = Color(0xFFFFB2C0)
-                )
-            } else {
-                base.copy(
-                    error = Color(0xFFE51943),
-                    onError = Color.White,
-                    errorContainer = Color(0xFFFFDCE3),
-                    onErrorContainer = Color(0xFF8C0924)
-                )
-            }
-            when {
-                pitchBlack -> vibrantBase.copy(
-                    background = PitchBlackBackground,
-                    surface = PitchBlackBackground,
-                    surfaceContainerLowest = PitchBlackBackground,
-                    surfaceContainerLow = PitchBlackCard,
-                    surfaceContainer = lerp(PitchBlackCard, vibrantBase.primary, 0.055f),
-                    surfaceContainerHigh = lerp(PitchBlackCard, vibrantBase.primary, 0.095f),
-                    surfaceContainerHighest = lerp(PitchBlackCard, vibrantBase.primary, 0.14f)
-                )
-                !useDark && pureTheme -> vibrantBase.copy(
-                    background = PureWhiteBackground,
-                    surface = PureWhiteBackground,
-                    surfaceContainerLowest = PureWhiteBackground,
-                    surfaceContainerLow = lerp(PureWhiteCard, vibrantBase.primary, 0.03f)
-                )
-                else -> vibrantBase
-            }
+            boostDynamicColorScheme(
+                base = base,
+                useDark = useDark,
+                pitchBlack = pitchBlack,
+                pureTheme = pureTheme
+            )
         }
         useDark -> buildDarkScheme(palette, pureTheme, preferences.paletteStyle)
         else -> buildLightScheme(palette, pureTheme, preferences.paletteStyle)
@@ -261,7 +402,7 @@ fun UniDeckTheme(
     }
     val pitchBlack = useDark && preferences.pitchBlackEnabled
     val context = LocalContext.current
-    val colorScheme = androidx.compose.runtime.remember(
+    val colorScheme = remember(
         context,
         preferences.themeMode,
         preferences.pitchBlackEnabled,
@@ -273,20 +414,31 @@ fun UniDeckTheme(
         resolveUniDeckColorScheme(context, preferences, useDark)
     }
 
-    val extendedColors = androidx.compose.runtime.remember(colorScheme.surfaceContainerLow, colorScheme.primary, useDark, pitchBlack) {
+    val extendedColors = remember(
+        colorScheme.surfaceContainerLow,
+        colorScheme.primary,
+        colorScheme.outlineVariant,
+        useDark,
+        pitchBlack
+    ) {
         if (useDark) {
-            darkExtendedColors(colorScheme.surfaceContainerLow, pitchBlack)
+            darkExtendedColors(
+                surfaceContainerLow = colorScheme.surfaceContainerLow,
+                pitchBlack = pitchBlack,
+                borderOverride = colorScheme.outlineVariant
+            )
         } else {
             lightExtendedColors(colorScheme.surfaceContainerLow, colorScheme.primary)
         }
     }
 
     val view = LocalView.current
+    val targetBgArgb = colorScheme.background.toArgb()
     if (!view.isInEditMode) {
-        SideEffect {
+        LaunchedEffect(view, targetBgArgb, useDark) {
             runCatching {
-                val window = (view.context as? Activity)?.window ?: return@SideEffect
-                window.setBackgroundDrawable(ColorDrawable(colorScheme.background.toArgb()))
+                val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+                window.setBackgroundDrawable(ColorDrawable(targetBgArgb))
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = !useDark
                     isAppearanceLightNavigationBars = !useDark

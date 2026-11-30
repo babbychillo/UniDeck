@@ -2,9 +2,14 @@ package com.unideck.app.ui
 
 import android.content.ClipData
 import android.content.Intent
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,10 +49,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -91,9 +98,11 @@ import androidx.navigation.toRoute
 import com.unideck.app.backup.BackupManager
 import com.unideck.app.backup.PendingBackupImport
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.ExpressiveFloatingNavBar
 import com.unideck.app.ui.components.ExpressiveNavTab
+import com.unideck.app.ui.components.ExpressiveNavigationRail
 import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.SemesterEditorDialog
 import com.unideck.app.ui.components.UniDeckWordmark
@@ -110,6 +119,7 @@ import com.unideck.app.ui.screens.ScoresScreen
 import com.unideck.app.ui.screens.SettingsScreen
 import com.unideck.app.ui.screens.SubjectDetailScreen
 import com.unideck.app.ui.screens.TimetableScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -146,11 +156,11 @@ private data object BackupSettingsRoute
 
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UniDeckApp(
     viewModel: UniDeckViewModel,
-    onFirstContentFrameRendered: () -> Unit = {}
+    initialPreferences: UserPreferences = UserPreferences()
 ) {
     val splashState by viewModel.splashState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -161,7 +171,8 @@ fun UniDeckApp(
         }
     }
 
-    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val livePreferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val preferences = if (splashState.isThemePreferencesLoaded) livePreferences else initialPreferences
     val semesters by viewModel.semesters.collectAsStateWithLifecycle()
     val activeSemester by viewModel.activeSemester.collectAsStateWithLifecycle()
     val activeCourses by viewModel.activeCourses.collectAsStateWithLifecycle()
@@ -216,6 +227,7 @@ fun UniDeckApp(
                     actionLabel = event.actionLabel,
                     withDismissAction = event.actionLabel == null,
                     duration = when {
+                        event.preferShortDuration -> SnackbarDuration.Short
                         event.durationMs != null -> SnackbarDuration.Indefinite
                         event.actionLabel != null -> SnackbarDuration.Long
                         else -> SnackbarDuration.Short
@@ -469,76 +481,92 @@ fun UniDeckApp(
         )
     }
 
-    val showOnboarding = splashState.isReady && (!preferences.hasCompletedOnboarding || isReplayingTutorial)
+    val showOnboarding = !preferences.hasCompletedOnboarding || isReplayingTutorial
 
+    // Defer WorkManager, reminders, birthday alarm, and widget refreshes until initial data is ready and first frame renders.
     LaunchedEffect(splashState.isReady) {
         if (splashState.isReady) {
-            // Wait two frames so the initial Home / Onboarding tree is measured and drawn
-            // cleanly underneath the Material You loader before the overlay fades out.
             withFrameNanos { }
-            withFrameNanos { }
-            onFirstContentFrameRendered()
+            viewModel.scheduleDeferredBackgroundWork()
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (showOnboarding) {
+        if (!splashState.isReady) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .testTag("expressive_loading_indicator"),
+                contentAlignment = Alignment.Center
+            ) {
+                LoadingIndicator(modifier = Modifier.size(48.dp))
+            }
+        } else if (showOnboarding) {
             // Completely decoupled from main NavHost/tabs: zero recomposition or memory overhead once dismissed
             OnboardingScreen(
                 preferences = preferences,
+                initialSemester = activeSemester,
                 isReplay = isReplayingTutorial,
-                onSelectCompanion = viewModel::setEmptyStateCompanion,
                 onSaveProfile = { name, month, day ->
                     viewModel.saveUserProfile(name, month, day, showConfirmation = false)
                 },
+                onConfigureInitialSemester = viewModel::configureInitialSemester,
                 onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
                 onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
-                onFinish = { openNewSemester ->
+                onImportBackup = {
+                    importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
+                },
+                onFinish = {
                     isReplayingTutorial = false
                     if (!preferences.hasCompletedOnboarding) {
                         viewModel.completeOnboarding()
                     }
-                    if (openNewSemester) {
-                        showNewSemesterDialog = true
-                    }
                 }
             )
-        } else if (splashState.isReady) {
+        } else {
             NavHost(
                 navController = navController,
                 startDestination = HomeRoute,
-            enterTransition = {
-                slideInHorizontally(
-                    initialOffsetX = { (it * 0.18f).toInt() },
-                    animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(durationMillis = 220))
-            },
-            exitTransition = {
-                slideOutHorizontally(
-                    targetOffsetX = { -(it * 0.12f).toInt() },
-                    animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(durationMillis = 180))
-            },
-            popEnterTransition = {
-                slideInHorizontally(
-                    initialOffsetX = { -(it * 0.18f).toInt() },
-                    animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(durationMillis = 220))
-            },
-            popExitTransition = {
-                slideOutHorizontally(
-                    targetOffsetX = { (it * 0.18f).toInt() },
-                    animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(durationMillis = 200))
-            }
-        ) {
+                enterTransition = {
+                    slideInHorizontally(
+                        initialOffsetX = { (it * 0.10f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 210, delayMillis = 90))
+                },
+                exitTransition = {
+                    slideOutHorizontally(
+                        targetOffsetX = { -(it * 0.10f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 90))
+                },
+                popEnterTransition = {
+                    slideInHorizontally(
+                        initialOffsetX = { -(it * 0.10f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 210, delayMillis = 90))
+                },
+                popExitTransition = {
+                    slideOutHorizontally(
+                        targetOffsetX = { (it * 0.10f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 90))
+                }
+            ) {
             composable<HomeRoute> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideScreen = maxWidth >= 600.dp
 
                     Scaffold(
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.padding(
+                                    bottom = if (selectedTabIndex == 1 || isWideScreen) 8.dp else 76.dp
+                                )
+                            )
+                        },
                         topBar = {
                             TopAppBar(
                                 title = { UniDeckWordmark() },
@@ -661,30 +689,11 @@ fun UniDeckApp(
                                 .padding(innerPadding)
                         ) {
                             if (isWideScreen) {
-                                NavigationRail(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    modifier = Modifier.fillMaxHeight()
-                                ) {
-                                    tabs.forEachIndexed { idx, item ->
-                                        val selected = selectedTabIndex == idx
-                                        NavigationRailItem(
-                                            selected = selected,
-                                            onClick = {
-                                                haptics.tick()
-                                                selectedTabIndex = idx
-                                            },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                                    contentDescription = item.label
-                                                )
-                                            },
-                                            label = { Text(item.label) },
-                                            alwaysShowLabel = false,
-                                            modifier = Modifier.testTag(item.testTag)
-                                        )
-                                    }
-                                }
+                                ExpressiveNavigationRail(
+                                    tabs = tabs,
+                                    selectedIndex = selectedTabIndex,
+                                    onSelect = { selectedTabIndex = it }
+                                )
                             }
 
                             Box(
@@ -703,23 +712,14 @@ fun UniDeckApp(
                                         )
                                     }
 
-                                    // Keep all 3 root tabs composed and laid out in a Box, toggling visibility
-                                    // strictly via graphicsLayer alpha + zIndex for 0ms instant tab switching
-                                    // with zero blank frames and full LazyListState preservation.
-                                    // Pre-warm the 2 off-screen tabs on subsequent frames so the initial Home
-                                    // frame stays featherweight while still being fully ready before fade-in.
-                                    var prewarmScoresTab by remember { mutableStateOf(selectedTabIndex == 1) }
-                                    var prewarmTimetableTab by remember { mutableStateOf(selectedTabIndex == 2) }
+                                    // Lazy-mount off-screen root tabs on first visit and keep them alive afterward
+                                    // for 0ms instant tab switching without loading all 3 tabs on Frame 1.
+                                    var prewarmScoresTab by rememberSaveable { mutableStateOf(selectedTabIndex == 1) }
+                                    var prewarmTimetableTab by rememberSaveable { mutableStateOf(selectedTabIndex == 2) }
 
                                     LaunchedEffect(selectedTabIndex) {
                                         if (selectedTabIndex == 1) prewarmScoresTab = true
                                         if (selectedTabIndex == 2) prewarmTimetableTab = true
-                                    }
-                                    LaunchedEffect(Unit) {
-                                        withFrameNanos { }
-                                        prewarmScoresTab = true
-                                        withFrameNanos { }
-                                        prewarmTimetableTab = true
                                     }
 
                                     Box(
@@ -830,33 +830,35 @@ fun UniDeckApp(
             }
 
             composable<GradesRoute> {
-                Scaffold(
-                    snackbarHost = { SnackbarHost(snackbarHostState) }
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        GradesScreen(
-                            semesters = semesters,
-                            activeSemester = activeSemester,
-                            activeCourses = activeCourses,
-                            allCourses = allCourses,
-                            allLogs = allLogs,
-                            preferences = preferences,
-                            whatIfGrades = whatIfGrades,
-                            isReadOnly = isActiveSemesterLocked,
-                            onSetWhatIfGrade = viewModel::setWhatIfGrade,
-                            onResetWhatIf = viewModel::resetWhatIf,
-                            onSwitchSemester = viewModel::switchSemester,
-                            onOpenAddCourse = { showAddCourseDialog = true },
-                            onBack = safeNavigateBack,
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    Scaffold(
+                        snackbarHost = { SnackbarHost(snackbarHostState) }
+                    ) { innerPadding ->
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .widthIn(max = 720.dp)
-                        )
+                                .padding(innerPadding),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            GradesScreen(
+                                semesters = semesters,
+                                activeSemester = activeSemester,
+                                activeCourses = activeCourses,
+                                allCourses = allCourses,
+                                allLogs = allLogs,
+                                preferences = preferences,
+                                whatIfGrades = whatIfGrades,
+                                isReadOnly = isActiveSemesterLocked,
+                                onSetWhatIfGrade = viewModel::setWhatIfGrade,
+                                onResetWhatIf = viewModel::resetWhatIf,
+                                onSwitchSemester = viewModel::switchSemester,
+                                onOpenAddCourse = { showAddCourseDialog = true },
+                                onBack = safeNavigateBack,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .widthIn(max = 720.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -869,171 +871,239 @@ fun UniDeckApp(
                     val semId = parentSemester?.id
                     if (semId == null) emptyList() else allExamDates.filter { it.semesterId == semId }
                 }
-                SubjectDetailScreen(
-                    course = course,
-                    semester = parentSemester,
-                    schedules = activeSchedules,
-                    logs = allLogs,
-                    examDates = courseExamDates,
-                    preferences = preferences,
-                    snackbarHostState = snackbarHostState,
-                    isReadOnly = isActiveSemesterLocked,
-                    onUnlockArchived = viewModel::unlockActiveArchivedSemester,
-                    onBack = safeNavigateBack,
-                    onEditCourse = { editingCourse = it },
-                    onOpenAnalytics = { cid ->
-                        navController.navigate(AttendanceAnalyticsRoute(cid)) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onLogManualAttendance = { c, status, comp ->
-                        viewModel.logManualAttendance(c, status, comp)
-                    },
-                    onUpdateLogStatus = viewModel::updateAttendanceLogStatus,
-                    onDeleteLog = viewModel::deleteAttendanceLog
-                )
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    SubjectDetailScreen(
+                        course = course,
+                        semester = parentSemester,
+                        schedules = activeSchedules,
+                        logs = allLogs,
+                        examDates = courseExamDates,
+                        preferences = preferences,
+                        snackbarHostState = snackbarHostState,
+                        isReadOnly = isActiveSemesterLocked,
+                        onUnlockArchived = viewModel::unlockActiveArchivedSemester,
+                        onBack = safeNavigateBack,
+                        onEditCourse = { editingCourse = it },
+                        onOpenAnalytics = { cid ->
+                            navController.navigate(AttendanceAnalyticsRoute(cid)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onLogManualAttendance = { c, status, comp ->
+                            viewModel.logManualAttendance(c, status, comp)
+                        },
+                        onUpdateLogStatus = viewModel::updateAttendanceLogStatus,
+                        onDeleteLog = viewModel::deleteAttendanceLog
+                    )
+                }
             }
 
             composable<AttendanceAnalyticsRoute> { entry ->
                 val route = entry.toRoute<AttendanceAnalyticsRoute>()
                 val course = allCourses.firstOrNull { it.id == route.courseId }
-                AttendanceAnalyticsScreen(
-                    course = course,
-                    logs = allLogs,
-                    preferences = preferences,
-                    onBack = safeNavigateBack
-                )
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    AttendanceAnalyticsScreen(
+                        course = course,
+                        logs = allLogs,
+                        preferences = preferences,
+                        onBack = safeNavigateBack
+                    )
+                }
             }
 
             composable<TimetableRoute> {
-                TimetableScreen(
-                    semesterId = activeSemester?.id ?: 0L,
-                    semesterName = activeSemester?.name ?: "Sem 1",
-                    courses = activeCourses,
-                    schedules = activeSchedules,
-                    savedProfessors = savedProfessors,
-                    preferences = preferences,
-                    pdfFile = activeTimetablePdfFile,
-                    pdfVersion = pdfVersion,
-                    isReadOnly = isActiveSemesterLocked,
-                    onUnlockArchived = viewModel::unlockActiveArchivedSemester,
-                    onBack = safeNavigateBack,
-                    onSaveSchedule = viewModel::saveSchedule,
-                    onDeleteSchedule = viewModel::deleteSchedule,
-                    onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
-                    onImportPdf = viewModel::importTimetablePdf,
-                    onRemovePdf = viewModel::removeTimetablePdf
-                )
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    TimetableScreen(
+                        semesterId = activeSemester?.id ?: 0L,
+                        semesterName = activeSemester?.name ?: "Sem 1",
+                        courses = activeCourses,
+                        schedules = activeSchedules,
+                        savedProfessors = savedProfessors,
+                        preferences = preferences,
+                        pdfFile = activeTimetablePdfFile,
+                        pdfVersion = pdfVersion,
+                        isReadOnly = isActiveSemesterLocked,
+                        snackbarHostState = snackbarHostState,
+                        onUnlockArchived = viewModel::unlockActiveArchivedSemester,
+                        onBack = safeNavigateBack,
+                        onSaveSchedule = viewModel::saveSchedule,
+                        onDeleteSchedule = viewModel::deleteSchedule,
+                        onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
+                        onImportPdf = viewModel::importTimetablePdf,
+                        onRemovePdf = viewModel::removeTimetablePdf
+                    )
+                }
             }
 
             composable<SettingsRoute> {
-                SettingsScreen(
-                    preferences = preferences,
-                    onBack = safeNavigateBack,
-                    onOpenAppearance = {
-                        navController.navigate(AppearanceRoute) {
-                            launchSingleTop = true
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    SettingsScreen(
+                        preferences = preferences,
+                        onBack = safeNavigateBack,
+                        onOpenAppearance = {
+                            navController.navigate(AppearanceRoute) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenAcademic = {
+                            navController.navigate(AcademicSettingsRoute) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenReminders = {
+                            navController.navigate(RemindersSettingsRoute) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenBackup = {
+                            navController.navigate(BackupSettingsRoute) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onSaveUserProfile = { name, month, day ->
+                            viewModel.saveUserProfile(name, month, day, showConfirmation = true)
+                        },
+                        onReplayTutorial = {
+                            isReplayingTutorial = true
                         }
-                    },
-                    onOpenAcademic = {
-                        navController.navigate(AcademicSettingsRoute) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenReminders = {
-                        navController.navigate(RemindersSettingsRoute) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenBackup = {
-                        navController.navigate(BackupSettingsRoute) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onSaveUserProfile = { name, month, day ->
-                        viewModel.saveUserProfile(name, month, day, showConfirmation = true)
-                    },
-                    onReplayTutorial = {
-                        isReplayingTutorial = true
-                    }
-                )
+                    )
+                }
             }
 
             composable<AppearanceRoute> {
-                AppearanceScreen(
-                    preferences = preferences,
-                    onBack = safeNavigateBack,
-                    onSetThemeMode = viewModel::setThemeMode,
-                    onSetPitchBlack = viewModel::setPitchBlack,
-                    onSetDynamicMonet = viewModel::setDynamicMonet,
-                    onSetAccentKey = viewModel::setAccentKey,
-                    onSetCutCorners = viewModel::setCutCorners,
-                    onSetPaletteStyle = viewModel::setPaletteStyle,
-                    onSelectAppIcon = viewModel::selectAppIcon,
-                    onSetUseSystemFont = viewModel::setUseSystemFont,
-                    onSetDefaultAttendanceTab = viewModel::setDefaultAttendanceTab,
-                    onSetEmptyStateCompanion = viewModel::setEmptyStateCompanion,
-                    onSetFestiveEffectsEnabled = viewModel::setFestiveEffectsEnabled
-                )
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    AppearanceScreen(
+                        preferences = preferences,
+                        onBack = safeNavigateBack,
+                        onSetThemeMode = viewModel::setThemeMode,
+                        onSetPitchBlack = viewModel::setPitchBlack,
+                        onSetDynamicMonet = viewModel::setDynamicMonet,
+                        onSetAccentKey = viewModel::setAccentKey,
+                        onSetCutCorners = viewModel::setCutCorners,
+                        onSetPaletteStyle = viewModel::setPaletteStyle,
+                        onSelectAppIcon = viewModel::selectAppIcon,
+                        onSetUseSystemFont = viewModel::setUseSystemFont,
+                        onSetDefaultAttendanceTab = viewModel::setDefaultAttendanceTab,
+                        onSetFestiveEffectsEnabled = viewModel::setFestiveEffectsEnabled
+                    )
+                }
             }
 
             composable<AcademicSettingsRoute> {
-                AcademicSettingsScreen(
-                    preferences = preferences,
-                    semesters = semesters,
-                    allExamDates = allExamDates,
-                    onBack = safeNavigateBack,
-                    onSetMinAttendance = viewModel::setMinAttendanceThreshold,
-                    onSetGradeCutoffs = viewModel::setGradeCutoffs,
-                    onAddSemester = viewModel::addSemester,
-                    onUpdateSemester = viewModel::updateSemester,
-                    onSwitchSemester = viewModel::switchSemester,
-                    onToggleSemesterCompleted = viewModel::toggleSemesterCompleted,
-                    onDeleteSemester = viewModel::deleteSemester,
-                    onSaveExamDate = viewModel::saveExamDate,
-                    onDeleteExamDate = viewModel::deleteExamDate
-                )
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    AcademicSettingsScreen(
+                        preferences = preferences,
+                        semesters = semesters,
+                        allExamDates = allExamDates,
+                        onBack = safeNavigateBack,
+                        onSetMinAttendance = viewModel::setMinAttendanceThreshold,
+                        onSetGradeCutoffs = viewModel::setGradeCutoffs,
+                        onAddSemester = viewModel::addSemester,
+                        onUpdateSemester = viewModel::updateSemester,
+                        onSwitchSemester = viewModel::switchSemester,
+                        onToggleSemesterCompleted = viewModel::toggleSemesterCompleted,
+                        onDeleteSemester = viewModel::deleteSemester,
+                        onSaveExamDate = viewModel::saveExamDate,
+                        onDeleteExamDate = viewModel::deleteExamDate
+                    )
+                }
             }
 
             composable<RemindersSettingsRoute> {
-                RemindersSettingsScreen(
-                    preferences = preferences,
-                    onBack = safeNavigateBack,
-                    onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
-                    onSetUse24Hour = viewModel::setUse24HourFormat,
-                    onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled
-                )
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    RemindersSettingsScreen(
+                        preferences = preferences,
+                        onBack = safeNavigateBack,
+                        onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
+                        onSetUse24Hour = viewModel::setUse24HourFormat,
+                        onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled
+                    )
+                }
             }
 
             composable<BackupSettingsRoute> {
-                BackupSettingsScreen(
-                    preferences = preferences,
-                    isBackingUpNow = isBackingUpNow,
-                    activeSemesterName = activeSemester?.name,
-                    isSharingSemester = isSharingSemester,
-                    snackbarHostState = snackbarHostState,
-                    onBack = safeNavigateBack,
-                    onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
-                    onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
-                    onRunAutoBackupNow = viewModel::runAutoBackupNow,
-                    onShareCurrentSemester = viewModel::shareCurrentSemesterTimetable,
-                    onExportUniDeck = {
-                        exportUniDeckLauncher.launch(
-                            BackupManager.manualBackupFileName(extension = BackupManager.EXTENSION_UNIDECK)
-                        )
-                    },
-                    onExportJson = {
-                        exportJsonLauncher.launch(
-                            BackupManager.manualBackupFileName(extension = BackupManager.EXTENSION_JSON)
-                        )
-                    },
-                    onImportBackup = {
-                        importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
-                    }
-                )
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    BackupSettingsScreen(
+                        preferences = preferences,
+                        isBackingUpNow = isBackingUpNow,
+                        activeSemesterName = activeSemester?.name,
+                        isSharingSemester = isSharingSemester,
+                        snackbarHostState = snackbarHostState,
+                        onBack = safeNavigateBack,
+                        onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
+                        onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
+                        onRunAutoBackupNow = viewModel::runAutoBackupNow,
+                        onShareCurrentSemester = viewModel::shareCurrentSemesterTimetable,
+                        onExportUniDeck = {
+                            exportUniDeckLauncher.launch(
+                                BackupManager.manualBackupFileName(extension = BackupManager.EXTENSION_UNIDECK)
+                            )
+                        },
+                        onExportJson = {
+                            exportJsonLauncher.launch(
+                                BackupManager.manualBackupFileName(extension = BackupManager.EXTENSION_JSON)
+                            )
+                        },
+                        onImportBackup = {
+                            importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
+                        }
+                    )
+                }
             }
             }
         }
+    }
+}
+
+@Composable
+private fun PredictiveBackSurface(
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val backProgress = remember { Animatable(0f) }
+    var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    val cs = MaterialTheme.colorScheme
+
+    PredictiveBackHandler { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                swipeEdge = event.swipeEdge
+                backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            backProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+            )
+            onBack()
+        } catch (e: CancellationException) {
+            backProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    val p = backProgress.value
+    val cornerRadius = (p * 28f).dp
+    val scale = 1f - (p * 0.085f)
+    val edgeSign = if (swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = edgeSign * p * 18.dp.toPx()
+                shape = RoundedCornerShape(cornerRadius)
+                clip = p > 0.005f
+            }
+            .background(cs.background)
+    ) {
+        content()
     }
 }
 

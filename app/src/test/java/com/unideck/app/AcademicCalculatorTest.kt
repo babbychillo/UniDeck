@@ -13,12 +13,18 @@ import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.prefs.GradeCutoffs
+import com.unideck.app.data.prefs.ThemeMode
+import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.GradeLetter
+import com.unideck.app.domain.SubjectNameFormatter
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.filterProfessorSuggestions
+import androidx.compose.ui.graphics.Color
+import com.unideck.app.ui.theme.PitchBlackBackground
 import com.unideck.app.ui.theme.UniDeckPalettes
+import com.unideck.app.ui.theme.buildDarkScheme
 import com.unideck.app.ui.theme.resolveUniDeckPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -412,24 +418,37 @@ class AcademicCalculatorTest {
     }
 
     @Test
-    fun accentPalettesContainSixteenOneWordSwatchesWithBlueFallback() {
+    fun accentPalettesLeadWithCuratedHighChromaSwatchesAndFallbackToVibrantBlue() {
         assertEquals(16, UniDeckPalettes.size)
         val expectedKeys = listOf(
-            "blue", "indigo", "sky", "cyan",
-            "teal", "emerald", "green", "lime",
-            "violet", "purple", "magenta", "pink",
-            "rose", "coral", "orange", "amber"
+            "blue", "cyan", "violet", "emerald", "amber", "coral",
+            "indigo", "sky", "teal", "green", "lime", "purple",
+            "magenta", "pink", "rose", "orange"
         )
         assertEquals(expectedKeys, UniDeckPalettes.map { it.key })
         UniDeckPalettes.forEach { pal ->
-            assertFalse("Accent name '${pal.name}' should be a single word", pal.name.contains(" "))
             assertEquals(pal.key, resolveUniDeckPalette(pal.key).key)
             assertEquals(pal.key, resolveUniDeckPalette(pal.key.uppercase()).key)
         }
-        // Unmatched or legacy keys fall back gracefully to Blue
+        // Unmatched or legacy keys fall back gracefully to Vibrant Blue
         assertEquals("blue", resolveUniDeckPalette("vibrant_solar").key)
         assertEquals("blue", resolveUniDeckPalette(null).key)
         assertEquals("blue", resolveUniDeckPalette("").key)
+
+        // Default preferences follow system Light/Dark with standard LCD-friendly surfaces
+        val defaultPrefs = UserPreferences()
+        assertEquals(ThemeMode.SYSTEM, defaultPrefs.themeMode)
+        assertFalse(defaultPrefs.pitchBlackEnabled)
+
+        val standardDarkBlue = buildDarkScheme(resolveUniDeckPalette("blue"), pureTheme = false, paletteStyle = "Vibrant")
+        assertTrue(standardDarkBlue.background != PitchBlackBackground)
+        assertTrue(standardDarkBlue.surface != PitchBlackBackground)
+        assertEquals(Color(0xFF4DA6FF), standardDarkBlue.primary)
+
+        val amoledBlue = buildDarkScheme(resolveUniDeckPalette("blue"), pureTheme = true, paletteStyle = "Vibrant")
+        assertEquals(PitchBlackBackground, amoledBlue.background)
+        assertEquals(PitchBlackBackground, amoledBlue.surface)
+        assertEquals(Color(0xFF4DA6FF), amoledBlue.primary)
     }
 
     @Test
@@ -501,8 +520,10 @@ class AcademicCalculatorTest {
         assertEquals(76.92, semStats.percentage, 0.05)
 
         val defaultPrefs = com.unideck.app.data.prefs.UserPreferences()
-        assertTrue(defaultPrefs.dynamicMonetEnabled)
+        assertFalse(defaultPrefs.dynamicMonetEnabled)
         assertFalse(defaultPrefs.pitchBlackEnabled)
+        assertEquals("blue", defaultPrefs.accentKey)
+        assertEquals("Vibrant", defaultPrefs.paletteStyle)
     }
 
     @Test
@@ -1201,16 +1222,15 @@ class AcademicCalculatorTest {
         val afterDt = java.time.Instant.ofEpochMilli(afterTrigger).atZone(zone).toLocalDateTime()
         assertEquals(java.time.LocalDateTime.of(2027, 11, 28, 0, 1, 0), afterDt)
 
-        // All 8 companions produce clean titles & bodies both with and without a userName
-        com.unideck.app.data.prefs.EmptyStateCompanion.entries.forEach { buddy ->
-            val (namedTitle, namedBody) = com.unideck.app.notifications.BirthdayNotificationScheduler.buildBirthdayMessage(buddy, "Rahul")
-            assertTrue(namedTitle.startsWith("Happy Birthday, Rahul!"))
-            assertTrue(namedBody.isNotBlank())
+        // Birthday messages produce clean titles & bodies both with and without a userName
+        val (namedTitle, namedBody) = com.unideck.app.notifications.BirthdayNotificationScheduler.buildBirthdayMessage("Rahul")
+        assertTrue(namedTitle.startsWith("Happy Birthday, Rahul!"))
+        assertTrue(namedBody.isNotBlank())
 
-            val (anonTitle, _) = com.unideck.app.notifications.BirthdayNotificationScheduler.buildBirthdayMessage(buddy, "")
-            assertTrue(anonTitle.startsWith("Happy Birthday! "))
-            assertFalse(anonTitle.contains(","))
-        }
+        val (anonTitle, anonBody) = com.unideck.app.notifications.BirthdayNotificationScheduler.buildBirthdayMessage("")
+        assertTrue(anonTitle.startsWith("Happy Birthday!"))
+        assertFalse(anonTitle.contains(","))
+        assertTrue(anonBody.isNotBlank())
     }
 
     @Test
@@ -1691,6 +1711,20 @@ class AcademicCalculatorTest {
             assertFalse(sharedJson.contains("oneOffClasses"))
             assertFalse(sharedJson.contains("isExtraClass"))
         }
+    }
+
+    @Test
+    fun subjectNameFormatterProducesCrispAcronymsAndPreservesSuffixes() {
+        assertEquals("CS-II", SubjectNameFormatter.toShortName("Communication Skills-II"))
+        assertEquals("EVS", SubjectNameFormatter.toShortName("Environment"))
+        assertEquals("EVS", SubjectNameFormatter.toShortName("Environmental Studies"))
+        assertEquals("QTM", SubjectNameFormatter.toShortName("Quantitative Techniques in Mgmt."))
+        assertEquals("IBA", SubjectNameFormatter.toShortName("Introduction to Business Analytics"))
+        assertEquals("IFS", SubjectNameFormatter.toShortName("Introduction to Financial System"))
+        assertEquals("CA", SubjectNameFormatter.toShortName("Computerized Accounting"))
+        assertEquals("RM", SubjectNameFormatter.toShortName("Research Methodology"))
+        assertEquals("DBMS Lab", SubjectNameFormatter.toShortName("DBMS Lab"))
+        assertEquals("DBMS", SubjectNameFormatter.toShortName("DBMS"))
     }
 }
 

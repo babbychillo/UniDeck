@@ -1,8 +1,6 @@
 package com.unideck.app.data.prefs
 
-import android.app.UiModeManager
 import android.content.Context
-import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -34,17 +32,6 @@ enum class ThemeMode {
     DARK, LIGHT, SYSTEM
 }
 
-@Serializable
-enum class EmptyStateCompanion(val displayName: String) {
-    CAT("Cat"),
-    SHEEP("Sheep"),
-    OWL("Owl"),
-    FROG("Frog"),
-    PENGUIN("Penguin"),
-    BUNNY("Bunny"),
-    BEE("Bee"),
-    DUCK("Duck")
-}
 
 @Immutable
 @Serializable
@@ -93,13 +80,13 @@ data class AcademicMilestoneItem(
 @Immutable
 @Serializable
 data class UserPreferences(
-    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val pitchBlackEnabled: Boolean = false,
-    val dynamicMonetEnabled: Boolean = true,
+    val dynamicMonetEnabled: Boolean = false,
     val paletteIndex: Int = 0, // Legacy index kept in sync with accentKey
     val accentKey: String = "blue",
     val cutCorners: Boolean = false,
-    val paletteStyle: String = "TonalSpot", // "TonalSpot", "Vibrant", "Expressive", "Neutral"
+    val paletteStyle: String = "Vibrant", // "Vibrant", "TonalSpot", "Expressive"
     val useSystemFont: Boolean = true,
     val defaultAttendanceTab: Int = 0, // 0 = Today, 1 = Courses, 2 = Events
     val minAttendanceThreshold: Int = 75,
@@ -116,7 +103,6 @@ data class UserPreferences(
     val academicNotes: List<AcademicNoteItem> = emptyList(),
     val academicTasks: List<AcademicTaskItem> = emptyList(),
     val academicMilestones: List<AcademicMilestoneItem> = emptyList(),
-    val emptyStateCompanion: EmptyStateCompanion = EmptyStateCompanion.CAT,
     val hasCompletedOnboarding: Boolean = false,
     val userName: String = "",
     val birthMonth: Int? = null,
@@ -156,7 +142,6 @@ class UserPreferencesRepository(private val context: Context) {
         val ACADEMIC_NOTES_JSON = stringPreferencesKey("academic_notes_json")
         val ACADEMIC_TASKS_JSON = stringPreferencesKey("academic_tasks_json")
         val ACADEMIC_MILESTONES_JSON = stringPreferencesKey("academic_milestones_json")
-        val EMPTY_STATE_COMPANION = stringPreferencesKey("empty_state_companion")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val USER_NAME = stringPreferencesKey("user_name")
         val BIRTH_MONTH = intPreferencesKey("birth_month")
@@ -180,17 +165,17 @@ class UserPreferencesRepository(private val context: Context) {
         if (!startupBootPrefs.contains("initialized")) {
             return UserPreferences()
         }
-        val themeStr = startupBootPrefs.getString("theme_mode", ThemeMode.DARK.name) ?: ThemeMode.DARK.name
-        val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.DARK)
+        val themeStr = startupBootPrefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name
+        val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.SYSTEM)
         val palette = resolveUniDeckPalette(startupBootPrefs.getString("accent_key", "blue"))
         return UserPreferences(
             themeMode = themeMode,
             pitchBlackEnabled = startupBootPrefs.getBoolean("pitch_black", false),
-            dynamicMonetEnabled = startupBootPrefs.getBoolean("dynamic_monet", true),
+            dynamicMonetEnabled = startupBootPrefs.getBoolean("dynamic_monet", false),
             paletteIndex = palette.index,
             accentKey = palette.key,
             cutCorners = startupBootPrefs.getBoolean("cut_corners", false),
-            paletteStyle = startupBootPrefs.getString("palette_style", "TonalSpot") ?: "TonalSpot",
+            paletteStyle = startupBootPrefs.getString("palette_style", "Vibrant") ?: "Vibrant",
             useSystemFont = startupBootPrefs.getBoolean("use_system_font", true),
             hasCompletedOnboarding = startupBootPrefs.getBoolean("has_completed_onboarding", false)
         )
@@ -205,7 +190,6 @@ class UserPreferencesRepository(private val context: Context) {
         paletteStyle: String? = null,
         useSystemFont: Boolean? = null,
         hasCompletedOnboarding: Boolean? = null,
-        syncNightMode: Boolean = false,
         commitSync: Boolean = false
     ) {
         runCatching {
@@ -222,28 +206,11 @@ class UserPreferencesRepository(private val context: Context) {
             }
             if (commitSync) editor.commit() else editor.apply()
         }
-        if (syncNightMode && themeMode != null) {
-            syncSystemNightMode(themeMode)
-        }
-    }
-
-    private fun syncSystemNightMode(mode: ThemeMode) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching {
-                val uiModeManager = context.getSystemService(UiModeManager::class.java)
-                val target = when (mode) {
-                    ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
-                    ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
-                    ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
-                }
-                uiModeManager?.setApplicationNightMode(target)
-            }
-        }
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
-        val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name
-        val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.DARK)
+        val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
+        val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.SYSTEM)
         val resolvedPalette = resolveUniDeckPalette(prefs[Keys.ACCENT_KEY])
         val completedIds = prefs[Keys.COMPLETED_SEMESTER_IDS]
             .orEmpty()
@@ -262,18 +229,14 @@ class UserPreferencesRepository(private val context: Context) {
             runCatching { hubJson.decodeFromString<List<AcademicMilestoneItem>>(raw) }.getOrNull()
         } ?: emptyList()
 
-        val companionStr = prefs[Keys.EMPTY_STATE_COMPANION] ?: EmptyStateCompanion.CAT.name
-        val companion = runCatching { EmptyStateCompanion.valueOf(companionStr) }
-            .getOrDefault(EmptyStateCompanion.CAT)
-
         val resolved = UserPreferences(
             themeMode = themeMode,
             pitchBlackEnabled = prefs[Keys.PITCH_BLACK] ?: false,
-            dynamicMonetEnabled = prefs[Keys.DYNAMIC_MONET] ?: true,
+            dynamicMonetEnabled = prefs[Keys.DYNAMIC_MONET] ?: false,
             paletteIndex = resolvedPalette.index,
             accentKey = resolvedPalette.key,
             cutCorners = prefs[Keys.CUT_CORNERS] ?: false,
-            paletteStyle = prefs[Keys.PALETTE_STYLE] ?: "TonalSpot",
+            paletteStyle = prefs[Keys.PALETTE_STYLE] ?: "Vibrant",
             useSystemFont = prefs[Keys.USE_SYSTEM_FONT] ?: true,
             defaultAttendanceTab = (prefs[Keys.DEFAULT_ATTENDANCE_TAB] ?: 0).coerceIn(0, 2),
             minAttendanceThreshold = (prefs[Keys.MIN_ATTENDANCE] ?: 75).coerceIn(50, 99),
@@ -297,7 +260,6 @@ class UserPreferencesRepository(private val context: Context) {
             academicNotes = notes,
             academicTasks = tasks,
             academicMilestones = milestones,
-            emptyStateCompanion = companion,
             hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
             userName = prefs[Keys.USER_NAME] ?: "",
             birthMonth = prefs[Keys.BIRTH_MONTH]?.takeIf { it in 1..12 },
@@ -321,7 +283,7 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun getPreferencesSync(): UserPreferences = preferencesFlow.first()
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        mirrorThemeToBootCache(themeMode = mode, syncNightMode = true)
+        mirrorThemeToBootCache(themeMode = mode)
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
@@ -374,9 +336,6 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.DEFAULT_ATTENDANCE_TAB] = tabIndex.coerceIn(0, 2) }
     }
 
-    suspend fun setEmptyStateCompanion(companion: EmptyStateCompanion) {
-        context.dataStore.edit { it[Keys.EMPTY_STATE_COMPANION] = companion.name }
-    }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
         mirrorThemeToBootCache(hasCompletedOnboarding = completed)
@@ -504,8 +463,7 @@ class UserPreferencesRepository(private val context: Context) {
             accentKey = resolvedPalette.key,
             cutCorners = prefs.cutCorners,
             paletteStyle = prefs.paletteStyle,
-            useSystemFont = prefs.useSystemFont,
-            syncNightMode = true
+            useSystemFont = prefs.useSystemFont
         )
         context.dataStore.edit {
             it[Keys.THEME_MODE] = prefs.themeMode.name
@@ -531,7 +489,6 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.ACADEMIC_NOTES_JSON] = hubJson.encodeToString(prefs.academicNotes)
             it[Keys.ACADEMIC_TASKS_JSON] = hubJson.encodeToString(prefs.academicTasks)
             it[Keys.ACADEMIC_MILESTONES_JSON] = hubJson.encodeToString(prefs.academicMilestones)
-            it[Keys.EMPTY_STATE_COMPANION] = prefs.emptyStateCompanion.name
             it[Keys.USER_NAME] = prefs.userName.trim().take(40)
             if (prefs.birthMonth != null && prefs.birthDay != null) {
                 it[Keys.BIRTH_MONTH] = prefs.birthMonth.coerceIn(1, 12)

@@ -42,7 +42,6 @@ import com.unideck.app.widget.WidgetUpdater
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -63,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Immutable
 data class SplashScreenState(
@@ -111,7 +111,8 @@ data class UiSnackbarEvent(
     val message: String,
     val actionLabel: String? = null,
     val undoAction: SnackbarUndoAction = SnackbarUndoAction.NONE,
-    val durationMs: Long? = null
+    val durationMs: Long? = null,
+    val preferShortDuration: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -130,7 +131,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         .flatMapLatest { prefsRepo.preferencesFlow }
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.Eagerly,
             initialValue = UserPreferences()
         )
 
@@ -547,24 +548,28 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         else -> status.lowercase().replaceFirstChar { it.uppercase() }
     }
 
+    private val backgroundWorkScheduled = AtomicBoolean(false)
+
     init {
-        // Initialize DataStore & Room strictly off the main thread on Dispatchers.IO while
-        // MainActivity immediately displays the Material You Expressive loading screen on frame 1.
-        // Minimum loader display duration is timed from the first real rendered Compose frame
-        // in MainActivity rather than prematurely inside ViewModel.init.
+        // Initialize DataStore & Room strictly off the main thread on Dispatchers.IO.
+        // Zero artificial delays; WorkManager/notifications are deferred until the main UI is visible.
         viewModelScope.launch(Dispatchers.IO) {
             val prefsJob = launch {
-                val repo = prefsRepo
+                val loadedPrefs = withTimeoutOrNull(800L) {
+                    prefsRepo.getPreferencesSync()
+                }
                 prefsIoReady.value = true
-                withTimeoutOrNull(1_500L) {
-                    repo.preferencesFlow.first()
+                if (loadedPrefs != null) {
+                    withTimeoutOrNull(800L) {
+                        preferences.first { it == loadedPrefs }
+                    }
                 }
                 _splashState.update { it.copy(isThemePreferencesLoaded = true) }
             }
             val dataJob = launch {
                 val repo = repository
                 dbIoReady.value = true
-                withTimeoutOrNull(1_500L) {
+                withTimeoutOrNull(800L) {
                     repo.ensureInitialSemester()
                     repo.semesters.first { it.isNotEmpty() }
                 }
@@ -572,17 +577,23 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
             prefsJob.join()
             dataJob.join()
-            // Ensure ready even if a timeout fired
             _splashState.update {
                 it.copy(
                     isThemePreferencesLoaded = true,
-                    isInitialUiStateLoaded = true
+                    isInitialUiStateLoaded = true,
+                    hasCompletedLaunchTransition = true
                 )
             }
+        }
+    }
 
-            // Defer non-critical background schedulers, notification channels, and WorkManager
-            // until after the launch transition finishes so they never contend with startup frames.
-            delay(1_200L)
+    /**
+     * Defers WorkManager scheduling (reminders, birthday alarms, daily auto-backup) and widget
+     * refreshes until after the first visible UI frame renders so cold start stays under 500ms.
+     */
+    fun scheduleDeferredBackgroundWork() {
+        if (!backgroundWorkScheduled.compareAndSet(false, true)) return
+        viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 ReminderScheduler.createNotificationChannels(app)
                 ReminderScheduler.scheduleNextReminder(app)
@@ -593,6 +604,28 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     AutoBackupScheduler.scheduleDailyBackup(app)
                 }
             }
+        }
+    }
+
+    /**
+     * Updates the initial active semester in-place during first-time setup (or creates one if needed).
+     */
+    fun configureInitialSemester(
+        name: String,
+        startDateEpochDay: Long? = null,
+        endDateEpochDay: Long? = null
+    ) {
+        val cleanedName = name.trim().ifBlank { "Sem 1" }
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = activeSemester.value ?: repository.ensureInitialSemester()
+            repository.updateSemester(
+                existing.copy(
+                    name = cleanedName,
+                    startDateEpochDay = startDateEpochDay,
+                    endDateEpochDay = endDateEpochDay
+                )
+            )
+            WidgetUpdater.refreshAll(app)
         }
     }
 
@@ -797,7 +830,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     message = "Log updated to ${formatStatusDisplay(newStatus)}",
                     actionLabel = "Undo",
                     undoAction = SnackbarUndoAction.AUDIT_LOG,
-                    durationMs = 3_000L
+                    preferShortDuration = true
                 )
             )
         }
@@ -813,7 +846,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     message = "Log entry deleted",
                     actionLabel = "Undo",
                     undoAction = SnackbarUndoAction.AUDIT_LOG,
-                    durationMs = 3_000L
+                    preferShortDuration = true
                 )
             )
         }
@@ -1100,9 +1133,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     }
     fun setDefaultAttendanceTab(tabIndex: Int) = viewModelScope.launch {
         runCatching { prefsRepo.setDefaultAttendanceTab(tabIndex) }
-    }
-    fun setEmptyStateCompanion(companion: com.unideck.app.data.prefs.EmptyStateCompanion) = viewModelScope.launch {
-        runCatching { prefsRepo.setEmptyStateCompanion(companion) }
     }
     fun setFestiveEffectsEnabled(enabled: Boolean) = viewModelScope.launch {
         runCatching { prefsRepo.setFestiveEffectsEnabled(enabled) }

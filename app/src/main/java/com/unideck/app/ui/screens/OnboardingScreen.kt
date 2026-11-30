@@ -6,30 +6,18 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,8 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -49,24 +35,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Cake
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Celebration
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.StickyNote2
-import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -93,47 +75,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceStatus
-import com.unideck.app.data.prefs.EmptyStateCompanion
+import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.prefs.UserPreferences
-import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
-import com.unideck.app.ui.components.CompanionMiniIcon
-import com.unideck.app.ui.components.CompanionStageHost
+import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-private const val ONBOARDING_PAGE_COUNT = 7
+private const val ONBOARDING_PAGE_COUNT = 3
+private val OnboardingDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 @Composable
 fun OnboardingScreen(
     preferences: UserPreferences,
+    initialSemester: SemesterEntity?,
     isReplay: Boolean = false,
-    onSelectCompanion: (EmptyStateCompanion) -> Unit,
     onSaveProfile: (String, Int?, Int?) -> Unit,
+    onConfigureInitialSemester: (name: String, startEpochDay: Long?, endEpochDay: Long?) -> Unit,
     onSetReminderLeadMinutes: (Int) -> Unit,
     onAutoBackupFolderSelected: (Uri) -> Unit,
-    onFinish: (openNewSemester: Boolean) -> Unit
+    onImportBackup: () -> Unit,
+    onFinish: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { ONBOARDING_PAGE_COUNT })
@@ -141,51 +121,54 @@ fun OnboardingScreen(
     var draftName by rememberSaveable { mutableStateOf(preferences.userName) }
     var draftBirthMonth by rememberSaveable { mutableStateOf(preferences.birthMonth) }
     var draftBirthDay by rememberSaveable { mutableStateOf(preferences.birthDay) }
-    var buddyReactionPulse by remember { mutableIntStateOf(0) }
 
-    BackHandler(enabled = isReplay) {
-        onFinish(false)
-    }
+    var semesterSeeded by rememberSaveable { mutableStateOf(initialSemester != null) }
+    var draftSemesterName by rememberSaveable { mutableStateOf(initialSemester?.name ?: "Sem 1") }
+    var draftStartEpochDay by rememberSaveable { mutableStateOf(initialSemester?.startDateEpochDay) }
+    var draftEndEpochDay by rememberSaveable { mutableStateOf(initialSemester?.endDateEpochDay) }
+    var semesterEdited by rememberSaveable { mutableStateOf(false) }
 
-    // Trigger a happy buddy hop/wiggle/sparkle on every page turn
-    LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage > 0) {
-            buddyReactionPulse++
+    LaunchedEffect(initialSemester?.id) {
+        if (!semesterSeeded && initialSemester != null && !semesterEdited) {
+            draftSemesterName = initialSemester.name
+            draftStartEpochDay = initialSemester.startDateEpochDay
+            draftEndEpochDay = initialSemester.endDateEpochDay
+            semesterSeeded = true
         }
     }
 
-    val saveDraftProfileIfEdited: () -> Unit = {
-        val cleaned = draftName.trim()
-        if (cleaned != preferences.userName ||
+    val saveStepOneDrafts: () -> Unit = {
+        val cleanedName = draftName.trim()
+        if (cleanedName != preferences.userName ||
             draftBirthMonth != preferences.birthMonth ||
             draftBirthDay != preferences.birthDay
         ) {
-            onSaveProfile(cleaned, draftBirthMonth, draftBirthDay)
+            onSaveProfile(cleanedName, draftBirthMonth, draftBirthDay)
+        }
+        val cleanedSemName = draftSemesterName.trim().ifEmpty { initialSemester?.name ?: "Sem 1" }
+        val normalizedEnd = if (draftStartEpochDay != null && draftEndEpochDay != null && draftEndEpochDay!! < draftStartEpochDay!!) {
+            draftStartEpochDay
+        } else {
+            draftEndEpochDay
+        }
+        val semChanged = semesterEdited ||
+            (initialSemester != null && (
+                cleanedSemName != initialSemester.name ||
+                    draftStartEpochDay != initialSemester.startDateEpochDay ||
+                    normalizedEnd != initialSemester.endDateEpochDay
+                ))
+        if (semChanged) {
+            onConfigureInitialSemester(cleanedSemName, draftStartEpochDay, normalizedEnd)
+            semesterEdited = false
         }
     }
 
-    val speechBubbleText = remember(pagerState.currentPage, draftName, preferences.emptyStateCompanion) {
-        val name = draftName.trim()
-        when (pagerState.currentPage) {
-            0 -> "Hi! I'm your ${preferences.emptyStateCompanion.displayName} buddy — pick who hangs out with you!"
-            1 -> if (name.isNotEmpty()) {
-                "Nice to meet you, $name!"
-            } else {
-                "What should I call you? (Optional)"
-            }
-            2 -> if (name.isNotEmpty()) {
-                "Want a nudge before class, $name?"
-            } else {
-                "Want a gentle nudge before class starts?"
-            }
-            3 -> "Keep automatic .unideck backups safe on your device."
-            4 -> "Organize semesters, credits & home widgets."
-            5 -> "Try tapping Can, Abs, or Pre below!"
-            else -> if (name.isNotEmpty()) {
-                "You're all set, $name! Ready to start?"
-            } else {
-                "You're all set! Ready to explore UniDeck?"
-            }
+    BackHandler(enabled = isReplay || pagerState.currentPage > 0) {
+        if (pagerState.currentPage > 0) {
+            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+        } else if (isReplay) {
+            saveStepOneDrafts()
+            onFinish()
         }
     }
 
@@ -204,9 +187,9 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                // Top Row: Step counter pill + Skip button on every step
+                // Top Row: Step counter pill + Skip / Close button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -214,15 +197,15 @@ fun OnboardingScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = cs.surfaceContainerHigh
+                        color = cs.primaryContainer
                     ) {
                         Text(
-                            text = "${pagerState.currentPage + 1} / $ONBOARDING_PAGE_COUNT",
+                            text = "Step ${pagerState.currentPage + 1} of $ONBOARDING_PAGE_COUNT",
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
-                            color = cs.onSurfaceVariant,
+                            color = cs.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -230,82 +213,20 @@ fun OnboardingScreen(
                     TextButton(
                         onClick = {
                             haptics.tick()
-                            saveDraftProfileIfEdited()
-                            onFinish(false)
+                            saveStepOneDrafts()
+                            onFinish()
                         },
                         modifier = Modifier.testTag("onboarding_skip_button")
                     ) {
                         Text(
                             text = if (isReplay) "Close" else "Skip",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.primary
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Upper Live Companion Host Stage (compact pure Canvas 60fps+)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = ext.cardSurface,
-                    border = if (ext.isPitchBlack) {
-                        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        CompanionStageHost(
-                            companion = preferences.emptyStateCompanion,
-                            reactionTrigger = buddyReactionPulse,
-                            isBirthdayMode = BirthdayNotificationScheduler.isUserBirthday(
-                                draftBirthMonth,
-                                draftBirthDay
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(104.dp)
-                                .testTag("onboarding_companion_stage")
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Live reactive speech bubble
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = cs.secondaryContainer.copy(alpha = 0.85f)
-                        ) {
-                            AnimatedContent(
-                                targetState = speechBubbleText,
-                                transitionSpec = {
-                                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                                },
-                                label = "buddySpeechBubble"
-                            ) { bubble ->
-                                Text(
-                                    text = bubble,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    color = cs.onSecondaryContainer,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 7-Step HorizontalPager
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
@@ -319,19 +240,11 @@ fun OnboardingScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(pageScroll)
-                            .padding(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         when (page) {
-                            0 -> OnboardingStepWelcomeAndBuddy(
-                                selectedCompanion = preferences.emptyStateCompanion,
-                                onSelectCompanion = { picked ->
-                                    haptics.confirm()
-                                    onSelectCompanion(picked)
-                                    buddyReactionPulse++
-                                }
-                            )
-                            1 -> OnboardingStepProfile(
+                            0 -> OnboardingStepProfileAndSemester(
                                 name = draftName,
                                 onNameChange = { draftName = it.take(40) },
                                 birthMonth = draftBirthMonth,
@@ -339,45 +252,53 @@ fun OnboardingScreen(
                                 onBirthdateChange = { m, d ->
                                     draftBirthMonth = m
                                     draftBirthDay = d
-                                    if (m != null && d != null) buddyReactionPulse++
+                                },
+                                semesterName = draftSemesterName,
+                                onSemesterNameChange = {
+                                    draftSemesterName = it.take(40)
+                                    semesterEdited = true
+                                },
+                                startEpochDay = draftStartEpochDay,
+                                endEpochDay = draftEndEpochDay,
+                                onStartEpochDayChange = {
+                                    draftStartEpochDay = it
+                                    if (it != null && draftEndEpochDay != null && draftEndEpochDay!! < it) {
+                                        draftEndEpochDay = it
+                                    }
+                                    semesterEdited = true
+                                },
+                                onEndEpochDayChange = {
+                                    draftEndEpochDay = it
+                                    semesterEdited = true
                                 }
                             )
-                            2 -> OnboardingStepNotifications(
+
+                            1 -> OnboardingStepRemindersAndBackup(
                                 reminderLeadMinutes = preferences.reminderLeadMinutes,
+                                autoBackupFolderName = preferences.autoBackupFolderName,
+                                hasAutoBackupFolder = !preferences.autoBackupFolderUri.isNullOrBlank(),
                                 onSetReminderLeadMinutes = { mins ->
                                     haptics.confirm()
                                     onSetReminderLeadMinutes(mins)
-                                    buddyReactionPulse++
-                                }
-                            )
-                            3 -> OnboardingStepBackupFolder(
-                                folderName = preferences.autoBackupFolderName,
-                                hasFolder = !preferences.autoBackupFolderUri.isNullOrBlank(),
+                                },
                                 onFolderSelected = { uri ->
                                     haptics.confirm()
                                     onAutoBackupFolderSelected(uri)
-                                    buddyReactionPulse++
+                                },
+                                onImportBackup = {
+                                    haptics.tick()
+                                    onImportBackup()
                                 }
                             )
-                            4 -> OnboardingStepSemestersTimetable()
-                            5 -> OnboardingStepDailyAttendanceDemo(
-                                onDemoPillTap = { buddyReactionPulse++ }
-                            )
-                            else -> OnboardingStepWrapUp(
-                                isReplay = isReplay,
-                                onAddFirstSemester = {
-                                    haptics.confirm()
-                                    saveDraftProfileIfEdited()
-                                    onFinish(true)
-                                }
-                            )
+
+                            else -> OnboardingStepQuickControls()
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Bottom Navigation Controls: Pill Indicators + Back / Next / Get Started
+                // Bottom navigation bar: Back, Step dots, Next / Start Using UniDeck
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -389,7 +310,6 @@ fun OnboardingScreen(
                         OutlinedButton(
                             onClick = {
                                 haptics.tick()
-                                if (pagerState.currentPage == 1) saveDraftProfileIfEdited()
                                 scope.launch {
                                     pagerState.animateScrollToPage(pagerState.currentPage - 1)
                                 }
@@ -398,7 +318,7 @@ fun OnboardingScreen(
                             modifier = Modifier.testTag("onboarding_back_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Previous step",
                                 modifier = Modifier.size(18.dp)
                             )
@@ -409,29 +329,25 @@ fun OnboardingScreen(
                         Spacer(modifier = Modifier.width(84.dp))
                     }
 
-                    // Animated Material 3 expanding pill page indicators
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         repeat(ONBOARDING_PAGE_COUNT) { idx ->
                             val isSelected = idx == pagerState.currentPage
                             val width by animateDpAsState(
-                                targetValue = if (isSelected) 22.dp else 7.dp,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
+                                targetValue = if (isSelected) 24.dp else 8.dp,
+                                animationSpec = tween(durationMillis = 180),
                                 label = "dotWidth_$idx"
                             )
                             val dotColor by animateColorAsState(
-                                targetValue = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.65f),
-                                animationSpec = tween(180),
+                                targetValue = if (isSelected) cs.primary else cs.outlineVariant,
+                                animationSpec = tween(durationMillis = 180),
                                 label = "dotColor_$idx"
                             )
                             Box(
                                 modifier = Modifier
-                                    .height(7.dp)
+                                    .height(8.dp)
                                     .width(width)
                                     .clip(CircleShape)
                                     .background(dotColor)
@@ -442,13 +358,13 @@ fun OnboardingScreen(
                     val isLastPage = pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1
                     Button(
                         onClick = {
-                            if (pagerState.currentPage == 1) {
-                                saveDraftProfileIfEdited()
+                            if (pagerState.currentPage == 0) {
+                                saveStepOneDrafts()
                             }
                             if (isLastPage) {
                                 haptics.confirm()
-                                saveDraftProfileIfEdited()
-                                onFinish(false)
+                                saveStepOneDrafts()
+                                onFinish()
                             } else {
                                 haptics.tick()
                                 scope.launch {
@@ -462,13 +378,13 @@ fun OnboardingScreen(
                         )
                     ) {
                         Text(
-                            text = if (isLastPage) "Get Started" else "Next",
+                            text = if (isLastPage) "Start Using UniDeck" else "Next",
                             fontWeight = FontWeight.Bold
                         )
                         if (!isLastPage) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = "Next step",
                                 modifier = Modifier.size(18.dp)
                             )
@@ -489,190 +405,291 @@ private fun OnboardingStepHeader(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = cs.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = cs.onBackground
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            color = cs.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun OnboardingStepWelcomeAndBuddy(
-    selectedCompanion: EmptyStateCompanion,
-    onSelectCompanion: (EmptyStateCompanion) -> Unit
+private fun OnboardingStepProfileAndSemester(
+    name: String,
+    onNameChange: (String) -> Unit,
+    birthMonth: Int?,
+    birthDay: Int?,
+    onBirthdateChange: (Int?, Int?) -> Unit,
+    semesterName: String,
+    onSemesterNameChange: (String) -> Unit,
+    startEpochDay: Long?,
+    endEpochDay: Long?,
+    onStartEpochDayChange: (Long?) -> Unit,
+    onEndEpochDayChange: (Long?) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
+    var pickingStartDate by remember { mutableStateOf(false) }
+    var pickingEndDate by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        OnboardingStepHeader(
-            title = "Welcome to UniDeck",
-            subtitle = "100% offline attendance, timetable & GPA planner — your data stays privately on your device."
+    if (pickingStartDate) {
+        UniDeckDatePickerDialog(
+            initialEpochDay = startEpochDay ?: LocalDate.now().toEpochDay(),
+            onDismiss = { pickingStartDate = false },
+            onDateSelected = { picked ->
+                onStartEpochDayChange(picked)
+                pickingStartDate = false
+            }
         )
+    }
 
-        Text(
-            text = "Pick your study buddy",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+    if (pickingEndDate) {
+        UniDeckDatePickerDialog(
+            initialEpochDay = endEpochDay ?: startEpochDay ?: LocalDate.now().plusMonths(4).toEpochDay(),
+            onDismiss = { pickingEndDate = false },
+            onDateSelected = { picked ->
+                onEndEpochDayChange(picked)
+                pickingEndDate = false
+            }
         )
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
+    OnboardingStepHeader(
+        title = "Profile & First Semester",
+        subtitle = "100% offline attendance, timetable, and GPA tracker. Personalize your profile and semester dates below."
+    )
 
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+    // Profile Card
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("onboarding_buddy_picker")
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(
-                items = EmptyStateCompanion.entries,
-                key = { it.name }
-            ) { buddy ->
-                val isSelected = buddy == selectedCompanion
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) cs.primaryContainer else ext.cardSurface,
-                    border = BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier
-                        .widthIn(min = 80.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSelectCompanion(buddy) }
-                        .testTag("onboarding_buddy_${buddy.name.lowercase()}")
+            OutlinedTextField(
+                value = name,
+                onValueChange = onNameChange,
+                label = { Text("Name or nickname (optional)") },
+                placeholder = { Text("e.g., Alex, Priya, Sam") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = cs.primary
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_name_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Icon(
+                        imageVector = Icons.Rounded.Cake,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Birthdate (optional)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface
+                    )
+                }
+                if (birthMonth != null && birthDay != null) {
+                    TextButton(
+                        onClick = { onBirthdateChange(null, null) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("onboarding_clear_birthdate")
                     ) {
-                        CompanionMiniIcon(
-                            companion = buddy,
-                            selected = isSelected,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Text(
-                            text = buddy.displayName,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Text("Clear", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
+
+            BirthdateMonthDayPickerRow(
+                birthMonth = birthMonth,
+                birthDay = birthDay,
+                onBirthdateChange = onBirthdateChange
+            )
+
+            Text(
+                text = "Stored 100% locally for daily greetings and a birthday wish.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+        }
+    }
+
+    // Inline First Semester Card
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.School,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "First Semester",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface
+                )
+            }
+
+            OutlinedTextField(
+                value = semesterName,
+                onValueChange = onSemesterNameChange,
+                label = { Text("Semester name") },
+                placeholder = { Text("e.g., Sem 1, Fall 2026") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_semester_name_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DateTileButton(
+                    label = "Start date",
+                    epochDay = startEpochDay,
+                    onClick = { pickingStartDate = true },
+                    onClear = if (startEpochDay != null) {
+                        { onStartEpochDayChange(null) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("onboarding_semester_start_date")
+                )
+                DateTileButton(
+                    label = "End date",
+                    epochDay = endEpochDay,
+                    onClick = { pickingEndDate = true },
+                    onClear = if (endEpochDay != null) {
+                        { onEndEpochDayChange(null) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("onboarding_semester_end_date")
+                )
+            }
+
+            Text(
+                text = "Optional dates help UniDeck hide classes before the term starts or after it finishes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
-private fun OnboardingStepProfile(
-    name: String,
-    onNameChange: (String) -> Unit,
-    birthMonth: Int?,
-    birthDay: Int?,
-    onBirthdateChange: (Int?, Int?) -> Unit
+private fun DateTileButton(
+    label: String,
+    epochDay: Long?,
+    onClick: () -> Unit,
+    onClear: (() -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        OnboardingStepHeader(
-            title = "Make It Yours",
-            subtitle = "Add your name for personal daily greetings (and your birthday if you'd like)."
-        )
-
-        OutlinedTextField(
-            value = name,
-            onValueChange = onNameChange,
-            label = { Text("Name or nickname (optional)") },
-            placeholder = { Text("e.g., Alex, John, Sam") },
-            leadingIcon = {
-                Icon(imageVector = Icons.Filled.Person, contentDescription = null)
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            shape = RoundedCornerShape(16.dp),
+    val formatted = remember(epochDay) {
+        epochDay?.let { LocalDate.ofEpochDay(it).format(OnboardingDateFormatter) } ?: "Optional"
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerHigh,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("onboarding_name_input")
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = ext.cardSurface,
-            border = if (ext.isPitchBlack) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)) else null,
-            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Cake,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Birthdate (optional)",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (birthMonth != null && birthDay != null) {
-                        TextButton(
-                            onClick = { onBirthdateChange(null, null) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            modifier = Modifier.testTag("onboarding_clear_birthdate")
-                        ) {
-                            Text("Clear", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-
-                BirthdateMonthDayPickerRow(
-                    birthMonth = birthMonth,
-                    birthDay = birthDay,
-                    onBirthdateChange = onBirthdateChange
-                )
-
                 Text(
-                    text = "Optional — stored privately on your device.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 2,
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant
+                )
+                if (onClear != null) {
+                    Text(
+                        text = "Clear",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onClear)
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CalendarMonth,
+                    contentDescription = null,
+                    tint = if (epochDay != null) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = formatted,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = if (epochDay != null) FontWeight.SemiBold else FontWeight.Normal,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = if (epochDay != null) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -735,7 +752,7 @@ fun BirthdateMonthDayPickerRow(
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = Icons.Rounded.ExpandMore,
                         contentDescription = "Select month",
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -787,7 +804,7 @@ fun BirthdateMonthDayPickerRow(
                         color = if (selectedDay != null) cs.onSurface else cs.onSurfaceVariant
                     )
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = Icons.Rounded.ExpandMore,
                         contentDescription = "Select day",
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -813,15 +830,22 @@ fun BirthdateMonthDayPickerRow(
 }
 
 @Composable
-private fun OnboardingStepNotifications(
+private fun OnboardingStepRemindersAndBackup(
     reminderLeadMinutes: Int,
-    onSetReminderLeadMinutes: (Int) -> Unit
+    autoBackupFolderName: String?,
+    hasAutoBackupFolder: Boolean,
+    onSetReminderLeadMinutes: (Int) -> Unit,
+    onFolderSelected: (Uri) -> Unit,
+    onImportBackup: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalUniDeckColors.current
     val context = LocalContext.current
+
     var hasPermission by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
-    var lastChosenLead by rememberSaveable { mutableIntStateOf(if (reminderLeadMinutes > 0) reminderLeadMinutes else 10) }
+    var lastChosenLead by rememberSaveable {
+        mutableIntStateOf(if (reminderLeadMinutes > 0) reminderLeadMinutes else 10)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -832,651 +856,448 @@ private fun OnboardingStepNotifications(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        OnboardingStepHeader(
-            title = "Notifications & Reminders",
-            subtitle = "Get timely local alerts before classes start and low-attendance warnings."
-        )
-
-        // Interactive Notification Permission Card
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = ext.cardSurface,
-            border = if (ext.isPitchBlack) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)) else null,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (hasPermission) ext.presentContent.copy(alpha = 0.18f) else cs.primaryContainer,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (hasPermission) Icons.Filled.CheckCircle else Icons.Filled.NotificationsActive,
-                                contentDescription = null,
-                                tint = if (hasPermission) ext.presentContent else cs.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (hasPermission) "Notifications enabled" else "App Notifications",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (hasPermission) {
-                                "Ready for class reminders & alerts"
-                            } else {
-                                "Allow local notifications on Android 13+"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                if (!hasPermission) {
-                    FilledTonalButton(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                hasPermission = true
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("onboarding_enable_notifications_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.NotificationsActive,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Enable App Notifications", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            onFolderSelected(uri)
         }
+    }
 
-        Spacer(modifier = Modifier.height(12.dp))
+    OnboardingStepHeader(
+        title = "Reminders & Local Backup",
+        subtitle = "Stay on time for lectures and keep automatic offline .unideck backups safe on your phone."
+    )
 
-        // Class Reminders Quick Toggle + Lead Time Selector
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = ext.cardSurface,
-            border = if (ext.isPitchBlack) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)) else null,
-            modifier = Modifier.fillMaxWidth()
+    // Class Reminders Card
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = CircleShape,
+                    color = if (reminderLeadMinutes > 0) cs.primaryContainer else cs.surfaceContainerHigh,
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Class Reminders",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (reminderLeadMinutes > 0) {
-                                "Alert $reminderLeadMinutes min before each class"
-                            } else {
-                                "Currently off"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = if (reminderLeadMinutes > 0) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Switch(
-                        checked = reminderLeadMinutes > 0,
-                        onCheckedChange = { enabled ->
-                            if (!enabled) {
-                                onSetReminderLeadMinutes(0)
-                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Class reminders",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = if (reminderLeadMinutes > 0) {
+                            "Notify $reminderLeadMinutes min before each class"
+                        } else {
+                            "Off — enable anytime in Settings"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = reminderLeadMinutes > 0,
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
                                 onSetReminderLeadMinutes(lastChosenLead)
                             }
-                        },
-                        modifier = Modifier.testTag("onboarding_class_reminders_switch")
-                    )
-                }
+                        } else {
+                            onSetReminderLeadMinutes(0)
+                        }
+                    },
+                    modifier = Modifier.testTag("onboarding_reminders_switch")
+                )
+            }
 
+            if (reminderLeadMinutes > 0 || hasPermission) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(5, 10, 15).forEach { mins ->
-                        val selected = reminderLeadMinutes == mins
+                    listOf(5, 10, 15).forEach { minutes ->
+                        val selected = reminderLeadMinutes == minutes
                         FilterChip(
                             selected = selected,
                             onClick = {
-                                lastChosenLead = mins
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
+                                lastChosenLead = minutes
+                                if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
-                                    onSetReminderLeadMinutes(mins)
+                                    onSetReminderLeadMinutes(minutes)
                                 }
                             },
                             label = {
                                 Text(
-                                    text = "$mins min",
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1
+                                    text = "$minutes min",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    )
                                 )
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("onboarding_lead_${mins}m")
+                                .testTag("onboarding_lead_${minutes}_min")
                         )
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun OnboardingStepBackupFolder(
-    folderName: String?,
-    hasFolder: Boolean,
-    onFolderSelected: (Uri) -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
-
-    val folderLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri ->
-        if (treeUri != null) {
-            onFolderSelected(treeUri)
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        OnboardingStepHeader(
-            title = "Backup Folder",
-            subtitle = "Save automatic local .unideck backups in any folder on your device."
-        )
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = ext.cardSurface,
-            border = if (ext.isPitchBlack) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)) else null,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (hasFolder) ext.presentContent.copy(alpha = 0.18f) else cs.secondaryContainer,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (hasFolder) Icons.Filled.CheckCircle else Icons.Filled.FolderOpen,
-                                contentDescription = null,
-                                tint = if (hasFolder) ext.presentContent else cs.onSecondaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (hasFolder) (folderName ?: "Folder selected") else "No backup folder selected",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (hasFolder) {
-                                "Daily Auto-Backup is ready in this folder."
-                            } else {
-                                "Optional — you can also set this later in Settings."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
+            if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 FilledTonalButton(
-                    onClick = { folderLauncher.launch(null) },
+                    onClick = {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("onboarding_select_backup_folder_button")
+                        .testTag("onboarding_enable_notifications_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.FolderOpen,
+                        imageVector = Icons.Rounded.NotificationsActive,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                    Text("Allow Notifications", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    // Local Auto-Backup Card
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (hasAutoBackupFolder) ext.presentFill else cs.secondaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (hasAutoBackupFolder) Icons.Rounded.CheckCircle else Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = if (hasAutoBackupFolder) ext.presentContent else cs.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (hasFolder) "Change Backup Folder" else "Select Backup Folder",
-                        fontWeight = FontWeight.SemiBold
+                        text = "Daily local auto-backup",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = if (hasAutoBackupFolder) {
+                            "Folder: ${autoBackupFolderName ?: "Selected folder"}"
+                        } else {
+                            "Save daily .unideck snapshots to a folder you choose (optional)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun OnboardingStepSemestersTimetable() {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        OnboardingStepHeader(
-            title = "Semesters & Timetable",
-            subtitle = "Everything stays neatly organized per semester with zero clutter."
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OnboardingBentoCard(
-                icon = Icons.Filled.School,
-                title = "Multi-Semester",
-                body = "Switch or archive semesters with exact start & end dates.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            OnboardingBentoCard(
-                icon = Icons.Filled.Assessment,
-                title = "Decimal Credits",
-                body = "Add 1.5 or 2.5 credit courses with custom attendance targets.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OnboardingBentoCard(
-                icon = Icons.Filled.CalendarMonth,
-                title = "Weekly Timetable",
-                body = "Map lectures & labs once to auto-fill your Today view.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            OnboardingBentoCard(
-                icon = Icons.Filled.Widgets,
-                title = "Home Widgets",
-                body = "Glance at your next class and snapshot on your home screen.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        }
-    }
-}
-
-@Composable
-private fun OnboardingStepDailyAttendanceDemo(
-    onDemoPillTap: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
-    val haptics = rememberUniDeckHaptics()
-    var demoStatus by remember { mutableStateOf<String?>(null) }
-
-    val statusPills = remember {
-        listOf(
-            AttendanceStatus.CANCELLED to "Can",
-            AttendanceStatus.ABSENT to "Abs",
-            AttendanceStatus.PRESENT to "Pre"
-        )
-    }
-
-    val interactionSources = remember { List(3) { MutableInteractionSource() } }
-    val pressed0 by interactionSources[0].collectIsPressedAsState()
-    val pressed1 by interactionSources[1].collectIsPressedAsState()
-    val pressed2 by interactionSources[2].collectIsPressedAsState()
-    val pressedStates = listOf(pressed0, pressed1, pressed2)
-    val pressedIdx = pressedStates.indexOfFirst { it }.takeIf { it >= 0 }
-
-    var pulseIdx by remember { mutableStateOf<Int?>(null) }
-    var pulseTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(pulseTick) {
-        if (pulseIdx != null) {
-            delay(260L)
-            pulseIdx = null
-        }
-    }
-    val focusIdx = pressedIdx ?: pulseIdx
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        OnboardingStepHeader(
-            title = "Daily Attendance & Notes",
-            subtitle = "Tap any pill below to feel the haptics and push-away motion."
-        )
-
-        // Mini Interactive Timeline Card Preview
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = ext.cardSurface,
-            border = if (ext.isPitchBlack) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)) else null,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "CS201 • Data Structures",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "09:00 AM – 10:00 AM • Room LH-3",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = cs.secondaryContainer
-                    ) {
-                        Text(
-                            text = when (demoStatus) {
-                                AttendanceStatus.PRESENT -> "Marked Pre"
-                                AttendanceStatus.ABSENT -> "Marked Abs"
-                                AttendanceStatus.CANCELLED -> "Marked Can"
-                                else -> "Tap a pill"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = cs.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                // Exact same expressive push-away pills as Today timeline
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    statusPills.forEachIndexed { idx, (statusKey, label) ->
-                        val isSelected = demoStatus == statusKey
-                        val isPressed = pressedStates[idx]
-                        val isFocused = focusIdx == idx
-                        val showSemantic = isSelected || isPressed
-
-                        val semanticBg = when (statusKey) {
-                            AttendanceStatus.PRESENT -> ext.presentContent
-                            AttendanceStatus.ABSENT -> ext.absentContent
-                            else -> ext.cancelledSelected
-                        }
-                        val semanticFg = when (statusKey) {
-                            AttendanceStatus.PRESENT -> if (ext.isDark) Color(0xFF032112) else Color.White
-                            else -> Color.White
-                        }
-
-                        val targetWeight = when {
-                            focusIdx == null -> 1f
-                            isFocused -> 1.24f
-                            else -> 0.88f
-                        }
-                        val animatedWeight by animateFloatAsState(
-                            targetValue = targetWeight,
-                            animationSpec = spring(
-                                dampingRatio = 0.56f,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
-                            label = "demoWeight_$statusKey"
-                        )
-                        val animatedScaleY by animateFloatAsState(
-                            targetValue = if (isFocused) 1.05f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = 0.6f,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "demoScaleY_$statusKey"
-                        )
-                        val bgColor by animateColorAsState(
-                            targetValue = if (showSemantic) semanticBg else cs.surfaceContainerHigh,
-                            animationSpec = tween(160, easing = FastOutSlowInEasing),
-                            label = "demoBg_$statusKey"
-                        )
-                        val fgColor by animateColorAsState(
-                            targetValue = if (showSemantic) semanticFg else cs.onSurfaceVariant,
-                            animationSpec = tween(160, easing = FastOutSlowInEasing),
-                            label = "demoFg_$statusKey"
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = bgColor,
-                            modifier = Modifier
-                                .weight(animatedWeight)
-                                .height(38.dp)
-                                .graphicsLayer { scaleY = animatedScaleY }
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(
-                                    interactionSource = interactionSources[idx],
-                                    indication = null
-                                ) {
-                                    if (statusKey == AttendanceStatus.ABSENT) {
-                                        haptics.reject()
-                                    } else {
-                                        haptics.confirm()
-                                    }
-                                    pulseIdx = idx
-                                    pulseTick++
-                                    demoStatus = if (demoStatus == statusKey) null else statusKey
-                                    onDemoPillTap()
-                                }
-                                .testTag("onboarding_demo_pill_${label.lowercase()}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp
-                                    ),
-                                    color = fgColor
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OnboardingFeatureTile(
-            icon = Icons.Filled.DoneAll,
-            title = "All Pre & Holidays",
-            body = "Mark a day Present in one tap or log named holidays with Undo."
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        OnboardingFeatureTile(
-            icon = Icons.Filled.StickyNote2,
-            title = "Class Notes",
-            body = "Save reminders or quiz topics on any class card anytime."
-        )
-    }
-}
-
-@Composable
-private fun OnboardingStepWrapUp(
-    isReplay: Boolean,
-    onAddFirstSemester: () -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        OnboardingStepHeader(
-            title = "Bunk Math, Scores & Themes",
-            subtitle = "Everything else you need to cruise through the semester."
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OnboardingBentoCard(
-                icon = Icons.Filled.TrendingUp,
-                title = "Bunk & Recovery",
-                body = "Live safe-bunk counts and classes needed to hit target.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            OnboardingBentoCard(
-                icon = Icons.Filled.Assessment,
-                title = "Scores & SGPA",
-                body = "Log internals & run What-If SGPA/CGPA simulations.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OnboardingBentoCard(
-                icon = Icons.Filled.Share,
-                title = "Share Timetable",
-                body = "Send a clean semester timetable with zero personal data.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            OnboardingBentoCard(
-                icon = Icons.Filled.Palette,
-                title = "Themes & Icons",
-                body = "Dynamic Material You colors, dark themes & 30+ app icons.",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        }
-
-        if (!isReplay) {
-            Spacer(modifier = Modifier.height(18.dp))
             FilledTonalButton(
-                onClick = onAddFirstSemester,
-                shape = RoundedCornerShape(16.dp),
+                onClick = { folderPickerLauncher.launch(null) },
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("onboarding_add_first_semester_button")
+                    .testTag("onboarding_select_backup_folder")
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Celebration,
+                    imageVector = Icons.Rounded.FolderOpen,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Add First Semester", fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (hasAutoBackupFolder) "Change Backup Folder" else "Choose Auto-Backup Folder",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+
+    // Restore Existing Backup Card
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Restore,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Switching devices or reinstalling?",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Restore your semesters, timetable, attendance & marks from a .unideck or .json file.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onImportBackup,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_restore_backup_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Restore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Restore Existing Backup", fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
 @Composable
-private fun OnboardingFeatureTile(
-    icon: ImageVector,
-    title: String,
-    body: String
-) {
+private fun OnboardingStepQuickControls() {
     val cs = MaterialTheme.colorScheme
     val ext = LocalUniDeckColors.current
+    val haptics = rememberUniDeckHaptics()
+    var sampleStatus by rememberSaveable { mutableStateOf(AttendanceStatus.PRESENT) }
+
+    OnboardingStepHeader(
+        title = "Quick Controls Overview",
+        subtitle = "Everything you need for daily attendance, notes, holidays, and GPA tracking — right at your fingertips."
+    )
+
+    // Interactive Can / Abs / Pre pill preview card
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = ext.cardSurface,
-        border = if (ext.isPitchBlack) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)) else null,
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "One-tap Attendance Pills",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Try tapping Can, Abs, or Pre — cancelled classes don't affect your percentage.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickDemoPill(
+                    label = "Can",
+                    selected = sampleStatus == AttendanceStatus.CANCELLED,
+                    selectedBg = ext.cancelledFill,
+                    selectedFg = ext.cancelledContent,
+                    onClick = {
+                        haptics.tick()
+                        sampleStatus = AttendanceStatus.CANCELLED
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("onboarding_demo_can")
+                )
+                QuickDemoPill(
+                    label = "Abs",
+                    selected = sampleStatus == AttendanceStatus.ABSENT,
+                    selectedBg = ext.absentFill,
+                    selectedFg = ext.absentContent,
+                    onClick = {
+                        haptics.tick()
+                        sampleStatus = AttendanceStatus.ABSENT
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("onboarding_demo_abs")
+                )
+                QuickDemoPill(
+                    label = "Pre",
+                    selected = sampleStatus == AttendanceStatus.PRESENT,
+                    selectedBg = ext.presentFill,
+                    selectedFg = ext.presentContent,
+                    onClick = {
+                        haptics.confirm()
+                        sampleStatus = AttendanceStatus.PRESENT
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("onboarding_demo_pre")
+                )
+            }
+        }
+    }
+
+    QuickControlSummaryRow(
+        icon = Icons.Rounded.DoneAll,
+        title = "All Pre & Named Holidays",
+        description = "Mark an entire day present in one tap, or label campus holidays so they never count against you."
+    )
+
+    QuickControlSummaryRow(
+        icon = Icons.Rounded.StickyNote2,
+        title = "Class Notes",
+        description = "Attach quick lecture topics, room updates, or assignment reminders directly to any scheduled class."
+    )
+
+    QuickControlSummaryRow(
+        icon = Icons.Rounded.TrendingUp,
+        title = "SGPA / CGPA Calculator",
+        description = "Track weighted marks, simulate What-If target grades, and view cumulative CGPA across semesters."
+    )
+}
+
+@Composable
+private fun QuickDemoPill(
+    label: String,
+    selected: Boolean,
+    selectedBg: Color,
+    selectedFg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val bg by animateColorAsState(
+        targetValue = if (selected) selectedBg else cs.surfaceContainerHigh,
+        animationSpec = tween(durationMillis = 180),
+        label = "demoPillBg_$label"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) selectedFg else cs.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 180),
+        label = "demoPillFg_$label"
+    )
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = if (selected) BorderStroke(1.5.dp, selectedFg.copy(alpha = 0.45f)) else null,
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = fg
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickControlSummaryRow(
+    icon: ImageVector,
+    title: String,
+    description: String
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = cs.primaryContainer.copy(alpha = 0.7f),
-                modifier = Modifier.size(38.dp)
+                shape = CircleShape,
+                color = cs.primaryContainer,
+                modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = cs.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1484,63 +1305,16 @@ private fun OnboardingFeatureTile(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = body,
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = cs.onSurfaceVariant
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun OnboardingBentoCard(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    modifier: Modifier = Modifier
-) {
-    val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = ext.cardSurface,
-        border = if (ext.isPitchBlack) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)) else null,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

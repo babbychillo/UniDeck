@@ -1,5 +1,6 @@
 package com.unideck.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -64,10 +65,10 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -91,6 +92,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -119,7 +121,6 @@ import com.unideck.app.ui.AttendanceUiProjection
 import com.unideck.app.ui.components.AttendanceActionRow
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.ClassNoteBottomSheet
-import com.unideck.app.ui.components.CompanionStageHost
 import com.unideck.app.ui.components.Cookie9SidedShape
 import com.unideck.app.ui.components.DailyClassTimelineRow
 import com.unideck.app.ui.components.DailyTimelineItem
@@ -127,6 +128,8 @@ import com.unideck.app.ui.components.ExamCountdownChip
 import com.unideck.app.ui.components.ExamDateBottomSheet
 import com.unideck.app.ui.components.ExamDayBannerCard
 import com.unideck.app.ui.components.ExpressiveConnectedButtonGroup
+import com.unideck.app.ui.components.ExpressiveFabMenu
+import com.unideck.app.ui.components.ExpressiveFabMenuItem
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.HolidayAmbientCanvasEffect
@@ -202,9 +205,17 @@ fun AttendanceScreen(
     var editingExistingHoliday by remember { mutableStateOf(false) }
     var showExamSheet by remember { mutableStateOf(false) }
     var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
+    var fabMenuExpanded by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
     val isScrollingDown = rememberIsScrollingDown(listState = listState, resetKey = selectedSubTab)
+
+    LaunchedEffect(selectedSubTab, isReadOnly) {
+        fabMenuExpanded = false
+    }
+    BackHandler(enabled = fabMenuExpanded) {
+        fabMenuExpanded = false
+    }
 
     val logsByDate = projection.logsByDate
     val coursesById = projection.coursesById
@@ -326,8 +337,6 @@ fun AttendanceScreen(
                 item(key = "semester_complete_banner", contentType = "semester_complete_banner") {
                     SemesterCompleteBanner(
                         semesterName = semesterCompleteBannerName,
-                        companion = preferences.emptyStateCompanion,
-                        celebrationPulse = semesterCelebrationPulse,
                         onDismiss = onDismissSemesterCompleteBanner,
                         modifier = Modifier.padding(bottom = 10.dp)
                     )
@@ -335,10 +344,8 @@ fun AttendanceScreen(
             }
             if (showBirthdayBanner) {
                 item(key = "birthday_celebration_banner", contentType = "birthday_banner") {
-                    var localBirthdayTap by remember { mutableIntStateOf(0) }
-                    val (_, wishBody) = remember(preferences.emptyStateCompanion, preferences.userName) {
+                    val (_, wishBody) = remember(preferences.userName) {
                         BirthdayNotificationScheduler.buildBirthdayMessage(
-                            companion = preferences.emptyStateCompanion,
                             userName = preferences.userName
                         )
                     }
@@ -352,30 +359,33 @@ fun AttendanceScreen(
                     }
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable {
-                                haptics.confirm()
-                                localBirthdayTap++
-                            }
                             .testTag("today_birthday_banner")
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CompanionStageHost(
-                                companion = preferences.emptyStateCompanion,
-                                reactionTrigger = birthdayCelebrationPulse + localBirthdayTap,
-                                isBirthdayMode = true,
-                                modifier = Modifier.size(64.dp)
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Cake,
+                                        contentDescription = "Birthday wish",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = birthdayHeadline,
@@ -611,7 +621,6 @@ fun AttendanceScreen(
                         item(key = "exam_day_banner_${selectedDayExam.id}", contentType = "exam_day_banner") {
                             ExamDayBannerCard(
                                 exam = selectedDayExam,
-                                companion = preferences.emptyStateCompanion,
                                 isReadOnly = isReadOnly,
                                 onEdit = {
                                     editingExamDate = selectedDayExam
@@ -627,9 +636,9 @@ fun AttendanceScreen(
 
                     if (timelineItems.isEmpty()) {
                         if (selectedDayExam != null) {
-                            // ExamDayBannerCard already hosts the cheering companion for exam days
+                            // ExamDayBannerCard already covers exam days cleanly
                         } else if (isWithinSemester) {
-                            item(key = "no_classes_today", contentType = "empty_companion") {
+                            item(key = "no_classes_today", contentType = "empty_schedule") {
                                 val emptyText = remember(selectedDate) {
                                     if (selectedDate == today) {
                                         "No classes today"
@@ -637,146 +646,42 @@ fun AttendanceScreen(
                                         "No classes on ${selectedDate.format(DAY_LABEL_FORMATTER)}"
                                     }
                                 }
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    NoClassesEmptyState(
-                                        companion = preferences.emptyStateCompanion,
-                                        selectedEpochDay = selectedEpochDay,
-                                        titleText = emptyText,
-                                        subtitleText = "Enjoy your free day or adjust your weekly timetable",
-                                        holidayEffect = projection.activeHolidayEffect,
-                                        isUserBirthday = isSelectedDateBirthday,
-                                        festiveGreetingLabel = projection.activeHolidayGreetingLabel
-                                    )
-                                    if (!isReadOnly && activeSemester != null) {
-                                        val ext = LocalUniDeckColors.current
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Row(
-                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(15.dp),
-                                                color = ext.cancelledFill.copy(alpha = 0.85f),
-                                                modifier = Modifier
-                                                    .height(32.dp)
-                                                    .clip(RoundedCornerShape(15.dp))
-                                                    .clickable {
-                                                        haptics.tick()
-                                                        editingExistingHoliday = selectedHoliday != null
-                                                        showHolidayDialog = true
-                                                    }
-                                                    .testTag("empty_day_mark_holiday")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.EventBusy,
-                                                        contentDescription = "Mark holiday",
-                                                        tint = ext.cancelledContent,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(5.dp))
-                                                    Text(
-                                                        text = "Holiday",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                        color = ext.cancelledContent
-                                                    )
-                                                }
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(15.dp),
-                                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                                modifier = Modifier
-                                                    .height(32.dp)
-                                                    .clip(RoundedCornerShape(15.dp))
-                                                    .clickable {
-                                                        haptics.tick()
-                                                        editingExamDate = null
-                                                        showExamSheet = true
-                                                    }
-                                                    .testTag("bulk_mark_exam")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.EventNote,
-                                                        contentDescription = "Schedule exam date",
-                                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(5.dp))
-                                                    Text(
-                                                        text = "Exam",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                                    )
-                                                }
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(15.dp),
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                modifier = Modifier
-                                                    .height(32.dp)
-                                                    .clip(RoundedCornerShape(15.dp))
-                                                    .clickable(onClick = onOpenTimetable)
-                                                    .testTag("manage_timetable_link")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Schedule,
-                                                        contentDescription = "Edit timetable",
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(5.dp))
-                                                    Text(
-                                                        text = "Edit",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                NoClassesEmptyState(
+                                    titleText = emptyText,
+                                    subtitleText = "Enjoy your free day or adjust your weekly timetable",
+                                    isOutsideSemester = false,
+                                    festiveGreetingLabel = projection.activeHolidayGreetingLabel
+                                )
                             }
                         } else if (activeSemester != null) {
-                            item(key = "outside_semester_empty_companion", contentType = "empty_companion") {
+                            item(key = "outside_semester_empty", contentType = "empty_schedule") {
                                 val rangeSubtitle = remember(activeSemester) {
                                     "${activeSemester.formatDateRange()} • No scheduled classes"
                                 }
                                 NoClassesEmptyState(
-                                    companion = preferences.emptyStateCompanion,
-                                    selectedEpochDay = selectedEpochDay,
                                     titleText = "Outside semester dates",
                                     subtitleText = rangeSubtitle,
-                                    holidayEffect = projection.activeHolidayEffect,
-                                    isUserBirthday = isSelectedDateBirthday,
+                                    isOutsideSemester = true,
                                     festiveGreetingLabel = projection.activeHolidayGreetingLabel,
                                     modifier = Modifier.testTag("outside_semester_banner")
                                 )
                             }
                         }
                     } else {
-                        // Slim Header Row with Date Label + Compact Low-Profile Bulk Pills + Exam + Edit
+                        // Slim Header Row with Date Label + Single "All Pre" Action Pill
                         item(key = "day_schedule_header", contentType = "day_schedule_header") {
                             val ext = LocalUniDeckColors.current
+                            val cs = MaterialTheme.colorScheme
                             val dateLabel = remember(selectedDate) {
                                 if (selectedDate == today) {
                                     "Today"
                                 } else {
                                     selectedDate.format(DAY_LABEL_FORMATTER)
+                                }
+                            }
+                            val allPresent = remember(timelineItems) {
+                                timelineItems.isNotEmpty() && timelineItems.all {
+                                    it.activeStatus?.let(AttendanceStatus::normalize) == AttendanceStatus.PRESENT
                                 }
                             }
                             Row(
@@ -789,146 +694,54 @@ fun AttendanceScreen(
                                 Text(
                                     text = dateLabel,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground,
+                                    color = cs.onBackground,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(end = 8.dp)
                                 )
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Surface(
+                                    shape = CircleShape,
+                                    color = when {
+                                        isReadOnly -> cs.surfaceContainerHigh
+                                        allPresent -> ext.presentContent
+                                        else -> cs.surfaceContainerHigh
+                                    },
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .clip(CircleShape)
+                                        .clickable(enabled = !isReadOnly) {
+                                            haptics.confirm()
+                                            onBulkMarkDay(AttendanceStatus.PRESENT, null)
+                                        }
+                                        .testTag("bulk_mark_all_present")
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(15.dp),
-                                        color = ext.presentFill.copy(alpha = if (isReadOnly) 0.4f else 0.85f),
-                                        modifier = Modifier
-                                            .height(30.dp)
-                                            .clip(RoundedCornerShape(15.dp))
-                                            .clickable(enabled = !isReadOnly) {
-                                                haptics.confirm()
-                                                onBulkMarkDay(AttendanceStatus.PRESENT, null)
-                                            }
-                                            .testTag("bulk_mark_all_present")
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.DoneAll,
-                                                contentDescription = "Mark all present",
-                                                tint = ext.presentContent.copy(alpha = if (isReadOnly) 0.45f else 1f),
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "All Pre",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = ext.presentContent.copy(alpha = if (isReadOnly) 0.45f else 1f),
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
+                                        val pillFg = when {
+                                            isReadOnly -> cs.onSurfaceVariant.copy(alpha = 0.42f)
+                                            allPresent -> if (ext.isDark) Color(0xFF032112) else Color.White
+                                            else -> cs.onSurfaceVariant
                                         }
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(15.dp),
-                                        color = ext.cancelledFill.copy(alpha = if (isReadOnly) 0.4f else 0.85f),
-                                        modifier = Modifier
-                                            .height(30.dp)
-                                            .clip(RoundedCornerShape(15.dp))
-                                            .clickable(enabled = !isReadOnly) {
-                                                haptics.tick()
-                                                editingExistingHoliday = false
-                                                showHolidayDialog = true
-                                            }
-                                            .testTag("bulk_mark_holiday")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.EventBusy,
-                                                contentDescription = "Mark holiday",
-                                                tint = ext.cancelledContent.copy(alpha = if (isReadOnly) 0.45f else 1f),
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Holiday",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = ext.cancelledContent.copy(alpha = if (isReadOnly) 0.45f else 1f),
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(15.dp),
-                                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (isReadOnly) 0.4f else 0.92f),
-                                        modifier = Modifier
-                                            .height(30.dp)
-                                            .clip(RoundedCornerShape(15.dp))
-                                            .clickable(enabled = !isReadOnly && activeSemester != null) {
-                                                haptics.tick()
-                                                editingExamDate = selectedDayExam
-                                                showExamSheet = true
-                                            }
-                                            .testTag("bulk_mark_exam")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.EventNote,
-                                                contentDescription = "Schedule exam date",
-                                                tint = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = if (isReadOnly) 0.45f else 1f),
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Exam",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = if (isReadOnly) 0.45f else 1f),
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(15.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier
-                                            .height(30.dp)
-                                            .clip(RoundedCornerShape(15.dp))
-                                            .clickable(onClick = onOpenTimetable)
-                                            .testTag("manage_timetable_link")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Schedule,
-                                                contentDescription = "Edit timetable",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Edit",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = Icons.Filled.DoneAll,
+                                            contentDescription = "Mark all present",
+                                            tint = pillFg,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "All Pre",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (allPresent) FontWeight.Bold else FontWeight.SemiBold,
+                                                fontSize = 12.sp
+                                            ),
+                                            color = pillFg,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                             }
@@ -1352,36 +1165,90 @@ fun AttendanceScreen(
             }
         }
 
-        // Scroll-Aware Extended FAB (+ Add subject on Courses, or on Today when no courses exist yet)
+        // Subtle scrim when Expressive FAB Menu is expanded
+        AnimatedVisibility(
+            visible = !isReadOnly && fabMenuExpanded,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(120)),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(5f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .clickable { fabMenuExpanded = false }
+            )
+        }
+
+        // Expressive Expanding FAB Action Stack (+ morphs to × and opens stacked pill actions)
         val activeSubTab = selectedSubTab.coerceIn(0, 1)
-        if (!isReadOnly && (activeSubTab == 1 || courses.isEmpty())) {
-            val fabExpanded = !isScrollingDown || !listState.canScrollBackward
-            ExtendedFloatingActionButton(
-                onClick = {
-                    haptics.tick()
-                    onOpenAddCourse()
-                },
-                expanded = fabExpanded,
-                icon = {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Add subject"
+        if (!isReadOnly) {
+            val fabItems = buildList {
+                if (activeSubTab == 0 && activeSemester != null) {
+                    add(
+                        ExpressiveFabMenuItem(
+                            key = "fab_holiday",
+                            label = if (selectedHoliday != null) "Rename holiday" else "Mark holiday",
+                            icon = Icons.Filled.EventBusy,
+                            testTag = "fab_action_holiday",
+                            onClick = {
+                                editingExistingHoliday = selectedHoliday != null
+                                showHolidayDialog = true
+                            }
+                        )
                     )
-                },
-                text = {
-                    Text(
-                        text = "Add subject",
-                        maxLines = 1,
-                        softWrap = false
+                }
+                if (activeSemester != null) {
+                    add(
+                        ExpressiveFabMenuItem(
+                            key = "fab_exam",
+                            label = "Schedule exam",
+                            icon = Icons.Filled.EventNote,
+                            testTag = "fab_action_exam",
+                            onClick = {
+                                editingExamDate = selectedDayExam
+                                showExamSheet = true
+                            }
+                        )
                     )
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                }
+                add(
+                    ExpressiveFabMenuItem(
+                        key = "fab_timetable",
+                        label = "Edit timetable",
+                        icon = Icons.Filled.Schedule,
+                        testTag = "fab_action_timetable",
+                        onClick = onOpenTimetable
+                    )
+                )
+                add(
+                    ExpressiveFabMenuItem(
+                        key = "fab_add_subject",
+                        label = "Add subject",
+                        icon = Icons.Filled.School,
+                        testTag = "add_subject_fab",
+                        onClick = onOpenAddCourse
+                    )
+                )
+            }
+            AnimatedVisibility(
+                visible = fabMenuExpanded || !isScrollingDown || !listState.canScrollBackward || activeSubTab == 1 || courses.isEmpty(),
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(130)),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 16.dp)
-                    .testTag("add_subject_fab")
-            )
+                    .zIndex(6f)
+            ) {
+                ExpressiveFabMenu(
+                    expanded = fabMenuExpanded,
+                    onExpandedChange = { fabMenuExpanded = it },
+                    items = fabItems,
+                    fabTestTag = "attendance_fab_menu"
+                )
+            }
         }
 
         // Full-screen, non-blocking foreground festive particle overlay floating above calendar & feed

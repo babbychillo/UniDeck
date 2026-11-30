@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,7 +52,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.formatDateRange
-import com.unideck.app.data.prefs.EmptyStateCompanion
 import com.unideck.app.domain.UpcomingExamCountdown
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.LocalDate
@@ -152,13 +152,11 @@ fun ExamCountdownChip(
 }
 
 /**
- * Material 3 Exam Banner shown on any active Mid-Sem / End-Sem exam day alongside the
- * user's interactive Canvas animal companion cheering them on.
+ * Material 3 Exam Banner shown on any active Mid-Sem / End-Sem exam day.
  */
 @Composable
 fun ExamDayBannerCard(
     exam: ExamDateEntity,
-    companion: EmptyStateCompanion,
     isReadOnly: Boolean,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
@@ -166,13 +164,12 @@ fun ExamDayBannerCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
-    var cheerPulse by remember { mutableIntStateOf(0) }
 
     val cheerMessage = remember(exam.id, exam.type) {
         if (exam.examType == ExamType.END_SEM) {
-            "You've got this! Give your finals your best shot."
+            "Give your finals your best shot."
         } else {
-            "You've got this! Regular classes are paused for exams."
+            "Regular classes are paused for exams."
         }
     }
 
@@ -194,15 +191,20 @@ fun ExamDayBannerCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                CompanionStageHost(
-                    companion = companion,
-                    reactionTrigger = cheerPulse,
-                    onTap = {
-                        haptics.confirm()
-                        cheerPulse++
-                    },
-                    modifier = Modifier.size(72.dp)
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = cs.tertiary,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.EventNote,
+                            contentDescription = exam.examType.displayLabel,
+                            tint = cs.onTertiary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -310,39 +312,40 @@ fun ExamDayBannerCard(
 @Composable
 fun SemesterCompleteBanner(
     semesterName: String,
-    companion: EmptyStateCompanion,
-    celebrationPulse: Int,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
-    var localJump by remember { mutableIntStateOf(0) }
 
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = cs.primaryContainer.copy(alpha = 0.84f),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable {
-                haptics.confirm()
-                localJump++
-            }
             .testTag("semester_complete_banner")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CompanionStageHost(
-                companion = companion,
-                reactionTrigger = celebrationPulse + localJump,
-                modifier = Modifier.size(60.dp)
-            )
+            Surface(
+                shape = CircleShape,
+                color = cs.primary,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Celebration,
+                        contentDescription = "Semester complete",
+                        tint = cs.onPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Semester complete! \uD83C\uDF89",

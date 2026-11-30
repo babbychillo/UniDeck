@@ -54,7 +54,9 @@ import com.unideck.app.domain.GradeLetter
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.Cookie9SidedShape
+import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveGroupedCard
+import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.GradeDistributionBar
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.ScallopedGradeBadge
@@ -176,40 +178,50 @@ fun GradesScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(semesters, key = { it.id }) { sem ->
-                        val selected = sem.id == activeSemId
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    haptics.tick()
-                                    onSwitchSemester(sem.id)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .testTag("grades_sem_tab_${sem.id}")
-                        ) {
-                            Text(
-                                text = sem.name,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
-                                ),
-                                color = if (selected) cs.primary else cs.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
+                if (semesters.size in 2..4) {
+                    val selectedSemIdx = semesters.indexOfFirst { it.id == activeSemId }.coerceAtLeast(0)
+                    ExpressiveSegmentedPillGroup(
+                        items = semesters.map { it.name },
+                        selectedIndex = selectedSemIdx,
+                        onSelect = { idx -> onSwitchSemester(semesters[idx].id) },
+                        testTags = semesters.map { "grades_sem_tab_${it.id}" },
+                        showCheckmarkOnSelected = false,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(semesters, key = { it.id }) { sem ->
+                            val selected = sem.id == activeSemId
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) cs.primary else cs.surfaceContainerHigh,
                                 modifier = Modifier
-                                    .width(26.dp)
-                                    .height(3.dp)
+                                    .height(38.dp)
                                     .clip(CircleShape)
-                                    .background(if (selected) cs.primary else cs.surface.copy(alpha = 0f))
-                            )
+                                    .clickable {
+                                        haptics.tick()
+                                        onSwitchSemester(sem.id)
+                                    }
+                                    .testTag("grades_sem_tab_${sem.id}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Text(
+                                        text = sem.name,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -262,50 +274,60 @@ fun GradesScreen(
             }
         }
 
-        // 1. Hero 3-Column Stats Card (SGPA / CGPA / Equivalent %)
+        // 1. Expressive Bento Hero Stats (SGPA / CGPA / Equivalent %)
         item(key = "grades_hero") {
-            HeroTintCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (whatIfGrades.isNotEmpty()) "WHAT-IF PREVIEW ACTIVE" else "ACADEMIC STANDING",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (whatIfGrades.isNotEmpty()) {
-                        val delta = currentSgpa - baseSgpa
-                        val sign = if (delta >= 0) "+" else ""
-                        Text(
-                            text = "$sign${"%.2f".format(delta)} SGPA",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFeatureSettings = TABULAR_NUMS
-                            ),
-                            color = if (delta >= 0) ext.safe else ext.danger
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (whatIfGrades.isNotEmpty()) {
+                    val delta = currentSgpa - baseSgpa
+                    val sign = if (delta >= 0) "+" else ""
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.primaryContainer.copy(alpha = 0.72f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "WHAT-IF PREVIEW ACTIVE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = cs.primary
+                            )
+                            Text(
+                                text = "$sign${"%.2f".format(delta)} SGPA",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = if (delta >= 0) ext.safe else ext.danger
+                            )
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    GpaHeroStat(
-                        label = "SGPA",
+                    ExpressiveBentoMetricTile(
+                        label = "${activeSemester?.name ?: "Sem"} SGPA",
                         value = if (activeCourses.isEmpty()) "--" else "%.2f".format(currentSgpa),
-                        highlight = true,
+                        unitOrBadge = "/ 10",
+                        subtitle = "${activeCourses.size} ${if (activeCourses.size == 1) "course" else "courses"}",
+                        emphasized = true,
                         modifier = Modifier.weight(1f)
                     )
-                    GpaHeroStat(
-                        label = "CGPA",
+                    ExpressiveBentoMetricTile(
+                        label = "Cumulative CGPA",
                         value = if (allCourses.isEmpty()) "--" else "%.2f".format(cumulativeCgpa),
-                        highlight = false,
+                        unitOrBadge = "/ 10",
+                        subtitle = if (allCourses.isEmpty()) null else "Equiv ${"%.0f".format(equivalentPct)}%",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -702,27 +724,5 @@ fun GradesScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun GpaHeroStat(
-    label: String,
-    value: String,
-    highlight: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        )
     }
 }

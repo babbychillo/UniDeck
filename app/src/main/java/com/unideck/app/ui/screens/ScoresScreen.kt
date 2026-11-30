@@ -42,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -69,13 +68,15 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
+import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveGroupedCard
+import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
+import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.ScallopedGradeBadge
 import com.unideck.app.ui.components.SubjectComparisonBarChart
 import com.unideck.app.ui.components.rememberUniDeckHaptics
-import com.unideck.app.ui.components.uniDeckSwitchColors
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.filled.Calculate
 import com.unideck.app.ui.ScoresUiProjection
@@ -180,22 +181,43 @@ fun ScoresScreen(
                     }
                 }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(
-                        items = ScoreFilter.entries,
-                        key = { it.name },
-                        contentType = { "score_filter_chip" }
-                    ) { filter ->
-                        FilterChip(
-                            selected = activeFilter == filter,
-                            onClick = {
-                                haptics.tick()
-                                activeFilter = filter
-                            },
-                            label = { Text(filter.label) },
-                            modifier = Modifier.testTag("score_filter_${filter.name.lowercase()}")
-                        )
-                    }
+                val filterLabels = remember { listOf("All", "Theory 50/50", "Lab 60/40") }
+                ExpressiveSegmentedPillGroup(
+                    items = filterLabels,
+                    selectedIndex = ScoreFilter.entries.indexOf(activeFilter).coerceAtLeast(0),
+                    onSelect = { idx -> activeFilter = ScoreFilter.entries[idx] },
+                    testTags = ScoreFilter.entries.map { "score_filter_${it.name.lowercase()}" },
+                    showCheckmarkOnSelected = false
+                )
+            }
+        }
+
+        if (courses.isNotEmpty()) {
+            item(key = "scores_bento_overview", contentType = "scores_bento_overview") {
+                val avgPct = remember(allSummaries) {
+                    if (allSummaries.isEmpty()) 0 else allSummaries.map { it.totalPercentage }.average().toInt()
+                }
+                val topTierCount = remember(allSummaries) {
+                    allSummaries.count { it.resolvedGrade == GradeLetter.A_PLUS || it.resolvedGrade == GradeLetter.A }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ExpressiveBentoMetricTile(
+                        label = "Avg Score",
+                        value = if (allSummaries.isEmpty()) "--" else "$avgPct%",
+                        subtitle = "${allSummaries.size} ${if (allSummaries.size == 1) "course" else "courses"}",
+                        emphasized = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExpressiveBentoMetricTile(
+                        label = "A / A+ Track",
+                        value = "$topTierCount",
+                        unitOrBadge = "/ ${allSummaries.size}",
+                        subtitle = "High-grade pace",
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -478,11 +500,10 @@ fun ScoresScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        Switch(
+                                        ExpressiveSwitch(
                                             checked = course.relativeGradingEnabled,
                                             enabled = !isReadOnly,
                                             onCheckedChange = { enabled ->
-                                                haptics.tick()
                                                 onUpdateCourse(
                                                     course.copy(
                                                         relativeGradingEnabled = enabled,
@@ -491,8 +512,7 @@ fun ScoresScreen(
                                                         } else null
                                                     )
                                                 )
-                                            },
-                                            colors = uniDeckSwitchColors()
+                                            }
                                         )
                                     }
 
