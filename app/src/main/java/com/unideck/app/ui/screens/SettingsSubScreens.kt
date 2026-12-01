@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,9 +49,12 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -104,8 +108,12 @@ import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Month
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 private val BACKUP_TIME_24H_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm")
 private val BACKUP_TIME_12H_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, h:mm a")
@@ -1360,4 +1368,136 @@ private fun ProfileEditorDialog(
             }
         }
     )
+}
+
+@Composable
+private fun BirthdateMonthDayPickerRow(
+    birthMonth: Int?,
+    birthDay: Int?,
+    onBirthdateChange: (Int?, Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    var monthMenuExpanded by remember { mutableStateOf(false) }
+    var dayMenuExpanded by remember { mutableStateOf(false) }
+
+    val selectedMonth = birthMonth?.takeIf { it in 1..12 }
+    val maxDayInMonth = remember(selectedMonth) {
+        if (selectedMonth == null) 31 else YearMonth.of(2024, selectedMonth).lengthOfMonth()
+    }
+    val selectedDay = birthDay?.coerceIn(1, maxDayInMonth)
+
+    val monthLabel = remember(selectedMonth) {
+        selectedMonth?.let {
+            Month.of(it).getDisplayName(TextStyle.FULL, Locale.getDefault())
+        } ?: "Month"
+    }
+    val dayLabel = selectedDay?.toString() ?: "Day"
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(modifier = Modifier.weight(1.35f)) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cs.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { monthMenuExpanded = true }
+                    .testTag("birthdate_month_selector")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = monthLabel,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (selectedMonth != null) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (selectedMonth != null) cs.onSurface else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = "Select month",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = monthMenuExpanded,
+                onDismissRequest = { monthMenuExpanded = false }
+            ) {
+                for (m in 1..12) {
+                    val mName = Month.of(m).getDisplayName(TextStyle.FULL, Locale.getDefault())
+                    DropdownMenuItem(
+                        text = { Text(mName) },
+                        onClick = {
+                            monthMenuExpanded = false
+                            val nextMax = YearMonth.of(2024, m).lengthOfMonth()
+                            val clampedDay = (selectedDay ?: 1).coerceAtMost(nextMax)
+                            onBirthdateChange(m, clampedDay)
+                        }
+                    )
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(0.85f)) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cs.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = selectedMonth != null) { dayMenuExpanded = true }
+                    .testTag("birthdate_day_selector")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = dayLabel,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (selectedDay != null) FontWeight.SemiBold else FontWeight.Normal,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = if (selectedDay != null) cs.onSurface else cs.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = "Select day",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = dayMenuExpanded,
+                onDismissRequest = { dayMenuExpanded = false }
+            ) {
+                for (d in 1..maxDayInMonth) {
+                    DropdownMenuItem(
+                        text = { Text(d.toString()) },
+                        onClick = {
+                            dayMenuExpanded = false
+                            onBirthdateChange(selectedMonth ?: 1, d)
+                        }
+                    )
+                }
+            }
+        }
+    }
 }
