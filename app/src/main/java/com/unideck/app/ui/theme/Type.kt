@@ -11,38 +11,75 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.R
 
 /**
- * Bundled variable font with explicit FontVariation.weight axis settings (minSdk = 26)
- * so Android always renders true Medium (500), SemiBold (600), Bold (700), and ExtraBold (800)
- * weights when the user selects Plus Jakarta in Settings.
+ * Bundled variable fonts with explicit FontVariation.weight axis settings (minSdk = 26)
+ * so Android always renders true Regular (400), Medium (500), SemiBold (600), Bold (700),
+ * and ExtraBold (800) weights across all selectable typefaces.
  */
 @OptIn(ExperimentalTextApi::class)
-val PlusJakartaSansFamily = FontFamily(
+private fun variableFontFamily(resId: Int): FontFamily = FontFamily(
     Font(
-        resId = R.font.plus_jakarta_sans,
+        resId = resId,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = resId,
         weight = FontWeight.Medium,
         variationSettings = FontVariation.Settings(FontVariation.weight(500))
     ),
     Font(
-        resId = R.font.plus_jakarta_sans,
+        resId = resId,
         weight = FontWeight.SemiBold,
         variationSettings = FontVariation.Settings(FontVariation.weight(600))
     ),
     Font(
-        resId = R.font.plus_jakarta_sans,
+        resId = resId,
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(FontVariation.weight(700))
     ),
     Font(
-        resId = R.font.plus_jakarta_sans,
+        resId = resId,
         weight = FontWeight.ExtraBold,
         variationSettings = FontVariation.Settings(FontVariation.weight(800))
     )
 )
 
+val PlusJakartaSansFamily = variableFontFamily(R.font.plus_jakarta_sans)
+val InterFamily = variableFontFamily(R.font.inter)
+val SpaceGroteskFamily = variableFontFamily(R.font.space_grotesk)
+val OutfitFamily = variableFontFamily(R.font.outfit)
+val DmSansFamily = variableFontFamily(R.font.dm_sans)
+val JetBrainsMonoFamily = variableFontFamily(R.font.jetbrains_mono)
+
+data class UniDeckFontOption(
+    val key: String,
+    val label: String,
+    val family: FontFamily
+)
+
+val UniDeckFontOptions: List<UniDeckFontOption> = listOf(
+    UniDeckFontOption(key = "system", label = "System Default", family = FontFamily.Default),
+    UniDeckFontOption(key = "plus_jakarta", label = "Plus Jakarta Sans", family = PlusJakartaSansFamily),
+    UniDeckFontOption(key = "inter", label = "Inter", family = InterFamily),
+    UniDeckFontOption(key = "space_grotesk", label = "Space Grotesk", family = SpaceGroteskFamily),
+    UniDeckFontOption(key = "outfit", label = "Outfit", family = OutfitFamily),
+    UniDeckFontOption(key = "dm_sans", label = "DM Sans", family = DmSansFamily),
+    UniDeckFontOption(key = "jetbrains_mono", label = "JetBrains Mono", family = JetBrainsMonoFamily)
+)
+
+fun resolveUniDeckFontOption(fontKey: String): UniDeckFontOption =
+    UniDeckFontOptions.firstOrNull { it.key == fontKey } ?: UniDeckFontOptions.first()
+
+fun resolveUniDeckFontFamily(fontKey: String): FontFamily =
+    resolveUniDeckFontOption(fontKey).family
+
 const val TABULAR_NUMS = "tnum"
 
-fun buildUniDeckTypography(useSystemFont: Boolean): Typography {
-    val activeFamily = if (useSystemFont) FontFamily.Default else PlusJakartaSansFamily
+fun buildUniDeckTypography(useSystemFont: Boolean): Typography =
+    buildUniDeckTypography(if (useSystemFont) "system" else "plus_jakarta")
+
+fun buildUniDeckTypography(fontKey: String = "system"): Typography {
+    val activeFamily = resolveUniDeckFontFamily(fontKey)
     return Typography(
         // Hero Metrics (100.00%, 2.73, 27.3%): ExtraBold (800) + tnum
         displayLarge = TextStyle(

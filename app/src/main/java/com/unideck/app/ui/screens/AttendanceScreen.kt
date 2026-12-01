@@ -145,7 +145,6 @@ import com.unideck.app.ui.components.ExpressiveFabMenu
 import com.unideck.app.ui.components.ExpressiveFabMenuItem
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.HeroTintCard
-import com.unideck.app.ui.components.HolidayAmbientCanvasEffect
 import com.unideck.app.ui.components.HolidayNameDialog
 import com.unideck.app.ui.components.NoClassesEmptyState
 import com.unideck.app.ui.components.PipCompanionCard
@@ -713,8 +712,7 @@ fun AttendanceScreen(
                                 NoClassesEmptyState(
                                     titleText = "${selectedDayExam.label.ifBlank { "Exam Day" }} • No regular classes",
                                     subtitleText = "Regular classes are paused for scheduled exams",
-                                    isOutsideSemester = false,
-                                    festiveGreetingLabel = projection.activeHolidayGreetingLabel
+                                    isOutsideSemester = false
                                 )
                             }
                         } else if (isWithinSemester) {
@@ -729,8 +727,7 @@ fun AttendanceScreen(
                                 NoClassesEmptyState(
                                     titleText = emptyText,
                                     subtitleText = "Enjoy your free day or adjust your weekly timetable",
-                                    isOutsideSemester = false,
-                                    festiveGreetingLabel = projection.activeHolidayGreetingLabel
+                                    isOutsideSemester = false
                                 )
                             }
                         } else if (activeSemester != null) {
@@ -742,7 +739,6 @@ fun AttendanceScreen(
                                     titleText = "Outside semester dates",
                                     subtitleText = rangeSubtitle,
                                     isOutsideSemester = true,
-                                    festiveGreetingLabel = projection.activeHolidayGreetingLabel,
                                     modifier = Modifier.testTag("outside_semester_banner")
                                 )
                             }
@@ -1352,15 +1348,6 @@ fun AttendanceScreen(
                 )
             }
         }
-
-        // Full-screen, non-blocking foreground festive particle overlay floating above calendar & feed
-        HolidayAmbientCanvasEffect(
-            effectType = projection.activeHolidayEffect,
-            isScreenVisible = isScreenActive && selectedSubTab == 0,
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(8f)
-        )
 
         // Pure-Canvas, non-blocking semester-complete confetti burst overlay
         SemesterCompleteConfettiOverlay(

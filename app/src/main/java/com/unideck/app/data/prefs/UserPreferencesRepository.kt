@@ -88,6 +88,8 @@ data class UserPreferences(
     val cutCorners: Boolean = false,
     val paletteStyle: String = "Vibrant", // "Vibrant", "TonalSpot", "Expressive"
     val useSystemFont: Boolean = true,
+    val fontFamily: String = "system",
+    val hapticsEnabled: Boolean = true,
     val defaultAttendanceTab: Int = 0, // 0 = Today, 1 = Courses, 2 = Events
     val minAttendanceThreshold: Int = 75,
     val use24HourFormat: Boolean = false,
@@ -107,7 +109,6 @@ data class UserPreferences(
     val userName: String = "",
     val birthMonth: Int? = null,
     val birthDay: Int? = null,
-    val festiveEffectsEnabled: Boolean = true,
     val lastCelebratedSemesterId: Long? = null,
     val companionEnabled: Boolean = true
 )
@@ -123,6 +124,8 @@ class UserPreferencesRepository(private val context: Context) {
         val CUT_CORNERS = booleanPreferencesKey("cut_corners")
         val PALETTE_STYLE = stringPreferencesKey("palette_style")
         val USE_SYSTEM_FONT = booleanPreferencesKey("use_system_font")
+        val FONT_FAMILY = stringPreferencesKey("font_family")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val DEFAULT_ATTENDANCE_TAB = intPreferencesKey("default_attendance_tab")
         val MIN_ATTENDANCE = intPreferencesKey("min_attendance_threshold")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour_format")
@@ -147,7 +150,6 @@ class UserPreferencesRepository(private val context: Context) {
         val USER_NAME = stringPreferencesKey("user_name")
         val BIRTH_MONTH = intPreferencesKey("birth_month")
         val BIRTH_DAY = intPreferencesKey("birth_day")
-        val FESTIVE_EFFECTS_ENABLED = booleanPreferencesKey("festive_effects_enabled")
         val LAST_CELEBRATED_SEMESTER_ID = longPreferencesKey("last_celebrated_semester_id")
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
     }
@@ -170,6 +172,11 @@ class UserPreferencesRepository(private val context: Context) {
         val themeStr = startupBootPrefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name
         val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.SYSTEM)
         val palette = resolveUniDeckPalette(startupBootPrefs.getString("accent_key", "blue"))
+        val bootUseSystemFont = startupBootPrefs.getBoolean("use_system_font", true)
+        val bootFontFamily = startupBootPrefs.getString(
+            "font_family",
+            if (bootUseSystemFont) "system" else "plus_jakarta"
+        ) ?: "system"
         return UserPreferences(
             themeMode = themeMode,
             pitchBlackEnabled = startupBootPrefs.getBoolean("pitch_black", false),
@@ -178,7 +185,9 @@ class UserPreferencesRepository(private val context: Context) {
             accentKey = palette.key,
             cutCorners = startupBootPrefs.getBoolean("cut_corners", false),
             paletteStyle = startupBootPrefs.getString("palette_style", "Vibrant") ?: "Vibrant",
-            useSystemFont = startupBootPrefs.getBoolean("use_system_font", true),
+            useSystemFont = bootFontFamily == "system",
+            fontFamily = bootFontFamily,
+            hapticsEnabled = startupBootPrefs.getBoolean("haptics_enabled", true),
             hasCompletedOnboarding = startupBootPrefs.getBoolean("has_completed_onboarding", false)
         )
     }
@@ -191,6 +200,8 @@ class UserPreferencesRepository(private val context: Context) {
         cutCorners: Boolean? = null,
         paletteStyle: String? = null,
         useSystemFont: Boolean? = null,
+        fontFamily: String? = null,
+        hapticsEnabled: Boolean? = null,
         hasCompletedOnboarding: Boolean? = null,
         commitSync: Boolean = false
     ) {
@@ -204,6 +215,8 @@ class UserPreferencesRepository(private val context: Context) {
                 cutCorners?.let { putBoolean("cut_corners", it) }
                 paletteStyle?.let { putString("palette_style", it) }
                 useSystemFont?.let { putBoolean("use_system_font", it) }
+                fontFamily?.let { putString("font_family", it) }
+                hapticsEnabled?.let { putBoolean("haptics_enabled", it) }
                 hasCompletedOnboarding?.let { putBoolean("has_completed_onboarding", it) }
             }
             if (commitSync) editor.commit() else editor.apply()
@@ -231,6 +244,8 @@ class UserPreferencesRepository(private val context: Context) {
             runCatching { hubJson.decodeFromString<List<AcademicMilestoneItem>>(raw) }.getOrNull()
         } ?: emptyList()
 
+        val resolvedFontFamily = prefs[Keys.FONT_FAMILY]
+            ?: if (prefs[Keys.USE_SYSTEM_FONT] == false) "plus_jakarta" else "system"
         val resolved = UserPreferences(
             themeMode = themeMode,
             pitchBlackEnabled = prefs[Keys.PITCH_BLACK] ?: false,
@@ -239,7 +254,9 @@ class UserPreferencesRepository(private val context: Context) {
             accentKey = resolvedPalette.key,
             cutCorners = prefs[Keys.CUT_CORNERS] ?: false,
             paletteStyle = prefs[Keys.PALETTE_STYLE] ?: "Vibrant",
-            useSystemFont = prefs[Keys.USE_SYSTEM_FONT] ?: true,
+            useSystemFont = resolvedFontFamily == "system",
+            fontFamily = resolvedFontFamily,
+            hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             defaultAttendanceTab = (prefs[Keys.DEFAULT_ATTENDANCE_TAB] ?: 0).coerceIn(0, 2),
             minAttendanceThreshold = (prefs[Keys.MIN_ATTENDANCE] ?: 75).coerceIn(50, 99),
             use24HourFormat = prefs[Keys.USE_24_HOUR] ?: false,
@@ -266,7 +283,6 @@ class UserPreferencesRepository(private val context: Context) {
             userName = prefs[Keys.USER_NAME] ?: "",
             birthMonth = prefs[Keys.BIRTH_MONTH]?.takeIf { it in 1..12 },
             birthDay = prefs[Keys.BIRTH_DAY]?.takeIf { it in 1..31 },
-            festiveEffectsEnabled = prefs[Keys.FESTIVE_EFFECTS_ENABLED] ?: true,
             lastCelebratedSemesterId = prefs[Keys.LAST_CELEBRATED_SEMESTER_ID],
             companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true
         )
@@ -278,6 +294,8 @@ class UserPreferencesRepository(private val context: Context) {
             cutCorners = resolved.cutCorners,
             paletteStyle = resolved.paletteStyle,
             useSystemFont = resolved.useSystemFont,
+            fontFamily = resolved.fontFamily,
+            hapticsEnabled = resolved.hapticsEnabled,
             hasCompletedOnboarding = resolved.hasCompletedOnboarding
         )
         resolved
@@ -331,8 +349,26 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setUseSystemFont(useSystem: Boolean) {
-        mirrorThemeToBootCache(useSystemFont = useSystem)
-        context.dataStore.edit { it[Keys.USE_SYSTEM_FONT] = useSystem }
+        val fontKey = if (useSystem) "system" else "plus_jakarta"
+        mirrorThemeToBootCache(useSystemFont = useSystem, fontFamily = fontKey)
+        context.dataStore.edit {
+            it[Keys.USE_SYSTEM_FONT] = useSystem
+            it[Keys.FONT_FAMILY] = fontKey
+        }
+    }
+
+    suspend fun setFontFamily(fontKey: String) {
+        val useSystem = fontKey == "system"
+        mirrorThemeToBootCache(useSystemFont = useSystem, fontFamily = fontKey)
+        context.dataStore.edit {
+            it[Keys.FONT_FAMILY] = fontKey
+            it[Keys.USE_SYSTEM_FONT] = useSystem
+        }
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        mirrorThemeToBootCache(hapticsEnabled = enabled)
+        context.dataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
     }
 
     suspend fun setDefaultAttendanceTab(tabIndex: Int) {
@@ -374,10 +410,6 @@ class UserPreferencesRepository(private val context: Context) {
             prefs.remove(Keys.BIRTH_MONTH)
             prefs.remove(Keys.BIRTH_DAY)
         }
-    }
-
-    suspend fun setFestiveEffectsEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.FESTIVE_EFFECTS_ENABLED] = enabled }
     }
 
     suspend fun setCompanionEnabled(enabled: Boolean) {
@@ -463,6 +495,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun applyBackupPreferences(prefs: UserPreferences) {
         val resolvedPalette = resolveUniDeckPalette(prefs.accentKey)
+        val resolvedFontFamily = prefs.fontFamily.ifBlank {
+            if (prefs.useSystemFont) "system" else "plus_jakarta"
+        }
         mirrorThemeToBootCache(
             themeMode = prefs.themeMode,
             pitchBlack = prefs.pitchBlackEnabled,
@@ -470,7 +505,9 @@ class UserPreferencesRepository(private val context: Context) {
             accentKey = resolvedPalette.key,
             cutCorners = prefs.cutCorners,
             paletteStyle = prefs.paletteStyle,
-            useSystemFont = prefs.useSystemFont
+            useSystemFont = resolvedFontFamily == "system",
+            fontFamily = resolvedFontFamily,
+            hapticsEnabled = prefs.hapticsEnabled
         )
         context.dataStore.edit {
             it[Keys.THEME_MODE] = prefs.themeMode.name
@@ -480,7 +517,9 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.PALETTE_INDEX] = resolvedPalette.index
             it[Keys.CUT_CORNERS] = prefs.cutCorners
             it[Keys.PALETTE_STYLE] = prefs.paletteStyle
-            it[Keys.USE_SYSTEM_FONT] = prefs.useSystemFont
+            it[Keys.USE_SYSTEM_FONT] = resolvedFontFamily == "system"
+            it[Keys.FONT_FAMILY] = resolvedFontFamily
+            it[Keys.HAPTICS_ENABLED] = prefs.hapticsEnabled
             it[Keys.DEFAULT_ATTENDANCE_TAB] = prefs.defaultAttendanceTab.coerceIn(0, 2)
             it[Keys.MIN_ATTENDANCE] = prefs.minAttendanceThreshold.coerceIn(50, 99)
             it[Keys.USE_24_HOUR] = prefs.use24HourFormat
@@ -504,7 +543,6 @@ class UserPreferencesRepository(private val context: Context) {
                 it.remove(Keys.BIRTH_MONTH)
                 it.remove(Keys.BIRTH_DAY)
             }
-            it[Keys.FESTIVE_EFFECTS_ENABLED] = prefs.festiveEffectsEnabled
         }
     }
 

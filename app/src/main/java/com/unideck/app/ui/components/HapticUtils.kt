@@ -6,8 +6,11 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
 import com.unideck.app.data.local.AttendanceStatus
+
+val LocalHapticsEnabled = staticCompositionLocalOf { true }
 
 enum class UniDeckHapticEffect {
     CONFIRM,
@@ -54,9 +57,13 @@ fun resolveHapticConstant(
 }
 
 @Immutable
-class UniDeckHaptics(private val view: View) {
+class UniDeckHaptics(
+    private val view: View,
+    private val enabled: Boolean = true
+) {
 
     fun perform(effect: UniDeckHapticEffect) {
+        if (!enabled) return
         val constant = resolveHapticConstant(effect)
         // FLAG_IGNORE_VIEW_SETTING bypasses Compose view-level flag while still
         // respecting Android's system-wide touch feedback setting.
@@ -97,6 +104,7 @@ class UniDeckHaptics(private val view: View) {
 @Composable
 fun rememberUniDeckHaptics(): UniDeckHaptics {
     val view = LocalView.current
-    return remember(view) { UniDeckHaptics(view) }
+    val enabled = LocalHapticsEnabled.current
+    return remember(view, enabled) { UniDeckHaptics(view, enabled) }
 }
 

@@ -31,8 +31,6 @@ import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.AttendanceStats
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
-import com.unideck.app.domain.HolidayEffectResolver
-import com.unideck.app.domain.HolidayEffectType
 import com.unideck.app.domain.UpcomingExamCountdown
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
@@ -89,8 +87,6 @@ data class AttendanceUiProjection(
     val examEpochDays: Set<Long> = emptySet(),
     val selectedDayExam: ExamDateEntity? = null,
     val upcomingExamCountdown: UpcomingExamCountdown? = null,
-    val activeHolidayEffect: HolidayEffectType = HolidayEffectType.NONE,
-    val activeHolidayGreetingLabel: String? = null,
     val finalSemesterClassEpochDay: Long? = null
 )
 
@@ -308,23 +304,17 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         AttendanceExtrasInput(classNotes, holidays, examDates)
     }
 
-    private data class AttendancePrefSlice(
-        val threshold: Int,
-        val festiveEffectsEnabled: Boolean
-    )
-
     /**
      * All Attendance calculations (overall stats, per-course bunk/needed stats, daily timeline,
-     * class notes, holiday banner, exam date suppression, upcoming exam countdown, and festive
-     * effect resolution) computed off the main thread on Dispatchers.Default.
+     * class notes, holiday banner, exam date suppression, and upcoming exam countdown)
+     * computed off the main thread on Dispatchers.Default.
      */
     val attendanceProjection: StateFlow<AttendanceUiProjection> = combine(
         attendanceBaseFlow,
         attendanceExtrasFlow,
         selectedEpochDay,
-        preferences.map { AttendancePrefSlice(it.minAttendanceThreshold, it.festiveEffectsEnabled) }
-    ) { base, extras, epochDay, prefSlice ->
-        val threshold = prefSlice.threshold
+        preferences.map { it.minAttendanceThreshold }
+    ) { base, extras, epochDay, threshold ->
         val coursesById = base.courses.associateBy { it.id }
         val activeCourseIds = coursesById.keys
         val semesterLogs = base.logs.filter { it.courseId in activeCourseIds }
@@ -416,23 +406,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             log.isManualEntry || !isWithinSemester || selectedDayExam != null
         }
         val selectedHoliday = extras.holidays.firstOrNull { it.dateEpochDay == epochDay }
-        val activeHolidayEffect = if (prefSlice.festiveEffectsEnabled) {
-            HolidayEffectResolver.resolve(
-                date = selectedDate,
-                customHolidayName = selectedHoliday?.name
-            )
-        } else {
-            HolidayEffectType.NONE
-        }
-        val activeHolidayGreetingLabel = if (activeHolidayEffect != HolidayEffectType.NONE) {
-            HolidayEffectResolver.resolveGreetingLabel(
-                date = selectedDate,
-                customHolidayName = selectedHoliday?.name,
-                effectType = activeHolidayEffect
-            )
-        } else {
-            null
-        }
 
         AttendanceUiProjection(
             overallStats = overallStats,
@@ -448,8 +421,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             examEpochDays = examEpochDays,
             selectedDayExam = selectedDayExam,
             upcomingExamCountdown = upcomingExamCountdown,
-            activeHolidayEffect = activeHolidayEffect,
-            activeHolidayGreetingLabel = activeHolidayGreetingLabel,
             finalSemesterClassEpochDay = finalSemesterClassEpochDay
         )
     }
@@ -1026,7 +997,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         markedEpochDay: Long
     ) {
         val currentPrefs = preferences.value
-        if (!currentPrefs.festiveEffectsEnabled) return
         if (currentPrefs.lastCelebratedSemesterId == semesterId) return
 
         val sem = activeSemester.value?.takeIf { it.id == semesterId } ?: return
@@ -1185,8 +1155,11 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun setDefaultAttendanceTab(tabIndex: Int) = viewModelScope.launch {
         runCatching { prefsRepo.setDefaultAttendanceTab(tabIndex) }
     }
-    fun setFestiveEffectsEnabled(enabled: Boolean) = viewModelScope.launch {
-        runCatching { prefsRepo.setFestiveEffectsEnabled(enabled) }
+    fun setHapticsEnabled(enabled: Boolean) = viewModelScope.launch {
+        runCatching { prefsRepo.setHapticsEnabled(enabled) }
+    }
+    fun setFontFamily(fontKey: String) = viewModelScope.launch {
+        runCatching { prefsRepo.setFontFamily(fontKey) }
     }
     fun setCompanionEnabled(enabled: Boolean) = viewModelScope.launch {
         runCatching { prefsRepo.setCompanionEnabled(enabled) }

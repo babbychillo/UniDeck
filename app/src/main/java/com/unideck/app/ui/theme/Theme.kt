@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.ui.components.LocalHapticsEnabled
 
 val UniDeckRoundedShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -77,6 +78,15 @@ fun boostAccentChroma(
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
+private fun extractHue(color: Color, fallbackHue: Float = 212f): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    return if (hsv[1] < 0.08f) fallbackHue else hsv[0]
+}
+
+private fun hsvColor(hue: Float, saturation: Float, value: Float): Color =
+    Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation.coerceIn(0f, 1f), value.coerceIn(0f, 1f))))
+
 private fun contrastingOnAccent(accent: Color): Color =
     if (accent.luminance() > 0.42f) Color(0xFF041322) else Color.White
 
@@ -86,81 +96,155 @@ private fun buildChromaticDarkContainer(accent: Color, weight: Float = 0.30f): C
 /**
  * Applies chroma clamping/boosting to an Android 12+ Wallpaper Dynamic ColorScheme so accents stay
  * punchy and legible while preserving true #000000 AMOLED backgrounds when pitchBlack is enabled.
+ * When paletteStyle == "Vibrant", applies the same high-chroma hue-tinted surfaces & containers.
  */
 fun boostDynamicColorScheme(
     base: ColorScheme,
     useDark: Boolean,
     pitchBlack: Boolean,
-    pureTheme: Boolean
+    pureTheme: Boolean,
+    paletteStyle: String = "Vibrant"
 ): ColorScheme {
-    val primary = boostAccentChroma(base.primary, isDark = useDark, fallbackHue = 212f)
-    val secondary = boostAccentChroma(base.secondary, isDark = useDark, fallbackHue = 198f)
-    val tertiary = boostAccentChroma(base.tertiary, isDark = useDark, fallbackHue = 236f)
+    val isVibrant = paletteStyle == "Vibrant"
+    val minSat = if (isVibrant) 0.64f else if (useDark) 0.56f else 0.58f
+    val primary = boostAccentChroma(base.primary, isDark = useDark, minSaturation = minSat, fallbackHue = 212f)
+    val secondary = boostAccentChroma(base.secondary, isDark = useDark, minSaturation = minSat, fallbackHue = 198f)
+    val tertiary = boostAccentChroma(base.tertiary, isDark = useDark, minSaturation = minSat, fallbackHue = 236f)
+    val hue = extractHue(primary, fallbackHue = 212f)
 
     return if (useDark) {
-        val bg = if (pitchBlack) PitchBlackBackground else lerp(StandardDarkBackground, primary, 0.05f)
-        val surfaceLow = if (pitchBlack) PitchBlackCard else lerp(StandardDarkCard, primary, 0.08f)
-        val surfaceContainer = lerp(surfaceLow, primary, if (pitchBlack) 0.06f else 0.08f)
-        val surfaceHigh = lerp(surfaceLow, primary, if (pitchBlack) 0.11f else 0.13f)
-        val surfaceHighest = lerp(surfaceLow, primary, if (pitchBlack) 0.17f else 0.19f)
-        val outline = lerp(if (pitchBlack) PitchBlackBorder else StandardDarkBorder, primary, 0.28f)
+        val bg = when {
+            pitchBlack -> PitchBlackBackground
+            isVibrant -> hsvColor(hue, 0.28f, 0.085f)
+            else -> lerp(StandardDarkBackground, primary, 0.05f)
+        }
+        val surfaceLow = when {
+            isVibrant -> hsvColor(hue, if (pitchBlack) 0.34f else 0.32f, if (pitchBlack) 0.095f else 0.125f)
+            pitchBlack -> PitchBlackCard
+            else -> lerp(StandardDarkCard, primary, 0.08f)
+        }
+        val surfaceContainer = if (isVibrant) {
+            hsvColor(hue, if (pitchBlack) 0.38f else 0.36f, if (pitchBlack) 0.125f else 0.155f)
+        } else {
+            lerp(surfaceLow, primary, if (pitchBlack) 0.06f else 0.08f)
+        }
+        val surfaceHigh = if (isVibrant) {
+            hsvColor(hue, if (pitchBlack) 0.42f else 0.40f, if (pitchBlack) 0.165f else 0.195f)
+        } else {
+            lerp(surfaceLow, primary, if (pitchBlack) 0.11f else 0.13f)
+        }
+        val surfaceHighest = if (isVibrant) {
+            hsvColor(hue, if (pitchBlack) 0.46f else 0.44f, if (pitchBlack) 0.21f else 0.24f)
+        } else {
+            lerp(surfaceLow, primary, if (pitchBlack) 0.17f else 0.19f)
+        }
+        val outline = if (isVibrant) {
+            hsvColor(hue, 0.45f, 0.38f)
+        } else {
+            lerp(if (pitchBlack) PitchBlackBorder else StandardDarkBorder, primary, 0.28f)
+        }
+        val outlineVariant = if (isVibrant) {
+            hsvColor(hue, 0.38f, 0.26f)
+        } else {
+            outline.copy(alpha = 0.72f)
+        }
 
         base.copy(
             primary = primary,
             onPrimary = contrastingOnAccent(primary),
-            primaryContainer = buildChromaticDarkContainer(primary, 0.30f),
+            primaryContainer = buildChromaticDarkContainer(primary, if (isVibrant) 0.34f else 0.30f),
             onPrimaryContainer = lerp(primary, Color.White, 0.80f),
             secondary = secondary,
             onSecondary = contrastingOnAccent(secondary),
-            secondaryContainer = buildChromaticDarkContainer(secondary, 0.24f),
+            secondaryContainer = buildChromaticDarkContainer(secondary, if (isVibrant) 0.32f else 0.24f),
             onSecondaryContainer = lerp(secondary, Color.White, 0.82f),
             tertiary = tertiary,
             onTertiary = contrastingOnAccent(tertiary),
-            tertiaryContainer = buildChromaticDarkContainer(tertiary, 0.26f),
+            tertiaryContainer = buildChromaticDarkContainer(tertiary, if (isVibrant) 0.34f else 0.26f),
             onTertiaryContainer = lerp(tertiary, Color.White, 0.82f),
             background = bg,
             onBackground = Color(0xFFF3F7FF),
             surface = bg,
             onSurface = Color(0xFFF3F7FF),
             surfaceVariant = surfaceContainer,
-            onSurfaceVariant = lerp(Color(0xFFA6B4CC), primary, 0.16f),
+            onSurfaceVariant = if (isVibrant) hsvColor(hue, 0.24f, 0.80f) else lerp(Color(0xFFA6B4CC), primary, 0.16f),
             surfaceContainerLowest = bg,
             surfaceContainerLow = surfaceLow,
             surfaceContainer = surfaceContainer,
             surfaceContainerHigh = surfaceHigh,
             surfaceContainerHighest = surfaceHighest,
             outline = outline,
-            outlineVariant = outline.copy(alpha = 0.72f),
+            outlineVariant = outlineVariant,
             error = DangerCoral,
             onError = Color(0xFF2B060D),
             errorContainer = Color(0xFF420D1A),
             onErrorContainer = Color(0xFFFFB2C0)
         )
     } else {
-        val bg = if (pureTheme) PureWhiteBackground else lerp(Color(0xFFF9FAFD), primary, 0.03f)
-        val surfaceLow = if (pureTheme) PureWhiteCard else lerp(Color(0xFFF1F4FA), primary, 0.045f)
-        base.copy(
-            primary = primary,
-            onPrimary = Color.White,
-            primaryContainer = lerp(Color.White, primary, 0.20f),
-            onPrimaryContainer = lerp(primary, Color.Black, 0.45f),
-            secondary = secondary,
-            onSecondary = Color.White,
-            secondaryContainer = lerp(Color.White, secondary, 0.16f),
-            onSecondaryContainer = lerp(secondary, Color.Black, 0.48f),
-            tertiary = tertiary,
-            onTertiary = Color.White,
-            tertiaryContainer = lerp(Color.White, tertiary, 0.18f),
-            onTertiaryContainer = lerp(tertiary, Color.Black, 0.45f),
-            background = bg,
-            surface = bg,
-            surfaceContainerLowest = PureWhiteBackground,
-            surfaceContainerLow = surfaceLow,
-            error = Color(0xFFE51943),
-            onError = Color.White,
-            errorContainer = Color(0xFFFFDCE3),
-            onErrorContainer = Color(0xFF8C0924)
-        )
+        val bg = when {
+            pureTheme -> PureWhiteBackground
+            isVibrant -> hsvColor(hue, 0.10f, 0.985f)
+            else -> lerp(Color(0xFFF9FAFD), primary, 0.03f)
+        }
+        val surfaceLow = when {
+            pureTheme -> PureWhiteCard
+            isVibrant -> hsvColor(hue, 0.14f, 0.96f)
+            else -> lerp(Color(0xFFF1F4FA), primary, 0.045f)
+        }
+        if (isVibrant) {
+            base.copy(
+                primary = primary,
+                onPrimary = Color.White,
+                primaryContainer = lerp(Color.White, primary, 0.30f),
+                onPrimaryContainer = lerp(primary, Color.Black, 0.45f),
+                secondary = secondary,
+                onSecondary = Color.White,
+                secondaryContainer = lerp(Color.White, secondary, 0.26f),
+                onSecondaryContainer = lerp(secondary, Color.Black, 0.48f),
+                tertiary = tertiary,
+                onTertiary = Color.White,
+                tertiaryContainer = lerp(Color.White, tertiary, 0.28f),
+                onTertiaryContainer = lerp(tertiary, Color.Black, 0.45f),
+                background = bg,
+                surface = bg,
+                surfaceVariant = hsvColor(hue, 0.18f, 0.935f),
+                onSurfaceVariant = hsvColor(hue, 0.22f, 0.36f),
+                surfaceContainerLowest = PureWhiteBackground,
+                surfaceContainerLow = surfaceLow,
+                surfaceContainer = hsvColor(hue, 0.18f, 0.935f),
+                surfaceContainerHigh = hsvColor(hue, 0.22f, 0.905f),
+                surfaceContainerHighest = hsvColor(hue, 0.26f, 0.875f),
+                outline = hsvColor(hue, 0.28f, 0.72f),
+                outlineVariant = hsvColor(hue, 0.20f, 0.84f),
+                error = Color(0xFFE51943),
+                onError = Color.White,
+                errorContainer = Color(0xFFFFDCE3),
+                onErrorContainer = Color(0xFF8C0924)
+            )
+        } else {
+            base.copy(
+                primary = primary,
+                onPrimary = Color.White,
+                primaryContainer = lerp(Color.White, primary, 0.20f),
+                onPrimaryContainer = lerp(primary, Color.Black, 0.45f),
+                secondary = secondary,
+                onSecondary = Color.White,
+                secondaryContainer = lerp(Color.White, secondary, 0.16f),
+                onSecondaryContainer = lerp(secondary, Color.Black, 0.48f),
+                tertiary = tertiary,
+                onTertiary = Color.White,
+                tertiaryContainer = lerp(Color.White, tertiary, 0.18f),
+                onTertiaryContainer = lerp(tertiary, Color.Black, 0.45f),
+                background = bg,
+                surface = bg,
+                surfaceContainerLowest = PureWhiteBackground,
+                surfaceContainerLow = surfaceLow,
+                error = Color(0xFFE51943),
+                onError = Color.White,
+                errorContainer = Color(0xFFFFDCE3),
+                onErrorContainer = Color(0xFF8C0924)
+            )
+        }
     }
 }
 
@@ -250,26 +334,64 @@ fun buildDarkScheme(
     pureTheme: Boolean,
     paletteStyle: String = "Vibrant"
 ): ColorScheme {
+    val isVibrant = paletteStyle == "Vibrant"
     val accents = resolveStyledAccents(palette, paletteStyle, isDark = true)
     val primary = accents.primary
-    val secondary = accents.secondary
-    val tertiary = accents.tertiary
+    val secondary = if (isVibrant) {
+        boostAccentChroma(accents.secondary, isDark = true, minSaturation = 0.65f, maxSaturation = 0.96f, fallbackHue = 198f)
+    } else {
+        accents.secondary
+    }
+    val tertiary = if (isVibrant) {
+        boostAccentChroma(accents.tertiary, isDark = true, minSaturation = 0.65f, maxSaturation = 0.96f, fallbackHue = 236f)
+    } else {
+        accents.tertiary
+    }
+    val hue = extractHue(primary)
 
-    val bg = if (pureTheme) PitchBlackBackground else lerp(StandardDarkBackground, primary, 0.055f)
-    val surfaceLow = if (pureTheme) PitchBlackCard else lerp(StandardDarkCard, primary, 0.085f)
-    val surfaceContainer = lerp(surfaceLow, primary, if (pureTheme) 0.055f else 0.075f)
-    val surfaceContainerHigh = lerp(surfaceLow, primary, if (pureTheme) 0.105f else 0.125f)
-    val surfaceContainerHighest = lerp(surfaceLow, primary, if (pureTheme) 0.16f else 0.185f)
+    val bg = when {
+        pureTheme -> PitchBlackBackground
+        isVibrant -> hsvColor(hue, 0.28f, 0.085f)
+        else -> lerp(StandardDarkBackground, primary, 0.055f)
+    }
+    val surfaceLow = when {
+        isVibrant -> hsvColor(hue, if (pureTheme) 0.34f else 0.32f, if (pureTheme) 0.095f else 0.125f)
+        pureTheme -> PitchBlackCard
+        else -> lerp(StandardDarkCard, primary, 0.085f)
+    }
+    val surfaceContainer = if (isVibrant) {
+        hsvColor(hue, if (pureTheme) 0.38f else 0.36f, if (pureTheme) 0.125f else 0.155f)
+    } else {
+        lerp(surfaceLow, primary, if (pureTheme) 0.055f else 0.075f)
+    }
+    val surfaceContainerHigh = if (isVibrant) {
+        hsvColor(hue, if (pureTheme) 0.42f else 0.40f, if (pureTheme) 0.165f else 0.195f)
+    } else {
+        lerp(surfaceLow, primary, if (pureTheme) 0.105f else 0.125f)
+    }
+    val surfaceContainerHighest = if (isVibrant) {
+        hsvColor(hue, if (pureTheme) 0.46f else 0.44f, if (pureTheme) 0.21f else 0.24f)
+    } else {
+        lerp(surfaceLow, primary, if (pureTheme) 0.16f else 0.185f)
+    }
 
-    val primaryContainer = if (paletteStyle == "Vibrant") {
+    val primaryContainer = if (isVibrant) {
         palette.darkContainer
     } else {
         lerp(palette.darkContainer, buildChromaticDarkContainer(primary, 0.30f), 0.5f)
     }
-    val secondaryContainer = buildChromaticDarkContainer(secondary, 0.24f)
-    val tertiaryContainer = buildChromaticDarkContainer(tertiary, 0.26f)
-    val outline = lerp(if (pureTheme) PitchBlackBorder else StandardDarkBorder, primary, 0.34f)
-    val outlineVariant = lerp(if (pureTheme) PitchBlackBorder else StandardDarkBorder, primary, 0.18f)
+    val secondaryContainer = buildChromaticDarkContainer(secondary, if (isVibrant) 0.32f else 0.24f)
+    val tertiaryContainer = buildChromaticDarkContainer(tertiary, if (isVibrant) 0.34f else 0.26f)
+    val outline = if (isVibrant) {
+        hsvColor(hue, 0.45f, 0.38f)
+    } else {
+        lerp(if (pureTheme) PitchBlackBorder else StandardDarkBorder, primary, 0.34f)
+    }
+    val outlineVariant = if (isVibrant) {
+        hsvColor(hue, 0.38f, 0.26f)
+    } else {
+        lerp(if (pureTheme) PitchBlackBorder else StandardDarkBorder, primary, 0.18f)
+    }
 
     return darkColorScheme(
         primary = primary,
@@ -289,7 +411,7 @@ fun buildDarkScheme(
         surface = bg,
         onSurface = Color(0xFFF3F8FF),
         surfaceVariant = surfaceContainer,
-        onSurfaceVariant = lerp(Color(0xFFA2B3CA), primary, 0.14f),
+        onSurfaceVariant = if (isVibrant) hsvColor(hue, 0.24f, 0.80f) else lerp(Color(0xFFA2B3CA), primary, 0.14f),
         surfaceContainerLowest = bg,
         surfaceContainerLow = surfaceLow,
         surfaceContainer = surfaceContainer,
@@ -313,20 +435,38 @@ fun buildLightScheme(
     pureTheme: Boolean,
     paletteStyle: String = "Vibrant"
 ): ColorScheme {
+    val isVibrant = paletteStyle == "Vibrant"
     val accents = resolveStyledAccents(palette, paletteStyle, isDark = false)
     val primary = accents.primary
-    val secondary = accents.secondary
-    val tertiary = accents.tertiary
+    val secondary = if (isVibrant) {
+        boostAccentChroma(accents.secondary, isDark = false, minSaturation = 0.65f, maxSaturation = 0.95f, fallbackHue = 198f)
+    } else {
+        accents.secondary
+    }
+    val tertiary = if (isVibrant) {
+        boostAccentChroma(accents.tertiary, isDark = false, minSaturation = 0.65f, maxSaturation = 0.95f, fallbackHue = 236f)
+    } else {
+        accents.tertiary
+    }
+    val hue = extractHue(primary)
 
-    val bg = if (pureTheme) PureWhiteBackground else lerp(Color(0xFFF9F8FE), primary, 0.042f)
-    val surfaceLow = if (pureTheme) PureWhiteCard else lerp(Color(0xFFF2F1FA), primary, 0.062f)
-    val surfaceContainer = lerp(surfaceLow, primary, 0.048f)
-    val surfaceContainerHigh = lerp(surfaceLow, primary, 0.095f)
-    val surfaceContainerHighest = lerp(surfaceLow, primary, 0.145f)
+    val bg = when {
+        pureTheme -> PureWhiteBackground
+        isVibrant -> hsvColor(hue, 0.10f, 0.985f)
+        else -> lerp(Color(0xFFF9F8FE), primary, 0.042f)
+    }
+    val surfaceLow = when {
+        pureTheme -> PureWhiteCard
+        isVibrant -> hsvColor(hue, 0.14f, 0.96f)
+        else -> lerp(Color(0xFFF2F1FA), primary, 0.062f)
+    }
+    val surfaceContainer = if (isVibrant) hsvColor(hue, 0.18f, 0.935f) else lerp(surfaceLow, primary, 0.048f)
+    val surfaceContainerHigh = if (isVibrant) hsvColor(hue, 0.22f, 0.905f) else lerp(surfaceLow, primary, 0.095f)
+    val surfaceContainerHighest = if (isVibrant) hsvColor(hue, 0.26f, 0.875f) else lerp(surfaceLow, primary, 0.145f)
 
-    val primaryContainer = lerp(Color.White, primary, 0.24f)
-    val secondaryContainer = lerp(Color.White, secondary, 0.20f)
-    val tertiaryContainer = lerp(Color.White, tertiary, 0.22f)
+    val primaryContainer = lerp(Color.White, primary, if (isVibrant) 0.30f else 0.24f)
+    val secondaryContainer = lerp(Color.White, secondary, if (isVibrant) 0.26f else 0.20f)
+    val tertiaryContainer = lerp(Color.White, tertiary, if (isVibrant) 0.28f else 0.22f)
 
     return lightColorScheme(
         primary = primary,
@@ -346,14 +486,14 @@ fun buildLightScheme(
         surface = bg,
         onSurface = Color(0xFF11131C),
         surfaceVariant = surfaceContainer,
-        onSurfaceVariant = lerp(Color(0xFF4D556A), primary, 0.12f),
+        onSurfaceVariant = if (isVibrant) hsvColor(hue, 0.22f, 0.36f) else lerp(Color(0xFF4D556A), primary, 0.12f),
         surfaceContainerLowest = PureWhiteBackground,
         surfaceContainerLow = surfaceLow,
         surfaceContainer = surfaceContainer,
         surfaceContainerHigh = surfaceContainerHigh,
         surfaceContainerHighest = surfaceContainerHighest,
-        outline = lerp(LightBorder, primary, 0.18f),
-        outlineVariant = LightBorder.copy(alpha = 0.75f),
+        outline = if (isVibrant) hsvColor(hue, 0.28f, 0.72f) else lerp(LightBorder, primary, 0.18f),
+        outlineVariant = if (isVibrant) hsvColor(hue, 0.20f, 0.84f) else LightBorder.copy(alpha = 0.75f),
         error = Color(0xFFE51943),
         onError = Color.White,
         errorContainer = Color(0xFFFFDCE3),
@@ -380,7 +520,8 @@ fun resolveUniDeckColorScheme(
                 base = base,
                 useDark = useDark,
                 pitchBlack = pitchBlack,
-                pureTheme = pureTheme
+                pureTheme = pureTheme,
+                paletteStyle = preferences.paletteStyle
             )
         }
         useDark -> buildDarkScheme(palette, pureTheme, preferences.paletteStyle)
@@ -447,10 +588,13 @@ fun UniDeckTheme(
         }
     }
 
-    CompositionLocalProvider(LocalUniDeckColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalUniDeckColors provides extendedColors,
+        LocalHapticsEnabled provides preferences.hapticsEnabled
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildUniDeckTypography(preferences.useSystemFont),
+            typography = buildUniDeckTypography(preferences.fontFamily),
             shapes = buildUniDeckShapes(cutCorners),
             content = content
         )

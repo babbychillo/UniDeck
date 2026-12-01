@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
@@ -57,6 +60,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -79,6 +83,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,6 +92,7 @@ import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.ExamDateBottomSheet
@@ -94,6 +100,7 @@ import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveTimeBlockTile
 import com.unideck.app.ui.components.SemesterEditorDialog
+import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.Instant
 import java.time.LocalDate
@@ -118,11 +125,41 @@ fun AcademicSettingsScreen(
     onToggleSemesterCompleted: (Long) -> Unit,
     onDeleteSemester: (SemesterEntity) -> Unit,
     onSaveExamDate: (ExamDateEntity) -> Unit = {},
-    onDeleteExamDate: (ExamDateEntity) -> Unit = {}
+    onDeleteExamDate: (ExamDateEntity) -> Unit = {},
+    onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> }
 ) {
     var showAttendanceDialog by remember { mutableStateOf(false) }
     var showCutoffsDialog by remember { mutableStateOf(false) }
     var showSemestersDialog by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    val haptics = rememberUniDeckHaptics()
+
+    if (showProfileDialog) {
+        ProfileEditorDialog(
+            initialName = preferences.userName,
+            initialBirthMonth = preferences.birthMonth,
+            initialBirthDay = preferences.birthDay,
+            onDismiss = { showProfileDialog = false },
+            onSave = { name, month, day ->
+                haptics.confirm()
+                onSaveUserProfile(name, month, day)
+                showProfileDialog = false
+            }
+        )
+    }
+
+    val formattedBirthdate = remember(preferences.birthMonth, preferences.birthDay) {
+        BirthdayNotificationScheduler.formatBirthdateDisplay(preferences.birthMonth, preferences.birthDay)
+    }
+    val profileSubtitle = remember(preferences.userName, formattedBirthdate) {
+        val namePart = preferences.userName.trim().takeIf { it.isNotEmpty() }
+        when {
+            namePart != null && formattedBirthdate != null -> "$namePart • Birthday: $formattedBirthdate"
+            namePart != null -> "$namePart • Add birthday for a 12:01 AM wish"
+            formattedBirthdate != null -> "Birthday: $formattedBirthdate • Add your name"
+            else -> "Add your name & optional birthday (100% on-device)"
+        }
+    }
 
     if (showAttendanceDialog) {
         MinAttendanceTargetDialog(
@@ -252,6 +289,30 @@ fun AcademicSettingsScreen(
                     subtitle = "${semesters.size} ${if (semesters.size == 1) "semester" else "semesters"} • Start new, edit dates, or archive",
                     onClick = { showSemestersDialog = true },
                     modifier = Modifier.testTag("open_manage_semesters")
+                )
+            }
+
+            item(key = "profile_header") {
+                FlatSettingsSectionHeader("Profile")
+            }
+
+            item(key = "row_user_profile") {
+                FlatSettingsRow(
+                    icon = Icons.Filled.Person,
+                    title = "Your Profile",
+                    subtitle = profileSubtitle,
+                    onClick = {
+                        haptics.tick()
+                        showProfileDialog = true
+                    },
+                    modifier = Modifier.testTag("settings_row_profile"),
+                    trailing = {
+                        Text(
+                            text = if (preferences.userName.isNotBlank() || formattedBirthdate != null) "Edit" else "Set up",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 )
             }
         }
@@ -1181,4 +1242,122 @@ internal fun ManageSemestersDialog(
             }
         }
     }
+}
+
+@Composable
+private fun ProfileEditorDialog(
+    initialName: String,
+    initialBirthMonth: Int?,
+    initialBirthDay: Int?,
+    onDismiss: () -> Unit,
+    onSave: (String, Int?, Int?) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var birthMonth by remember { mutableStateOf(initialBirthMonth) }
+    var birthDay by remember { mutableStateOf(initialBirthDay) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text("Your Profile", style = MaterialTheme.typography.headlineSmall)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    label = { Text("Name or nickname (optional)") },
+                    placeholder = { Text("e.g., Rahul") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_dialog_name_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Cake,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Birthdate (optional)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    if (birthMonth != null && birthDay != null) {
+                        TextButton(
+                            onClick = {
+                                birthMonth = null
+                                birthDay = null
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("profile_dialog_clear_birthdate")
+                        ) {
+                            Text("Clear", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+
+                BirthdateMonthDayPickerRow(
+                    birthMonth = birthMonth,
+                    birthDay = birthDay,
+                    onBirthdateChange = { m, d ->
+                        birthMonth = m
+                        birthDay = d
+                    }
+                )
+
+                Text(
+                    text = "Stored 100% locally for daily greetings and a birthday wish.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name.trim(), birthMonth, birthDay) },
+                modifier = Modifier.testTag("profile_dialog_save")
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (name.isNotBlank() || birthMonth != null) {
+                    TextButton(
+                        onClick = { onSave("", null, null) },
+                        modifier = Modifier.testTag("profile_dialog_clear_all")
+                    ) {
+                        Text("Clear All")
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("profile_dialog_cancel")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
 }

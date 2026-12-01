@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.EventAvailable
@@ -34,7 +33,6 @@ fun NoClassesEmptyState(
     titleText: String,
     subtitleText: String,
     isOutsideSemester: Boolean = false,
-    festiveGreetingLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -63,21 +61,6 @@ fun NoClassesEmptyState(
                     contentDescription = titleText,
                     tint = cs.onPrimaryContainer,
                     modifier = Modifier.size(30.dp)
-                )
-            }
-        }
-
-        if (!festiveGreetingLabel.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = cs.tertiaryContainer
-            ) {
-                Text(
-                    text = festiveGreetingLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = cs.onTertiaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
         }

@@ -35,27 +35,36 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,6 +72,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,8 +83,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,10 +101,12 @@ import com.unideck.app.ui.components.expressiveConnectedCardShape
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import com.unideck.app.ui.theme.UniDeckFontOptions
 import com.unideck.app.ui.theme.UniDeckPalette
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.buildDarkScheme
 import com.unideck.app.ui.theme.buildLightScheme
+import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import com.unideck.app.ui.theme.resolveUniDeckPalette
 
 @Composable
@@ -227,14 +241,16 @@ fun AppearanceScreen(
     onSetDynamicMonet: (Boolean) -> Unit,
     onSetAccentKey: (String) -> Unit,
     onSelectAppIcon: (String) -> Unit,
-    onSetUseSystemFont: (Boolean) -> Unit,
+    onSetUseSystemFont: (Boolean) -> Unit = {},
     onSetDefaultAttendanceTab: (Int) -> Unit,
-    onSetFestiveEffectsEnabled: (Boolean) -> Unit = {},
     onSetCutCorners: (Boolean) -> Unit = {},
     onSetPaletteStyle: (String) -> Unit = {},
-    onSetCompanionEnabled: (Boolean) -> Unit = {}
+    onSetCompanionEnabled: (Boolean) -> Unit = {},
+    onSetHapticsEnabled: (Boolean) -> Unit = {},
+    onSetFontFamily: (String) -> Unit = {}
 ) {
     var showIconSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
 
     val haptics = rememberUniDeckHaptics()
     val ext = LocalUniDeckColors.current
@@ -251,6 +267,10 @@ fun AppearanceScreen(
     val activeIcon = remember(preferences.activeIconKey) {
         AppIconManager.allIcons.firstOrNull { it.key == preferences.activeIconKey }
             ?: AppIconManager.allIcons.first()
+    }
+
+    val activeFontOption = remember(preferences.fontFamily) {
+        resolveUniDeckFontOption(preferences.fontFamily)
     }
 
     if (showIconSheet) {
@@ -273,10 +293,32 @@ fun AppearanceScreen(
         }
     }
 
+    if (showFontSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showFontSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
+            dragHandle = { BottomSheetDefaults.DragHandle() }
+        ) {
+            FontFamilyPickerSheet(
+                initialFontKey = activeFontOption.key,
+                onDismiss = { showFontSheet = false },
+                onConfirm = { chosenKey ->
+                    haptics.confirm()
+                    onSetFontFamily(chosenKey)
+                    onSetUseSystemFont(chosenKey == "system")
+                    showFontSheet = false
+                }
+            )
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Themes & Icons", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("Look & Feel", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("appearance_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -286,6 +328,14 @@ fun AppearanceScreen(
             )
         }
     ) { innerPadding ->
+        val swatchListState = rememberLazyListState()
+        val pageCount = ((UniDeckPalettes.size + 3) / 4).coerceAtLeast(1)
+        val activePage by remember {
+            derivedStateOf {
+                (swatchListState.firstVisibleItemIndex / 4).coerceIn(0, pageCount - 1)
+            }
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -293,59 +343,127 @@ fun AppearanceScreen(
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp)
         ) {
-            // 1. Curated High-Chroma Multi-Tone Swatch Carousel
+            // 1. Curated Color Swatches with 3-Tone Split Circle Previews & Morphing Page Indicator
             item(key = "header_curated_themes") {
                 FlatSettingsSectionHeader(
                     title = if (preferences.dynamicMonetEnabled) {
-                        "Curated Themes"
+                        "Curated Color Swatches"
                     } else {
-                        "Curated Themes • ${activePalette.name}"
+                        "Curated Color Swatches • ${activePalette.name}"
                     }
                 )
             }
 
             item(key = "quadrant_swatch_carousel") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.testTag("tonal_swatch_carousel")
-                ) {
-                    items(
-                        items = UniDeckPalettes,
-                        key = { it.key },
-                        contentType = { "tonal_swatch" }
-                    ) { pal ->
-                        val selected = !preferences.dynamicMonetEnabled && activePalette.key == pal.key
-                        FourQuadrantTonalSwatch(
-                            palette = pal,
-                            isDark = isDarkPreview,
-                            pureTheme = preferences.pitchBlackEnabled,
-                            paletteStyle = preferences.paletteStyle,
-                            selected = selected,
-                            onClick = {
-                                haptics.tick()
-                                onSetAccentKey(pal.key)
-                            }
-                        )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LazyRow(
+                        state = swatchListState,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.testTag("tonal_swatch_carousel")
+                    ) {
+                        items(
+                            items = UniDeckPalettes,
+                            key = { it.key },
+                            contentType = { "tonal_swatch" }
+                        ) { pal ->
+                            val selected = !preferences.dynamicMonetEnabled && activePalette.key == pal.key
+                            FourQuadrantTonalSwatch(
+                                palette = pal,
+                                isDark = isDarkPreview,
+                                pureTheme = preferences.pitchBlackEnabled,
+                                paletteStyle = preferences.paletteStyle,
+                                selected = selected,
+                                onClick = {
+                                    haptics.tick()
+                                    onSetAccentKey(pal.key)
+                                }
+                            )
+                        }
+                    }
+
+                    // Morphing pill page-indicator row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(pageCount) { pageIdx ->
+                            val isCurrent = pageIdx == activePage
+                            val pillWidth by animateDpAsState(
+                                targetValue = if (isCurrent) 22.dp else 6.dp,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "swatchPageIndicatorWidth_$pageIdx"
+                            )
+                            val pillColor by animateColorAsState(
+                                targetValue = if (isCurrent) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                animationSpec = tween(durationMillis = 180),
+                                label = "swatchPageIndicatorColor_$pageIdx"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(6.dp)
+                                    .width(pillWidth.coerceAtLeast(6.dp))
+                                    .clip(CircleShape)
+                                    .background(pillColor)
+                            )
+                        }
                     }
                 }
             }
 
-            item(key = "header_appearance") {
-                FlatSettingsSectionHeader("Appearance")
+            // 2. Dynamic Colors Single Card
+            item(key = "header_dynamic_colors") {
+                FlatSettingsSectionHeader("Dynamic Colors")
             }
 
-            // Grouped M3 Settings Cards (4.dp inner gap, 20.dp outer corners)
-            item(key = "grouped_appearance_cards") {
+            item(key = "dynamic_colors_card") {
+                Surface(
+                    shape = expressiveConnectedCardShape(0, 1),
+                    color = ext.cardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    FlatSettingsSwitchRow(
+                        icon = Icons.Filled.ColorLens,
+                        title = "Dynamic colors",
+                        subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            "Automatically set the app theme according to the device wallpaper"
+                        } else {
+                            "Requires Android 12 or newer"
+                        },
+                        checked = preferences.dynamicMonetEnabled,
+                        onCheckedChange = onSetDynamicMonet,
+                        switchTestTag = "dynamic_monet_switch"
+                    )
+                }
+            }
+
+            // 3. Additional Settings Connected Card Stack
+            item(key = "header_additional_settings") {
+                FlatSettingsSectionHeader("Additional settings")
+            }
+
+            item(key = "grouped_additional_settings_cards") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Card 1: Theme Mode Segmented Row (System | Light | Dark)
+                    // Card 0: Dark theme (System / Light / Dark + opt-in Pure AMOLED black)
                     Surface(
-                        shape = expressiveConnectedCardShape(0, 4),
+                        shape = expressiveConnectedCardShape(0, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -369,7 +487,7 @@ fun AppearanceScreen(
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
-                                        text = "Theme",
+                                        text = "Dark theme",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -397,55 +515,60 @@ fun AppearanceScreen(
                                 onSelect = { idx -> onSetThemeMode(modes[idx].first) },
                                 testTags = modes.map { "theme_segment_${it.first.name.lowercase()}" }
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptics.tick()
+                                        onSetPitchBlack(!preferences.pitchBlackEnabled)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Contrast,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Pure AMOLED black",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Pure #000000 background in dark mode",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                ExpressiveSwitch(
+                                    checked = preferences.pitchBlackEnabled,
+                                    onCheckedChange = { enabled ->
+                                        haptics.tick()
+                                        onSetPitchBlack(enabled)
+                                    },
+                                    modifier = Modifier.testTag("pitch_black_switch")
+                                )
+                            }
                         }
                     }
 
-                    // Card 2: Pitch-Black AMOLED Switch
+                    // Card 1: Palette style (TonalSpot / Expressive / Vibrant)
                     Surface(
-                        shape = expressiveConnectedCardShape(1, 4),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FlatSettingsSwitchRow(
-                            icon = Icons.Filled.Contrast,
-                            title = "Pure AMOLED black",
-                            subtitle = "Pure black background in dark mode",
-                            checked = preferences.pitchBlackEnabled,
-                            onCheckedChange = onSetPitchBlack,
-                            switchTestTag = "pitch_black_switch"
-                        )
-                    }
-
-                    // Card 3: Single Wallpaper Dynamic Color Switch
-                    Surface(
-                        shape = expressiveConnectedCardShape(2, 4),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FlatSettingsSwitchRow(
-                            icon = Icons.Filled.ColorLens,
-                            title = "Wallpaper Dynamic Color",
-                            subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                "Match app colors to your wallpaper"
-                            } else {
-                                "Requires Android 12 or newer"
-                            },
-                            checked = preferences.dynamicMonetEnabled,
-                            onCheckedChange = onSetDynamicMonet,
-                            switchTestTag = "dynamic_monet_switch"
-                        )
-                    }
-
-                    // Card 4: Palette Style Segmented Row
-                    Surface(
-                        shape = expressiveConnectedCardShape(3, 4),
+                        shape = expressiveConnectedCardShape(1, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         val styles = listOf(
-                            "Vibrant" to "Vibrant",
                             "TonalSpot" to "Tonal Spot",
-                            "Expressive" to "Expressive"
+                            "Expressive" to "Expressive",
+                            "Vibrant" to "Vibrant"
                         )
                         val activeStyleKey = if (preferences.paletteStyle == "Neutral") "Vibrant" else preferences.paletteStyle
                         val selectedStyleIndex = styles.indexOfFirst { it.first == activeStyleKey }.coerceAtLeast(0)
@@ -486,22 +609,57 @@ fun AppearanceScreen(
                             )
                         }
                     }
-                }
-            }
 
-            item(key = "header_layout_typography") {
-                FlatSettingsSectionHeader("Layout & Typography")
-            }
-
-            item(key = "grouped_layout_cards") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                    // Card 2: Haptics & Vibration
                     Surface(
-                        shape = expressiveConnectedCardShape(0, 5),
+                        shape = expressiveConnectedCardShape(2, 7),
+                        color = ext.cardSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FlatSettingsSwitchRow(
+                            icon = Icons.Filled.Vibration,
+                            title = "Haptics & Vibration",
+                            subtitle = "Tactile feedback on taps, pills, and toggles",
+                            checked = preferences.hapticsEnabled,
+                            onCheckedChange = onSetHapticsEnabled,
+                            switchTestTag = "haptics_enabled_switch"
+                        )
+                    }
+
+                    // Card 3: Pip Companion
+                    Surface(
+                        shape = expressiveConnectedCardShape(3, 7),
+                        color = ext.cardSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FlatSettingsSwitchRow(
+                            icon = Icons.Filled.SmartToy,
+                            title = "Pip Companion",
+                            subtitle = "Show the interactive Pip card on the Today tab",
+                            checked = preferences.companionEnabled,
+                            onCheckedChange = onSetCompanionEnabled,
+                            switchTestTag = "companion_enabled_switch"
+                        )
+                    }
+
+                    // Card 4: Font family (opens interactive ModalBottomSheet)
+                    Surface(
+                        shape = expressiveConnectedCardShape(4, 7),
+                        color = ext.cardSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FlatSettingsRow(
+                            icon = Icons.Filled.FontDownload,
+                            title = "Font family",
+                            subtitle = activeFontOption.label,
+                            onClick = { showFontSheet = true },
+                            modifier = Modifier.testTag("appearance_font_row")
+                        )
+                    }
+
+                    // Card 5: App icon
+                    Surface(
+                        shape = expressiveConnectedCardShape(5, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -520,45 +678,9 @@ fun AppearanceScreen(
                         )
                     }
 
+                    // Card 6: Attendance default view
                     Surface(
-                        shape = expressiveConnectedCardShape(1, 5),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        val fontOptions = listOf(true to "System", false to "Plus Jakarta")
-                        val selectedFontIdx = if (preferences.useSystemFont) 0 else 1
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp)
-                                .testTag("appearance_font_row")
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Filled.FontDownload,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Font",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            ExpressiveSegmentedPillGroup(
-                                items = fontOptions.map { it.second },
-                                selectedIndex = selectedFontIdx,
-                                onSelect = { idx -> onSetUseSystemFont(fontOptions[idx].first) },
-                                testTags = listOf("font_style_system", "font_style_app")
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = expressiveConnectedCardShape(2, 5),
+                        shape = expressiveConnectedCardShape(6, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -593,36 +715,6 @@ fun AppearanceScreen(
                             )
                         }
                     }
-
-                    Surface(
-                        shape = expressiveConnectedCardShape(3, 5),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FlatSettingsSwitchRow(
-                            icon = Icons.Filled.AutoAwesome,
-                            title = "Festive & Milestone Effects",
-                            subtitle = "Holiday accents and semester milestone banners",
-                            checked = preferences.festiveEffectsEnabled,
-                            onCheckedChange = onSetFestiveEffectsEnabled,
-                            switchTestTag = "festive_effects_switch"
-                        )
-                    }
-
-                    Surface(
-                        shape = expressiveConnectedCardShape(4, 5),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FlatSettingsSwitchRow(
-                            icon = Icons.Filled.SmartToy,
-                            title = "Pip Companion",
-                            subtitle = "Show the interactive Pip card on the Today tab",
-                            checked = preferences.companionEnabled,
-                            onCheckedChange = onSetCompanionEnabled,
-                            switchTestTag = "companion_enabled_switch"
-                        )
-                    }
                 }
             }
 
@@ -644,9 +736,8 @@ fun AppearanceScreen(
 }
 
 /**
- * 62.dp × 62.dp Multi-Tone Swatch Preview Tile showcasing primary, secondary, tertiary,
- * and dark container tones for each curated high-chroma palette.
- * Morphs smoothly from a rounded square (16.dp) into a full CircleShape (31.dp) when selected.
+ * 66.dp × 66.dp rounded-square swatch tile containing a bold 3-tone split circle preview
+ * (primary top half, secondary bottom-left quarter, tertiary bottom-right quarter).
  */
 @Composable
 private fun FourQuadrantTonalSwatch(
@@ -661,21 +752,13 @@ private fun FourQuadrantTonalSwatch(
         if (isDark) buildDarkScheme(palette, pureTheme, paletteStyle)
         else buildLightScheme(palette, pureTheme, paletteStyle)
     }
-    val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 31.dp else 18.dp,
+    val tileRadius by animateDpAsState(
+        targetValue = if (selected) 22.dp else 18.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "swatchCornerRadius"
-    )
-    val innerPadding by animateDpAsState(
-        targetValue = if (selected) 4.dp else 0.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "swatchInnerPadding"
     )
     val badgeScallop by animateFloatAsState(
         targetValue = if (selected) 0.09f else 0f,
@@ -694,6 +777,15 @@ private fun FourQuadrantTonalSwatch(
         animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
         label = "swatchBorderColor"
     )
+    val tileBg by animateColorAsState(
+        targetValue = if (selected) {
+            previewScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+        label = "swatchTileBg"
+    )
     val labelColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
@@ -703,9 +795,7 @@ private fun FourQuadrantTonalSwatch(
         animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
         label = "swatchLabelColor"
     )
-    val safeCornerRadius = cornerRadius.coerceAtLeast(0.dp)
-    val safeInnerPadding = innerPadding.coerceAtLeast(0.dp)
-    val outerShape = RoundedCornerShape(safeCornerRadius)
+    val outerShape = RoundedCornerShape(tileRadius.coerceAtLeast(0.dp))
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -717,52 +807,41 @@ private fun FourQuadrantTonalSwatch(
     ) {
         Box(
             modifier = Modifier
-                .size(62.dp)
+                .size(66.dp)
                 .clip(outerShape)
+                .background(tileBg)
                 .border(if (selected) 2.5.dp else 1.dp, borderColor, outerShape)
-                .padding(safeInnerPadding)
-                .clip(outerShape),
+                .padding(9.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // Bold 3-tone split circle preview: primary top half, secondary & tertiary bottom quarters
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(previewScheme.primary)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    // Top-Left: Primary accent
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(previewScheme.primary)
-                    )
-                    // Top-Right: Secondary accent
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .background(previewScheme.secondary)
                     )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    // Bottom-Left: Tertiary accent
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .background(previewScheme.tertiary)
-                    )
-                    // Bottom-Right: Active mode Primary Container tone
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(previewScheme.primaryContainer)
                     )
                 }
             }
@@ -771,7 +850,7 @@ private fun FourQuadrantTonalSwatch(
                 val badgeShape = MorphingOrganicBadgeShape(lobes = 9, scallopDepth = badgeScallop)
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(24.dp)
                         .clip(badgeShape)
                         .background(previewScheme.primary),
                     contentAlignment = Alignment.Center
@@ -780,7 +859,7 @@ private fun FourQuadrantTonalSwatch(
                         imageVector = Icons.Filled.Check,
                         contentDescription = palette.name,
                         tint = previewScheme.onPrimary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -1168,6 +1247,277 @@ private fun AccentsPickerSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FontFamilyPickerSheet(
+    initialFontKey: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val haptics = rememberUniDeckHaptics()
+    val cs = MaterialTheme.colorScheme
+    var draftFontKey by remember(initialFontKey) { mutableStateOf(initialFontKey) }
+    var isBold by remember { mutableStateOf(false) }
+    var isItalic by remember { mutableStateOf(false) }
+    var isUnderline by remember { mutableStateOf(false) }
+
+    val selectedOption = remember(draftFontKey) { resolveUniDeckFontOption(draftFontKey) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Font family",
+            style = MaterialTheme.typography.headlineSmall,
+            color = cs.onSurface
+        )
+
+        // Live Preview Box
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = cs.surfaceContainerLowest,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "The quick brown fox jumps over the lazy dog",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = selectedOption.family,
+                    fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
+                    fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
+                    textDecoration = if (isUnderline) TextDecoration.Underline else TextDecoration.None
+                ),
+                color = cs.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            )
+        }
+
+        // Segmented formatting toggles (Aa, B, I, U, Reset)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val isRegular = !isBold && !isItalic && !isUnderline
+            FontFormatTogglePill(
+                active = isRegular,
+                onClick = {
+                    haptics.tick()
+                    isBold = false
+                    isItalic = false
+                    isUnderline = false
+                },
+                modifier = Modifier.weight(1f)
+            ) { tint ->
+                Text(
+                    text = "Aa",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = tint
+                )
+            }
+            FontFormatTogglePill(
+                active = isBold,
+                onClick = {
+                    haptics.tick()
+                    isBold = !isBold
+                },
+                modifier = Modifier.weight(1f)
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Filled.FormatBold,
+                    contentDescription = "Bold",
+                    tint = tint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            FontFormatTogglePill(
+                active = isItalic,
+                onClick = {
+                    haptics.tick()
+                    isItalic = !isItalic
+                },
+                modifier = Modifier.weight(1f)
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Filled.FormatItalic,
+                    contentDescription = "Italic",
+                    tint = tint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            FontFormatTogglePill(
+                active = isUnderline,
+                onClick = {
+                    haptics.tick()
+                    isUnderline = !isUnderline
+                },
+                modifier = Modifier.weight(1f)
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Filled.FormatUnderlined,
+                    contentDescription = "Underline",
+                    tint = tint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            FontFormatTogglePill(
+                active = false,
+                onClick = {
+                    haptics.tick()
+                    isBold = false
+                    isItalic = false
+                    isUnderline = false
+                },
+                modifier = Modifier.weight(1f)
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Reset style",
+                    tint = tint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // Selectable Font List (connected vertical stack)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            UniDeckFontOptions.forEachIndexed { idx, option ->
+                val isSelected = option.key == draftFontKey
+                val cardBg by animateColorAsState(
+                    targetValue = if (isSelected) cs.primary else cs.surfaceContainerHigh,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    label = "fontOptionBg_${option.key}"
+                )
+                val cardFg by animateColorAsState(
+                    targetValue = if (isSelected) cs.onPrimary else cs.onSurface,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    label = "fontOptionFg_${option.key}"
+                )
+                val cornerRadius by animateDpAsState(
+                    targetValue = if (isSelected) 28.dp else 14.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "fontOptionRadius_${option.key}"
+                )
+                val shape = if (isSelected) {
+                    RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
+                } else {
+                    expressiveConnectedCardShape(idx, UniDeckFontOptions.size)
+                }
+
+                Surface(
+                    shape = shape,
+                    color = cardBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .clickable {
+                            haptics.tick()
+                            draftFontKey = option.key
+                        }
+                        .testTag("font_option_${option.key}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = option.family,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                            ),
+                            color = cardFg
+                        )
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = cs.onPrimary,
+                                unselectedColor = cs.onSurfaceVariant
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bottom Action Row: Cancel & Confirm
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                shape = CircleShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("font_sheet_cancel")
+            ) {
+                Text("Cancel")
+            }
+            Button(
+                onClick = { onConfirm(draftFontKey) },
+                shape = CircleShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("font_sheet_confirm")
+            ) {
+                Text("Confirm")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontFormatTogglePill(
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (androidx.compose.ui.graphics.Color) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val bg by animateColorAsState(
+        targetValue = if (active) cs.primaryContainer else cs.surfaceContainerHigh,
+        animationSpec = tween(durationMillis = 160),
+        label = "fontFormatBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 160),
+        label = "fontFormatFg"
+    )
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content(fg)
         }
     }
 }

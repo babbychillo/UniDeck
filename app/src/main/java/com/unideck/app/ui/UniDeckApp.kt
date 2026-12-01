@@ -991,7 +991,8 @@ fun UniDeckApp(
                         onSelectAppIcon = viewModel::selectAppIcon,
                         onSetUseSystemFont = viewModel::setUseSystemFont,
                         onSetDefaultAttendanceTab = viewModel::setDefaultAttendanceTab,
-                        onSetFestiveEffectsEnabled = viewModel::setFestiveEffectsEnabled,
+                        onSetHapticsEnabled = viewModel::setHapticsEnabled,
+                        onSetFontFamily = viewModel::setFontFamily,
                         onSetCompanionEnabled = viewModel::setCompanionEnabled
                     )
                 }
@@ -1012,7 +1013,10 @@ fun UniDeckApp(
                         onToggleSemesterCompleted = viewModel::toggleSemesterCompleted,
                         onDeleteSemester = viewModel::deleteSemester,
                         onSaveExamDate = viewModel::saveExamDate,
-                        onDeleteExamDate = viewModel::deleteExamDate
+                        onDeleteExamDate = viewModel::deleteExamDate,
+                        onSaveUserProfile = { name, month, day ->
+                            viewModel.saveUserProfile(name, month, day, showConfirmation = true)
+                        }
                     )
                 }
             }
