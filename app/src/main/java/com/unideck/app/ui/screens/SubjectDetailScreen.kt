@@ -55,6 +55,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -207,6 +209,20 @@ fun SubjectDetailScreen(
 
     val listState = rememberLazyListState()
 
+    LaunchedEffect(course.id) {
+        snackbarHostState?.currentSnackbarData?.dismiss()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            snackbarHostState?.currentSnackbarData?.dismiss()
+        }
+    }
+    LaunchedEffect(filteredHistory) {
+        if (expandedLogId != null && filteredHistory.none { it.id == expandedLogId }) {
+            expandedLogId = null
+        }
+    }
+
     Scaffold(
         snackbarHost = {
             snackbarHostState?.let { SnackbarHost(it) }
@@ -225,13 +241,22 @@ fun SubjectDetailScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_button")) {
+                    IconButton(
+                        onClick = {
+                            snackbarHostState?.currentSnackbarData?.dismiss()
+                            onBack()
+                        },
+                        modifier = Modifier.testTag("detail_back_button")
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
                     if (!isReadOnly) {
-                        IconButton(onClick = { onEditCourse(course) }) {
+                        IconButton(onClick = {
+                            snackbarHostState?.currentSnackbarData?.dismiss()
+                            onEditCourse(course)
+                        }) {
                             Icon(Icons.Filled.Edit, contentDescription = "Edit Course")
                         }
                     }
@@ -465,7 +490,10 @@ fun SubjectDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(UniformCardShape)
-                        .clickable { onOpenAnalytics(course.id) }
+                        .clickable {
+                            snackbarHostState?.currentSnackbarData?.dismiss()
+                            onOpenAnalytics(course.id)
+                        }
                         .testTag("open_analytics_card")
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -643,6 +671,7 @@ fun SubjectDetailScreen(
                                     selected = isSelected,
                                     onClick = {
                                         haptics.tick()
+                                        snackbarHostState?.currentSnackbarData?.dismiss()
                                         selectedFilter = filter
                                         expandedLogId = null
                                     },
@@ -719,11 +748,11 @@ fun SubjectDetailScreen(
                         onClick = if (isReadOnly) null else {
                             {
                                 haptics.tick()
+                                snackbarHostState?.currentSnackbarData?.dismiss()
                                 expandedLogId = if (isExpanded) null else log.id
                             }
                         },
                         modifier = Modifier
-                            .animateItem()
                             .testTag("log_history_row_${log.id}")
                     ) {
                         Row(
@@ -874,7 +903,6 @@ fun SubjectDetailScreen(
                                             .clickable {
                                                 haptics.reject()
                                                 onDeleteLog(log.id)
-                                                expandedLogId = null
                                             }
                                             .testTag("delete_log_${log.id}")
                                     ) {

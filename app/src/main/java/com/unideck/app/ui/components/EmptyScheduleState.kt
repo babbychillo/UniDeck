@@ -33,6 +33,8 @@ fun NoClassesEmptyState(
     titleText: String,
     subtitleText: String,
     isOutsideSemester: Boolean = false,
+    companionEnabled: Boolean = false,
+    selectedCompanion: String = "fox",
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -50,18 +52,25 @@ fun NoClassesEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = cs.primaryContainer,
-            modifier = Modifier.size(64.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = titleText,
-                    tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(30.dp)
-                )
+        if (companionEnabled) {
+            AnimalCompanionView(
+                species = selectedCompanion,
+                modifier = Modifier.size(104.dp)
+            )
+        } else {
+            Surface(
+                shape = CircleShape,
+                color = cs.primaryContainer,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = titleText,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
             }
         }
 

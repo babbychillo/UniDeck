@@ -588,13 +588,17 @@ fun UniDeckTheme(
         }
     }
 
+    val typography = remember(preferences.fontFamily) {
+        buildUniDeckTypography(preferences.fontFamily)
+    }
+
     CompositionLocalProvider(
         LocalUniDeckColors provides extendedColors,
         LocalHapticsEnabled provides preferences.hapticsEnabled
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildUniDeckTypography(preferences.fontFamily),
+            typography = typography,
             shapes = buildUniDeckShapes(cutCorners),
             content = content
         )

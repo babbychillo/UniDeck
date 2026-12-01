@@ -121,6 +121,7 @@ import com.unideck.app.ui.screens.SubjectDetailScreen
 import com.unideck.app.ui.screens.TimetableScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -214,9 +215,18 @@ fun UniDeckApp(
     }
 
     LaunchedEffect(Unit) {
-        viewModel.snackbarEvents.collect { event ->
+        viewModel.snackbarEvents.collectLatest { event ->
             snackbarHostState.currentSnackbarData?.dismiss()
-            val dismissTimer = event.durationMs?.let { timeoutMs ->
+            val isBriefAttendanceOrAudit = event.undoAction != SnackbarUndoAction.NONE ||
+                event.message == "Log entry deleted" ||
+                event.message.startsWith("Log ") ||
+                event.message.startsWith("Marked ")
+            val effectiveDurationMs = if (isBriefAttendanceOrAudit) {
+                (event.durationMs ?: 1100L).coerceAtMost(1100L)
+            } else {
+                event.durationMs
+            }
+            val dismissTimer = effectiveDurationMs?.let { timeoutMs ->
                 launch {
                     delay(timeoutMs)
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -229,7 +239,7 @@ fun UniDeckApp(
                     withDismissAction = event.actionLabel == null,
                     duration = when {
                         event.preferShortDuration -> SnackbarDuration.Short
-                        event.durationMs != null -> SnackbarDuration.Indefinite
+                        effectiveDurationMs != null -> SnackbarDuration.Indefinite
                         event.actionLabel != null -> SnackbarDuration.Long
                         else -> SnackbarDuration.Short
                     }
@@ -240,6 +250,12 @@ fun UniDeckApp(
             if (result == SnackbarResult.ActionPerformed && event.undoAction != SnackbarUndoAction.NONE) {
                 viewModel.performUndo(event.undoAction)
             }
+        }
+    }
+
+    LaunchedEffect(navController) {
+        navController.currentBackStackEntryFlow.collect {
+            snackbarHostState.currentSnackbarData?.dismiss()
         }
     }
 
@@ -263,10 +279,10 @@ fun UniDeckApp(
     }
 
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(selectedTabIndex) {
+    var attendanceSubTab by rememberSaveable { mutableIntStateOf(preferences.defaultAttendanceTab) }
+    LaunchedEffect(selectedTabIndex, attendanceSubTab) {
         snackbarHostState.currentSnackbarData?.dismiss()
     }
-    var attendanceSubTab by rememberSaveable { mutableIntStateOf(preferences.defaultAttendanceTab) }
     LaunchedEffect(preferences.defaultAttendanceTab) {
         attendanceSubTab = preferences.defaultAttendanceTab
     }
@@ -296,6 +312,10 @@ fun UniDeckApp(
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
     var showNewSemesterDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showAddCourseDialog, editingCourse, showNewSemesterDialog) {
+        snackbarHostState.currentSnackbarData?.dismiss()
+    }
 
     if (!isActiveSemesterLocked && (showAddCourseDialog || editingCourse != null)) {
         CourseEditorDialog(
@@ -547,13 +567,13 @@ fun UniDeckApp(
                 popEnterTransition = {
                     slideInHorizontally(
                         initialOffsetX = { -(it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
                     ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
                 },
                 popExitTransition = {
                     slideOutHorizontally(
                         targetOffsetX = { (it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
                     ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
                 }
             ) {
@@ -993,7 +1013,8 @@ fun UniDeckApp(
                         onSetDefaultAttendanceTab = viewModel::setDefaultAttendanceTab,
                         onSetHapticsEnabled = viewModel::setHapticsEnabled,
                         onSetFontFamily = viewModel::setFontFamily,
-                        onSetCompanionEnabled = viewModel::setCompanionEnabled
+                        onSetCompanionEnabled = viewModel::setCompanionEnabled,
+                        onSetSelectedCompanion = viewModel::setSelectedCompanion
                     )
                 }
             }
@@ -1097,7 +1118,7 @@ private fun PredictiveBackSurface(
             }
             backProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing)
             )
             onBack()
         } catch (e: CancellationException) {

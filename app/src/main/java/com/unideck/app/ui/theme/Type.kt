@@ -1,55 +1,27 @@
 package com.unideck.app.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.unideck.app.R
 
 /**
- * Bundled variable fonts with explicit FontVariation.weight axis settings (minSdk = 26)
- * so Android always renders true Regular (400), Medium (500), SemiBold (600), Bold (700),
- * and ExtraBold (800) weights across all selectable typefaces.
+ * Bundled single-weight TTFs registered at FontWeight.Normal only so Compose applies
+ * FontSynthesis.All (synthetic bold/italic) whenever SemiBold/Bold/ExtraBold/Italic is requested.
  */
-@OptIn(ExperimentalTextApi::class)
-private fun variableFontFamily(resId: Int): FontFamily = FontFamily(
-    Font(
-        resId = resId,
-        weight = FontWeight.Normal,
-        variationSettings = FontVariation.Settings(FontVariation.weight(400))
-    ),
-    Font(
-        resId = resId,
-        weight = FontWeight.Medium,
-        variationSettings = FontVariation.Settings(FontVariation.weight(500))
-    ),
-    Font(
-        resId = resId,
-        weight = FontWeight.SemiBold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(600))
-    ),
-    Font(
-        resId = resId,
-        weight = FontWeight.Bold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(700))
-    ),
-    Font(
-        resId = resId,
-        weight = FontWeight.ExtraBold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(800))
-    )
+private fun staticFontFamily(resId: Int): FontFamily = FontFamily(
+    Font(resId = resId, weight = FontWeight.Normal)
 )
 
-val PlusJakartaSansFamily = variableFontFamily(R.font.plus_jakarta_sans)
-val InterFamily = variableFontFamily(R.font.inter)
-val SpaceGroteskFamily = variableFontFamily(R.font.space_grotesk)
-val OutfitFamily = variableFontFamily(R.font.outfit)
-val DmSansFamily = variableFontFamily(R.font.dm_sans)
-val JetBrainsMonoFamily = variableFontFamily(R.font.jetbrains_mono)
+val PlusJakartaSansFamily = staticFontFamily(R.font.plus_jakarta_sans)
+val InterFamily = staticFontFamily(R.font.inter)
+val SpaceGroteskFamily = staticFontFamily(R.font.space_grotesk)
+val OutfitFamily = staticFontFamily(R.font.outfit)
+val DmSansFamily = staticFontFamily(R.font.dm_sans)
+val JetBrainsMonoFamily = staticFontFamily(R.font.jetbrains_mono)
 
 data class UniDeckFontOption(
     val key: String,

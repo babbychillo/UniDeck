@@ -130,7 +130,6 @@ import com.unideck.app.data.prefs.AcademicTaskItem
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
-import com.unideck.app.domain.computePipCompanionState
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
 import com.unideck.app.ui.components.CircularAttendanceRing
@@ -147,7 +146,6 @@ import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.HolidayNameDialog
 import com.unideck.app.ui.components.NoClassesEmptyState
-import com.unideck.app.ui.components.PipCompanionCard
 import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.SemesterCompleteBanner
 import com.unideck.app.ui.components.SemesterCompleteConfettiOverlay
@@ -223,12 +221,6 @@ fun AttendanceScreen(
     var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
     var showExtraClassSheet by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
-    var pipEventPulse by remember { mutableIntStateOf(0) }
-    var pipLastLoggedStatus by remember { mutableStateOf<String?>(null) }
-    val triggerPipEvent: (String) -> Unit = { status ->
-        pipLastLoggedStatus = AttendanceStatus.normalize(status)
-        pipEventPulse++
-    }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
     val isScrollingDown = rememberIsScrollingDown(listState = listState, resetKey = selectedSubTab)
@@ -250,37 +242,6 @@ fun AttendanceScreen(
     val unlinkedManualLogs = projection.unlinkedManualLogs
     val selectedHoliday = projection.selectedHoliday
     val selectedDayExam = projection.selectedDayExam
-    val allLogs = remember(logsByDate) { logsByDate.values.flatten() }
-    val pipState = remember(
-        preferences.companionEnabled,
-        overallStats,
-        preferences.minAttendanceThreshold,
-        allLogs,
-        timelineItems,
-        preferences.use24HourFormat,
-        lowCoursesCount,
-        selectedDate,
-        today,
-        selectedHoliday,
-        selectedDayExam
-    ) {
-        if (!preferences.companionEnabled) {
-            null
-        } else {
-            computePipCompanionState(
-                overallStats = overallStats,
-                thresholdPercent = preferences.minAttendanceThreshold,
-                allLogs = allLogs,
-                timelineItems = timelineItems,
-                use24Hour = preferences.use24HourFormat,
-                lowCoursesCount = lowCoursesCount,
-                selectedDate = selectedDate,
-                today = today,
-                isHoliday = selectedHoliday != null,
-                isExamDay = selectedDayExam != null
-            )
-        }
-    }
 
     LaunchedEffect(semesterCelebrationPulse) {
         if (semesterCelebrationPulse > 0) {
@@ -313,7 +274,6 @@ fun AttendanceScreen(
                 onSaveClassNote(activeNoteItem, selectedEpochDay, newNote)
             },
             onSelectStatus = { status ->
-                triggerPipEvent(status)
                 onMarkScheduledClass(activeNoteItem.course, selectedEpochDay, activeNoteItem.componentType, status)
             }
         )
@@ -330,7 +290,6 @@ fun AttendanceScreen(
                 if (editingExistingHoliday) {
                     onUpdateHolidayName(holidayName)
                 } else {
-                    triggerPipEvent(AttendanceStatus.CANCELLED)
                     onBulkMarkDay(AttendanceStatus.CANCELLED, holidayName)
                 }
             }
@@ -362,7 +321,6 @@ fun AttendanceScreen(
             use24Hour = preferences.use24HourFormat,
             onDismiss = { showExtraClassSheet = false },
             onSave = { course, status, componentType, startTime, endTime, note ->
-                triggerPipEvent(status)
                 onAddExtraClass(course, status, componentType, startTime, endTime, note)
                 showExtraClassSheet = false
             }
@@ -559,20 +517,6 @@ fun AttendanceScreen(
 
             when (selectedSubTab.coerceIn(0, 1)) {
                 0 -> {
-                    if (preferences.companionEnabled && pipState != null) {
-                        item(key = "pip_companion_card", contentType = "pip_companion_card") {
-                            PipCompanionCard(
-                                state = pipState,
-                                hapticsEnabled = preferences.hapticsEnabled,
-                                eventPulse = pipEventPulse,
-                                lastLoggedStatus = pipLastLoggedStatus,
-                                modifier = Modifier
-                                    .padding(bottom = 10.dp)
-                                    .testTag("pip_companion_card")
-                            )
-                        }
-                    }
-
                     // TODAY VIEW: Outside-semester banner (when classes exist) + Bulk pills + Vertical Time-Rail & Connected Cards
                     if (!isWithinSemester && activeSemester != null && timelineItems.isNotEmpty()) {
                         item(key = "outside_semester_banner", contentType = "outside_semester_banner") {
@@ -712,7 +656,9 @@ fun AttendanceScreen(
                                 NoClassesEmptyState(
                                     titleText = "${selectedDayExam.label.ifBlank { "Exam Day" }} • No regular classes",
                                     subtitleText = "Regular classes are paused for scheduled exams",
-                                    isOutsideSemester = false
+                                    isOutsideSemester = false,
+                                    companionEnabled = preferences.companionEnabled,
+                                    selectedCompanion = preferences.selectedCompanion
                                 )
                             }
                         } else if (isWithinSemester) {
@@ -727,7 +673,9 @@ fun AttendanceScreen(
                                 NoClassesEmptyState(
                                     titleText = emptyText,
                                     subtitleText = "Enjoy your free day or adjust your weekly timetable",
-                                    isOutsideSemester = false
+                                    isOutsideSemester = false,
+                                    companionEnabled = preferences.companionEnabled,
+                                    selectedCompanion = preferences.selectedCompanion
                                 )
                             }
                         } else if (activeSemester != null) {
@@ -739,6 +687,8 @@ fun AttendanceScreen(
                                     titleText = "Outside semester dates",
                                     subtitleText = rangeSubtitle,
                                     isOutsideSemester = true,
+                                    companionEnabled = preferences.companionEnabled,
+                                    selectedCompanion = preferences.selectedCompanion,
                                     modifier = Modifier.testTag("outside_semester_banner")
                                 )
                             }
@@ -788,7 +738,6 @@ fun AttendanceScreen(
                                         .clip(CircleShape)
                                         .clickable(enabled = !isReadOnly) {
                                             haptics.confirm()
-                                            triggerPipEvent(AttendanceStatus.PRESENT)
                                             onBulkMarkDay(AttendanceStatus.PRESENT, null)
                                         }
                                         .testTag("bulk_mark_all_present")
@@ -835,7 +784,6 @@ fun AttendanceScreen(
                             }
                             val onSelectStatus = remember(item, selectedEpochDay, onMarkScheduledClass) {
                                 { status: String ->
-                                    triggerPipEvent(status)
                                     onMarkScheduledClass(item.course, selectedEpochDay, item.componentType, status)
                                 }
                             }
@@ -1116,7 +1064,6 @@ fun AttendanceScreen(
                             val onLogStatus = remember(course, onLogManualAttendance) {
                                 { status: String ->
                                     val comp = if (course.isLab) ComponentType.LAB else ComponentType.LECTURE
-                                    triggerPipEvent(status)
                                     onLogManualAttendance(course, status, comp)
                                 }
                             }

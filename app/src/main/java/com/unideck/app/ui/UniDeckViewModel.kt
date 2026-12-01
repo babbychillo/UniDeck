@@ -511,7 +511,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     private var lastBulkSnapshot: BulkAttendanceSnapshot? = null
     private var lastAuditUndo: AuditLogUndoSnapshot? = null
 
-    private fun emitMessage(message: String, durationMs: Long? = 1750L) {
+    private fun emitMessage(message: String, durationMs: Long? = 1100L) {
         _snackbarEvents.tryEmit(UiSnackbarEvent(message = message, durationMs = durationMs))
     }
 
@@ -851,7 +851,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     message = "Log updated to ${formatStatusDisplay(newStatus)}",
                     actionLabel = "Undo",
                     undoAction = SnackbarUndoAction.AUDIT_LOG,
-                    durationMs = 1750L
+                    durationMs = 1100L
                 )
             )
         }
@@ -867,7 +867,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     message = "Log entry deleted",
                     actionLabel = "Undo",
                     undoAction = SnackbarUndoAction.AUDIT_LOG,
-                    durationMs = 1750L
+                    durationMs = 1100L
                 )
             )
         }
@@ -901,7 +901,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                         message = msg,
                         actionLabel = "Undo",
                         undoAction = SnackbarUndoAction.BULK_MARK,
-                        durationMs = 1750L
+                        durationMs = 1100L
                     )
                 )
                 maybeTriggerSemesterCompletionCelebration(semId, epochDay)
@@ -1163,6 +1163,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     }
     fun setCompanionEnabled(enabled: Boolean) = viewModelScope.launch {
         runCatching { prefsRepo.setCompanionEnabled(enabled) }
+    }
+    fun setSelectedCompanion(companion: String) = viewModelScope.launch {
+        runCatching { prefsRepo.setSelectedCompanion(companion) }
     }
     fun completeOnboarding() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {

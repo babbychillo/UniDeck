@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.unideck.app.ui.theme.UniDeckPalettes
+import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import com.unideck.app.ui.theme.resolveUniDeckPalette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -110,7 +111,8 @@ data class UserPreferences(
     val birthMonth: Int? = null,
     val birthDay: Int? = null,
     val lastCelebratedSemesterId: Long? = null,
-    val companionEnabled: Boolean = true
+    val companionEnabled: Boolean = true,
+    val selectedCompanion: String = "fox"
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -152,6 +154,7 @@ class UserPreferencesRepository(private val context: Context) {
         val BIRTH_DAY = intPreferencesKey("birth_day")
         val LAST_CELEBRATED_SEMESTER_ID = longPreferencesKey("last_celebrated_semester_id")
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
+        val SELECTED_COMPANION = stringPreferencesKey("selected_companion")
     }
 
     private val startupBootPrefs by lazy {
@@ -284,7 +287,8 @@ class UserPreferencesRepository(private val context: Context) {
             birthMonth = prefs[Keys.BIRTH_MONTH]?.takeIf { it in 1..12 },
             birthDay = prefs[Keys.BIRTH_DAY]?.takeIf { it in 1..31 },
             lastCelebratedSemesterId = prefs[Keys.LAST_CELEBRATED_SEMESTER_ID],
-            companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true
+            companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true,
+            selectedCompanion = normalizeCompanionSpecies(prefs[Keys.SELECTED_COMPANION])
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -358,10 +362,11 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setFontFamily(fontKey: String) {
-        val useSystem = fontKey == "system"
-        mirrorThemeToBootCache(useSystemFont = useSystem, fontFamily = fontKey)
+        val resolvedKey = resolveUniDeckFontOption(fontKey).key
+        val useSystem = resolvedKey == "system"
+        mirrorThemeToBootCache(useSystemFont = useSystem, fontFamily = resolvedKey)
         context.dataStore.edit {
-            it[Keys.FONT_FAMILY] = fontKey
+            it[Keys.FONT_FAMILY] = resolvedKey
             it[Keys.USE_SYSTEM_FONT] = useSystem
         }
     }
@@ -414,6 +419,18 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setCompanionEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.COMPANION_ENABLED] = enabled }
+    }
+
+    suspend fun setSelectedCompanion(companion: String) {
+        val normalized = normalizeCompanionSpecies(companion)
+        context.dataStore.edit { it[Keys.SELECTED_COMPANION] = normalized }
+    }
+
+    private companion object {
+        val VALID_COMPANION_SPECIES = setOf("fox", "owl", "cat", "bear", "penguin")
+
+        fun normalizeCompanionSpecies(species: String?): String =
+            species?.trim()?.lowercase()?.takeIf { it in VALID_COMPANION_SPECIES } ?: "fox"
     }
 
     suspend fun setLastCelebratedSemesterId(semesterId: Long?) {

@@ -1,6 +1,7 @@
 package com.unideck.app.ui.screens
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -50,8 +51,8 @@ import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -83,7 +84,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -94,6 +97,7 @@ import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.system.AppIconOption
+import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.MorphingOrganicBadgeShape
@@ -246,6 +250,7 @@ fun AppearanceScreen(
     onSetCutCorners: (Boolean) -> Unit = {},
     onSetPaletteStyle: (String) -> Unit = {},
     onSetCompanionEnabled: (Boolean) -> Unit = {},
+    onSetSelectedCompanion: (String) -> Unit = {},
     onSetHapticsEnabled: (Boolean) -> Unit = {},
     onSetFontFamily: (String) -> Unit = {}
 ) {
@@ -308,7 +313,6 @@ fun AppearanceScreen(
                 onConfirm = { chosenKey ->
                     haptics.confirm()
                     onSetFontFamily(chosenKey)
-                    onSetUseSystemFont(chosenKey == "system")
                     showFontSheet = false
                 }
             )
@@ -626,20 +630,97 @@ fun AppearanceScreen(
                         )
                     }
 
-                    // Card 3: Pip Companion
+                    // Card 3: Animal Companion
                     Surface(
                         shape = expressiveConnectedCardShape(3, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        FlatSettingsSwitchRow(
-                            icon = Icons.Filled.SmartToy,
-                            title = "Pip Companion",
-                            subtitle = "Show the interactive Pip card on the Today tab",
-                            checked = preferences.companionEnabled,
-                            onCheckedChange = onSetCompanionEnabled,
-                            switchTestTag = "companion_enabled_switch"
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            FlatSettingsSwitchRow(
+                                icon = Icons.Filled.Pets,
+                                title = "Animal Companion",
+                                subtitle = "Show an animated companion on empty schedule days",
+                                checked = preferences.companionEnabled,
+                                onCheckedChange = onSetCompanionEnabled,
+                                switchTestTag = "companion_enabled_switch"
+                            )
+                            AnimatedVisibility(visible = preferences.companionEnabled) {
+                                val companions = listOf(
+                                    "fox" to "Fox",
+                                    "owl" to "Owl",
+                                    "cat" to "Cat",
+                                    "bear" to "Bear",
+                                    "penguin" to "Penguin"
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    companions.forEach { (species, label) ->
+                                        val isSelected = preferences.selectedCompanion == species
+                                        val tileBg by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            },
+                                            animationSpec = tween(durationMillis = 160),
+                                            label = "companionTileBg_$species"
+                                        )
+                                        val tileBorder by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            },
+                                            animationSpec = tween(durationMillis = 160),
+                                            label = "companionTileBorder_$species"
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = tileBg,
+                                            border = BorderStroke(if (isSelected) 2.dp else 1.dp, tileBorder),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable {
+                                                    haptics.tick()
+                                                    onSetSelectedCompanion(species)
+                                                }
+                                                .testTag("companion_tile_$species")
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                            ) {
+                                                AnimalCompanionView(
+                                                    species = species,
+                                                    modifier = Modifier.size(44.dp),
+                                                    interactive = false
+                                                )
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                    ),
+                                                    color = if (isSelected) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Card 4: Font family (opens interactive ModalBottomSheet)
@@ -1287,15 +1368,20 @@ private fun FontFamilyPickerSheet(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "The quick brown fox jumps over the lazy dog",
-                style = MaterialTheme.typography.titleMedium.copy(
+                text = "75% attendance, +3 buffer — UniDeck keeps every class on track.",
+                style = TextStyle(
                     fontFamily = selectedOption.family,
                     fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
                     fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
-                    textDecoration = if (isUnderline) TextDecoration.Underline else TextDecoration.None
+                    textDecoration = if (isUnderline) TextDecoration.Underline else TextDecoration.None,
+                    fontSynthesis = FontSynthesis.All,
+                    fontSize = 16.sp,
+                    lineHeight = 23.sp
                 ),
                 color = cs.onSurface,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("font_preview_text")
             )
         }
 
