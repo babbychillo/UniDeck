@@ -1,42 +1,99 @@
+<div align="center">
+
 # UniDeck
 
-A 100% offline, privacy-first personal academic manager for Android built with Kotlin, Jetpack Compose, and Material 3. Designed to track multi-semester attendance, recurring timetables, internal/end-semester exam scores, and cumulative SGPA/CGPA.
+**100% Offline, Privacy-First Academic Manager for Android**
+
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%E2%80%9336)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Design](https://img.shields.io/badge/Material%203-Expressive-6750A4?style=for-the-badge&logo=materialdesign&logoColor=white)](https://m3.material.io)
+[![Storage](https://img.shields.io/badge/Offline--First-Room%20v2%20%2B%20DataStore-006874?style=for-the-badge)](https://developer.android.com/training/data-storage/room)
+
+Track multi-semester attendance, recurring timetables, internal/end-semester exam scores, and live SGPA/CGPA simulations — with zero accounts, zero cloud sync, and zero network permissions.
+
+</div>
 
 ---
 
-## Core Features
+## Highlights
 
-### Attendance & Timetable
-* **Daily Timeline & Course Views:** Switch between a date-based vertical class timeline (`Today`) and an overall course health dashboard (`Courses`) with safe-bunk and recovery lecture math.
-* **Semester Date Boundaries:** Configure optional start and end dates per semester so recurring schedules automatically pause outside active term windows.
-* **One-Click Logging & Bulk Actions:** Mark individual classes as *Present*, *Absent*, or *Cancelled*, or batch-update an entire day with *Mark All Present* and *Holiday* toggles.
-* **Professor Autocomplete:** Offline prefix/substring autocomplete populated from previously entered faculty names across all saved semesters.
-* **Glance Widget & Reminders:** 4×2 Jetpack Glance home-screen widget displaying today's schedule alongside local `AlarmManager` class and deadline alerts.
+- **Material 3 Expressive & Material You:** Dynamic Android 12+ wallpaper theming, **Vibrant** high-chroma palette mode, Pure `#000000` AMOLED dark mode, 16 curated accent swatches, and 7 bundled typefaces (`System Default`, `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Outfit`, `DM Sans`, `JetBrains Mono`).
+- **Animated Animal Companions:** 5 Material You adaptive-style geometric companions (**Fox**, **Owl**, **Cat**, **Bear**, **Penguin**) that appear on no-class days, holidays, and outside-semester dates with visibility-gated idle animations, tap-to-bounce haptic feedback, and live skip-buffer / semester insights.
+- **Zero-Cloud Offline Architecture:** All courses, schedules, attendance logs, and marks live locally in a **Room v2** SQLite database with non-destructive migrations and **Jetpack DataStore** preferences.
+- **Portable `.unideck` & `.json` Backups:** Export, merge-import, share semester timetables, or schedule daily rolling local backups via **WorkManager** + Storage Access Framework (SAF).
 
-### Exam Scores & Grade Simulator
-* **Theory & Lab Breakdowns:** Track Mid-Sem/Internal, Quizzes, Assignments, and End-Sem marks across `50/50` Theory and `60/40` Lab evaluation schemes.
-* **Target Grade Calculator:** Live end-semester score targets showing exact marks needed for `A+` through `D` (or flagging unreachable cutoffs).
-* **Interactive What-If SGPA/CGPA Simulator:** Tap grade pills (`A+` to `E`) to simulate live semester SGPA, cumulative CGPA, and equivalent percentage across custom decimal credits (`0`, `1.5`, `2`, `3`, `4`, or custom values).
-* **Multi-Semester History & Archive Lock:** Automatically protects completed semesters in read-only mode while aggregating credit-weighted CGPA across all saved terms.
+---
 
-### Appearance & Customization
-* **Material 3 / Material You:** Supports System, Dark, and Light themes, Pure `#000000` AMOLED dark mode, Android 12+ Dynamic Wallpaper colors (Monet), and `System` / `Plus Jakarta Sans` typography.
-* **16 Accent Swatches:** Clean 4×4 color grid generating balanced tonal palettes.
-* **16 Adaptive Launcher Icons:** Switchable `<activity-alias>` monochrome and minimal vector icons directly from Settings.
+## Feature Breakdown
 
-### Offline Data & Automated Backups
-* **Zero Network Permissions:** No analytics, no cloud sync, and no external API dependencies—all records stay locally in a Room SQLite database.
-* **Manual & Daily Auto-Backups:** Export/import complete academic records as portable `.json` files, or schedule silent daily rolling backups to a user-selected local folder via `WorkManager` and Storage Access Framework (SAF).
+<details open>
+<summary><strong>1. Attendance & Daily Timeline</strong></summary>
+
+- **Today & Courses Views:** Switch seamlessly between a chronological vertical timeline (`Today`) and a course health dashboard (`Courses`) with safe-bunk buffer and recovery lecture calculations.
+- **One-Tap & Bulk Logging:** Mark individual classes as **Present**, **Absent**, or **Cancelled**, or batch-update an entire day with **Mark All Present** and **Holiday** toggles.
+- **Full Per-Subject Audit Log:** Inspect, filter, inline-edit, or delete individual attendance entries in `SubjectDetailScreen`, complete with undoable snackbars and analytics.
+- **Semester Boundaries & Exam Days:** Configure optional semester start/end dates and exam schedules so recurring classes automatically pause on holidays, exam days, and outside-term dates.
+- **Animated Animal Companions:** On no-class days, holidays, or outside-semester dates, an expressive `AnimalCompanionView` card displays live skip-buffer / target-pace insights and cycles tips on tap (toggleable and customizable in **Look & Feel**).
+
+</details>
+
+<details open>
+<summary><strong>2. Scores, Marks Division & SGPA/CGPA Simulator</strong></summary>
+
+- **Theory (50/50) & Lab (60/40) Evaluation:** Track Mid-Sem/Internal, Quizzes, Assignments, and End-Sem marks with live total percentage and grade calculation.
+- **High-Contrast Segmented Marks Bar:** Visualizes `Mid/Int`, `Quizzes`, `Asgn/Rec`, and `End-Sem` with distinct `MaterialTheme.colorScheme` segments (`primary`, `secondary`, `tertiary`, `inversePrimary`) and a next-cutoff marker.
+- **Target & Pace Overview:** Live bento summary showing **Avg Score** and **Target & Pace** (`courses on target` vs. `courses needing a push` against the semester's `A` cutoff).
+- **Interactive What-If Grade Simulator:** Tap scalloped organic grade badges (`A+` through `E`/`F`) to simulate live semester SGPA, cumulative CGPA, and equivalent percentage across custom decimal credits.
+- **Multi-Semester Archive Lock:** Completed semesters are automatically protected in read-only mode while contributing to cumulative CGPA.
+
+</details>
+
+<details open>
+<summary><strong>3. Timetable, Reminders & Home-Screen Widgets</strong></summary>
+
+- **Weekly Recurring Timetable:** Manage multi-slot weekly schedules (`Lecture`, `Lab`, `Tutorial`) with room numbers, weights, and offline **Professor Autocomplete** populated from saved faculty names.
+- **Timetable PDF Attachment & Sharing:** Attach a local timetable PDF or export/share a semester timetable & course bundle as a `.unideck` file.
+- **Smart Class Reminders:** Local `AlarmManager` notifications with configurable lead times and boot-completed rescheduling.
+- **Jetpack Glance Widgets:** Home-screen widgets for **Today's Classes**, **Next Class**, and **Attendance Snapshot**.
+
+</details>
+
+<details open>
+<summary><strong>4. Look & Feel, Quick Setup & Backups</strong></summary>
+
+- **3-Step Quick Setup:** Fast onboarding (also accessible anytime via **Setup Wizard** in Settings) for profile/birthday greeting, initial semester setup, reminder preferences, and `.unideck` backup restore.
+- **Font Family Picker with Live Preview:** Preview all 7 typefaces with `Aa`, **Bold**, *Italic*, and <u>Underline</u> formatting toggles before applying app-wide.
+- **Adaptive App Icons:** Switch between multiple `<activity-alias>` adaptive launcher icons (including animal and minimal variants) directly from **Look & Feel**.
+- **Dual `.unideck` & `.json` Backups:** Non-destructive safe-merge import, manual export, and scheduled daily rolling backups to a user-chosen SAF folder.
+
+</details>
+
+---
+
+## Architecture & Data Flow
+
+```mermaid
+flowchart LR
+    UI["Jetpack Compose UI (Material 3 Expressive)"] --> VM["UniDeckViewModel (StateFlow)"]
+    VM --> Repo["UniDeckRepository"]
+    VM --> Prefs["UserPreferencesRepository (DataStore + Boot Cache)"]
+    Repo --> Room["UniDeckDatabase (Room v2 SQLite)"]
+    Repo --> Backup["BackupManager (.unideck / .json / SAF)"]
+    VM --> Sched["AlarmManager & WorkManager (Reminders & Daily Backup)"]
+    VM --> Widget["Jetpack Glance Widgets"]
+```
 
 ---
 
 ## Tech Stack
 
-* **Language:** Kotlin
-* **UI:** Jetpack Compose, Material 3, Jetpack Glance (App Widgets)
-* **Local Persistence:** Room (SQLite with non-destructive migrations), Jetpack DataStore (Preferences)
-* **Background Work:** WorkManager, `AlarmManager`, Storage Access Framework (`DocumentFile`)
-* **CI/CD:** GitHub Actions automated APK compilation
+| Layer | Technologies |
+|---|---|
+| **Language & Concurrency** | Kotlin, Coroutines, `StateFlow` |
+| **UI & Design System** | Jetpack Compose, Material 3 Expressive, Compose `Canvas`, Navigation Compose (Type-Safe Routes) |
+| **Local Persistence** | Room v2 (SQLite + non-destructive migrations), Jetpack DataStore Preferences |
+| **Background & System** | WorkManager, `AlarmManager`, Storage Access Framework (`DocumentFile`), Jetpack Glance App Widgets |
+| **Build & Release** | Gradle Kotlin DSL, R8 / ProGuard optimization, GitHub Actions CI |
 
 ---
 
@@ -44,5 +101,25 @@ A 100% offline, privacy-first personal academic manager for Android built with K
 
 1. **Clone the repository:**
    ```bash
-   git clone [https://github.com/r4hullit69/UniDeck-v2.git](https://github.com/r4hullit69/UniDeck-v2.git)
-   cd UniDeck-v2
+   git clone https://github.com/babbychilloooo/UniDeck-V4.git
+   cd UniDeck-V4
+   ```
+
+2. **Open in Android Studio** (Ladybug or newer) with JDK 17 and Android SDK 36 configured, or build via Gradle:
+   ```bash
+   ./gradlew assembleDebug
+   ```
+
+3. **Release APK (R8 minified):**
+   The repository includes `.github/workflows/build-apk.yml` for automated release builds, or you can build locally with release signing env vars (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`):
+   ```bash
+   ./gradlew assembleRelease
+   ```
+
+---
+
+## Project Metadata
+
+- **Application ID:** `io.github.babbychilloooo.unideck`
+- **Min SDK:** `26` (Android 8.0)
+- **Target / Compile SDK:** `36`
