@@ -1188,6 +1188,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun setFestiveEffectsEnabled(enabled: Boolean) = viewModelScope.launch {
         runCatching { prefsRepo.setFestiveEffectsEnabled(enabled) }
     }
+    fun setCompanionEnabled(enabled: Boolean) = viewModelScope.launch {
+        runCatching { prefsRepo.setCompanionEnabled(enabled) }
+    }
     fun completeOnboarding() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setOnboardingCompleted(true)

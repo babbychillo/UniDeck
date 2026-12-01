@@ -991,7 +991,8 @@ fun UniDeckApp(
                         onSelectAppIcon = viewModel::selectAppIcon,
                         onSetUseSystemFont = viewModel::setUseSystemFont,
                         onSetDefaultAttendanceTab = viewModel::setDefaultAttendanceTab,
-                        onSetFestiveEffectsEnabled = viewModel::setFestiveEffectsEnabled
+                        onSetFestiveEffectsEnabled = viewModel::setFestiveEffectsEnabled,
+                        onSetCompanionEnabled = viewModel::setCompanionEnabled
                     )
                 }
             }

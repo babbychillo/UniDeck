@@ -108,7 +108,8 @@ data class UserPreferences(
     val birthMonth: Int? = null,
     val birthDay: Int? = null,
     val festiveEffectsEnabled: Boolean = true,
-    val lastCelebratedSemesterId: Long? = null
+    val lastCelebratedSemesterId: Long? = null,
+    val companionEnabled: Boolean = true
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -148,6 +149,7 @@ class UserPreferencesRepository(private val context: Context) {
         val BIRTH_DAY = intPreferencesKey("birth_day")
         val FESTIVE_EFFECTS_ENABLED = booleanPreferencesKey("festive_effects_enabled")
         val LAST_CELEBRATED_SEMESTER_ID = longPreferencesKey("last_celebrated_semester_id")
+        val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
     }
 
     private val startupBootPrefs by lazy {
@@ -265,7 +267,8 @@ class UserPreferencesRepository(private val context: Context) {
             birthMonth = prefs[Keys.BIRTH_MONTH]?.takeIf { it in 1..12 },
             birthDay = prefs[Keys.BIRTH_DAY]?.takeIf { it in 1..31 },
             festiveEffectsEnabled = prefs[Keys.FESTIVE_EFFECTS_ENABLED] ?: true,
-            lastCelebratedSemesterId = prefs[Keys.LAST_CELEBRATED_SEMESTER_ID]
+            lastCelebratedSemesterId = prefs[Keys.LAST_CELEBRATED_SEMESTER_ID],
+            companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -375,6 +378,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setFestiveEffectsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.FESTIVE_EFFECTS_ENABLED] = enabled }
+    }
+
+    suspend fun setCompanionEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COMPANION_ENABLED] = enabled }
     }
 
     suspend fun setLastCelebratedSemesterId(semesterId: Long?) {

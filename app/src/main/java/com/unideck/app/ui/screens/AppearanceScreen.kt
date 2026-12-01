@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.BottomSheetDefaults
@@ -230,7 +231,8 @@ fun AppearanceScreen(
     onSetDefaultAttendanceTab: (Int) -> Unit,
     onSetFestiveEffectsEnabled: (Boolean) -> Unit = {},
     onSetCutCorners: (Boolean) -> Unit = {},
-    onSetPaletteStyle: (String) -> Unit = {}
+    onSetPaletteStyle: (String) -> Unit = {},
+    onSetCompanionEnabled: (Boolean) -> Unit = {}
 ) {
     var showIconSheet by remember { mutableStateOf(false) }
 
@@ -499,7 +501,7 @@ fun AppearanceScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Surface(
-                        shape = expressiveConnectedCardShape(0, 4),
+                        shape = expressiveConnectedCardShape(0, 5),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -519,7 +521,7 @@ fun AppearanceScreen(
                     }
 
                     Surface(
-                        shape = expressiveConnectedCardShape(1, 4),
+                        shape = expressiveConnectedCardShape(1, 5),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -556,7 +558,7 @@ fun AppearanceScreen(
                     }
 
                     Surface(
-                        shape = expressiveConnectedCardShape(2, 4),
+                        shape = expressiveConnectedCardShape(2, 5),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -593,7 +595,7 @@ fun AppearanceScreen(
                     }
 
                     Surface(
-                        shape = expressiveConnectedCardShape(3, 4),
+                        shape = expressiveConnectedCardShape(3, 5),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -604,6 +606,21 @@ fun AppearanceScreen(
                             checked = preferences.festiveEffectsEnabled,
                             onCheckedChange = onSetFestiveEffectsEnabled,
                             switchTestTag = "festive_effects_switch"
+                        )
+                    }
+
+                    Surface(
+                        shape = expressiveConnectedCardShape(4, 5),
+                        color = ext.cardSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FlatSettingsSwitchRow(
+                            icon = Icons.Filled.SmartToy,
+                            title = "Pip Companion",
+                            subtitle = "Show the interactive Pip card on the Today tab",
+                            checked = preferences.companionEnabled,
+                            onCheckedChange = onSetCompanionEnabled,
+                            switchTestTag = "companion_enabled_switch"
                         )
                     }
                 }
