@@ -353,6 +353,39 @@ fun AttendanceScreen(
     val emptyStats = remember(preferences.minAttendanceThreshold) {
         AcademicCalculator.computeAttendanceStats(emptyList(), preferences.minAttendanceThreshold)
     }
+    val emptyStateInsights = remember(
+        overallStats,
+        preferences.minAttendanceThreshold,
+        activeSemester,
+        isWithinSemester
+    ) {
+        buildList {
+            when {
+                overallStats.totalCounted == 0 -> {
+                    add("No classes logged yet • Target ${preferences.minAttendanceThreshold}%")
+                }
+                overallStats.safeBunks > 0 -> {
+                    val unit = if (overallStats.safeBunks == 1) "class" else "classes"
+                    add("Skip buffer: ${overallStats.safeBunks} $unit safe above ${preferences.minAttendanceThreshold}%")
+                }
+                overallStats.classesNeeded > 0 -> {
+                    val unit = if (overallStats.classesNeeded == 1) "class" else "classes"
+                    add("Need ${overallStats.classesNeeded} more $unit to reach ${preferences.minAttendanceThreshold}%")
+                }
+                else -> {
+                    add("Right on the ${preferences.minAttendanceThreshold}% attendance target")
+                }
+            }
+            if (overallStats.totalCounted > 0) {
+                val pct = String.format(java.util.Locale.getDefault(), "%.1f", overallStats.percentage)
+                add("Overall attendance: $pct% (${overallStats.present}/${overallStats.totalCounted})")
+            }
+            if (activeSemester != null) {
+                val statusSuffix = if (isWithinSemester) "active" else "outside window"
+                add("${activeSemester.name}: ${activeSemester.formatDateRange()} ($statusSuffix)")
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -655,39 +688,6 @@ fun AttendanceScreen(
                     }
 
                     if (timelineItems.isEmpty()) {
-                        val emptyStateInsights = remember(
-                            overallStats,
-                            preferences.minAttendanceThreshold,
-                            activeSemester,
-                            isWithinSemester
-                        ) {
-                            buildList {
-                                when {
-                                    overallStats.totalCounted == 0 -> {
-                                        add("No classes logged yet • Target ${preferences.minAttendanceThreshold}%")
-                                    }
-                                    overallStats.safeBunks > 0 -> {
-                                        val unit = if (overallStats.safeBunks == 1) "class" else "classes"
-                                        add("Skip buffer: ${overallStats.safeBunks} $unit safe above ${preferences.minAttendanceThreshold}%")
-                                    }
-                                    overallStats.classesNeeded > 0 -> {
-                                        val unit = if (overallStats.classesNeeded == 1) "class" else "classes"
-                                        add("Need ${overallStats.classesNeeded} more $unit to reach ${preferences.minAttendanceThreshold}%")
-                                    }
-                                    else -> {
-                                        add("Right on the ${preferences.minAttendanceThreshold}% attendance target")
-                                    }
-                                }
-                                if (overallStats.totalCounted > 0) {
-                                    val pct = String.format(java.util.Locale.getDefault(), "%.1f", overallStats.percentage)
-                                    add("Overall attendance: $pct% (${overallStats.present}/${overallStats.totalCounted})")
-                                }
-                                if (activeSemester != null) {
-                                    val statusSuffix = if (isWithinSemester) "active" else "outside window"
-                                    add("${activeSemester.name}: ${activeSemester.formatDateRange()} ($statusSuffix)")
-                                }
-                            }
-                        }
                         if (selectedDayExam != null) {
                             item(key = "exam_day_empty_${selectedDayExam.id}", contentType = "empty_schedule") {
                                 NoClassesEmptyState(
