@@ -55,6 +55,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -195,7 +196,6 @@ fun UniDeckApp(
     val isImportingBackup by viewModel.isImportingBackup.collectAsStateWithLifecycle()
     val isSwitchingSemester by viewModel.isSwitchingSemester.collectAsStateWithLifecycle()
     val isSharingSemester by viewModel.isSharingSemester.collectAsStateWithLifecycle()
-    val detectedBackupUri by viewModel.detectedOnboardingBackupUri.collectAsStateWithLifecycle()
     val appHaptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
     val context = LocalContext.current
 
@@ -539,18 +539,10 @@ fun UniDeckApp(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(18.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
-                        }
-                    }
+                    LoadingIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp)
+                    )
                     UniDeckWordmark(fontSize = 28.sp)
                 }
             }
@@ -560,18 +552,15 @@ fun UniDeckApp(
                 preferences = preferences,
                 initialSemester = activeSemester,
                 isReplay = isReplayingTutorial,
-                detectedBackupUri = detectedBackupUri,
-                onRestoreDetectedBackup = { uri -> viewModel.handleIncomingBackupUri(uri) },
-                onSelectCompanion = viewModel::setSelectedCompanion,
-                onSaveName = { name ->
-                    viewModel.saveUserProfile(name, birthMonth = null, birthDay = null, showConfirmation = false)
+                onSaveProfile = { name, month, day ->
+                    viewModel.saveUserProfile(name, month, day, showConfirmation = false)
                 },
-                onSetThemeMode = viewModel::setThemeMode,
-                onSetAccentKey = viewModel::setAccentKey,
-                onSetFontFamily = viewModel::setFontFamily,
+                onConfigureInitialSemester = viewModel::configureInitialSemester,
                 onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
                 onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
-                onCompleteSetup = viewModel::completeOnboardingSetup,
+                onImportBackup = {
+                    importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
+                },
                 onFinish = {
                     isReplayingTutorial = false
                     if (!preferences.hasCompletedOnboarding) {
@@ -598,14 +587,14 @@ fun UniDeckApp(
                 popEnterTransition = {
                     slideInHorizontally(
                         initialOffsetX = { -(it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
+                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing))
                 },
                 popExitTransition = {
                     slideOutHorizontally(
                         targetOffsetX = { (it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
+                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing))
                 }
             ) {
             composable<HomeRoute> {

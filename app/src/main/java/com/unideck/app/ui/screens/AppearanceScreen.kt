@@ -693,28 +693,36 @@ fun AppearanceScreen(
                                                 .testTag("companion_tile_$species")
                                         ) {
                                             Box(
-                                                modifier = Modifier
-                                                    .size(54.dp)
-                                                    .clip(RoundedCornerShape(16.dp))
-                                                    .background(tileBg)
-                                                    .border(
-                                                        width = if (isSelected) 2.dp else 1.dp,
-                                                        color = tileBorder,
-                                                        shape = RoundedCornerShape(16.dp)
-                                                    ),
+                                                modifier = Modifier.size(56.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                AnimalCompanionView(
-                                                    species = species,
-                                                    modifier = Modifier.size(44.dp),
-                                                    interactive = false
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .background(tileBg)
+                                                        .border(
+                                                            width = if (isSelected) 2.dp else 1.dp,
+                                                            color = tileBorder,
+                                                            shape = RoundedCornerShape(16.dp)
+                                                        )
+                                                        .padding(6.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    AnimalCompanionView(
+                                                        species = species,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .align(Alignment.Center),
+                                                        interactive = false
+                                                    )
+                                                }
                                                 if (isSelected) {
                                                     Box(
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
                                                             .padding(3.dp)
-                                                            .size(14.dp)
+                                                            .size(15.dp)
                                                             .clip(CircleShape)
                                                             .background(cs.primary),
                                                         contentAlignment = Alignment.Center

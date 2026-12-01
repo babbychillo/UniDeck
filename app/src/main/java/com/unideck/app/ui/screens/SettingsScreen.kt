@@ -22,23 +22,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,43 +64,7 @@ fun SettingsScreen(
     @Suppress("UNUSED_PARAMETER") onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
     onReplayTutorial: () -> Unit
 ) {
-    var showAboutDialog by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
-
-    if (showAboutDialog) {
-        AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text("About UniDeck", style = MaterialTheme.typography.headlineSmall)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "UniDeck v2.0.0",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "100% offline-first academic companion. Your timetable, attendance logs, exam scores, and .unideck backups stay strictly on your device with zero tracking or cloud lock-in.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) {
-                    Text("Close")
-                }
-            }
-        )
-    }
 
     val hubItems = listOf(
         SettingsHubItem(
@@ -163,17 +120,6 @@ fun SettingsScreen(
             onClick = {
                 haptics.tick()
                 onReplayTutorial()
-            }
-        ),
-        SettingsHubItem(
-            key = "settings_row_about",
-            icon = Icons.Filled.Info,
-            title = "About UniDeck",
-            subtitle = "Version 2.0.0 & offline-first info",
-            testTag = "settings_row_about",
-            onClick = {
-                haptics.tick()
-                showAboutDialog = true
             }
         )
     )

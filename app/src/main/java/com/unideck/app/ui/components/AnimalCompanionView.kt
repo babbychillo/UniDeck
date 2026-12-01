@@ -79,7 +79,8 @@ fun AnimalCompanionView(
     species: String,
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
-    hapticsEnabled: Boolean = true
+    hapticsEnabled: Boolean = true,
+    onTap: () -> Unit = {}
 ) {
     val resolvedSpecies = remember(species) { CompanionSpecies.fromKey(species) }
     val cs = MaterialTheme.colorScheme
@@ -189,6 +190,7 @@ fun AnimalCompanionView(
         ) {
             tapPulse++
             haptics.confirm()
+            onTap()
         }
     } else {
         baseModifier
@@ -202,19 +204,20 @@ fun AnimalCompanionView(
             val cx = size.width / 2f
             val cy = size.height / 2f
 
-            // Map the 108x108 adaptive icon viewport (safe-zone artwork ~28..80) to fit cleanly.
-            val viewportScale = minDim / 72f
-            val bobPx = idleBob * (minDim * 0.02f) - ((bounceScale - 1f) * minDim * 0.14f)
-            val breathScale = 1f + idleBob * 0.016f
+            // Map the 108x108 adaptive icon viewport (safe-zone artwork ~28..80) with
+            // generous safe-zone padding so idle bobbing and tap bounce never clip.
+            val viewportScale = minDim / 78f
+            val bobPx = idleBob * (minDim * 0.018f) - ((bounceScale - 1f) * minDim * 0.10f)
+            val breathScale = 1f + idleBob * 0.015f
 
             translate(
                 left = cx - 54f * viewportScale,
-                top = cy - 54f * viewportScale + bobPx
+                top = cy - 54.8f * viewportScale + bobPx
             ) {
                 scale(
                     scaleX = viewportScale * bounceScale * breathScale,
                     scaleY = viewportScale * bounceScale * (2f - breathScale),
-                    pivot = Offset(54f, 62f)
+                    pivot = Offset(54f, 54.8f)
                 ) {
                     when (resolvedSpecies) {
                         CompanionSpecies.FOX -> drawFoxIcon(palette, idleSway, isBlinking, isHappy)
