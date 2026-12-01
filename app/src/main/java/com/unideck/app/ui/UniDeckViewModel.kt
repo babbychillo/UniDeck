@@ -512,6 +512,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     private val _isImportingBackup = MutableStateFlow(false)
     val isImportingBackup: StateFlow<Boolean> = _isImportingBackup.asStateFlow()
 
+    private val _isSwitchingSemester = MutableStateFlow(false)
+    val isSwitchingSemester: StateFlow<Boolean> = _isSwitchingSemester.asStateFlow()
+
     private val _isSharingSemester = MutableStateFlow(false)
     val isSharingSemester: StateFlow<Boolean> = _isSharingSemester.asStateFlow()
 
@@ -537,8 +540,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     private var lastBulkSnapshot: BulkAttendanceSnapshot? = null
     private var lastAuditUndo: AuditLogUndoSnapshot? = null
 
-    private fun emitMessage(message: String) {
-        _snackbarEvents.tryEmit(UiSnackbarEvent(message = message))
+    private fun emitMessage(message: String, durationMs: Long? = 1750L) {
+        _snackbarEvents.tryEmit(UiSnackbarEvent(message = message, durationMs = durationMs))
     }
 
     private fun formatStatusDisplay(status: String): String = when (AttendanceStatus.normalize(status)) {
@@ -640,10 +643,15 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     // --- Semester Operations ---
     fun switchSemester(semesterId: Long) {
         viewModelScope.launch {
-            repository.switchSemester(semesterId)
-            _whatIfGrades.value = emptyMap()
-            ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            _isSwitchingSemester.value = true
+            try {
+                repository.switchSemester(semesterId)
+                _whatIfGrades.value = emptyMap()
+                ReminderScheduler.scheduleNextReminder(app)
+                WidgetUpdater.refreshAll(app)
+            } finally {
+                _isSwitchingSemester.value = false
+            }
         }
     }
 
@@ -820,6 +828,48 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun logExtraClass(
+        course: CourseEntity,
+        status: String,
+        componentType: String,
+        startTime: Int? = null,
+        endTime: Int? = null,
+        note: String = "",
+        dateEpochDay: Long = _selectedEpochDay.value
+    ) {
+        viewModelScope.launch {
+            val threshold = preferences.value.minAttendanceThreshold
+            val beforeLogs = allAttendanceLogs.value.filter { it.courseId == course.id }
+            val beforeStats = AcademicCalculator.computeAttendanceStats(
+                logs = beforeLogs,
+                thresholdPercent = threshold,
+                initialAttended = course.initialAttended,
+                initialTotal = course.initialTotal
+            )
+
+            val normalizedStatus = AttendanceStatus.normalize(status)
+            app.database.uniDeckDao().insertAttendanceLog(
+                AttendanceLogEntity(
+                    courseId = course.id,
+                    dateEpochDay = dateEpochDay,
+                    status = normalizedStatus,
+                    componentType = componentType,
+                    isManualEntry = true,
+                    note = note.trim(),
+                    isExtraClass = true,
+                    customStartTime = startTime,
+                    customEndTime = endTime
+                )
+            )
+            WidgetUpdater.refreshAll(app)
+            emitMessage("Extra class added for ${course.code} (${formatStatusDisplay(normalizedStatus)})")
+
+            if (normalizedStatus == AttendanceStatus.ABSENT) {
+                checkAndAlertLowAttendance(course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+            }
+        }
+    }
+
     fun updateAttendanceLogStatus(logId: Long, newStatus: String) {
         viewModelScope.launch {
             val snapshot = repository.updateAttendanceLogStatusWithUndo(logId, newStatus) ?: return@launch
@@ -830,7 +880,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     message = "Log updated to ${formatStatusDisplay(newStatus)}",
                     actionLabel = "Undo",
                     undoAction = SnackbarUndoAction.AUDIT_LOG,
-                    preferShortDuration = true
+                    durationMs = 1750L
                 )
             )
         }
@@ -846,7 +896,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     message = "Log entry deleted",
                     actionLabel = "Undo",
                     undoAction = SnackbarUndoAction.AUDIT_LOG,
-                    preferShortDuration = true
+                    durationMs = 1750L
                 )
             )
         }
@@ -879,7 +929,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     UiSnackbarEvent(
                         message = msg,
                         actionLabel = "Undo",
-                        undoAction = SnackbarUndoAction.BULK_MARK
+                        undoAction = SnackbarUndoAction.BULK_MARK,
+                        durationMs = 1750L
                     )
                 )
                 maybeTriggerSemesterCompletionCelebration(semId, epochDay)

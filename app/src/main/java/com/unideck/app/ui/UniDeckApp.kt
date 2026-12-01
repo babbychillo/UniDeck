@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,7 +55,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -191,6 +191,7 @@ fun UniDeckApp(
     val isBackingUpNow by viewModel.isBackingUpNow.collectAsStateWithLifecycle()
     val pendingBackupImport by viewModel.pendingBackupImport.collectAsStateWithLifecycle()
     val isImportingBackup by viewModel.isImportingBackup.collectAsStateWithLifecycle()
+    val isSwitchingSemester by viewModel.isSwitchingSemester.collectAsStateWithLifecycle()
     val isSharingSemester by viewModel.isSharingSemester.collectAsStateWithLifecycle()
     val appHaptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
     val context = LocalContext.current
@@ -262,6 +263,9 @@ fun UniDeckApp(
     }
 
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(selectedTabIndex) {
+        snackbarHostState.currentSnackbarData?.dismiss()
+    }
     var attendanceSubTab by rememberSaveable { mutableIntStateOf(preferences.defaultAttendanceTab) }
     LaunchedEffect(preferences.defaultAttendanceTab) {
         attendanceSubTab = preferences.defaultAttendanceTab
@@ -500,7 +504,7 @@ fun UniDeckApp(
                     .testTag("expressive_loading_indicator"),
                 contentAlignment = Alignment.Center
             ) {
-                LoadingIndicator(modifier = Modifier.size(48.dp))
+                ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
             }
         } else if (showOnboarding) {
             // Completely decoupled from main NavHost/tabs: zero recomposition or memory overhead once dismissed
@@ -530,27 +534,27 @@ fun UniDeckApp(
                 startDestination = HomeRoute,
                 enterTransition = {
                     slideInHorizontally(
-                        initialOffsetX = { (it * 0.10f).toInt() },
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 210, delayMillis = 90))
+                        initialOffsetX = { (it * 0.08f).toInt() },
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
                 },
                 exitTransition = {
                     slideOutHorizontally(
-                        targetOffsetX = { -(it * 0.10f).toInt() },
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 90))
+                        targetOffsetX = { -(it * 0.08f).toInt() },
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
                 },
                 popEnterTransition = {
                     slideInHorizontally(
-                        initialOffsetX = { -(it * 0.10f).toInt() },
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 210, delayMillis = 90))
+                        initialOffsetX = { -(it * 0.08f).toInt() },
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
                 },
                 popExitTransition = {
                     slideOutHorizontally(
-                        targetOffsetX = { (it * 0.10f).toInt() },
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 90))
+                        targetOffsetX = { (it * 0.08f).toInt() },
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
                 }
             ) {
             composable<HomeRoute> {
@@ -749,6 +753,9 @@ fun UniDeckApp(
                                                 onClearHoliday = viewModel::clearSelectedDayHoliday,
                                                 onLogManualAttendance = { course, status, comp ->
                                                     viewModel.logManualAttendance(course, status, comp)
+                                                },
+                                                onAddExtraClass = { course, status, comp, startTime, endTime, note ->
+                                                    viewModel.logExtraClass(course, status, comp, startTime, endTime, note)
                                                 },
                                                 onOpenCourseDetail = { courseId ->
                                                     navController.navigate(SubjectDetailRoute(courseId)) {
@@ -1052,6 +1059,19 @@ fun UniDeckApp(
             }
             }
         }
+
+        if (splashState.isReady && (isImportingBackup || isSwitchingSemester)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.25f))
+                    .zIndex(10f)
+                    .testTag("expressive_refresh_indicator"),
+                contentAlignment = Alignment.Center
+            ) {
+                ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
+            }
+        }
     }
 }
 
@@ -1072,15 +1092,15 @@ private fun PredictiveBackSurface(
             }
             backProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing)
             )
             onBack()
         } catch (e: CancellationException) {
             backProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessHigh
                 )
             )
         }

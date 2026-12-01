@@ -81,10 +81,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.filled.Calculate
 import com.unideck.app.ui.ScoresUiProjection
 import com.unideck.app.ui.theme.LocalUniDeckColors
-import com.unideck.app.ui.theme.ScoreAssignColor
-import com.unideck.app.ui.theme.ScoreEndSemColor
-import com.unideck.app.ui.theme.ScoreMidColor
-import com.unideck.app.ui.theme.ScoreQuiz1Color
 import com.unideck.app.ui.theme.TABULAR_NUMS
 
 private enum class ScoreFilter(val label: String) {
@@ -264,16 +260,17 @@ fun ScoresScreen(
                 }
             }
         } else {
-            // Vibrant High-Contrast Legend for Segmented Score Bar
+            // Material You Harmonized Legend for Segmented Score Bar
             item(key = "scores_legend", contentType = "scores_legend") {
+                val cs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    LegendDot(ScoreMidColor, "Mid/Int")
-                    LegendDot(ScoreQuiz1Color, "Quizzes")
-                    LegendDot(ScoreAssignColor, "Asgn/Rec")
-                    LegendDot(ScoreEndSemColor, "End-Sem")
+                    LegendDot(cs.primary, "Mid/Int")
+                    LegendDot(cs.secondary, "Quizzes")
+                    LegendDot(cs.tertiary, "Asgn/Rec")
+                    LegendDot(cs.primaryContainer, "End-Sem")
                 }
             }
 
@@ -548,7 +545,7 @@ fun ScoresScreen(
  * Full-width Material You Segmented Progress Bar (height = 10.dp):
  * - Track: CircleShape in surfaceContainerHighest
  * - Segments: RoundedCornerShape(4.dp) separated by 3.dp transparent gaps
- * - Colors: strictly MaterialTheme.colorScheme (primary, tertiary, secondary, inversePrimary)
+ * - Colors: strictly MaterialTheme.colorScheme (primary, secondary, tertiary, primaryContainer)
  * - Target tick: subtle 2.dp vertical marker on the track indicating next reachable grade cutoff
  */
 @Composable
@@ -561,16 +558,16 @@ private fun SegmentedScoreProgressBar(
     val trackColor = cs.surfaceContainerHighest
     val segments: List<Pair<Float, Color>> = if (course.isLab) {
         listOf(
-            course.midSem.coerceIn(0f, 60f) to ScoreMidColor,
-            course.endSem.coerceIn(0f, 40f) to ScoreEndSemColor
+            course.midSem.coerceIn(0f, 60f) to cs.primary,
+            course.endSem.coerceIn(0f, 40f) to cs.primaryContainer
         )
     } else {
         val quizzesCombined = (course.quiz1.coerceIn(0f, 10f) + course.quiz2.coerceIn(0f, 10f))
         listOf(
-            course.midSem.coerceIn(0f, 25f) to ScoreMidColor,
-            quizzesCombined to ScoreQuiz1Color,
-            course.assignment.coerceIn(0f, 5f) to ScoreAssignColor,
-            course.endSem.coerceIn(0f, 50f) to ScoreEndSemColor
+            course.midSem.coerceIn(0f, 25f) to cs.primary,
+            quizzesCombined to cs.secondary,
+            course.assignment.coerceIn(0f, 5f) to cs.tertiary,
+            course.endSem.coerceIn(0f, 50f) to cs.primaryContainer
         )
     }
     val totalEarned = segments.sumOf { it.first.toDouble() }.toFloat().coerceIn(0f, 100f)
@@ -735,7 +732,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
-                            color = ScoreMidColor
+                            color = cs.primary
                         )
                     }
                 }
@@ -757,7 +754,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
-                            color = ScoreEndSemColor
+                            color = cs.tertiary
                         )
                     }
                 }

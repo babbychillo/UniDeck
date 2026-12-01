@@ -708,9 +708,9 @@ fun SubjectDetailScreen(
                     val isExpanded = !isReadOnly && expandedLogId == log.id
                     val normalizedStatus = AttendanceStatus.normalize(log.status)
                     val (pillFill, pillContent, statusLabel) = when (normalizedStatus) {
-                        AttendanceStatus.PRESENT -> Triple(ext.presentFill, ext.presentContent, "Pre")
-                        AttendanceStatus.ABSENT -> Triple(ext.absentFill, ext.absentContent, "Abs")
-                        else -> Triple(ext.cancelledFill, ext.cancelledContent, "Can")
+                        AttendanceStatus.PRESENT -> Triple(cs.primaryContainer, cs.onPrimaryContainer, "Pre")
+                        AttendanceStatus.ABSENT -> Triple(cs.errorContainer, cs.onErrorContainer, "Abs")
+                        else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Can")
                     }
 
                     ExpressiveGroupedCard(
@@ -741,7 +741,11 @@ fun SubjectDetailScreen(
                                     color = cs.onSurface
                                 )
                                 val compText = log.componentType.lowercase().replaceFirstChar { it.uppercase() }
-                                val originText = if (log.isManualEntry) "Manual" else "Timetable"
+                                val originText = when {
+                                    log.isExtraClass -> "Extra Class"
+                                    log.isManualEntry -> "Manual"
+                                    else -> "Timetable"
+                                }
                                 Text(
                                     text = "$compText • $originText",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
@@ -816,10 +820,10 @@ fun SubjectDetailScreen(
                                     InlineLogActionChip(
                                         label = "Pre",
                                         selected = normalizedStatus == AttendanceStatus.PRESENT,
-                                        fill = ext.presentFill,
-                                        content = ext.presentContent,
-                                        selectedBg = ext.presentContent,
-                                        selectedFg = if (ext.isDark) Color(0xFF032112) else Color.White,
+                                        fill = cs.surfaceContainerHigh,
+                                        content = cs.onSurfaceVariant,
+                                        selectedBg = cs.primaryContainer,
+                                        selectedFg = cs.onPrimaryContainer,
                                         onClick = {
                                             haptics.forAttendanceStatus(AttendanceStatus.PRESENT)
                                             onUpdateLogStatus(log.id, AttendanceStatus.PRESENT)
@@ -832,10 +836,10 @@ fun SubjectDetailScreen(
                                     InlineLogActionChip(
                                         label = "Abs",
                                         selected = normalizedStatus == AttendanceStatus.ABSENT,
-                                        fill = ext.absentFill,
-                                        content = ext.absentContent,
-                                        selectedBg = ext.absentContent,
-                                        selectedFg = Color.White,
+                                        fill = cs.surfaceContainerHigh,
+                                        content = cs.onSurfaceVariant,
+                                        selectedBg = cs.errorContainer,
+                                        selectedFg = cs.onErrorContainer,
                                         onClick = {
                                             haptics.forAttendanceStatus(AttendanceStatus.ABSENT)
                                             onUpdateLogStatus(log.id, AttendanceStatus.ABSENT)
@@ -848,10 +852,10 @@ fun SubjectDetailScreen(
                                     InlineLogActionChip(
                                         label = "Can",
                                         selected = normalizedStatus == AttendanceStatus.CANCELLED,
-                                        fill = ext.cancelledFill,
-                                        content = ext.cancelledContent,
-                                        selectedBg = ext.cancelledSelected,
-                                        selectedFg = Color.White,
+                                        fill = cs.surfaceContainerHigh,
+                                        content = cs.onSurfaceVariant,
+                                        selectedBg = cs.secondaryContainer,
+                                        selectedFg = cs.onSecondaryContainer,
                                         onClick = {
                                             haptics.forAttendanceStatus(AttendanceStatus.CANCELLED)
                                             onUpdateLogStatus(log.id, AttendanceStatus.CANCELLED)
@@ -913,7 +917,7 @@ private fun InlineLogActionChip(
         label = "auditPillRadius"
     )
     val bg by animateColorAsState(
-        targetValue = if (selected) selectedBg else fill.copy(alpha = 0.65f),
+        targetValue = if (selected) selectedBg else fill,
         animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
         label = "auditPillBg"
     )

@@ -9,8 +9,10 @@ import java.util.Locale
 object SubjectNameFormatter {
 
     private val CONNECTOR_WORDS = setOf(
-        "of", "in", "to", "and", "for", "the", "on", "with", "a", "an", "at", "by", "from", "&"
+        "of", "in", "and", "for", "the", "on", "with", "a", "an", "at", "by", "from", "&"
     )
+
+    private val LOWERCASE_ABBR_WORDS = setOf("to")
 
     private val TRAILING_SUFFIX_REGEX = Regex(
         pattern = """(?:\s*[-\u2013\u2014]\s*|\s+)(I|II|III|IV|V|VI|VII|VIII|1|2|3|4|Lab|Practical)$""",
@@ -96,7 +98,11 @@ object SubjectNameFormatter {
         val initials = buildString {
             meaningfulTokens.forEach { token ->
                 val ch = token.firstOrNull() ?: return@forEach
-                append(ch.uppercaseChar())
+                if (token.lowercase(Locale.ROOT) in LOWERCASE_ABBR_WORDS) {
+                    append(ch.lowercaseChar())
+                } else {
+                    append(ch.uppercaseChar())
+                }
             }
         }
 

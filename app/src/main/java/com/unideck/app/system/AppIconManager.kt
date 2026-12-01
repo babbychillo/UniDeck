@@ -231,41 +231,6 @@ object AppIconManager {
             fgDrawable = R.drawable.ic_fg_fox
         ),
         AppIconOption(
-            key = "bear",
-            label = "Bear",
-            aliasClassName = "com.unideck.app.IconBear",
-            bgDrawable = R.drawable.ic_bg_bear,
-            fgDrawable = R.drawable.ic_fg_bear
-        ),
-        AppIconOption(
-            key = "kitty",
-            label = "Kitty",
-            aliasClassName = "com.unideck.app.IconKitty",
-            bgDrawable = R.drawable.ic_bg_kitty,
-            fgDrawable = R.drawable.ic_fg_kitty
-        ),
-        AppIconOption(
-            key = "doggo",
-            label = "Doggo",
-            aliasClassName = "com.unideck.app.IconDoggo",
-            bgDrawable = R.drawable.ic_bg_doggo,
-            fgDrawable = R.drawable.ic_fg_doggo
-        ),
-        AppIconOption(
-            key = "bird",
-            label = "Bird",
-            aliasClassName = "com.unideck.app.IconBird",
-            bgDrawable = R.drawable.ic_bg_bird,
-            fgDrawable = R.drawable.ic_fg_bird
-        ),
-        AppIconOption(
-            key = "glass",
-            label = "Glass",
-            aliasClassName = "com.unideck.app.IconGlass",
-            bgDrawable = R.drawable.ic_bg_glass,
-            fgDrawable = R.drawable.ic_fg_glass
-        ),
-        AppIconOption(
             key = "minimal",
             label = "Minimal",
             aliasClassName = "com.unideck.app.IconMinimal",

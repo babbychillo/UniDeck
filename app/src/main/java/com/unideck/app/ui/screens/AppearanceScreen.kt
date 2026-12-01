@@ -261,7 +261,7 @@ fun AppearanceScreen(
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             AppIconPickerSheet(
-                activeKey = preferences.activeIconKey,
+                activeKey = activeIcon.key,
                 onSelect = { key ->
                     haptics.tick()
                     onSelectAppIcon(key)

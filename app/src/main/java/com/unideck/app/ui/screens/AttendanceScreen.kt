@@ -3,8 +3,13 @@ package com.unideck.app.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,6 +18,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +75,7 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -74,11 +83,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,8 +103,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -118,7 +132,6 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
-import com.unideck.app.ui.components.AttendanceActionRow
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.ClassNoteBottomSheet
 import com.unideck.app.ui.components.Cookie9SidedShape
@@ -126,7 +139,6 @@ import com.unideck.app.ui.components.DailyClassTimelineRow
 import com.unideck.app.ui.components.DailyTimelineItem
 import com.unideck.app.ui.components.ExamCountdownChip
 import com.unideck.app.ui.components.ExamDateBottomSheet
-import com.unideck.app.ui.components.ExamDayBannerCard
 import com.unideck.app.ui.components.ExpressiveConnectedButtonGroup
 import com.unideck.app.ui.components.ExpressiveFabMenu
 import com.unideck.app.ui.components.ExpressiveFabMenuItem
@@ -138,7 +150,9 @@ import com.unideck.app.ui.components.NoClassesEmptyState
 import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.SemesterCompleteBanner
 import com.unideck.app.ui.components.SemesterCompleteConfettiOverlay
+import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
+import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.UniformCardShape
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -178,6 +192,7 @@ fun AttendanceScreen(
     onUpdateHolidayName: (String) -> Unit,
     onClearHoliday: () -> Unit,
     onLogManualAttendance: (CourseEntity, String, String) -> Unit,
+    onAddExtraClass: (CourseEntity, String, String, Int?, Int?, String) -> Unit = { _, _, _, _, _, _ -> },
     onOpenCourseDetail: (Long) -> Unit,
     onOpenAddCourse: () -> Unit,
     onEditCourse: (CourseEntity) -> Unit,
@@ -205,6 +220,7 @@ fun AttendanceScreen(
     var editingExistingHoliday by remember { mutableStateOf(false) }
     var showExamSheet by remember { mutableStateOf(false) }
     var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
+    var showExtraClassSheet by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
@@ -299,6 +315,19 @@ fun AttendanceScreen(
         )
     }
 
+    if (showExtraClassSheet && !isReadOnly && courses.isNotEmpty()) {
+        AddExtraClassBottomSheet(
+            courses = courses,
+            selectedDate = selectedDate,
+            use24Hour = preferences.use24HourFormat,
+            onDismiss = { showExtraClassSheet = false },
+            onSave = { course, status, componentType, startTime, endTime, note ->
+                onAddExtraClass(course, status, componentType, startTime, endTime, note)
+                showExtraClassSheet = false
+            }
+        )
+    }
+
     val isBirthdayToday = remember(preferences.birthMonth, preferences.birthDay, today) {
         BirthdayNotificationScheduler.isUserBirthday(
             birthMonth = preferences.birthMonth,
@@ -330,7 +359,12 @@ fun AttendanceScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = if (selectedSubTab == 0 && selectedDate != today) 128.dp else 108.dp
+            ),
             verticalArrangement = Arrangement.Top
         ) {
             if (semesterCompleteBannerName != null) {
@@ -617,26 +651,16 @@ fun AttendanceScreen(
                         }
                     }
 
-                    if (selectedDayExam != null) {
-                        item(key = "exam_day_banner_${selectedDayExam.id}", contentType = "exam_day_banner") {
-                            ExamDayBannerCard(
-                                exam = selectedDayExam,
-                                isReadOnly = isReadOnly,
-                                onEdit = {
-                                    editingExamDate = selectedDayExam
-                                    showExamSheet = true
-                                },
-                                onRemove = {
-                                    onDeleteExamDate(selectedDayExam)
-                                },
-                                modifier = Modifier.padding(bottom = 10.dp)
-                            )
-                        }
-                    }
-
                     if (timelineItems.isEmpty()) {
                         if (selectedDayExam != null) {
-                            // ExamDayBannerCard already covers exam days cleanly
+                            item(key = "exam_day_empty_${selectedDayExam.id}", contentType = "empty_schedule") {
+                                NoClassesEmptyState(
+                                    titleText = "${selectedDayExam.label.ifBlank { "Exam Day" }} • No regular classes",
+                                    subtitleText = "Regular classes are paused for scheduled exams",
+                                    isOutsideSemester = false,
+                                    festiveGreetingLabel = projection.activeHolidayGreetingLabel
+                                )
+                            }
                         } else if (isWithinSemester) {
                             item(key = "no_classes_today", contentType = "empty_schedule") {
                                 val emptyText = remember(selectedDate) {
@@ -803,18 +827,26 @@ fun AttendanceScreen(
                                     )
                                     unlinkedManualLogs.forEach { log ->
                                         val course = coursesById[log.courseId]
+                                        val cs = MaterialTheme.colorScheme
                                         val normalizedStatus = AttendanceStatus.normalize(log.status)
                                         val statusColor = when (normalizedStatus) {
-                                            AttendanceStatus.PRESENT -> ext.presentContent
-                                            AttendanceStatus.ABSENT -> ext.absentContent
-                                            else -> ext.cancelledContent
+                                            AttendanceStatus.PRESENT -> cs.onPrimaryContainer
+                                            AttendanceStatus.ABSENT -> cs.onErrorContainer
+                                            else -> cs.onSecondaryContainer
                                         }
                                         val statusBg = when (normalizedStatus) {
-                                            AttendanceStatus.PRESENT -> ext.presentFill
-                                            AttendanceStatus.ABSENT -> ext.absentFill
-                                            else -> ext.cancelledFill
+                                            AttendanceStatus.PRESENT -> cs.primaryContainer
+                                            AttendanceStatus.ABSENT -> cs.errorContainer
+                                            else -> cs.secondaryContainer
                                         }
                                         val statusLabel = normalizedStatus.lowercase().replaceFirstChar { it.uppercase() }
+                                        val compLabel = log.componentType.lowercase().replaceFirstChar { it.uppercase() }
+                                        val timeRangeText = if (log.customStartTime != null && log.customEndTime != null) {
+                                            " • ${AcademicCalculator.formatMinutes(log.customStartTime, preferences.use24HourFormat)} – ${AcademicCalculator.formatMinutes(log.customEndTime, preferences.use24HourFormat)}"
+                                        } else {
+                                            ""
+                                        }
+                                        val extraPrefix = if (log.isExtraClass) "Extra Class • " else ""
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -828,15 +860,24 @@ fun AttendanceScreen(
                                                 Text(
                                                     text = course?.name ?: "Course",
                                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    color = cs.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = "${course?.code ?: ""} • ${log.componentType.lowercase().replaceFirstChar { it.uppercase() }}",
+                                                    text = "${course?.code ?: ""} • $extraPrefix$compLabel$timeRangeText",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = cs.onSurfaceVariant
                                                 )
+                                                if (log.note.isNotBlank()) {
+                                                    Text(
+                                                        text = log.note,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = cs.primary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Surface(
@@ -1003,19 +1044,6 @@ fun AttendanceScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
-                                TextButton(
-                                    onClick = onOpenAddCourse,
-                                    enabled = !isReadOnly,
-                                    modifier = Modifier.testTag("add_course_inline_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add Course", style = MaterialTheme.typography.labelLarge)
-                                }
                             }
                         }
 
@@ -1111,7 +1139,7 @@ fun AttendanceScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
-                                AttendanceActionRow(
+                                CourseTonalAttendanceRow(
                                     activeStatus = null,
                                     enabled = !isReadOnly,
                                     onSelectStatus = onLogStatus,
@@ -1131,7 +1159,8 @@ fun AttendanceScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 20.dp)
+                .padding(start = 16.dp, bottom = 16.dp)
+                .zIndex(4f)
         ) {
             Surface(
                 shape = CircleShape,
@@ -1146,7 +1175,7 @@ fun AttendanceScreen(
                     .testTag("floating_jump_today_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1186,52 +1215,66 @@ fun AttendanceScreen(
         val activeSubTab = selectedSubTab.coerceIn(0, 1)
         if (!isReadOnly) {
             val fabItems = buildList {
-                if (activeSubTab == 0 && activeSemester != null) {
+                if (activeSubTab == 0) {
+                    if (courses.isNotEmpty()) {
+                        add(
+                            ExpressiveFabMenuItem(
+                                key = "fab_extra_class",
+                                label = "Add extra class",
+                                icon = Icons.Filled.Add,
+                                testTag = "fab_action_extra_class",
+                                onClick = { showExtraClassSheet = true }
+                            )
+                        )
+                    }
+                    if (activeSemester != null) {
+                        add(
+                            ExpressiveFabMenuItem(
+                                key = "fab_holiday",
+                                label = if (selectedHoliday != null) "Rename holiday" else "Mark holiday",
+                                icon = Icons.Filled.EventBusy,
+                                testTag = "fab_action_holiday",
+                                onClick = {
+                                    editingExistingHoliday = selectedHoliday != null
+                                    showHolidayDialog = true
+                                }
+                            )
+                        )
+                    }
                     add(
                         ExpressiveFabMenuItem(
-                            key = "fab_holiday",
-                            label = if (selectedHoliday != null) "Rename holiday" else "Mark holiday",
-                            icon = Icons.Filled.EventBusy,
-                            testTag = "fab_action_holiday",
-                            onClick = {
-                                editingExistingHoliday = selectedHoliday != null
-                                showHolidayDialog = true
-                            }
+                            key = "fab_timetable",
+                            label = "Edit timetable",
+                            icon = Icons.Filled.Schedule,
+                            testTag = "fab_action_timetable",
+                            onClick = onOpenTimetable
+                        )
+                    )
+                } else {
+                    if (activeSemester != null) {
+                        add(
+                            ExpressiveFabMenuItem(
+                                key = "fab_exam",
+                                label = "Schedule exam",
+                                icon = Icons.Filled.EventNote,
+                                testTag = "fab_action_exam",
+                                onClick = {
+                                    editingExamDate = selectedDayExam
+                                    showExamSheet = true
+                                }
+                            )
+                        )
+                    }
+                    add(
+                        ExpressiveFabMenuItem(
+                            key = "fab_add_subject",
+                            label = "Add course",
+                            icon = Icons.Filled.School,
+                            testTag = "add_subject_fab",
+                            onClick = onOpenAddCourse
                         )
                     )
                 }
-                if (activeSemester != null) {
-                    add(
-                        ExpressiveFabMenuItem(
-                            key = "fab_exam",
-                            label = "Schedule exam",
-                            icon = Icons.Filled.EventNote,
-                            testTag = "fab_action_exam",
-                            onClick = {
-                                editingExamDate = selectedDayExam
-                                showExamSheet = true
-                            }
-                        )
-                    )
-                }
-                add(
-                    ExpressiveFabMenuItem(
-                        key = "fab_timetable",
-                        label = "Edit timetable",
-                        icon = Icons.Filled.Schedule,
-                        testTag = "fab_action_timetable",
-                        onClick = onOpenTimetable
-                    )
-                )
-                add(
-                    ExpressiveFabMenuItem(
-                        key = "fab_add_subject",
-                        label = "Add subject",
-                        icon = Icons.Filled.School,
-                        testTag = "add_subject_fab",
-                        onClick = onOpenAddCourse
-                    )
-                )
             }
             AnimatedVisibility(
                 visible = fabMenuExpanded || !isScrollingDown || !listState.canScrollBackward || activeSubTab == 1 || courses.isEmpty(),
@@ -2671,4 +2714,449 @@ fun CourseEditorDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun CourseTonalAttendanceRow(
+    activeStatus: String?,
+    onSelectStatus: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    testTagPrefix: String = "att"
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    var flashStatus by remember { mutableStateOf<String?>(null) }
+    var flashTick by remember { mutableIntStateOf(0) }
+    var pulseIdx by remember { mutableStateOf<Int?>(null) }
+    var pulseTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(flashTick) {
+        if (flashStatus != null) {
+            delay(360L)
+            flashStatus = null
+        }
+    }
+    LaunchedEffect(pulseTick) {
+        if (pulseIdx != null) {
+            delay(260L)
+            pulseIdx = null
+        }
+    }
+
+    val interactionSources = remember { List(3) { MutableInteractionSource() } }
+    val pressed0 by interactionSources[0].collectIsPressedAsState()
+    val pressed1 by interactionSources[1].collectIsPressedAsState()
+    val pressed2 by interactionSources[2].collectIsPressedAsState()
+    val pressedStates = listOf(pressed0, pressed1, pressed2)
+    val pressedIdx = pressedStates.indexOfFirst { it }.takeIf { it >= 0 }
+    val focusIdx = pressedIdx ?: pulseIdx
+
+    val items = listOf(
+        Triple(AttendanceStatus.PRESENT, "Present", "${testTagPrefix}_present"),
+        Triple(AttendanceStatus.ABSENT, "Absent", "${testTagPrefix}_absent"),
+        Triple(AttendanceStatus.CANCELLED, "Cancelled", "${testTagPrefix}_cancelled")
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.45f),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEachIndexed { idx, (statusKey, label, tag) ->
+            val normalizedActive = activeStatus?.let(AttendanceStatus::normalize)
+            val isSelected = normalizedActive == statusKey
+            val isPressed = pressedStates[idx]
+            val isFlashing = flashStatus == statusKey
+            val isFocused = focusIdx == idx
+
+            val (tonalBg, tonalFg) = when (statusKey) {
+                AttendanceStatus.PRESENT -> cs.primaryContainer to cs.onPrimaryContainer
+                AttendanceStatus.ABSENT -> cs.errorContainer to cs.onErrorContainer
+                else -> cs.secondaryContainer to cs.onSecondaryContainer
+            }
+
+            val targetBg = when {
+                isSelected || isFlashing || isPressed -> tonalBg
+                else -> cs.surfaceContainerHigh
+            }
+            val targetFg = when {
+                isSelected || isFlashing || isPressed -> tonalFg
+                else -> cs.onSurfaceVariant
+            }
+
+            val pillBg by animateColorAsState(
+                targetValue = targetBg,
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                label = "coursePillBg"
+            )
+            val pillFg by animateColorAsState(
+                targetValue = targetFg,
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                label = "coursePillFg"
+            )
+            val pillWeight by animateFloatAsState(
+                targetValue = when {
+                    isFocused -> 1.14f
+                    focusIdx != null -> 0.93f
+                    else -> 1f
+                },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "coursePillWeight"
+            )
+            val pillNudge by animateDpAsState(
+                targetValue = when {
+                    focusIdx == null || isFocused -> 0.dp
+                    idx < focusIdx -> (-3.5).dp
+                    else -> 3.5.dp
+                },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "coursePillNudge"
+            )
+            val pillScale by animateFloatAsState(
+                targetValue = if (isPressed) 0.96f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "coursePillScale"
+            )
+            val pillCorner by animateDpAsState(
+                targetValue = if (isSelected || isFlashing || isPressed) 18.dp else 14.dp,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "coursePillCorner"
+            )
+            val shape = RoundedCornerShape(pillCorner.coerceAtLeast(0.dp))
+
+            Surface(
+                shape = shape,
+                color = pillBg,
+                modifier = Modifier
+                    .weight(pillWeight.coerceAtLeast(0.5f))
+                    .offset(x = pillNudge)
+                    .graphicsLayer {
+                        scaleX = pillScale
+                        scaleY = pillScale
+                    }
+                    .height(38.dp)
+                    .clip(shape)
+                    .clickable(
+                        enabled = enabled,
+                        interactionSource = interactionSources[idx],
+                        indication = null
+                    ) {
+                        haptics.forAttendanceStatus(statusKey)
+                        pulseIdx = idx
+                        pulseTick++
+                        if (activeStatus == null) {
+                            flashStatus = statusKey
+                            flashTick++
+                        }
+                        onSelectStatus(statusKey)
+                    }
+                    .testTag(tag)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected || isFlashing) FontWeight.Bold else FontWeight.SemiBold,
+                            fontSize = 12.5.sp
+                        ),
+                        color = pillFg,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddExtraClassBottomSheet(
+    courses: List<CourseEntity>,
+    selectedDate: LocalDate,
+    use24Hour: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (CourseEntity, String, String, Int?, Int?, String) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var selectedCourseId by remember(courses) { mutableStateOf(courses.first().id) }
+    val selectedCourse = courses.firstOrNull { it.id == selectedCourseId } ?: courses.first()
+    var selectedComponent by remember(selectedCourse.id) {
+        mutableStateOf(if (selectedCourse.isLab) ComponentType.LAB else ComponentType.LECTURE)
+    }
+    var selectedStatus by remember { mutableStateOf(AttendanceStatus.PRESENT) }
+    var includeTime by remember { mutableStateOf(false) }
+    var startMinutes by remember { mutableIntStateOf(9 * 60) }
+    var endMinutes by remember { mutableIntStateOf(10 * 60) }
+    var pickingStart by remember { mutableStateOf(false) }
+    var pickingEnd by remember { mutableStateOf(false) }
+    var noteText by remember { mutableStateOf("") }
+
+    if (pickingStart) {
+        UniDeckTimePickerDialog(
+            title = "Start Time",
+            initialMinutes = startMinutes,
+            is24Hour = use24Hour,
+            onDismiss = { pickingStart = false },
+            onConfirm = { picked ->
+                startMinutes = picked
+                if (endMinutes <= picked) {
+                    endMinutes = (picked + 60).coerceAtMost(23 * 60 + 55)
+                }
+                pickingStart = false
+            }
+        )
+    }
+
+    if (pickingEnd) {
+        UniDeckTimePickerDialog(
+            title = "End Time",
+            initialMinutes = endMinutes,
+            is24Hour = use24Hour,
+            onDismiss = { pickingEnd = false },
+            onConfirm = { picked ->
+                endMinutes = if (picked > startMinutes) picked else (startMinutes + 50).coerceAtMost(23 * 60 + 55)
+                pickingEnd = false
+            }
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column {
+                Text(
+                    text = "Add Extra Class",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = cs.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = selectedDate.format(DAY_LABEL_FORMATTER),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.primary
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Course",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurface
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    courses.forEach { course ->
+                        FilterChip(
+                            selected = course.id == selectedCourse.id,
+                            onClick = {
+                                haptics.tick()
+                                selectedCourseId = course.id
+                            },
+                            label = { Text(course.code, maxLines = 1) },
+                            modifier = Modifier.testTag("extra_class_course_${course.id}")
+                        )
+                    }
+                }
+                Text(
+                    text = selectedCourse.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Session Type",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        ComponentType.LECTURE to "Lecture",
+                        ComponentType.LAB to "Lab",
+                        ComponentType.TUTORIAL to "Tutorial"
+                    ).forEach { (type, label) ->
+                        FilterChip(
+                            selected = selectedComponent == type,
+                            onClick = {
+                                haptics.tick()
+                                selectedComponent = type
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Attendance Status",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurface
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        Triple(AttendanceStatus.PRESENT, "Present", cs.primaryContainer to cs.onPrimaryContainer),
+                        Triple(AttendanceStatus.ABSENT, "Absent", cs.errorContainer to cs.onErrorContainer),
+                        Triple(AttendanceStatus.CANCELLED, "Cancelled", cs.secondaryContainer to cs.onSecondaryContainer)
+                    ).forEach { (statusKey, label, colors) ->
+                        val isSelected = selectedStatus == statusKey
+                        val shape = RoundedCornerShape(if (isSelected) 18.dp else 14.dp)
+                        Surface(
+                            shape = shape,
+                            color = if (isSelected) colors.first else cs.surfaceContainerHigh,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(shape)
+                                .clickable {
+                                    haptics.forAttendanceStatus(statusKey)
+                                    selectedStatus = statusKey
+                                }
+                                .testTag("extra_class_status_${label.lowercase()}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                    ),
+                                    color = if (isSelected) colors.second else cs.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Include time slot",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Optional start & end time",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = includeTime,
+                    onCheckedChange = {
+                        haptics.tick()
+                        includeTime = it
+                    }
+                )
+            }
+
+            if (includeTime) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TimePickerPill(
+                        label = "Start",
+                        formattedTime = AcademicCalculator.formatMinutes(startMinutes, use24Hour),
+                        onClick = { pickingStart = true },
+                        modifier = Modifier.weight(1f),
+                        testTagName = "extra_class_start_time"
+                    )
+                    TimePickerPill(
+                        label = "End",
+                        formattedTime = AcademicCalculator.formatMinutes(endMinutes, use24Hour),
+                        onClick = { pickingEnd = true },
+                        modifier = Modifier.weight(1f),
+                        testTagName = "extra_class_end_time"
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = noteText,
+                onValueChange = { if (it.length <= 200) noteText = it },
+                label = { Text("Note (optional)") },
+                placeholder = { Text("e.g., Makeup lecture, Extra lab") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("extra_class_note_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        onSave(
+                            selectedCourse,
+                            selectedStatus,
+                            selectedComponent,
+                            if (includeTime) startMinutes else null,
+                            if (includeTime) endMinutes else null,
+                            noteText.trim()
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("save_extra_class_button")
+                ) {
+                    Text("Add Class")
+                }
+            }
+        }
+    }
 }

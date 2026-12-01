@@ -7,11 +7,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -1120,7 +1127,6 @@ private fun OnboardingStepRemindersAndBackup(
 @Composable
 private fun OnboardingStepQuickControls() {
     val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
     var sampleStatus by rememberSaveable { mutableStateOf(AttendanceStatus.PRESENT) }
 
@@ -1163,45 +1169,71 @@ private fun OnboardingStepQuickControls() {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                val canWeight by animateFloatAsState(
+                    targetValue = if (sampleStatus == AttendanceStatus.CANCELLED) 1.12f else 0.94f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "demoPillWeight_Can"
+                )
+                val absWeight by animateFloatAsState(
+                    targetValue = if (sampleStatus == AttendanceStatus.ABSENT) 1.12f else 0.94f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "demoPillWeight_Abs"
+                )
+                val preWeight by animateFloatAsState(
+                    targetValue = if (sampleStatus == AttendanceStatus.PRESENT) 1.12f else 0.94f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "demoPillWeight_Pre"
+                )
+
                 QuickDemoPill(
                     label = "Can",
                     selected = sampleStatus == AttendanceStatus.CANCELLED,
-                    selectedBg = ext.cancelledFill,
-                    selectedFg = ext.cancelledContent,
+                    selectedBg = cs.tertiaryContainer,
+                    selectedFg = cs.onTertiaryContainer,
                     onClick = {
-                        haptics.tick()
+                        haptics.forAttendanceStatus(AttendanceStatus.CANCELLED)
                         sampleStatus = AttendanceStatus.CANCELLED
                     },
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(canWeight.coerceAtLeast(0.6f))
                         .testTag("onboarding_demo_can")
                 )
                 QuickDemoPill(
                     label = "Abs",
                     selected = sampleStatus == AttendanceStatus.ABSENT,
-                    selectedBg = ext.absentFill,
-                    selectedFg = ext.absentContent,
+                    selectedBg = cs.secondaryContainer,
+                    selectedFg = cs.onSecondaryContainer,
                     onClick = {
-                        haptics.tick()
+                        haptics.forAttendanceStatus(AttendanceStatus.ABSENT)
                         sampleStatus = AttendanceStatus.ABSENT
                     },
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(absWeight.coerceAtLeast(0.6f))
                         .testTag("onboarding_demo_abs")
                 )
                 QuickDemoPill(
                     label = "Pre",
                     selected = sampleStatus == AttendanceStatus.PRESENT,
-                    selectedBg = ext.presentFill,
-                    selectedFg = ext.presentContent,
+                    selectedBg = cs.primaryContainer,
+                    selectedFg = cs.onPrimaryContainer,
                     onClick = {
-                        haptics.confirm()
+                        haptics.forAttendanceStatus(AttendanceStatus.PRESENT)
                         sampleStatus = AttendanceStatus.PRESENT
                     },
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(preWeight.coerceAtLeast(0.6f))
                         .testTag("onboarding_demo_pre")
                 )
             }
@@ -1237,6 +1269,9 @@ private fun QuickDemoPill(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
     val bg by animateColorAsState(
         targetValue = if (selected) selectedBg else cs.surfaceContainerHigh,
         animationSpec = tween(durationMillis = 180),
@@ -1247,14 +1282,49 @@ private fun QuickDemoPill(
         animationSpec = tween(durationMillis = 180),
         label = "demoPillFg_$label"
     )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "demoPillScale_$label"
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = when {
+            isPressed -> 18.dp
+            selected -> 24.dp
+            else -> 14.dp
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "demoPillCorner_$label"
+    )
+    val pillShape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = pillShape,
         color = bg,
-        border = if (selected) BorderStroke(1.5.dp, selectedFg.copy(alpha = 0.45f)) else null,
+        border = if (selected) {
+            BorderStroke(1.5.dp, selectedFg.copy(alpha = 0.45f))
+        } else {
+            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f))
+        },
+        shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = modifier
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(pillShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
