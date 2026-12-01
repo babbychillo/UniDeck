@@ -195,6 +195,7 @@ fun UniDeckApp(
     val isImportingBackup by viewModel.isImportingBackup.collectAsStateWithLifecycle()
     val isSwitchingSemester by viewModel.isSwitchingSemester.collectAsStateWithLifecycle()
     val isSharingSemester by viewModel.isSharingSemester.collectAsStateWithLifecycle()
+    val detectedBackupUri by viewModel.detectedOnboardingBackupUri.collectAsStateWithLifecycle()
     val appHaptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
     val context = LocalContext.current
 
@@ -559,15 +560,18 @@ fun UniDeckApp(
                 preferences = preferences,
                 initialSemester = activeSemester,
                 isReplay = isReplayingTutorial,
-                onSaveProfile = { name, month, day ->
-                    viewModel.saveUserProfile(name, month, day, showConfirmation = false)
+                detectedBackupUri = detectedBackupUri,
+                onRestoreDetectedBackup = { uri -> viewModel.handleIncomingBackupUri(uri) },
+                onSelectCompanion = viewModel::setSelectedCompanion,
+                onSaveName = { name ->
+                    viewModel.saveUserProfile(name, birthMonth = null, birthDay = null, showConfirmation = false)
                 },
-                onConfigureInitialSemester = viewModel::configureInitialSemester,
+                onSetThemeMode = viewModel::setThemeMode,
+                onSetAccentKey = viewModel::setAccentKey,
+                onSetFontFamily = viewModel::setFontFamily,
                 onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
                 onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
-                onImportBackup = {
-                    importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
-                },
+                onCompleteSetup = viewModel::completeOnboardingSetup,
                 onFinish = {
                     isReplayingTutorial = false
                     if (!preferences.hasCompletedOnboarding) {

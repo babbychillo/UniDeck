@@ -1,8 +1,12 @@
 package com.unideck.app.ui
 
 import android.app.Application
+import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.unideck.app.UniDeckApplication
@@ -14,6 +18,7 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ClassNoteEntity
 import com.unideck.app.data.local.ClassScheduleEntity
+import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidayEntity
@@ -504,6 +509,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     private val _splashState = MutableStateFlow(SplashScreenState())
     val splashState: StateFlow<SplashScreenState> = _splashState.asStateFlow()
 
+    private val _detectedOnboardingBackupUri = MutableStateFlow<Uri?>(null)
+    val detectedOnboardingBackupUri: StateFlow<Uri?> = _detectedOnboardingBackupUri.asStateFlow()
+
     fun markLaunchTransitionCompleted() {
         _splashState.update { it.copy(hasCompletedLaunchTransition = true) }
     }
@@ -550,6 +558,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 _splashState.update { it.copy(isInitialUiStateLoaded = true) }
             }
             prefsJob.join()
+            launch { refreshDetectedOnboardingBackupSync() }
             dataJob.join()
             _splashState.update {
                 it.copy(
@@ -1171,6 +1180,157 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         runCatching {
             prefsRepo.setOnboardingCompleted(true)
             BirthdayNotificationScheduler.scheduleFromPreferences(app)
+        }
+    }
+
+    fun refreshDetectedOnboardingBackup() = viewModelScope.launch(Dispatchers.IO) {
+        refreshDetectedOnboardingBackupSync()
+    }
+
+    private fun refreshDetectedOnboardingBackupSync() {
+        _detectedOnboardingBackupUri.value = detectLatestOnboardingBackupUri()
+    }
+
+    private fun detectLatestOnboardingBackupUri(): Uri? {
+        // (a) Configured auto-backup folder via DocumentFile
+        val folderUriStr = preferences.value.autoBackupFolderUri
+        if (!folderUriStr.isNullOrBlank()) {
+            val treeUri = runCatching { Uri.parse(folderUriStr) }.getOrNull()
+            val hasPersistedWritePermission = treeUri != null &&
+                app.contentResolver.persistedUriPermissions.any { perm ->
+                    perm.uri == treeUri && perm.isWritePermission
+                }
+            if (treeUri != null && hasPersistedWritePermission) {
+                val latestTreeDoc = runCatching {
+                    DocumentFile.fromTreeUri(app, treeUri)
+                        ?.takeIf { it.exists() }
+                        ?.listFiles()
+                        ?.asSequence()
+                        ?.filter { doc ->
+                            doc.isFile &&
+                                doc.name?.endsWith(".unideck", ignoreCase = true) == true &&
+                                doc.length() > 0L
+                        }
+                        ?.maxByOrNull { it.lastModified() }
+                        ?.uri
+                }.getOrNull()
+                if (latestTreeDoc != null) return latestTreeDoc
+            }
+        }
+
+        // (b) MediaStore.Downloads (API 29+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val mediaStoreUri = runCatching {
+                val projection = arrayOf(
+                    MediaStore.Downloads._ID,
+                    MediaStore.Downloads.DISPLAY_NAME,
+                    MediaStore.Downloads.SIZE
+                )
+                app.contentResolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    null,
+                    null,
+                    "${MediaStore.Downloads.DATE_MODIFIED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                    val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
+                    val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(nameCol).orEmpty()
+                        val size = cursor.getLong(sizeCol)
+                        if (name.endsWith(".unideck", ignoreCase = true) && size > 0L) {
+                            val id = cursor.getLong(idCol)
+                            return@use ContentUris.withAppendedId(
+                                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                id
+                            )
+                        }
+                    }
+                    null
+                }
+            }.getOrNull()
+            if (mediaStoreUri != null) return mediaStoreUri
+        }
+
+        // (c) App internal filesDir / cacheDir
+        val localFile = runCatching {
+            listOf(app.filesDir, app.cacheDir)
+                .asSequence()
+                .flatMap { dir -> dir.walkTopDown().maxDepth(2) }
+                .filter { file ->
+                    file.isFile &&
+                        file.name.endsWith(".unideck", ignoreCase = true) &&
+                        file.length() > 0L
+                }
+                .maxByOrNull { it.lastModified() }
+        }.getOrNull()
+        return localFile?.let { Uri.fromFile(it) }
+    }
+
+    fun completeOnboardingSetup(
+        semesterName: String,
+        startEpochDay: Long?,
+        endEpochDay: Long?,
+        minAttendancePercent: Int,
+        courseName: String,
+        courseCode: String,
+        initialStatus: String?
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setMinAttendanceThreshold(minAttendancePercent.coerceIn(50, 95))
+
+            val existing = activeSemester.value ?: repository.ensureInitialSemester()
+            val updatedSemester = existing.copy(
+                name = semesterName.trim().ifBlank { "Sem 1" },
+                startDateEpochDay = startEpochDay,
+                endDateEpochDay = endEpochDay
+            )
+            repository.updateSemester(updatedSemester)
+
+            val cleanedCourseName = courseName.trim()
+            if (cleanedCourseName.isNotEmpty()) {
+                val cleanedCode = courseCode.trim()
+                val courseId = repository.saveCourse(
+                    CourseEntity(
+                        semesterId = updatedSemester.id,
+                        code = cleanedCode,
+                        name = cleanedCourseName,
+                        credits = 3.0,
+                        isLab = false
+                    )
+                )
+                val normalizedStatus = initialStatus
+                    ?.trim()
+                    ?.uppercase()
+                    ?.let { AttendanceStatus.normalize(it) }
+                if (normalizedStatus == AttendanceStatus.PRESENT ||
+                    normalizedStatus == AttendanceStatus.ABSENT ||
+                    normalizedStatus == AttendanceStatus.CANCELLED
+                ) {
+                    val today = LocalDate.now()
+                    repository.saveSchedule(
+                        ClassScheduleEntity(
+                            courseId = courseId,
+                            semesterId = updatedSemester.id,
+                            dayOfWeek = today.dayOfWeek.value,
+                            startTime = 540,
+                            endTime = 600,
+                            componentType = ComponentType.LECTURE
+                        )
+                    )
+                    repository.markScheduledAttendance(
+                        courseId = courseId,
+                        dateEpochDay = today.toEpochDay(),
+                        componentType = ComponentType.LECTURE,
+                        status = normalizedStatus
+                    )
+                }
+            }
+
+            prefsRepo.setOnboardingCompleted(true)
+            BirthdayNotificationScheduler.scheduleFromPreferences(app)
+            WidgetUpdater.refreshAll(app)
         }
     }
     fun saveUserProfile(
