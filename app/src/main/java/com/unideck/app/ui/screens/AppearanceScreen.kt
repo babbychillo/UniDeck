@@ -661,28 +661,27 @@ fun AppearanceScreen(
                                 ) {
                                     companions.forEach { (species, label) ->
                                         val isSelected = preferences.selectedCompanion == species
+                                        val cs = MaterialTheme.colorScheme
                                         val tileBg by animateColorAsState(
                                             targetValue = if (isSelected) {
-                                                MaterialTheme.colorScheme.primaryContainer
+                                                cs.primaryContainer
                                             } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                                cs.surfaceContainerHighest
                                             },
                                             animationSpec = tween(durationMillis = 160),
                                             label = "companionTileBg_$species"
                                         )
                                         val tileBorder by animateColorAsState(
                                             targetValue = if (isSelected) {
-                                                MaterialTheme.colorScheme.primary
+                                                cs.primary
                                             } else {
-                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                                cs.outlineVariant.copy(alpha = 0.55f)
                                             },
                                             animationSpec = tween(durationMillis = 160),
                                             label = "companionTileBorder_$species"
                                         )
-                                        Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = tileBg,
-                                            border = BorderStroke(if (isSelected) 2.dp else 1.dp, tileBorder),
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(16.dp))
@@ -690,32 +689,56 @@ fun AppearanceScreen(
                                                     haptics.tick()
                                                     onSetSelectedCompanion(species)
                                                 }
+                                                .padding(vertical = 4.dp, horizontal = 2.dp)
                                                 .testTag("companion_tile_$species")
                                         ) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(54.dp)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(tileBg)
+                                                    .border(
+                                                        width = if (isSelected) 2.dp else 1.dp,
+                                                        color = tileBorder,
+                                                        shape = RoundedCornerShape(16.dp)
+                                                    ),
+                                                contentAlignment = Alignment.Center
                                             ) {
                                                 AnimalCompanionView(
                                                     species = species,
                                                     modifier = Modifier.size(44.dp),
                                                     interactive = false
                                                 )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = label,
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                                    ),
-                                                    color = if (isSelected) {
-                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                if (isSelected) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .padding(3.dp)
+                                                            .size(14.dp)
+                                                            .clip(CircleShape)
+                                                            .background(cs.primary),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Check,
+                                                            contentDescription = null,
+                                                            tint = cs.onPrimary,
+                                                            modifier = Modifier.size(9.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
+                                            Spacer(modifier = Modifier.height(5.dp))
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     }
                                 }

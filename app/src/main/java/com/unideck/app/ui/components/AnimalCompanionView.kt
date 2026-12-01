@@ -25,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -70,9 +69,10 @@ private data class CompanionPalette(
 )
 
 /**
- * Expressive geometric animal companion rendered in Compose Canvas using dynamic
- * Material 3 colorScheme tokens. Supports smooth visibility-gated idle animations
- * and interactive tap bounce + spark/heart burst.
+ * Expressive geometric animal companion rendered in Compose Canvas matching UniDeck's
+ * adaptive animal app icons (108x108 viewport), dynamically recolored with Material 3
+ * colorScheme tokens. Supports visibility-gated idle animations and interactive tap
+ * spring bounce, expression change, and spark/heart burst.
  */
 @Composable
 fun AnimalCompanionView(
@@ -201,30 +201,27 @@ fun AnimalCompanionView(
 
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val r = minDim * 0.42f
 
-            // Soft dynamic M3 backdrop halo
-            drawCircle(
-                color = palette.primaryContainer.copy(alpha = 0.45f),
-                radius = r * 1.08f,
-                center = Offset(cx, cy + r * 0.05f)
-            )
+            // Map the 108x108 adaptive icon viewport (safe-zone artwork ~28..80) to fit cleanly.
+            val viewportScale = minDim / 72f
+            val bobPx = idleBob * (minDim * 0.02f) - ((bounceScale - 1f) * minDim * 0.14f)
+            val breathScale = 1f + idleBob * 0.016f
 
-            val bobPx = idleBob * (minDim * 0.022f) - ((bounceScale - 1f) * minDim * 0.14f)
-            val breathScale = 1f + idleBob * 0.018f
-
-            translate(top = bobPx) {
+            translate(
+                left = cx - 54f * viewportScale,
+                top = cy - 54f * viewportScale + bobPx
+            ) {
                 scale(
-                    scaleX = bounceScale * breathScale,
-                    scaleY = bounceScale * (2f - breathScale),
-                    pivot = Offset(cx, cy + r * 0.3f)
+                    scaleX = viewportScale * bounceScale * breathScale,
+                    scaleY = viewportScale * bounceScale * (2f - breathScale),
+                    pivot = Offset(54f, 62f)
                 ) {
                     when (resolvedSpecies) {
-                        CompanionSpecies.FOX -> drawFox(cx, cy, r, palette, idleSway, isBlinking, isHappy)
-                        CompanionSpecies.OWL -> drawOwl(cx, cy, r, palette, idleSway, isBlinking, isHappy)
-                        CompanionSpecies.CAT -> drawCat(cx, cy, r, palette, idleSway, isBlinking, isHappy)
-                        CompanionSpecies.BEAR -> drawBear(cx, cy, r, palette, idleSway, isBlinking, isHappy)
-                        CompanionSpecies.PENGUIN -> drawPenguin(cx, cy, r, palette, idleSway, isBlinking, isHappy)
+                        CompanionSpecies.FOX -> drawFoxIcon(palette, idleSway, isBlinking, isHappy)
+                        CompanionSpecies.OWL -> drawOwlIcon(palette, idleSway, isBlinking, isHappy)
+                        CompanionSpecies.CAT -> drawKittyIcon(palette, idleSway, isBlinking, isHappy)
+                        CompanionSpecies.BEAR -> drawBearIcon(palette, idleSway, isBlinking, isHappy)
+                        CompanionSpecies.PENGUIN -> drawPenguinIcon(palette, idleSway, isBlinking, isHappy)
                     }
                 }
             }
@@ -236,508 +233,373 @@ fun AnimalCompanionView(
     }
 }
 
-private fun DrawScope.drawFox(
-    cx: Float,
-    cy: Float,
-    r: Float,
+private fun DrawScope.drawFoxIcon(
     palette: CompanionPalette,
     sway: Float,
     isBlinking: Boolean,
     isHappy: Boolean
 ) {
-    // Swishing tail behind body
-    rotate(degrees = sway * 11f, pivot = Offset(cx + r * 0.35f, cy + r * 0.55f)) {
-        val tailPath = Path().apply {
-            moveTo(cx + r * 0.28f, cy + r * 0.55f)
-            cubicTo(
-                cx + r * 1.05f, cy + r * 0.55f,
-                cx + r * 1.05f, cy - r * 0.08f,
-                cx + r * 0.68f, cy - r * 0.18f
-            )
-            cubicTo(
-                cx + r * 0.52f, cy + r * 0.05f,
-                cx + r * 0.42f, cy + r * 0.32f,
-                cx + r * 0.28f, cy + r * 0.55f
-            )
+    rotate(degrees = sway * 2.4f, pivot = Offset(54f, 56f)) {
+        // Lower cheek/jaw base (ic_fg_fox.xml)
+        val basePath = Path().apply {
+            moveTo(31f, 32f)
+            lineTo(45f, 42f)
+            lineTo(63f, 42f)
+            lineTo(77f, 32f)
+            lineTo(79f, 54f)
+            lineTo(54f, 78f)
+            lineTo(29f, 54f)
             close()
         }
-        drawPath(tailPath, color = palette.primary)
-        drawCircle(
-            color = palette.primaryContainer,
-            radius = r * 0.16f,
-            center = Offset(cx + r * 0.72f, cy - r * 0.09f)
+        drawPath(basePath, color = palette.primaryContainer)
+
+        // Upper crown & ears
+        val crownPath = Path().apply {
+            moveTo(31f, 32f)
+            lineTo(45f, 42f)
+            lineTo(63f, 42f)
+            lineTo(77f, 32f)
+            lineTo(78.2f, 49f)
+            lineTo(64f, 58f)
+            lineTo(54f, 67f)
+            lineTo(44f, 58f)
+            lineTo(29.8f, 49f)
+            close()
+        }
+        drawPath(crownPath, color = palette.primary)
+
+        // Inner ear triangles
+        val leftInnerEar = Path().apply {
+            moveTo(34.5f, 37.5f)
+            lineTo(42f, 43f)
+            lineTo(34f, 46f)
+            close()
+        }
+        val rightInnerEar = Path().apply {
+            moveTo(73.5f, 37.5f)
+            lineTo(66f, 43f)
+            lineTo(74f, 46f)
+            close()
+        }
+        drawPath(leftInnerEar, color = palette.secondary)
+        drawPath(rightInnerEar, color = palette.secondary)
+
+        // Minimal eyes
+        drawIconEyes(
+            leftCenter = Offset(44f, 55f),
+            rightCenter = Offset(64f, 55f),
+            radius = 2.8f,
+            color = palette.onPrimaryContainer,
+            isBlinking = isBlinking,
+            isHappy = isHappy
         )
-    }
 
-    // Left & right pointed fox ears
-    val earAngle = sway * 4.5f
-    drawFoxEar(cx, cy, r, isLeft = true, earAngle = -earAngle, palette = palette)
-    drawFoxEar(cx, cy, r, isLeft = false, earAngle = earAngle, palette = palette)
-
-    // Head base
-    drawOval(
-        color = palette.primary,
-        topLeft = Offset(cx - r * 0.74f, cy - r * 0.48f),
-        size = Size(r * 1.48f, r * 1.18f)
-    )
-
-    // Cheek fur mask
-    val cheekPath = Path().apply {
-        moveTo(cx - r * 0.72f, cy + r * 0.12f)
-        quadraticTo(cx - r * 0.38f, cy - r * 0.02f, cx, cy + r * 0.30f)
-        quadraticTo(cx + r * 0.38f, cy - r * 0.02f, cx + r * 0.72f, cy + r * 0.12f)
-        quadraticTo(cx + r * 0.48f, cy + r * 0.70f, cx, cy + r * 0.70f)
-        quadraticTo(cx - r * 0.48f, cy + r * 0.70f, cx - r * 0.72f, cy + r * 0.12f)
-        close()
-    }
-    drawPath(cheekPath, color = palette.primaryContainer)
-
-    // Blush
-    drawOval(
-        color = palette.tertiary.copy(alpha = 0.4f),
-        topLeft = Offset(cx - r * 0.56f, cy + r * 0.18f),
-        size = Size(r * 0.22f, r * 0.13f)
-    )
-    drawOval(
-        color = palette.tertiary.copy(alpha = 0.4f),
-        topLeft = Offset(cx + r * 0.34f, cy + r * 0.18f),
-        size = Size(r * 0.22f, r * 0.13f)
-    )
-
-    // Eyes
-    drawCompanionEyes(
-        leftCenter = Offset(cx - r * 0.28f, cy + r * 0.02f),
-        rightCenter = Offset(cx + r * 0.28f, cy + r * 0.02f),
-        eyeRadius = r * 0.095f,
-        color = palette.onPrimaryContainer,
-        isBlinking = isBlinking,
-        isHappy = isHappy
-    )
-
-    // Nose
-    drawOval(
-        color = palette.onPrimaryContainer,
-        topLeft = Offset(cx - r * 0.10f, cy + r * 0.28f),
-        size = Size(r * 0.20f, r * 0.14f)
-    )
-}
-
-private fun DrawScope.drawFoxEar(
-    cx: Float,
-    cy: Float,
-    r: Float,
-    isLeft: Boolean,
-    earAngle: Float,
-    palette: CompanionPalette
-) {
-    val dir = if (isLeft) -1f else 1f
-    val pivot = Offset(cx + dir * r * 0.42f, cy - r * 0.34f)
-    rotate(degrees = earAngle, pivot = pivot) {
-        val outer = Path().apply {
-            moveTo(cx + dir * r * 0.16f, cy - r * 0.36f)
-            lineTo(cx + dir * r * 0.66f, cy - r * 0.94f)
-            lineTo(cx + dir * r * 0.68f, cy - r * 0.18f)
+        // Geometric nose tip
+        val nose = Path().apply {
+            moveTo(49.5f, 72f)
+            lineTo(58.5f, 72f)
+            lineTo(54f, 78f)
             close()
         }
-        drawPath(outer, color = palette.primary)
-        val inner = Path().apply {
-            moveTo(cx + dir * r * 0.28f, cy - r * 0.36f)
-            lineTo(cx + dir * r * 0.58f, cy - r * 0.76f)
-            lineTo(cx + dir * r * 0.58f, cy - r * 0.24f)
-            close()
-        }
-        drawPath(inner, color = palette.secondary)
+        drawPath(nose, color = palette.onPrimaryContainer)
     }
 }
 
-private fun DrawScope.drawOwl(
-    cx: Float,
-    cy: Float,
-    r: Float,
+private fun DrawScope.drawOwlIcon(
     palette: CompanionPalette,
     sway: Float,
     isBlinking: Boolean,
     isHappy: Boolean
 ) {
-    // Flapping wings
-    val wingAngle = sway * 9f
-    rotate(degrees = -wingAngle, pivot = Offset(cx - r * 0.62f, cy + r * 0.04f)) {
-        drawOval(
-            color = palette.secondary,
-            topLeft = Offset(cx - r * 0.88f, cy - r * 0.02f),
-            size = Size(r * 0.36f, r * 0.72f)
+    rotate(degrees = sway * 2.6f, pivot = Offset(54f, 58f)) {
+        // Bold-outlined owl silhouette with ear tufts (ic_fg_owl.xml)
+        val bodyPath = Path().apply {
+            moveTo(31f, 34f)
+            lineTo(42f, 40f)
+            cubicTo(45.5f, 38.5f, 49.6f, 37.8f, 54f, 37.8f)
+            cubicTo(58.4f, 37.8f, 62.5f, 38.5f, 66f, 40f)
+            lineTo(77f, 34f)
+            lineTo(75f, 49f)
+            cubicTo(77.5f, 53f, 78.5f, 57.5f, 78.5f, 62f)
+            cubicTo(78.5f, 73f, 67.5f, 78f, 54f, 78f)
+            cubicTo(40.5f, 78f, 29.5f, 73f, 29.5f, 62f)
+            cubicTo(29.5f, 57.5f, 30.5f, 53f, 33f, 49f)
+            close()
+        }
+        drawPath(bodyPath, color = palette.primary)
+        drawPath(
+            bodyPath,
+            color = palette.onPrimaryContainer,
+            style = Stroke(width = 3.2f, join = StrokeJoin.Round)
+        )
+
+        // Facial discs
+        listOf(43f, 65f).forEach { ex ->
+            drawCircle(color = palette.primaryContainer, radius = 9f, center = Offset(ex, 54f))
+            drawCircle(
+                color = palette.onPrimaryContainer,
+                radius = 9f,
+                center = Offset(ex, 54f),
+                style = Stroke(width = 2.8f)
+            )
+        }
+
+        // Eyes
+        drawIconEyes(
+            leftCenter = Offset(43f, 54f),
+            rightCenter = Offset(65f, 54f),
+            radius = 4.2f,
+            color = palette.onPrimaryContainer,
+            isBlinking = isBlinking,
+            isHappy = isHappy
+        )
+
+        // Beak
+        val beak = Path().apply {
+            moveTo(49f, 60f)
+            lineTo(59f, 60f)
+            lineTo(54f, 68f)
+            close()
+        }
+        drawPath(beak, color = palette.tertiary)
+        drawPath(
+            beak,
+            color = palette.onPrimaryContainer,
+            style = Stroke(width = 2.6f, join = StrokeJoin.Round)
         )
     }
-    rotate(degrees = wingAngle, pivot = Offset(cx + r * 0.62f, cy + r * 0.04f)) {
-        drawOval(
-            color = palette.secondary,
-            topLeft = Offset(cx + r * 0.52f, cy - r * 0.02f),
-            size = Size(r * 0.36f, r * 0.72f)
-        )
-    }
-
-    // Ear tufts
-    val leftTuft = Path().apply {
-        moveTo(cx - r * 0.52f, cy - r * 0.50f)
-        lineTo(cx - r * 0.66f, cy - r * 0.88f)
-        lineTo(cx - r * 0.24f, cy - r * 0.64f)
-        close()
-    }
-    val rightTuft = Path().apply {
-        moveTo(cx + r * 0.52f, cy - r * 0.50f)
-        lineTo(cx + r * 0.66f, cy - r * 0.88f)
-        lineTo(cx + r * 0.24f, cy - r * 0.64f)
-        close()
-    }
-    drawPath(leftTuft, color = palette.secondary)
-    drawPath(rightTuft, color = palette.secondary)
-
-    // Plump body
-    drawOval(
-        color = palette.primary,
-        topLeft = Offset(cx - r * 0.68f, cy - r * 0.64f),
-        size = Size(r * 1.36f, r * 1.46f)
-    )
-
-    // Belly patch
-    drawOval(
-        color = palette.primaryContainer,
-        topLeft = Offset(cx - r * 0.44f, cy + r * 0.14f),
-        size = Size(r * 0.88f, r * 0.60f)
-    )
-
-    // Big owl eye discs
-    drawCircle(
-        color = palette.primaryContainer,
-        radius = r * 0.27f,
-        center = Offset(cx - r * 0.27f, cy - r * 0.18f)
-    )
-    drawCircle(
-        color = palette.primaryContainer,
-        radius = r * 0.27f,
-        center = Offset(cx + r * 0.27f, cy - r * 0.18f)
-    )
-
-    // Pupils
-    drawCompanionEyes(
-        leftCenter = Offset(cx - r * 0.27f, cy - r * 0.18f),
-        rightCenter = Offset(cx + r * 0.27f, cy - r * 0.18f),
-        eyeRadius = r * 0.11f,
-        color = palette.onPrimaryContainer,
-        isBlinking = isBlinking,
-        isHappy = isHappy
-    )
-
-    // Diamond beak
-    val beak = Path().apply {
-        moveTo(cx, cy - r * 0.08f)
-        lineTo(cx + r * 0.13f, cy + r * 0.06f)
-        lineTo(cx, cy + r * 0.22f)
-        lineTo(cx - r * 0.13f, cy + r * 0.06f)
-        close()
-    }
-    drawPath(beak, color = palette.tertiary)
-
-    // Tiny feet
-    drawRoundRect(
-        color = palette.tertiary,
-        topLeft = Offset(cx - r * 0.34f, cy + r * 0.74f),
-        size = Size(r * 0.22f, r * 0.10f),
-        cornerRadius = CornerRadius(r * 0.05f)
-    )
-    drawRoundRect(
-        color = palette.tertiary,
-        topLeft = Offset(cx + r * 0.12f, cy + r * 0.74f),
-        size = Size(r * 0.22f, r * 0.10f),
-        cornerRadius = CornerRadius(r * 0.05f)
-    )
 }
 
-private fun DrawScope.drawCat(
-    cx: Float,
-    cy: Float,
-    r: Float,
+private fun DrawScope.drawKittyIcon(
     palette: CompanionPalette,
     sway: Float,
     isBlinking: Boolean,
     isHappy: Boolean
 ) {
-    // Curled wagging tail
-    rotate(degrees = sway * 10f, pivot = Offset(cx + r * 0.45f, cy + r * 0.56f)) {
-        val tail = Path().apply {
-            moveTo(cx + r * 0.40f, cy + r * 0.56f)
-            cubicTo(
-                cx + r * 0.96f, cy + r * 0.56f,
-                cx + r * 1.02f, cy + r * 0.05f,
-                cx + r * 0.74f, cy + r * 0.02f
-            )
+    rotate(degrees = sway * 2.4f, pivot = Offset(54f, 56f)) {
+        // Cat face with pointed ears (ic_fg_kitty.xml)
+        val headPath = Path().apply {
+            moveTo(31f, 51f)
+            lineTo(31f, 32f)
+            cubicTo(31f, 30f, 33.4f, 29f, 34.9f, 30.4f)
+            lineTo(45f, 40f)
+            cubicTo(47.8f, 39.2f, 50.8f, 38.8f, 54f, 38.8f)
+            cubicTo(57.2f, 38.8f, 60.2f, 39.2f, 63f, 40f)
+            lineTo(73.1f, 30.4f)
+            cubicTo(74.6f, 29f, 77f, 30f, 77f, 32f)
+            lineTo(77f, 51f)
+            cubicTo(79f, 54.5f, 80f, 58.4f, 80f, 62f)
+            cubicTo(80f, 72.8f, 68.4f, 78.5f, 54f, 78.5f)
+            cubicTo(39.6f, 78.5f, 28f, 72.8f, 28f, 62f)
+            cubicTo(28f, 58.4f, 29f, 54.5f, 31f, 51f)
+            close()
+        }
+        drawPath(headPath, color = palette.primary)
+
+        // Inner ears
+        val leftInner = Path().apply {
+            moveTo(35f, 36f)
+            lineTo(41.5f, 42f)
+            lineTo(35f, 45f)
+            close()
+        }
+        val rightInner = Path().apply {
+            moveTo(73f, 36f)
+            lineTo(66.5f, 42f)
+            lineTo(73f, 45f)
+            close()
+        }
+        drawPath(leftInner, color = palette.secondary)
+        drawPath(rightInner, color = palette.secondary)
+
+        // Eyes
+        drawIconEyes(
+            leftCenter = Offset(44f, 57f),
+            rightCenter = Offset(64f, 57f),
+            radius = 3.2f,
+            color = palette.onPrimaryContainer,
+            isBlinking = isBlinking,
+            isHappy = isHappy
+        )
+
+        // Tiny triangle nose
+        val nose = Path().apply {
+            moveTo(51.2f, 62.5f)
+            lineTo(56.8f, 62.5f)
+            lineTo(54f, 66f)
+            close()
+        }
+        drawPath(nose, color = palette.tertiary)
+
+        // Subtle smile
+        val smile = Path().apply {
+            moveTo(49.5f, 68.2f)
+            cubicTo(51.2f, 70f, 53f, 69.5f, 54f, 67.2f)
+            cubicTo(55f, 69.5f, 56.8f, 70f, 58.5f, 68.2f)
         }
         drawPath(
-            path = tail,
-            color = palette.primary,
-            style = Stroke(width = r * 0.20f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            smile,
+            color = palette.onPrimaryContainer,
+            style = Stroke(width = 2.1f, cap = StrokeCap.Round)
         )
     }
+}
 
-    // Pointed ears
-    val earTilt = sway * 4f
-    listOf(-1f, 1f).forEach { dir ->
-        rotate(degrees = dir * earTilt, pivot = Offset(cx + dir * r * 0.40f, cy - r * 0.36f)) {
-            val outer = Path().apply {
-                moveTo(cx + dir * r * 0.14f, cy - r * 0.40f)
-                lineTo(cx + dir * r * 0.62f, cy - r * 0.90f)
-                lineTo(cx + dir * r * 0.66f, cy - r * 0.18f)
-                close()
-            }
-            drawPath(outer, color = palette.primary)
-            val inner = Path().apply {
-                moveTo(cx + dir * r * 0.25f, cy - r * 0.38f)
-                lineTo(cx + dir * r * 0.55f, cy - r * 0.72f)
-                lineTo(cx + dir * r * 0.56f, cy - r * 0.24f)
-                close()
-            }
-            drawPath(inner, color = palette.tertiary.copy(alpha = 0.75f))
+private fun DrawScope.drawBearIcon(
+    palette: CompanionPalette,
+    sway: Float,
+    isBlinking: Boolean,
+    isHappy: Boolean
+) {
+    // Rounded bear ears with gentle bob (ic_fg_bear.xml)
+    val earBob = sway * 0.9f
+    listOf(-1f to 36f, 1f to 72f).forEach { (dir, ex) ->
+        val center = Offset(ex, 39f + dir * earBob)
+        drawCircle(color = palette.primary, radius = 8.5f, center = center)
+        drawCircle(color = palette.secondary, radius = 4.2f, center = center)
+    }
+
+    // Rounded bear head
+    val headPath = Path().apply {
+        moveTo(54f, 36f)
+        cubicTo(68f, 36f, 78f, 45.5f, 78f, 57.5f)
+        cubicTo(78f, 70f, 67.5f, 77.5f, 54f, 77.5f)
+        cubicTo(40.5f, 77.5f, 30f, 70f, 30f, 57.5f)
+        cubicTo(30f, 45.5f, 40f, 36f, 54f, 36f)
+        close()
+    }
+    drawPath(headPath, color = palette.primary)
+
+    // Snout
+    val snoutPath = Path().apply {
+        moveTo(54f, 58f)
+        cubicTo(61f, 58f, 65.5f, 61.8f, 65.5f, 66.5f)
+        cubicTo(65.5f, 71f, 60.5f, 74.2f, 54f, 74.2f)
+        cubicTo(47.5f, 74.2f, 42.5f, 71f, 42.5f, 66.5f)
+        cubicTo(42.5f, 61.8f, 47f, 58f, 54f, 58f)
+        close()
+    }
+    drawPath(snoutPath, color = palette.primaryContainer)
+
+    // Minimal eyes
+    drawIconEyes(
+        leftCenter = Offset(44f, 54f),
+        rightCenter = Offset(64f, 54f),
+        radius = 2.9f,
+        color = palette.onPrimaryContainer,
+        isBlinking = isBlinking,
+        isHappy = isHappy
+    )
+
+    // Rounded nose
+    val nosePath = Path().apply {
+        moveTo(54f, 60.5f)
+        cubicTo(57.2f, 60.5f, 59f, 62.2f, 59f, 64f)
+        cubicTo(59f, 65.8f, 56.8f, 67.5f, 54f, 67.5f)
+        cubicTo(51.2f, 67.5f, 49f, 65.8f, 49f, 64f)
+        cubicTo(49f, 62.2f, 50.8f, 60.5f, 54f, 60.5f)
+        close()
+    }
+    drawPath(nosePath, color = palette.onPrimaryContainer)
+}
+
+private fun DrawScope.drawPenguinIcon(
+    palette: CompanionPalette,
+    sway: Float,
+    isBlinking: Boolean,
+    isHappy: Boolean
+) {
+    rotate(degrees = sway * 2.8f, pivot = Offset(54f, 76f)) {
+        // Penguin body with bold outline (ic_fg_penguin.xml)
+        val bodyPath = Path().apply {
+            moveTo(34f, 54f)
+            cubicTo(34f, 37f, 42f, 29f, 54f, 29f)
+            cubicTo(66f, 29f, 74f, 37f, 74f, 54f)
+            cubicTo(74f, 69f, 67f, 78f, 54f, 78f)
+            cubicTo(41f, 78f, 34f, 69f, 34f, 54f)
+            close()
+        }
+        drawPath(bodyPath, color = palette.primary)
+        drawPath(
+            bodyPath,
+            color = palette.onPrimaryContainer,
+            style = Stroke(width = 3.2f, join = StrokeJoin.Round)
+        )
+
+        // Belly & face mask
+        val bellyPath = Path().apply {
+            moveTo(41f, 56f)
+            cubicTo(41f, 45f, 45f, 39f, 54f, 43f)
+            cubicTo(63f, 39f, 67f, 45f, 67f, 56f)
+            cubicTo(67f, 68f, 62f, 75f, 54f, 75f)
+            cubicTo(46f, 75f, 41f, 68f, 41f, 56f)
+            close()
+        }
+        drawPath(bellyPath, color = palette.primaryContainer)
+        drawPath(
+            bellyPath,
+            color = palette.onPrimaryContainer,
+            style = Stroke(width = 2.6f)
+        )
+
+        // Rosy cheeks
+        drawCircle(color = palette.secondary, radius = 3.2f, center = Offset(43f, 53f))
+        drawCircle(color = palette.secondary, radius = 3.2f, center = Offset(65f, 53f))
+
+        // Eyes
+        drawIconEyes(
+            leftCenter = Offset(45f, 48f),
+            rightCenter = Offset(63f, 48f),
+            radius = 2.8f,
+            color = palette.onPrimaryContainer,
+            isBlinking = isBlinking,
+            isHappy = isHappy
+        )
+
+        // Beak
+        val beakPath = Path().apply {
+            moveTo(49f, 51f)
+            lineTo(59f, 51f)
+            lineTo(54f, 58f)
+            close()
+        }
+        drawPath(beakPath, color = palette.tertiary)
+        drawPath(
+            beakPath,
+            color = palette.onPrimaryContainer,
+            style = Stroke(width = 2.6f, join = StrokeJoin.Round)
+        )
+
+        // Feet
+        val leftFoot = Path().apply {
+            moveTo(42f, 77f)
+            cubicTo(39f, 77f, 37f, 79f, 40f, 81f)
+            lineTo(48f, 81f)
+            cubicTo(50f, 79f, 47f, 77f, 42f, 77f)
+            close()
+        }
+        val rightFoot = Path().apply {
+            moveTo(66f, 77f)
+            cubicTo(61f, 77f, 58f, 79f, 60f, 81f)
+            lineTo(68f, 81f)
+            cubicTo(71f, 79f, 69f, 77f, 66f, 77f)
+            close()
+        }
+        listOf(leftFoot, rightFoot).forEach { foot ->
+            drawPath(foot, color = palette.tertiary)
+            drawPath(
+                foot,
+                color = palette.onPrimaryContainer,
+                style = Stroke(width = 2.4f)
+            )
         }
     }
-
-    // Rounded cat head
-    drawOval(
-        color = palette.primary,
-        topLeft = Offset(cx - r * 0.72f, cy - r * 0.50f),
-        size = Size(r * 1.44f, r * 1.24f)
-    )
-
-    // Soft muzzle patch
-    drawOval(
-        color = palette.primaryContainer,
-        topLeft = Offset(cx - r * 0.34f, cy + r * 0.14f),
-        size = Size(r * 0.68f, r * 0.46f)
-    )
-
-    // Eyes
-    drawCompanionEyes(
-        leftCenter = Offset(cx - r * 0.28f, cy - r * 0.02f),
-        rightCenter = Offset(cx + r * 0.28f, cy - r * 0.02f),
-        eyeRadius = r * 0.095f,
-        color = palette.onPrimaryContainer,
-        isBlinking = isBlinking,
-        isHappy = isHappy
-    )
-
-    // Triangle nose
-    val nose = Path().apply {
-        moveTo(cx - r * 0.09f, cy + r * 0.20f)
-        lineTo(cx + r * 0.09f, cy + r * 0.20f)
-        lineTo(cx, cy + r * 0.31f)
-        close()
-    }
-    drawPath(nose, color = palette.tertiary)
-
-    // Whiskers
-    val whiskerStroke = r * 0.045f
-    listOf(-1f, 1f).forEach { dir ->
-        drawLine(
-            color = palette.onPrimaryContainer.copy(alpha = 0.72f),
-            start = Offset(cx + dir * r * 0.42f, cy + r * 0.20f),
-            end = Offset(cx + dir * r * 0.84f, cy + r * 0.12f),
-            strokeWidth = whiskerStroke,
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = palette.onPrimaryContainer.copy(alpha = 0.72f),
-            start = Offset(cx + dir * r * 0.42f, cy + r * 0.32f),
-            end = Offset(cx + dir * r * 0.84f, cy + r * 0.36f),
-            strokeWidth = whiskerStroke,
-            cap = StrokeCap.Round
-        )
-    }
 }
 
-private fun DrawScope.drawBear(
-    cx: Float,
-    cy: Float,
-    r: Float,
-    palette: CompanionPalette,
-    sway: Float,
-    isBlinking: Boolean,
-    isHappy: Boolean
-) {
-    // Round bear ears
-    val earBob = sway * (r * 0.03f)
-    listOf(-1f, 1f).forEach { dir ->
-        val earCenter = Offset(cx + dir * r * 0.50f, cy - r * 0.50f + earBob * dir)
-        drawCircle(color = palette.primary, radius = r * 0.27f, center = earCenter)
-        drawCircle(color = palette.secondary, radius = r * 0.14f, center = earCenter)
-    }
-
-    // Little waving paws
-    val pawAngle = sway * 10f
-    rotate(degrees = -pawAngle, pivot = Offset(cx - r * 0.54f, cy + r * 0.44f)) {
-        drawOval(
-            color = palette.secondary,
-            topLeft = Offset(cx - r * 0.78f, cy + r * 0.30f),
-            size = Size(r * 0.30f, r * 0.36f)
-        )
-    }
-    rotate(degrees = pawAngle, pivot = Offset(cx + r * 0.54f, cy + r * 0.44f)) {
-        drawOval(
-            color = palette.secondary,
-            topLeft = Offset(cx + r * 0.48f, cy + r * 0.30f),
-            size = Size(r * 0.30f, r * 0.36f)
-        )
-    }
-
-    // Chubby round head
-    drawOval(
-        color = palette.primary,
-        topLeft = Offset(cx - r * 0.74f, cy - r * 0.56f),
-        size = Size(r * 1.48f, r * 1.32f)
-    )
-
-    // Snout oval
-    drawOval(
-        color = palette.primaryContainer,
-        topLeft = Offset(cx - r * 0.36f, cy + r * 0.04f),
-        size = Size(r * 0.72f, r * 0.54f)
-    )
-
-    // Rosy cheeks
-    drawCircle(
-        color = palette.tertiary.copy(alpha = 0.42f),
-        radius = r * 0.11f,
-        center = Offset(cx - r * 0.46f, cy + r * 0.16f)
-    )
-    drawCircle(
-        color = palette.tertiary.copy(alpha = 0.42f),
-        radius = r * 0.11f,
-        center = Offset(cx + r * 0.46f, cy + r * 0.16f)
-    )
-
-    // Eyes
-    drawCompanionEyes(
-        leftCenter = Offset(cx - r * 0.28f, cy - r * 0.10f),
-        rightCenter = Offset(cx + r * 0.28f, cy - r * 0.10f),
-        eyeRadius = r * 0.095f,
-        color = palette.onPrimaryContainer,
-        isBlinking = isBlinking,
-        isHappy = isHappy
-    )
-
-    // Nose & smile
-    drawOval(
-        color = palette.onPrimaryContainer,
-        topLeft = Offset(cx - r * 0.12f, cy + r * 0.12f),
-        size = Size(r * 0.24f, r * 0.16f)
-    )
-    drawArc(
-        color = palette.onPrimaryContainer,
-        startAngle = 20f,
-        sweepAngle = 140f,
-        useCenter = false,
-        topLeft = Offset(cx - r * 0.16f, cy + r * 0.24f),
-        size = Size(r * 0.32f, r * 0.20f),
-        style = Stroke(width = r * 0.055f, cap = StrokeCap.Round)
-    )
-}
-
-private fun DrawScope.drawPenguin(
-    cx: Float,
-    cy: Float,
-    r: Float,
-    palette: CompanionPalette,
-    sway: Float,
-    isBlinking: Boolean,
-    isHappy: Boolean
-) {
-    // Flapping flippers
-    val flipperAngle = sway * 12f
-    rotate(degrees = -flipperAngle - 16f, pivot = Offset(cx - r * 0.54f, cy + r * 0.04f)) {
-        drawOval(
-            color = palette.primary,
-            topLeft = Offset(cx - r * 0.86f, cy - r * 0.02f),
-            size = Size(r * 0.34f, r * 0.68f)
-        )
-    }
-    rotate(degrees = flipperAngle + 16f, pivot = Offset(cx + r * 0.54f, cy + r * 0.04f)) {
-        drawOval(
-            color = palette.primary,
-            topLeft = Offset(cx + r * 0.52f, cy - r * 0.02f),
-            size = Size(r * 0.34f, r * 0.68f)
-        )
-    }
-
-    // Feet
-    drawOval(
-        color = palette.tertiary,
-        topLeft = Offset(cx - r * 0.42f, cy + r * 0.66f),
-        size = Size(r * 0.30f, r * 0.16f)
-    )
-    drawOval(
-        color = palette.tertiary,
-        topLeft = Offset(cx + r * 0.12f, cy + r * 0.66f),
-        size = Size(r * 0.30f, r * 0.16f)
-    )
-
-    // Sleek penguin body
-    drawOval(
-        color = palette.primary,
-        topLeft = Offset(cx - r * 0.64f, cy - r * 0.68f),
-        size = Size(r * 1.28f, r * 1.44f)
-    )
-
-    // Belly & twin face mask
-    drawOval(
-        color = palette.primaryContainer,
-        topLeft = Offset(cx - r * 0.46f, cy - r * 0.10f),
-        size = Size(r * 0.92f, r * 0.80f)
-    )
-    drawCircle(
-        color = palette.primaryContainer,
-        radius = r * 0.28f,
-        center = Offset(cx - r * 0.20f, cy - r * 0.22f)
-    )
-    drawCircle(
-        color = palette.primaryContainer,
-        radius = r * 0.28f,
-        center = Offset(cx + r * 0.20f, cy - r * 0.22f)
-    )
-
-    // Cheeks
-    drawCircle(
-        color = palette.secondary.copy(alpha = 0.55f),
-        radius = r * 0.095f,
-        center = Offset(cx - r * 0.38f, cy - r * 0.02f)
-    )
-    drawCircle(
-        color = palette.secondary.copy(alpha = 0.55f),
-        radius = r * 0.095f,
-        center = Offset(cx + r * 0.38f, cy - r * 0.02f)
-    )
-
-    // Eyes
-    drawCompanionEyes(
-        leftCenter = Offset(cx - r * 0.22f, cy - r * 0.22f),
-        rightCenter = Offset(cx + r * 0.22f, cy - r * 0.22f),
-        eyeRadius = r * 0.09f,
-        color = palette.onPrimaryContainer,
-        isBlinking = isBlinking,
-        isHappy = isHappy
-    )
-
-    // Rounded beak
-    val beak = Path().apply {
-        moveTo(cx - r * 0.16f, cy - r * 0.08f)
-        quadraticTo(cx, cy - r * 0.15f, cx + r * 0.16f, cy - r * 0.08f)
-        quadraticTo(cx, cy + r * 0.14f, cx - r * 0.16f, cy - r * 0.08f)
-        close()
-    }
-    drawPath(beak, color = palette.tertiary)
-}
-
-private fun DrawScope.drawCompanionEyes(
+private fun DrawScope.drawIconEyes(
     leftCenter: Offset,
     rightCenter: Offset,
-    eyeRadius: Float,
+    radius: Float,
     color: Color,
     isBlinking: Boolean,
     isHappy: Boolean
@@ -750,27 +612,22 @@ private fun DrawScope.drawCompanionEyes(
                     startAngle = 195f,
                     sweepAngle = 150f,
                     useCenter = false,
-                    topLeft = Offset(center.x - eyeRadius * 1.15f, center.y - eyeRadius * 0.7f),
-                    size = Size(eyeRadius * 2.3f, eyeRadius * 1.6f),
-                    style = Stroke(width = eyeRadius * 0.55f, cap = StrokeCap.Round)
+                    topLeft = Offset(center.x - radius * 1.15f, center.y - radius * 0.7f),
+                    size = Size(radius * 2.3f, radius * 1.6f),
+                    style = Stroke(width = radius * 0.6f, cap = StrokeCap.Round)
                 )
             }
             isBlinking -> {
                 drawLine(
                     color = color,
-                    start = Offset(center.x - eyeRadius, center.y),
-                    end = Offset(center.x + eyeRadius, center.y),
-                    strokeWidth = eyeRadius * 0.5f,
+                    start = Offset(center.x - radius, center.y),
+                    end = Offset(center.x + radius, center.y),
+                    strokeWidth = radius * 0.55f,
                     cap = StrokeCap.Round
                 )
             }
             else -> {
-                drawCircle(color = color, radius = eyeRadius, center = center)
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.85f),
-                    radius = eyeRadius * 0.32f,
-                    center = Offset(center.x - eyeRadius * 0.28f, center.y - eyeRadius * 0.28f)
-                )
+                drawCircle(color = color, radius = radius, center = center)
             }
         }
     }
@@ -796,7 +653,6 @@ private fun DrawScope.drawTapBurst(
         val size = maxRadius * 0.14f * (1f - progress * 0.35f)
 
         if (i % 2 == 0) {
-            // Tiny geometric heart
             val heart = Path().apply {
                 moveTo(px, py + size * 0.65f)
                 cubicTo(px - size * 1.1f, py - size * 0.1f, px - size * 0.55f, py - size * 0.9f, px, py - size * 0.3f)
@@ -805,7 +661,6 @@ private fun DrawScope.drawTapBurst(
             }
             drawPath(heart, color = particleColor)
         } else {
-            // 4-point spark
             val spark = Path().apply {
                 moveTo(px, py - size)
                 lineTo(px + size * 0.32f, py - size * 0.32f)

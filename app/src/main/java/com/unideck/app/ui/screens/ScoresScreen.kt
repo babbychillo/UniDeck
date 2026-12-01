@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -190,11 +191,23 @@ fun ScoresScreen(
 
         if (courses.isNotEmpty()) {
             item(key = "scores_bento_overview", contentType = "scores_bento_overview") {
+                val cs = MaterialTheme.colorScheme
+                val cutoffs = preferences.gradeCutoffs
                 val avgPct = remember(allSummaries) {
                     if (allSummaries.isEmpty()) 0 else allSummaries.map { it.totalPercentage }.average().toInt()
                 }
-                val topTierCount = remember(allSummaries) {
-                    allSummaries.count { it.resolvedGrade == GradeLetter.A_PLUS || it.resolvedGrade == GradeLetter.A }
+                val onTargetCount = remember(allSummaries, cutoffs) {
+                    allSummaries.count {
+                        it.totalPercentage >= cutoffs.aMin ||
+                            it.resolvedGrade == GradeLetter.A_PLUS ||
+                            it.resolvedGrade == GradeLetter.A
+                    }
+                }
+                val needPushCount = (allSummaries.size - onTargetCount).coerceAtLeast(0)
+                val targetSubtitle = if (needPushCount == 0) {
+                    "All courses on target"
+                } else {
+                    "Push $needPushCount ${if (needPushCount == 1) "course" else "courses"} for target"
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -207,13 +220,76 @@ fun ScoresScreen(
                         emphasized = true,
                         modifier = Modifier.weight(1f)
                     )
-                    ExpressiveBentoMetricTile(
-                        label = "A / A+ Track",
-                        value = "$topTierCount",
-                        unitOrBadge = "/ ${allSummaries.size}",
-                        subtitle = "High-grade pace",
-                        modifier = Modifier.weight(1f)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = cs.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Target & Pace".uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.7.sp
+                                ),
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = "$onTargetCount",
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 28.sp,
+                                        lineHeight = 32.sp,
+                                        letterSpacing = (-0.8).sp,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = cs.secondaryContainer,
+                                    modifier = Modifier.padding(bottom = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "/ ${allSummaries.size}",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = cs.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            Text(
+                                text = targetSubtitle,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -270,7 +346,7 @@ fun ScoresScreen(
                     LegendDot(cs.primary, "Mid/Int")
                     LegendDot(cs.secondary, "Quizzes")
                     LegendDot(cs.tertiary, "Asgn/Rec")
-                    LegendDot(cs.primaryContainer, "End-Sem")
+                    LegendDot(cs.inversePrimary, "End-Sem")
                 }
             }
 
@@ -545,7 +621,7 @@ fun ScoresScreen(
  * Full-width Material You Segmented Progress Bar (height = 10.dp):
  * - Track: CircleShape in surfaceContainerHighest
  * - Segments: RoundedCornerShape(4.dp) separated by 3.dp transparent gaps
- * - Colors: strictly MaterialTheme.colorScheme (primary, secondary, tertiary, primaryContainer)
+ * - Colors: strictly MaterialTheme.colorScheme (primary, secondary, tertiary, inversePrimary)
  * - Target tick: subtle 2.dp vertical marker on the track indicating next reachable grade cutoff
  */
 @Composable
@@ -559,7 +635,7 @@ private fun SegmentedScoreProgressBar(
     val segments: List<Pair<Float, Color>> = if (course.isLab) {
         listOf(
             course.midSem.coerceIn(0f, 60f) to cs.primary,
-            course.endSem.coerceIn(0f, 40f) to cs.primaryContainer
+            course.endSem.coerceIn(0f, 40f) to cs.inversePrimary
         )
     } else {
         val quizzesCombined = (course.quiz1.coerceIn(0f, 10f) + course.quiz2.coerceIn(0f, 10f))
@@ -567,7 +643,7 @@ private fun SegmentedScoreProgressBar(
             course.midSem.coerceIn(0f, 25f) to cs.primary,
             quizzesCombined to cs.secondary,
             course.assignment.coerceIn(0f, 5f) to cs.tertiary,
-            course.endSem.coerceIn(0f, 50f) to cs.primaryContainer
+            course.endSem.coerceIn(0f, 50f) to cs.inversePrimary
         )
     }
     val totalEarned = segments.sumOf { it.first.toDouble() }.toFloat().coerceIn(0f, 100f)

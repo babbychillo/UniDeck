@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -506,6 +507,15 @@ fun UniDeckApp(
     }
 
     val showOnboarding = !preferences.hasCompletedOnboarding || isReplayingTutorial
+    var hasMinSplashElapsed by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!hasMinSplashElapsed) {
+            delay(2000L)
+            hasMinSplashElapsed = true
+        }
+    }
+    val showLoadingScreen = !splashState.isReady || !hasMinSplashElapsed
 
     // Defer WorkManager, reminders, birthday alarm, and widget refreshes until initial data is ready and first frame renders.
     LaunchedEffect(splashState.isReady) {
@@ -516,7 +526,7 @@ fun UniDeckApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (!splashState.isReady) {
+        if (showLoadingScreen) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -524,7 +534,24 @@ fun UniDeckApp(
                     .testTag("expressive_loading_indicator"),
                 contentAlignment = Alignment.Center
             ) {
-                ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
+                        }
+                    }
+                    UniDeckWordmark(fontSize = 28.sp)
+                }
             }
         } else if (showOnboarding) {
             // Completely decoupled from main NavHost/tabs: zero recomposition or memory overhead once dismissed
