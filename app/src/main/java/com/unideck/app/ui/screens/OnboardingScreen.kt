@@ -1377,21 +1377,21 @@ private fun StageInteractiveSemesterSetup(
     if (showStartPicker) {
         UniDeckDatePickerDialog(
             initialEpochDay = startEpochDay ?: LocalDate.now().toEpochDay(),
-            onConfirm = { picked ->
+            onDismiss = { showStartPicker = false },
+            onDateSelected = { picked ->
                 onStartEpochDayChange(picked)
                 showStartPicker = false
-            },
-            onDismiss = { showStartPicker = false }
+            }
         )
     }
     if (showEndPicker) {
         UniDeckDatePickerDialog(
             initialEpochDay = endEpochDay ?: startEpochDay ?: LocalDate.now().plusMonths(4).toEpochDay(),
-            onConfirm = { picked ->
+            onDismiss = { showEndPicker = false },
+            onDateSelected = { picked ->
                 onEndEpochDayChange(picked)
                 showEndPicker = false
-            },
-            onDismiss = { showEndPicker = false }
+            }
         )
     }
 
