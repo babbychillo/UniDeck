@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -104,7 +105,12 @@ fun AnimalCompanionView(
     var isHappy by remember { mutableStateOf(false) }
     val burstProgress = remember { Animatable(0f) }
 
-    LaunchedEffect(tapPulse) {
+    LaunchedEffect(tapPulse, shouldAnimate) {
+        if (!shouldAnimate) {
+            isBouncing = false
+            isHappy = false
+            return@LaunchedEffect
+        }
         if (tapPulse > 0 && interactive) {
             isBouncing = true
             isHappy = true
@@ -115,7 +121,11 @@ fun AnimalCompanionView(
         }
     }
 
-    LaunchedEffect(tapPulse) {
+    LaunchedEffect(tapPulse, shouldAnimate) {
+        if (!shouldAnimate) {
+            burstProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
         if (tapPulse > 0 && interactive) {
             burstProgress.snapTo(0f)
             burstProgress.animateTo(
@@ -196,7 +206,10 @@ fun AnimalCompanionView(
         baseModifier
     }
 
-    Box(modifier = finalModifier) {
+    Box(
+        modifier = finalModifier,
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas

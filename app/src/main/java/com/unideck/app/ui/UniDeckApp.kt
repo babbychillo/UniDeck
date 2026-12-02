@@ -6,6 +6,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -55,7 +56,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -508,15 +508,15 @@ fun UniDeckApp(
     }
 
     val showOnboarding = !preferences.hasCompletedOnboarding || isReplayingTutorial
-    var hasMinSplashElapsed by rememberSaveable { mutableStateOf(false) }
+    var hasHydrationTimedOut by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        if (!hasMinSplashElapsed) {
+    LaunchedEffect(splashState.isReady) {
+        if (!splashState.isReady && !hasHydrationTimedOut) {
             delay(2000L)
-            hasMinSplashElapsed = true
+            hasHydrationTimedOut = true
         }
     }
-    val showLoadingScreen = !splashState.isReady || !hasMinSplashElapsed
+    val showLoadingScreen = !splashState.isReady && !hasHydrationTimedOut
 
     // Defer WorkManager, reminders, birthday alarm, and widget refreshes until initial data is ready and first frame renders.
     LaunchedEffect(splashState.isReady) {
@@ -526,77 +526,92 @@ fun UniDeckApp(
         }
     }
 
+    val rootStage = when {
+        showLoadingScreen -> 0
+        showOnboarding -> 1
+        else -> 2
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        if (showLoadingScreen) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .testTag("expressive_loading_indicator"),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    LoadingIndicator(
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    UniDeckWordmark(fontSize = 28.sp)
-                }
-            }
-        } else if (showOnboarding) {
-            // Completely decoupled from main NavHost/tabs: zero recomposition or memory overhead once dismissed
-            OnboardingScreen(
-                preferences = preferences,
-                initialSemester = activeSemester,
-                isReplay = isReplayingTutorial,
-                onSaveProfile = { name, month, day ->
-                    viewModel.saveUserProfile(name, month, day, showConfirmation = false)
-                },
-                onConfigureInitialSemester = viewModel::configureInitialSemester,
-                onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
-                onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
-                onImportBackup = {
-                    importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
-                },
-                onFinish = {
-                    isReplayingTutorial = false
-                    if (!preferences.hasCompletedOnboarding) {
-                        viewModel.completeOnboarding()
+        Crossfade(
+            targetState = rootStage,
+            animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing),
+            label = "app_root_crossfade"
+        ) { stage ->
+            when (stage) {
+                0 -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .testTag("expressive_loading_indicator"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            ContainedLoadingIndicator(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            UniDeckWordmark(fontSize = 28.sp)
+                        }
                     }
                 }
-            )
-        } else {
-            NavHost(
-                navController = navController,
-                startDestination = HomeRoute,
-                enterTransition = {
-                    slideInHorizontally(
-                        initialOffsetX = { (it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
-                },
-                exitTransition = {
-                    slideOutHorizontally(
-                        targetOffsetX = { -(it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
-                },
-                popEnterTransition = {
-                    slideInHorizontally(
-                        initialOffsetX = { -(it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing))
-                },
-                popExitTransition = {
-                    slideOutHorizontally(
-                        targetOffsetX = { (it * 0.08f).toInt() },
-                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing))
+                1 -> {
+                    // Completely decoupled from main NavHost/tabs: zero recomposition or memory overhead once dismissed
+                    OnboardingScreen(
+                        preferences = preferences,
+                        initialSemester = activeSemester,
+                        isReplay = isReplayingTutorial,
+                        onSaveProfile = { name, month, day ->
+                            viewModel.saveUserProfile(name, month, day, showConfirmation = false)
+                        },
+                        onConfigureInitialSemester = viewModel::configureInitialSemester,
+                        onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
+                        onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
+                        onImportBackup = {
+                            importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
+                        },
+                        onFinish = {
+                            isReplayingTutorial = false
+                            if (!preferences.hasCompletedOnboarding) {
+                                viewModel.completeOnboarding()
+                            }
+                        }
+                    )
                 }
-            ) {
+                else -> {
+                    NavHost(
+                        navController = navController,
+                        startDestination = HomeRoute,
+                        enterTransition = {
+                            slideInHorizontally(
+                                initialOffsetX = { (it * 0.08f).toInt() },
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
+                        },
+                        exitTransition = {
+                            slideOutHorizontally(
+                                targetOffsetX = { -(it * 0.08f).toInt() },
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
+                        },
+                        popEnterTransition = {
+                            slideInHorizontally(
+                                initialOffsetX = { -(it * 0.06f).toInt() },
+                                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing))
+                        },
+                        popExitTransition = {
+                            slideOutHorizontally(
+                                targetOffsetX = { (it * 0.06f).toInt() },
+                                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing))
+                        }
+                    ) {
             composable<HomeRoute> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1103,6 +1118,8 @@ fun UniDeckApp(
                     )
                 }
             }
+            }
+                }
             }
         }
 

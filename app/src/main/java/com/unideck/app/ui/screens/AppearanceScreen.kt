@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -680,11 +682,17 @@ fun AppearanceScreen(
                                             animationSpec = tween(durationMillis = 160),
                                             label = "companionTileBorder_$species"
                                         )
+                                        val tileBorderWidth by animateDpAsState(
+                                            targetValue = if (isSelected) 2.dp else 1.dp,
+                                            animationSpec = tween(durationMillis = 160),
+                                            label = "companionTileBorderWidth_$species"
+                                        )
+                                        val tileShape = RoundedCornerShape(16.dp)
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .clip(tileShape)
                                                 .clickable {
                                                     haptics.tick()
                                                     onSetSelectedCompanion(species)
@@ -693,48 +701,25 @@ fun AppearanceScreen(
                                                 .testTag("companion_tile_$species")
                                         ) {
                                             Box(
-                                                modifier = Modifier.size(56.dp),
+                                                modifier = Modifier
+                                                    .widthIn(max = 64.dp)
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(1f)
+                                                    .clip(tileShape)
+                                                    .background(tileBg)
+                                                    .border(
+                                                        width = tileBorderWidth,
+                                                        color = tileBorder,
+                                                        shape = tileShape
+                                                    )
+                                                    .padding(4.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .clip(RoundedCornerShape(16.dp))
-                                                        .background(tileBg)
-                                                        .border(
-                                                            width = if (isSelected) 2.dp else 1.dp,
-                                                            color = tileBorder,
-                                                            shape = RoundedCornerShape(16.dp)
-                                                        )
-                                                        .padding(6.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    AnimalCompanionView(
-                                                        species = species,
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .align(Alignment.Center),
-                                                        interactive = false
-                                                    )
-                                                }
-                                                if (isSelected) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .padding(3.dp)
-                                                            .size(15.dp)
-                                                            .clip(CircleShape)
-                                                            .background(cs.primary),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Check,
-                                                            contentDescription = null,
-                                                            tint = cs.onPrimary,
-                                                            modifier = Modifier.size(9.dp)
-                                                        )
-                                                    }
-                                                }
+                                                AnimalCompanionView(
+                                                    species = species,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    interactive = false
+                                                )
                                             }
                                             Spacer(modifier = Modifier.height(5.dp))
                                             Text(

@@ -688,51 +688,101 @@ fun AttendanceScreen(
                     }
 
                     if (timelineItems.isEmpty()) {
-                        if (selectedDayExam != null) {
-                            item(key = "exam_day_empty_${selectedDayExam.id}", contentType = "empty_schedule") {
-                                NoClassesEmptyState(
-                                    titleText = "${selectedDayExam.label.ifBlank { "Exam Day" }} • No regular classes",
-                                    subtitleText = "Regular classes are paused for scheduled exams",
-                                    isOutsideSemester = false,
-                                    companionEnabled = preferences.companionEnabled,
-                                    selectedCompanion = preferences.selectedCompanion,
-                                    insightLines = emptyStateInsights,
-                                    hapticsEnabled = preferences.hapticsEnabled
-                                )
+                        val isViewingOtherDate = selectedDate != today
+                        val canAddExtraClassToday = !isViewingOtherDate &&
+                            !isReadOnly &&
+                            isWithinSemester &&
+                            selectedDayExam == null &&
+                            selectedHoliday == null &&
+                            courses.isNotEmpty()
+                        val emptyActionLabel: String? = when {
+                            isViewingOtherDate -> "Jump to Today"
+                            canAddExtraClassToday -> "Add Extra Class"
+                            courses.isNotEmpty() -> "View Courses"
+                            !isReadOnly -> "Add Course"
+                            else -> null
+                        }
+                        val emptyActionIcon = when {
+                            isViewingOtherDate -> Icons.Filled.Today
+                            canAddExtraClassToday -> Icons.Filled.Add
+                            courses.isNotEmpty() -> Icons.Filled.School
+                            !isReadOnly -> Icons.Filled.Add
+                            else -> null
+                        }
+                        val emptyActionClick: (() -> Unit)? = when {
+                            isViewingOtherDate -> onJumpToToday
+                            canAddExtraClassToday -> ({ showExtraClassSheet = true })
+                            courses.isNotEmpty() -> ({ onSelectSubTab(1) })
+                            !isReadOnly -> onOpenAddCourse
+                            else -> null
+                        }
+
+                        val emptyKey: String
+                        val emptyTitle: String
+                        val emptySubtitle: String
+                        val emptyOutsideSemester: Boolean
+                        val emptyModifier: Modifier
+                        when {
+                            selectedDayExam != null -> {
+                                emptyKey = "exam_day_empty_${selectedDayExam.id}"
+                                emptyTitle = "${selectedDayExam.label.ifBlank { "Exam Day" }} • No regular classes"
+                                emptySubtitle = "Regular classes are paused for scheduled exams"
+                                emptyOutsideSemester = false
+                                emptyModifier = Modifier
                             }
-                        } else if (isWithinSemester) {
-                            item(key = "no_classes_today", contentType = "empty_schedule") {
-                                val emptyText = remember(selectedDate) {
-                                    if (selectedDate == today) {
-                                        "No classes today"
-                                    } else {
-                                        "No classes on ${selectedDate.format(DAY_LABEL_FORMATTER)}"
-                                    }
-                                }
-                                NoClassesEmptyState(
-                                    titleText = emptyText,
-                                    subtitleText = "Enjoy your free day or adjust your weekly timetable",
-                                    isOutsideSemester = false,
-                                    companionEnabled = preferences.companionEnabled,
-                                    selectedCompanion = preferences.selectedCompanion,
-                                    insightLines = emptyStateInsights,
-                                    hapticsEnabled = preferences.hapticsEnabled
-                                )
+                            selectedHoliday != null -> {
+                                emptyKey = "holiday_empty_${selectedHoliday.id}"
+                                emptyTitle = "${selectedHoliday.name.ifBlank { "Holiday" }} • No classes"
+                                emptySubtitle = "Enjoy your holiday or check your courses"
+                                emptyOutsideSemester = false
+                                emptyModifier = Modifier
                             }
-                        } else if (activeSemester != null) {
-                            item(key = "outside_semester_empty", contentType = "empty_schedule") {
-                                val rangeSubtitle = remember(activeSemester) {
-                                    "${activeSemester.formatDateRange()} • No scheduled classes"
+                            isWithinSemester -> {
+                                emptyKey = "no_classes_today"
+                                emptyTitle = if (selectedDate == today) {
+                                    "No classes today"
+                                } else {
+                                    "No classes on ${selectedDate.format(DAY_LABEL_FORMATTER)}"
                                 }
+                                emptySubtitle = "Enjoy your free day or adjust your weekly timetable"
+                                emptyOutsideSemester = false
+                                emptyModifier = Modifier
+                            }
+                            activeSemester != null -> {
+                                emptyKey = "outside_semester_empty"
+                                emptyTitle = "Outside semester dates"
+                                emptySubtitle = "${activeSemester.formatDateRange()} • No scheduled classes"
+                                emptyOutsideSemester = true
+                                emptyModifier = Modifier.testTag("outside_semester_banner")
+                            }
+                            else -> {
+                                emptyKey = "no_active_semester_empty"
+                                emptyTitle = "No scheduled classes"
+                                emptySubtitle = "Add courses or set up a semester to see your schedule"
+                                emptyOutsideSemester = false
+                                emptyModifier = Modifier
+                            }
+                        }
+
+                        item(key = emptyKey, contentType = "empty_schedule") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 NoClassesEmptyState(
-                                    titleText = "Outside semester dates",
-                                    subtitleText = rangeSubtitle,
-                                    isOutsideSemester = true,
+                                    titleText = emptyTitle,
+                                    subtitleText = emptySubtitle,
+                                    isOutsideSemester = emptyOutsideSemester,
                                     companionEnabled = preferences.companionEnabled,
                                     selectedCompanion = preferences.selectedCompanion,
                                     insightLines = emptyStateInsights,
                                     hapticsEnabled = preferences.hapticsEnabled,
-                                    modifier = Modifier.testTag("outside_semester_banner")
+                                    actionLabel = emptyActionLabel,
+                                    actionIcon = emptyActionIcon,
+                                    onActionClick = emptyActionClick,
+                                    modifier = emptyModifier
                                 )
                             }
                         }
