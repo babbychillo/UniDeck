@@ -114,7 +114,7 @@ fun SettingsScreen(
             key = "settings_row_replay_tutorial",
             icon = Icons.Filled.AutoAwesome,
             title = "Setup Wizard",
-            subtitle = "Revisit the 3-step quick setup",
+            subtitle = "Revisit the interactive companion setup",
             statusText = if (preferences.hasCompletedOnboarding) "Completed" else "Ready",
             highlightStatus = !preferences.hasCompletedOnboarding,
             testTag = "settings_row_replay_tutorial",

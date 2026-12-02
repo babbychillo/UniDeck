@@ -6,24 +6,28 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,24 +47,30 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -69,7 +79,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,32 +90,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.notifications.ReminderScheduler
+import com.unideck.app.ui.components.AnimalCompanionSpecies
+import com.unideck.app.ui.components.AnimalCompanionView
+import com.unideck.app.ui.components.AttendancePillOrder
+import com.unideck.app.ui.components.CompanionMood
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import com.unideck.app.ui.theme.UniDeckFontOptions
+import com.unideck.app.ui.theme.UniDeckPalettes
+import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.Month
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import java.util.Locale
 
-private const val ONBOARDING_PAGE_COUNT = 3
+private const val ONBOARDING_STAGE_COUNT = 7
 private val OnboardingDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 @Composable
@@ -114,69 +128,55 @@ fun OnboardingScreen(
     preferences: UserPreferences,
     initialSemester: SemesterEntity?,
     isReplay: Boolean = false,
-    onSaveProfile: (String, Int?, Int?) -> Unit,
-    onConfigureInitialSemester: (name: String, startEpochDay: Long?, endEpochDay: Long?) -> Unit,
-    onSetReminderLeadMinutes: (Int) -> Unit,
-    onAutoBackupFolderSelected: (Uri) -> Unit,
-    onImportBackup: () -> Unit,
-    onFinish: () -> Unit
+    detectedBackupUri: Uri? = null,
+    onRestoreDetectedBackup: (Uri) -> Unit = {},
+    onSaveUserName: (String) -> Unit = {},
+    onSelectCompanion: (String) -> Unit = {},
+    onSetCompanionEnabled: (Boolean) -> Unit = {},
+    onSetThemeMode: (ThemeMode) -> Unit = {},
+    onSetAccentKey: (String) -> Unit = {},
+    onSetDynamicMonet: (Boolean) -> Unit = {},
+    onSetFontFamily: (String) -> Unit = {},
+    onSetReminderLeadMinutes: (Int) -> Unit = {},
+    onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {},
+    onAutoBackupFolderSelected: (Uri) -> Unit = {},
+    onCompleteSetup: (
+        semesterName: String,
+        startEpochDay: Long?,
+        endEpochDay: Long?,
+        minAttendancePercent: Int,
+        courseName: String,
+        courseCode: String,
+        initialStatus: String?
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onFinishReplay: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { ONBOARDING_PAGE_COUNT })
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { ONBOARDING_STAGE_COUNT })
 
+    var hasChosenCompanion by rememberSaveable(isReplay) { mutableStateOf(isReplay) }
+    var selectedCompanionKey by rememberSaveable(preferences.selectedCompanion) {
+        mutableStateOf(AnimalCompanionSpecies.fromKey(preferences.selectedCompanion).key)
+    }
     var draftName by rememberSaveable { mutableStateOf(preferences.userName) }
-    var draftBirthMonth by rememberSaveable { mutableStateOf(preferences.birthMonth) }
-    var draftBirthDay by rememberSaveable { mutableStateOf(preferences.birthDay) }
 
-    var semesterSeeded by rememberSaveable { mutableStateOf(initialSemester != null) }
     var draftSemesterName by rememberSaveable { mutableStateOf(initialSemester?.name ?: "Sem 1") }
     var draftStartEpochDay by rememberSaveable { mutableStateOf(initialSemester?.startDateEpochDay) }
     var draftEndEpochDay by rememberSaveable { mutableStateOf(initialSemester?.endDateEpochDay) }
-    var semesterEdited by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(initialSemester?.id) {
-        if (!semesterSeeded && initialSemester != null && !semesterEdited) {
-            draftSemesterName = initialSemester.name
-            draftStartEpochDay = initialSemester.startDateEpochDay
-            draftEndEpochDay = initialSemester.endDateEpochDay
-            semesterSeeded = true
-        }
-    }
-
-    val saveStepOneDrafts: () -> Unit = {
-        val cleanedName = draftName.trim()
-        if (cleanedName != preferences.userName ||
-            draftBirthMonth != preferences.birthMonth ||
-            draftBirthDay != preferences.birthDay
-        ) {
-            onSaveProfile(cleanedName, draftBirthMonth, draftBirthDay)
-        }
-        val cleanedSemName = draftSemesterName.trim().ifEmpty { initialSemester?.name ?: "Sem 1" }
-        val normalizedEnd = if (draftStartEpochDay != null && draftEndEpochDay != null && draftEndEpochDay!! < draftStartEpochDay!!) {
-            draftStartEpochDay
-        } else {
-            draftEndEpochDay
-        }
-        val semChanged = semesterEdited ||
-            (initialSemester != null && (
-                cleanedSemName != initialSemester.name ||
-                    draftStartEpochDay != initialSemester.startDateEpochDay ||
-                    normalizedEnd != initialSemester.endDateEpochDay
-                ))
-        if (semChanged) {
-            onConfigureInitialSemester(cleanedSemName, draftStartEpochDay, normalizedEnd)
-            semesterEdited = false
-        }
-    }
+    var draftMinAttendance by rememberSaveable { mutableIntStateOf(75) }
+    var draftCourseName by rememberSaveable { mutableStateOf("") }
+    var draftCourseCode by rememberSaveable { mutableStateOf("") }
+    var draftInitialStatus by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = isReplay || pagerState.currentPage > 0) {
         if (pagerState.currentPage > 0) {
+            haptics.tick()
             scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
         } else if (isReplay) {
-            saveStepOneDrafts()
-            onFinish()
+            haptics.tick()
+            onFinishReplay()
         }
     }
 
@@ -193,24 +193,24 @@ fun OnboardingScreen(
         ) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = 560.dp)
                     .fillMaxSize()
-                    .widthIn(max = 600.dp)
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                // Top Row: Step counter pill + Skip / Close button
+                // Top Bar: Stage indicator + conditional top-right .unideck Restore action (no Skip button)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CircleShape,
                         color = cs.primaryContainer
                     ) {
                         Text(
-                            text = "Step ${pagerState.currentPage + 1} of $ONBOARDING_PAGE_COUNT",
+                            text = "Stage ${pagerState.currentPage + 1} of $ONBOARDING_STAGE_COUNT",
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
                             color = cs.onPrimaryContainer,
@@ -218,95 +218,125 @@ fun OnboardingScreen(
                         )
                     }
 
-                    TextButton(
-                        onClick = {
-                            haptics.tick()
-                            saveStepOneDrafts()
-                            onFinish()
-                        },
-                        modifier = Modifier.testTag("onboarding_skip_button")
-                    ) {
-                        Text(
-                            text = if (isReplay) "Close" else "Skip",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("onboarding_pager"),
-                    userScrollEnabled = true
-                ) { page ->
-                    val pageScroll = rememberScrollState()
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(pageScroll)
-                            .padding(bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        when (page) {
-                            0 -> OnboardingStepProfileAndSemester(
-                                name = draftName,
-                                onNameChange = { draftName = it.take(40) },
-                                birthMonth = draftBirthMonth,
-                                birthDay = draftBirthDay,
-                                onBirthdateChange = { m, d ->
-                                    draftBirthMonth = m
-                                    draftBirthDay = d
-                                },
-                                semesterName = draftSemesterName,
-                                onSemesterNameChange = {
-                                    draftSemesterName = it.take(40)
-                                    semesterEdited = true
-                                },
-                                startEpochDay = draftStartEpochDay,
-                                endEpochDay = draftEndEpochDay,
-                                onStartEpochDayChange = {
-                                    draftStartEpochDay = it
-                                    if (it != null && draftEndEpochDay != null && draftEndEpochDay!! < it) {
-                                        draftEndEpochDay = it
-                                    }
-                                    semesterEdited = true
-                                },
-                                onEndEpochDayChange = {
-                                    draftEndEpochDay = it
-                                    semesterEdited = true
-                                }
-                            )
-
-                            1 -> OnboardingStepRemindersAndBackup(
-                                reminderLeadMinutes = preferences.reminderLeadMinutes,
-                                autoBackupFolderName = preferences.autoBackupFolderName,
-                                hasAutoBackupFolder = !preferences.autoBackupFolderUri.isNullOrBlank(),
-                                onSetReminderLeadMinutes = { mins ->
-                                    haptics.confirm()
-                                    onSetReminderLeadMinutes(mins)
-                                },
-                                onFolderSelected = { uri ->
-                                    haptics.confirm()
-                                    onAutoBackupFolderSelected(uri)
-                                },
-                                onImportBackup = {
+                    if (detectedBackupUri != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.secondaryContainer,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
                                     haptics.tick()
-                                    onImportBackup()
+                                    onRestoreDetectedBackup(detectedBackupUri)
                                 }
-                            )
-
-                            else -> OnboardingStepQuickControls()
+                                .testTag("onboarding_restore_detected_backup")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Restore,
+                                    contentDescription = "Restore .unideck backup",
+                                    tint = cs.onSecondaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Restore .unideck",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = cs.onSecondaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Bottom navigation bar: Back, Step dots, Next / Start Using UniDeck
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = pagerState.currentPage > 0 || hasChosenCompanion,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) { page ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        when (page) {
+                            0 -> StageCompanionSelect(
+                                selectedKey = selectedCompanionKey,
+                                hasSelected = hasChosenCompanion,
+                                onSelect = { speciesKey ->
+                                    selectedCompanionKey = speciesKey
+                                    hasChosenCompanion = true
+                                    onSetCompanionEnabled(true)
+                                    onSelectCompanion(speciesKey)
+                                }
+                            )
+
+                            1 -> StageCharacterName(
+                                speciesKey = selectedCompanionKey,
+                                name = draftName,
+                                onNameChange = { draftName = it }
+                            )
+
+                            2 -> StageThemeAndAccent(
+                                preferences = preferences,
+                                onSetThemeMode = onSetThemeMode,
+                                onSetAccentKey = onSetAccentKey,
+                                onSetDynamicMonet = onSetDynamicMonet
+                            )
+
+                            3 -> StageFontSelection(
+                                preferences = preferences,
+                                onSetFontFamily = onSetFontFamily
+                            )
+
+                            4 -> StageCompanionWalkthrough(
+                                speciesKey = selectedCompanionKey,
+                                userName = draftName.trim(),
+                                hapticsEnabled = preferences.hapticsEnabled
+                            )
+
+                            5 -> StageBackupAndNotifications(
+                                preferences = preferences,
+                                onAutoBackupFolderSelected = onAutoBackupFolderSelected,
+                                onSetReminderLeadMinutes = onSetReminderLeadMinutes,
+                                onSetLiveClassNotificationEnabled = onSetLiveClassNotificationEnabled
+                            )
+
+                            else -> StageInteractiveSemesterSetup(
+                                speciesKey = selectedCompanionKey,
+                                semesterName = draftSemesterName,
+                                onSemesterNameChange = { draftSemesterName = it },
+                                startEpochDay = draftStartEpochDay,
+                                onStartEpochDayChange = { draftStartEpochDay = it },
+                                endEpochDay = draftEndEpochDay,
+                                onEndEpochDayChange = { draftEndEpochDay = it },
+                                minAttendance = draftMinAttendance,
+                                onMinAttendanceChange = { draftMinAttendance = it },
+                                courseName = draftCourseName,
+                                onCourseNameChange = { draftCourseName = it },
+                                courseCode = draftCourseCode,
+                                onCourseCodeChange = { draftCourseCode = it },
+                                initialStatus = draftInitialStatus,
+                                onInitialStatusChange = { draftInitialStatus = it }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Bottom Navigation: Back, Animated Dots, Next / Finish Setup (zero Skip button)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -318,44 +348,53 @@ fun OnboardingScreen(
                         OutlinedButton(
                             onClick = {
                                 haptics.tick()
-                                scope.launch {
-                                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
-                                }
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
                             },
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.testTag("onboarding_back_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Previous step",
+                                contentDescription = "Previous stage",
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Back", fontWeight = FontWeight.SemiBold)
+                        }
+                    } else if (isReplay) {
+                        OutlinedButton(
+                            onClick = {
+                                haptics.tick()
+                                onFinishReplay()
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.testTag("onboarding_close_replay_button")
+                        ) {
+                            Text("Close", fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Spacer(modifier = Modifier.width(84.dp))
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        repeat(ONBOARDING_PAGE_COUNT) { idx ->
+                        repeat(ONBOARDING_STAGE_COUNT) { idx ->
                             val isSelected = idx == pagerState.currentPage
                             val width by animateDpAsState(
-                                targetValue = if (isSelected) 24.dp else 8.dp,
-                                animationSpec = tween(durationMillis = 180),
-                                label = "dotWidth_$idx"
+                                targetValue = if (isSelected) 20.dp else 7.dp,
+                                animationSpec = tween(durationMillis = 160),
+                                label = "stageDotWidth_$idx"
                             )
                             val dotColor by animateColorAsState(
                                 targetValue = if (isSelected) cs.primary else cs.outlineVariant,
-                                animationSpec = tween(durationMillis = 180),
-                                label = "dotColor_$idx"
+                                animationSpec = tween(durationMillis = 160),
+                                label = "stageDotColor_$idx"
                             )
                             Box(
                                 modifier = Modifier
-                                    .height(8.dp)
+                                    .height(7.dp)
                                     .width(width)
                                     .clip(CircleShape)
                                     .background(dotColor)
@@ -363,37 +402,54 @@ fun OnboardingScreen(
                         }
                     }
 
-                    val isLastPage = pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1
+                    val isLastStage = pagerState.currentPage == ONBOARDING_STAGE_COUNT - 1
+                    val canAdvance = pagerState.currentPage != 0 || hasChosenCompanion
                     Button(
+                        enabled = canAdvance,
                         onClick = {
-                            if (pagerState.currentPage == 0) {
-                                saveStepOneDrafts()
+                            if (pagerState.currentPage == 1) {
+                                onSaveUserName(draftName.trim())
                             }
-                            if (isLastPage) {
+                            if (isLastStage) {
                                 haptics.confirm()
-                                saveStepOneDrafts()
-                                onFinish()
+                                onSaveUserName(draftName.trim())
+                                val normalizedEnd = if (
+                                    draftStartEpochDay != null &&
+                                    draftEndEpochDay != null &&
+                                    draftEndEpochDay!! < draftStartEpochDay!!
+                                ) {
+                                    draftStartEpochDay
+                                } else {
+                                    draftEndEpochDay
+                                }
+                                onCompleteSetup(
+                                    draftSemesterName.trim().ifBlank { "Sem 1" },
+                                    draftStartEpochDay,
+                                    normalizedEnd,
+                                    draftMinAttendance,
+                                    draftCourseName.trim(),
+                                    draftCourseCode.trim(),
+                                    draftInitialStatus
+                                )
                             } else {
                                 haptics.tick()
-                                scope.launch {
-                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                                }
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.testTag(
-                            if (isLastPage) "onboarding_get_started_button" else "onboarding_next_button"
+                            if (isLastStage) "onboarding_get_started_button" else "onboarding_next_button"
                         )
                     ) {
                         Text(
-                            text = if (isLastPage) "Start Using UniDeck" else "Next",
+                            text = if (isLastStage) "Finish Setup" else "Next",
                             fontWeight = FontWeight.Bold
                         )
-                        if (!isLastPage) {
+                        if (!isLastStage) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Next step",
+                                contentDescription = "Next stage",
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -405,18 +461,17 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingStepHeader(
+private fun StageHeader(
     title: String,
     subtitle: String
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
             color = cs.onBackground
         )
-        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
@@ -426,134 +481,211 @@ private fun OnboardingStepHeader(
 }
 
 @Composable
-private fun OnboardingStepProfileAndSemester(
-    name: String,
-    onNameChange: (String) -> Unit,
-    birthMonth: Int?,
-    birthDay: Int?,
-    onBirthdateChange: (Int?, Int?) -> Unit,
-    semesterName: String,
-    onSemesterNameChange: (String) -> Unit,
-    startEpochDay: Long?,
-    endEpochDay: Long?,
-    onStartEpochDayChange: (Long?) -> Unit,
-    onEndEpochDayChange: (Long?) -> Unit
+private fun StageCompanionSelect(
+    selectedKey: String,
+    hasSelected: Boolean,
+    onSelect: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    var pickingStartDate by remember { mutableStateOf(false) }
-    var pickingEndDate by remember { mutableStateOf(false) }
+    val haptics = rememberUniDeckHaptics()
+    val companions = AnimalCompanionSpecies.entries
 
-    if (pickingStartDate) {
-        UniDeckDatePickerDialog(
-            initialEpochDay = startEpochDay ?: LocalDate.now().toEpochDay(),
-            onDismiss = { pickingStartDate = false },
-            onDateSelected = { picked ->
-                onStartEpochDayChange(picked)
-                pickingStartDate = false
-            }
-        )
-    }
-
-    if (pickingEndDate) {
-        UniDeckDatePickerDialog(
-            initialEpochDay = endEpochDay ?: startEpochDay ?: LocalDate.now().plusMonths(4).toEpochDay(),
-            onDismiss = { pickingEndDate = false },
-            onDateSelected = { picked ->
-                onEndEpochDayChange(picked)
-                pickingEndDate = false
-            }
-        )
-    }
-
-    OnboardingStepHeader(
-        title = "Profile & First Semester",
-        subtitle = "100% offline attendance, timetable, and GPA tracker. Personalize your profile and semester dates below."
+    StageHeader(
+        title = "Choose Your Study Buddy",
+        subtitle = "Pick a companion to guide your setup and cheer you on during breaks."
     )
 
-    // Profile Card
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        companions.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowItems.forEach { companion ->
+                    val isSelected = hasSelected && selectedKey == companion.key
+                    val cardBg = if (isSelected) cs.primaryContainer else cs.surfaceContainer
+                    val borderColor = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = cardBg,
+                        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable {
+                                haptics.confirm()
+                                onSelect(companion.key)
+                            }
+                            .testTag("onboarding_character_${companion.key}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(96.dp)
+                                    .aspectRatio(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimalCompanionView(
+                                    species = companion.key,
+                                    modifier = Modifier.fillMaxSize(),
+                                    interactive = false,
+                                    showBackdrop = true
+                                )
+                            }
+                            Text(
+                                text = companion.label,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isSelected) cs.primary else cs.surfaceContainerHigh
+                            ) {
+                                Text(
+                                    text = companion.propLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (!hasSelected) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cs.secondaryContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Tap any character card above to lock in your buddy and continue.",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                color = cs.onSecondaryContainer,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StageCharacterName(
+    speciesKey: String,
+    name: String,
+    onNameChange: (String) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val species = remember(speciesKey) { AnimalCompanionSpecies.fromKey(speciesKey) }
+    val greetingPrompt = remember(species, name) {
+        val trimmed = name.trim()
+        if (trimmed.isNotEmpty()) {
+            when (species) {
+                AnimalCompanionSpecies.RABBIT -> "Hop-hop, $trimmed! Ready to keep your semester hopping smoothly!"
+                AnimalCompanionSpecies.BEE -> "Bzzz, $trimmed! Sweet name—let's make this term golden!"
+                AnimalCompanionSpecies.PENGUIN -> "Nice to meet you, $trimmed! We'll glide right through classes!"
+                AnimalCompanionSpecies.CAT -> "Mrrrow, $trimmed! Cozy vibes ahead—let's get started!"
+            }
+        } else {
+            when (species) {
+                AnimalCompanionSpecies.RABBIT -> "Hop-hop! Nice to meet you—what should I call you?"
+                AnimalCompanionSpecies.BEE -> "Bzzz! I'm buzzing to meet you—what's your name?"
+                AnimalCompanionSpecies.PENGUIN -> "Waddle-hey! What should I call you, friend?"
+                AnimalCompanionSpecies.CAT -> "Mrrrow~ Nice to meet you—what's your name?"
+            }
+        }
+    }
+
+    StageHeader(
+        title = "Introduce Yourself",
+        subtitle = "${species.label} wants to know who they're cheering for."
+    )
+
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            AnimalCompanionView(
+                species = species.key,
+                modifier = Modifier.size(124.dp),
+                interactive = true,
+                showBackdrop = true
+            )
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = cs.primaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = greetingPrompt,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onPrimaryContainer,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+
             OutlinedTextField(
                 value = name,
-                onValueChange = onNameChange,
-                label = { Text("Name or nickname (optional)") },
-                placeholder = { Text("e.g., Alex, Priya, Sam") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Person,
-                        contentDescription = null,
-                        tint = cs.primary
-                    )
-                },
+                onValueChange = { if (it.length <= 32) onNameChange(it) },
+                label = { Text("Your name") },
+                placeholder = { Text("e.g., Rahul") },
+                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("onboarding_name_input")
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Cake,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Birthdate (optional)",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface
-                    )
-                }
-                if (birthMonth != null && birthDay != null) {
-                    TextButton(
-                        onClick = { onBirthdateChange(null, null) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.testTag("onboarding_clear_birthdate")
-                    ) {
-                        Text("Clear", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-
-            BirthdateMonthDayPickerRow(
-                birthMonth = birthMonth,
-                birthDay = birthDay,
-                onBirthdateChange = onBirthdateChange
-            )
-
-            Text(
-                text = "Stored 100% locally for daily greetings and a birthday wish.",
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant
-            )
         }
     }
+}
 
-    // Inline First Semester Card
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StageThemeAndAccent(
+    preferences: UserPreferences,
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSetAccentKey: (String) -> Unit,
+    onSetDynamicMonet: (Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val isDark = preferences.themeMode != ThemeMode.LIGHT
+
+    StageHeader(
+        title = "Pick Your Style",
+        subtitle = "Choose Dark or Light mode and your Material You accent palette."
+    )
+
+    // Dark / Light Mode Card (Dark explicitly recommended)
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -567,514 +699,507 @@ private fun OnboardingStepProfileAndSemester(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.School,
+                    imageVector = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "First Semester",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    text = "Appearance Mode",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
             }
-
-            OutlinedTextField(
-                value = semesterName,
-                onValueChange = onSemesterNameChange,
-                label = { Text("Semester name") },
-                placeholder = { Text("e.g., Sem 1, Fall 2026") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("onboarding_semester_name_input")
+            Text(
+                text = "Dark mode is recommended for crisp contrast and battery efficiency.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                DateTileButton(
-                    label = "Start date",
-                    epochDay = startEpochDay,
-                    onClick = { pickingStartDate = true },
-                    onClear = if (startEpochDay != null) {
-                        { onStartEpochDayChange(null) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("onboarding_semester_start_date")
-                )
-                DateTileButton(
-                    label = "End date",
-                    epochDay = endEpochDay,
-                    onClick = { pickingEndDate = true },
-                    onClear = if (endEpochDay != null) {
-                        { onEndEpochDayChange(null) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("onboarding_semester_end_date")
-                )
+                listOf(
+                    Triple(ThemeMode.DARK, "Dark", true),
+                    Triple(ThemeMode.LIGHT, "Light", false)
+                ).forEach { (mode, label, recommended) ->
+                    val selected = if (mode == ThemeMode.DARK) isDark else !isDark
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
+                        border = BorderStroke(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                haptics.tick()
+                                onSetThemeMode(mode)
+                            }
+                            .testTag("onboarding_theme_${label.lowercase()}")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (selected) cs.onPrimaryContainer else cs.onSurface
+                            )
+                            if (recommended) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) cs.primary else cs.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "Recommended",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) cs.onPrimary else cs.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "Daylight",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
-
-            Text(
-                text = "Optional dates help UniDeck hide classes before the term starts or after it finishes.",
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant
-            )
         }
     }
-}
 
-@Composable
-private fun DateTileButton(
-    label: String,
-    epochDay: Long?,
-    onClick: () -> Unit,
-    onClear: (() -> Unit)?,
-    modifier: Modifier = Modifier
-) {
-    val cs = MaterialTheme.colorScheme
-    val formatted = remember(epochDay) {
-        epochDay?.let { LocalDate.ofEpochDay(it).format(OnboardingDateFormatter) } ?: "Optional"
-    }
+    // Prebuilt Accent Swatches Card
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = cs.surfaceContainerHigh,
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant
-                )
-                if (onClear != null) {
-                    Text(
-                        text = "Clear",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onClear)
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                }
-            }
-            Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.CalendarMonth,
+                    imageVector = Icons.Rounded.Palette,
                     contentDescription = null,
-                    tint = if (epochDay != null) cs.primary else cs.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = formatted,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = if (epochDay != null) FontWeight.SemiBold else FontWeight.Normal,
-                        fontFeatureSettings = TABULAR_NUMS
-                    ),
-                    color = if (epochDay != null) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "Accent Swatch",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = cs.onSurface
                 )
             }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cs.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dynamic Wallpaper Colors",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = "Match your Android Material You theme",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = preferences.dynamicMonetEnabled,
+                            onCheckedChange = {
+                                haptics.tick()
+                                onSetDynamicMonet(it)
+                            }
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                UniDeckPalettes.forEach { palette ->
+                    val isSelected = !preferences.dynamicMonetEnabled && preferences.accentKey == palette.key
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(palette.swatchColor)
+                            .border(
+                                width = if (isSelected) 3.dp else 1.dp,
+                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.6f),
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                haptics.confirm()
+                                onSetAccentKey(palette.key)
+                            }
+                            .testTag("onboarding_swatch_${palette.key}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = palette.name,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BirthdateMonthDayPickerRow(
-    birthMonth: Int?,
-    birthDay: Int?,
-    onBirthdateChange: (Int?, Int?) -> Unit,
-    modifier: Modifier = Modifier
+private fun StageFontSelection(
+    preferences: UserPreferences,
+    onSetFontFamily: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    var monthMenuExpanded by remember { mutableStateOf(false) }
-    var dayMenuExpanded by remember { mutableStateOf(false) }
-
-    val selectedMonth = birthMonth?.takeIf { it in 1..12 }
-    val maxDayInMonth = remember(selectedMonth) {
-        if (selectedMonth == null) 31 else YearMonth.of(2024, selectedMonth).lengthOfMonth()
+    val haptics = rememberUniDeckHaptics()
+    val activeOption = remember(preferences.fontFamily) {
+        resolveUniDeckFontOption(preferences.fontFamily)
     }
-    val selectedDay = birthDay?.coerceIn(1, maxDayInMonth)
 
-    val monthLabel = remember(selectedMonth) {
-        selectedMonth?.let {
-            Month.of(it).getDisplayName(TextStyle.FULL, Locale.getDefault())
-        } ?: "Month"
-    }
-    val dayLabel = selectedDay?.toString() ?: "Day"
+    StageHeader(
+        title = "Choose Your Font",
+        subtitle = "Pick a typography style with instant live preview."
+    )
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    // Live Font Preview Card
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.primaryContainer,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Box(modifier = Modifier.weight(1.35f)) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = cs.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { monthMenuExpanded = true }
-                    .testTag("birthdate_month_selector")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = monthLabel,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (selectedMonth != null) FontWeight.SemiBold else FontWeight.Normal
-                        ),
-                        color = if (selectedMonth != null) cs.onSurface else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ExpandMore,
-                        contentDescription = "Select month",
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            DropdownMenu(
-                expanded = monthMenuExpanded,
-                onDismissRequest = { monthMenuExpanded = false }
-            ) {
-                for (m in 1..12) {
-                    val mName = Month.of(m).getDisplayName(TextStyle.FULL, Locale.getDefault())
-                    DropdownMenuItem(
-                        text = { Text(mName) },
-                        onClick = {
-                            monthMenuExpanded = false
-                            val nextMax = YearMonth.of(2024, m).lengthOfMonth()
-                            val clampedDay = (selectedDay ?: 1).coerceAtMost(nextMax)
-                            onBirthdateChange(m, clampedDay)
-                        }
-                    )
-                }
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "LIVE PREVIEW • ${activeOption.label.uppercase()}",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = activeOption.family
+                ),
+                color = cs.onPrimaryContainer.copy(alpha = 0.8f)
+            )
+            Text(
+                text = "CS 204 • Data Structures",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = activeOption.family
+                ),
+                color = cs.onPrimaryContainer
+            )
+            Text(
+                text = "84.5% Attendance • 3 safe skips ahead",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = activeOption.family
+                ),
+                color = cs.onPrimaryContainer
+            )
         }
+    }
 
-        Box(modifier = Modifier.weight(0.85f)) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = cs.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = selectedMonth != null) { dayMenuExpanded = true }
-                    .testTag("birthdate_day_selector")
-            ) {
-                Row(
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            UniDeckFontOptions.forEach { option ->
+                val isSelected = option.key == activeOption.key
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) cs.secondaryContainer else cs.surfaceContainerHigh,
+                    border = if (isSelected) BorderStroke(1.5.dp, cs.primary) else null,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = dayLabel,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (selectedDay != null) FontWeight.SemiBold else FontWeight.Normal,
-                            fontFeatureSettings = TABULAR_NUMS
-                        ),
-                        color = if (selectedDay != null) cs.onSurface else cs.onSurfaceVariant
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ExpandMore,
-                        contentDescription = "Select day",
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            DropdownMenu(
-                expanded = dayMenuExpanded,
-                onDismissRequest = { dayMenuExpanded = false }
-            ) {
-                for (d in 1..maxDayInMonth) {
-                    DropdownMenuItem(
-                        text = { Text(d.toString()) },
-                        onClick = {
-                            dayMenuExpanded = false
-                            onBirthdateChange(selectedMonth ?: 1, d)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            haptics.tick()
+                            onSetFontFamily(option.key)
                         }
-                    )
+                        .testTag("onboarding_font_${option.key}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FontDownload,
+                                contentDescription = null,
+                                tint = if (isSelected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = option.family
+                                ),
+                                color = if (isSelected) cs.onSecondaryContainer else cs.onSurface
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = cs.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+private data class WalkthroughFeature(
+    val key: String,
+    val title: String,
+    val icon: ImageVector,
+    val description: String
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OnboardingStepRemindersAndBackup(
-    reminderLeadMinutes: Int,
-    autoBackupFolderName: String?,
-    hasAutoBackupFolder: Boolean,
-    onSetReminderLeadMinutes: (Int) -> Unit,
-    onFolderSelected: (Uri) -> Unit,
-    onImportBackup: () -> Unit
+private fun StageCompanionWalkthrough(
+    speciesKey: String,
+    userName: String,
+    hapticsEnabled: Boolean
 ) {
     val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
-    val context = LocalContext.current
+    val haptics = rememberUniDeckHaptics()
+    val species = remember(speciesKey) { AnimalCompanionSpecies.fromKey(speciesKey) }
+    val namePrefix = if (userName.isNotBlank()) "$userName, " else ""
 
-    var hasPermission by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
-    var lastChosenLead by rememberSaveable {
-        mutableIntStateOf(if (reminderLeadMinutes > 0) reminderLeadMinutes else 10)
+    val features = remember(namePrefix, species) {
+        listOf(
+            WalkthroughFeature(
+                key = "attendance",
+                title = "Attendance",
+                icon = Icons.Rounded.DoneAll,
+                description = "${namePrefix}tap Can, Abs, or Pre on any class card to log attendance in a split second!"
+            ),
+            WalkthroughFeature(
+                key = "targets",
+                title = "Buffer & Targets",
+                icon = Icons.Rounded.TrendingUp,
+                description = "See how many classes you can safely skip—or need to attend—to stay above your target."
+            ),
+            WalkthroughFeature(
+                key = "scores",
+                title = "Scores & SGPA",
+                icon = Icons.Rounded.School,
+                description = "Track quizzes, mid-sems, assignments, and what-if SGPA across every semester."
+            ),
+            WalkthroughFeature(
+                key = "timetable",
+                title = "Timetable",
+                icon = Icons.Rounded.Schedule,
+                description = "Your weekly classes, class notes, campus holidays, and exam days stay neatly organized."
+            ),
+            WalkthroughFeature(
+                key = "offline",
+                title = "Offline-First",
+                icon = Icons.Rounded.Security,
+                description = "Zero cloud accounts or tracking—your entire academic deck lives safely on your device."
+            )
+        )
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasPermission = granted || ReminderScheduler.hasNotificationPermission(context)
-        if (hasPermission && reminderLeadMinutes == 0) {
-            onSetReminderLeadMinutes(lastChosenLead)
+    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    val currentFeature = features[selectedIndex.coerceIn(0, features.lastIndex)]
+    var buddyMood by remember { mutableStateOf(CompanionMood.IDLE) }
+
+    StageHeader(
+        title = "Your UniDeck Tour",
+        subtitle = "${species.label} walks you through what's inside."
+    )
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            AnimalCompanionView(
+                species = species.key,
+                modifier = Modifier.size(124.dp),
+                interactive = true,
+                showBackdrop = true,
+                hapticsEnabled = hapticsEnabled,
+                onTap = {
+                    selectedIndex = (selectedIndex + 1) % features.size
+                },
+                onMoodChange = { buddyMood = it }
+            )
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (buddyMood == CompanionMood.ANGRY) cs.errorContainer else cs.primaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                AnimatedContent(
+                    targetState = currentFeature,
+                    transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
+                    label = "walkthrough_feature_card"
+                ) { feature ->
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = feature.icon,
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = feature.title,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onPrimaryContainer
+                            )
+                        }
+                        Text(
+                            text = feature.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                features.forEachIndexed { idx, feature ->
+                    val isSelected = idx == selectedIndex
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) cs.primary else cs.surfaceContainerHigh,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                haptics.tick()
+                                selectedIndex = idx
+                            }
+                    ) {
+                        Text(
+                            text = feature.title,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StageBackupAndNotifications(
+    preferences: UserPreferences,
+    onAutoBackupFolderSelected: (Uri) -> Unit,
+    onSetReminderLeadMinutes: (Int) -> Unit,
+    onSetLiveClassNotificationEnabled: (Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val context = LocalContext.current
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            onFolderSelected(uri)
+            onAutoBackupFolderSelected(uri)
         }
     }
 
-    OnboardingStepHeader(
-        title = "Reminders & Local Backup",
-        subtitle = "Stay on time for lectures and keep automatic offline .unideck backups safe on your phone."
+    var pendingLeadMinutes by remember { mutableIntStateOf(preferences.reminderLeadMinutes) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onSetReminderLeadMinutes(pendingLeadMinutes)
+        }
+    }
+
+    StageHeader(
+        title = "Backups & Reminders",
+        subtitle = "Keep automatic local .unideck snapshots and timely class alerts."
     )
 
-    // Class Reminders Card
+    // Auto-Backup Card
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (reminderLeadMinutes > 0) cs.primaryContainer else cs.surfaceContainerHigh,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsActive,
-                            contentDescription = null,
-                            tint = if (reminderLeadMinutes > 0) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Class reminders",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface
-                    )
-                    Text(
-                        text = if (reminderLeadMinutes > 0) {
-                            "Notify $reminderLeadMinutes min before each class"
-                        } else {
-                            "Off — enable anytime in Settings"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = reminderLeadMinutes > 0,
-                    onCheckedChange = { enabled ->
-                        if (enabled) {
-                            if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                onSetReminderLeadMinutes(lastChosenLead)
-                            }
-                        } else {
-                            onSetReminderLeadMinutes(0)
-                        }
-                    },
-                    modifier = Modifier.testTag("onboarding_reminders_switch")
-                )
-            }
-
-            if (reminderLeadMinutes > 0 || hasPermission) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(5, 10, 15).forEach { minutes ->
-                        val selected = reminderLeadMinutes == minutes
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                lastChosenLead = minutes
-                                if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    onSetReminderLeadMinutes(minutes)
-                                }
-                            },
-                            label = {
-                                Text(
-                                    text = "$minutes min",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    )
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("onboarding_lead_${minutes}_min")
-                        )
-                    }
-                }
-            }
-
-            if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                FilledTonalButton(
-                    onClick = {
-                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("onboarding_enable_notifications_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Allow Notifications", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-
-    // Local Auto-Backup Card
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (hasAutoBackupFolder) ext.presentFill else cs.secondaryContainer,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (hasAutoBackupFolder) Icons.Rounded.CheckCircle else Icons.Rounded.FolderOpen,
-                            contentDescription = null,
-                            tint = if (hasAutoBackupFolder) ext.presentContent else cs.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Daily local auto-backup",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface
-                    )
-                    Text(
-                        text = if (hasAutoBackupFolder) {
-                            "Folder: ${autoBackupFolderName ?: "Selected folder"}"
-                        } else {
-                            "Save daily .unideck snapshots to a folder you choose (optional)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            FilledTonalButton(
-                onClick = { folderPickerLauncher.launch(null) },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("onboarding_select_backup_folder")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.FolderOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (hasAutoBackupFolder) "Change Backup Folder" else "Choose Auto-Backup Folder",
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-
-    // Restore Existing Backup Card
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1088,59 +1213,50 @@ private fun OnboardingStepRemindersAndBackup(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Restore,
+                    imageVector = Icons.Rounded.FolderOpen,
                     contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(20.dp)
+                    tint = cs.primary
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Switching devices or reinstalling?",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        text = "Local .unideck Auto-Backup",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = cs.onSurface
                     )
                     Text(
-                        text = "Restore your semesters, timetable, attendance & marks from a .unideck or .json file.",
+                        text = if (preferences.autoBackupEnabled && !preferences.autoBackupFolderName.isNullOrBlank()) {
+                            "Saving to ${preferences.autoBackupFolderName}"
+                        } else {
+                            "Choose a local folder for rolling .unideck backups"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
                 }
             }
-            OutlinedButton(
-                onClick = onImportBackup,
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    folderPickerLauncher.launch(null)
+                },
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("onboarding_restore_backup_button")
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Restore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Restore Existing Backup", fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (preferences.autoBackupEnabled) "Change Backup Folder" else "Choose Backup Folder",
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
-}
 
-@Composable
-private fun OnboardingStepQuickControls() {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberUniDeckHaptics()
-    var sampleStatus by rememberSaveable { mutableStateOf(AttendanceStatus.PRESENT) }
-
-    OnboardingStepHeader(
-        title = "Quick Controls Overview",
-        subtitle = "Everything you need for daily attendance, notes, holidays, and GPA tracking — right at your fingertips."
-    )
-
-    // Interactive Can / Abs / Pre pill preview card
+    // Class Notifications & Reminders Card
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1154,234 +1270,375 @@ private fun OnboardingStepQuickControls() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = cs.primary
+                    )
+                    Column {
+                        Text(
+                            text = "Live Class Notification",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurface
+                        )
+                        Text(
+                            text = "Show ongoing class status during lectures",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = preferences.liveClassNotificationEnabled,
+                    onCheckedChange = {
+                        haptics.tick()
+                        onSetLiveClassNotificationEnabled(it)
+                    }
+                )
+            }
+
+            Text(
+                text = "Class Reminder Lead Time",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface
+            )
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(0 to "Off", 5 to "5m", 10 to "10m", 15 to "15m", 30 to "30m").forEach { (mins, label) ->
+                    val selected = preferences.reminderLeadMinutes == mins
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
+                        border = if (selected) BorderStroke(1.5.dp, cs.primary) else null,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                haptics.tick()
+                                if (mins > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !ReminderScheduler.hasNotificationPermission(context)
+                                ) {
+                                    pendingLeadMinutes = mins
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onSetReminderLeadMinutes(mins)
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StageInteractiveSemesterSetup(
+    speciesKey: String,
+    semesterName: String,
+    onSemesterNameChange: (String) -> Unit,
+    startEpochDay: Long?,
+    onStartEpochDayChange: (Long?) -> Unit,
+    endEpochDay: Long?,
+    onEndEpochDayChange: (Long?) -> Unit,
+    minAttendance: Int,
+    onMinAttendanceChange: (Int) -> Unit,
+    courseName: String,
+    onCourseNameChange: (String) -> Unit,
+    courseCode: String,
+    onCourseCodeChange: (String) -> Unit,
+    initialStatus: String?,
+    onInitialStatusChange: (String?) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val haptics = rememberUniDeckHaptics()
+    val species = remember(speciesKey) { AnimalCompanionSpecies.fromKey(speciesKey) }
+
+    var showStartPicker by remember { mutableStateOf(false) }
+    var showEndPicker by remember { mutableStateOf(false) }
+
+    if (showStartPicker) {
+        UniDeckDatePickerDialog(
+            initialEpochDay = startEpochDay ?: LocalDate.now().toEpochDay(),
+            onConfirm = { picked ->
+                onStartEpochDayChange(picked)
+                showStartPicker = false
+            },
+            onDismiss = { showStartPicker = false }
+        )
+    }
+    if (showEndPicker) {
+        UniDeckDatePickerDialog(
+            initialEpochDay = endEpochDay ?: startEpochDay ?: LocalDate.now().plusMonths(4).toEpochDay(),
+            onConfirm = { picked ->
+                onEndEpochDayChange(picked)
+                showEndPicker = false
+            },
+            onDismiss = { showEndPicker = false }
+        )
+    }
+
+    StageHeader(
+        title = "First Semester & Class",
+        subtitle = "${species.label} is ready—set your target (75% default) and log your first class."
+    )
+
+    // Semester & Optional Dates + 75% Default Target Card
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedTextField(
+                value = semesterName,
+                onValueChange = { if (it.length <= 28) onSemesterNameChange(it) },
+                label = { Text("Semester Name") },
+                placeholder = { Text("Sem 1") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_semester_name_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
                     Text(
-                        text = "One-tap Attendance Pills",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        text = "Attendance Target",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = cs.onSurface
                     )
                     Text(
-                        text = "Try tapping Can, Abs, or Pre — cancelled classes don't affect your percentage.",
+                        text = "Default 75%",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (minAttendance > 50) {
+                                haptics.tick()
+                                onMinAttendanceChange((minAttendance - 5).coerceAtLeast(50))
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease target")
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = cs.primaryContainer
+                    ) {
+                        Text(
+                            text = "$minAttendance%",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = cs.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (minAttendance < 95) {
+                                haptics.tick()
+                                onMinAttendanceChange((minAttendance + 5).coerceAtMost(95))
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Increase target")
+                    }
+                }
             }
+
+            Text(
+                text = "Semester Dates (Optional)",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurfaceVariant
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val canWeight by animateFloatAsState(
-                    targetValue = if (sampleStatus == AttendanceStatus.CANCELLED) 1.12f else 0.94f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "demoPillWeight_Can"
-                )
-                val absWeight by animateFloatAsState(
-                    targetValue = if (sampleStatus == AttendanceStatus.ABSENT) 1.12f else 0.94f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "demoPillWeight_Abs"
-                )
-                val preWeight by animateFloatAsState(
-                    targetValue = if (sampleStatus == AttendanceStatus.PRESENT) 1.12f else 0.94f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "demoPillWeight_Pre"
-                )
-
-                val ext = LocalUniDeckColors.current
-                val (canBg, canFg) = ext.attendanceActiveColors(AttendanceStatus.CANCELLED)
-                val (absBg, absFg) = ext.attendanceActiveColors(AttendanceStatus.ABSENT)
-                val (preBg, preFg) = ext.attendanceActiveColors(AttendanceStatus.PRESENT)
-
-                QuickDemoPill(
-                    label = "Can",
-                    selected = sampleStatus == AttendanceStatus.CANCELLED,
-                    selectedBg = canBg,
-                    selectedFg = canFg,
+                OutlinedButton(
                     onClick = {
-                        haptics.forAttendanceStatus(AttendanceStatus.CANCELLED)
-                        sampleStatus = AttendanceStatus.CANCELLED
+                        haptics.tick()
+                        showStartPicker = true
                     },
-                    modifier = Modifier
-                        .weight(canWeight.coerceAtLeast(0.6f))
-                        .testTag("onboarding_demo_can")
-                )
-                QuickDemoPill(
-                    label = "Abs",
-                    selected = sampleStatus == AttendanceStatus.ABSENT,
-                    selectedBg = absBg,
-                    selectedFg = absFg,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = startEpochDay?.let { LocalDate.ofEpochDay(it).format(OnboardingDateFormatter) } ?: "Start (Optional)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                OutlinedButton(
                     onClick = {
-                        haptics.forAttendanceStatus(AttendanceStatus.ABSENT)
-                        sampleStatus = AttendanceStatus.ABSENT
+                        haptics.tick()
+                        showEndPicker = true
                     },
-                    modifier = Modifier
-                        .weight(absWeight.coerceAtLeast(0.6f))
-                        .testTag("onboarding_demo_abs")
-                )
-                QuickDemoPill(
-                    label = "Pre",
-                    selected = sampleStatus == AttendanceStatus.PRESENT,
-                    selectedBg = preBg,
-                    selectedFg = preFg,
-                    onClick = {
-                        haptics.forAttendanceStatus(AttendanceStatus.PRESENT)
-                        sampleStatus = AttendanceStatus.PRESENT
-                    },
-                    modifier = Modifier
-                        .weight(preWeight.coerceAtLeast(0.6f))
-                        .testTag("onboarding_demo_pre")
-                )
-            }
-        }
-    }
-
-    QuickControlSummaryRow(
-        icon = Icons.Rounded.DoneAll,
-        title = "All Pre & Named Holidays",
-        description = "Mark an entire day present in one tap, or label campus holidays so they never count against you."
-    )
-
-    QuickControlSummaryRow(
-        icon = Icons.Rounded.StickyNote2,
-        title = "Class Notes",
-        description = "Attach quick lecture topics, room updates, or assignment reminders directly to any scheduled class."
-    )
-
-    QuickControlSummaryRow(
-        icon = Icons.Rounded.TrendingUp,
-        title = "SGPA / CGPA Calculator",
-        description = "Track weighted marks, simulate What-If target grades, and view cumulative CGPA across semesters."
-    )
-}
-
-@Composable
-private fun QuickDemoPill(
-    label: String,
-    selected: Boolean,
-    selectedBg: Color,
-    selectedFg: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val cs = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val bg = if (selected) selectedBg else cs.surfaceContainerHigh
-    val fg = if (selected) selectedFg else cs.onSurfaceVariant
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "demoPillScale_$label"
-    )
-    val cornerRadius by animateDpAsState(
-        targetValue = when {
-            isPressed -> 18.dp
-            selected -> 24.dp
-            else -> 14.dp
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "demoPillCorner_$label"
-    )
-    val pillShape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
-
-    Surface(
-        shape = pillShape,
-        color = bg,
-        border = if (selected) {
-            BorderStroke(1.5.dp, selectedFg.copy(alpha = 0.45f))
-        } else {
-            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f))
-        },
-        shadowElevation = if (selected) 2.dp else 0.dp,
-        modifier = modifier
-            .height(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(pillShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick
-            )
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = fg
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickControlSummaryRow(
-    icon: ImageVector,
-    title: String,
-    description: String
-) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = cs.primaryContainer,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = endEpochDay?.let { LocalDate.ofEpochDay(it).format(OnboardingDateFormatter) } ?: "End (Optional)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
+
+            if (startEpochDay != null || endEpochDay != null) {
+                TextButton(
+                    onClick = {
+                        haptics.tick()
+                        onStartEpochDayChange(null)
+                        onEndEpochDayChange(null)
+                    },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Clear dates")
+                }
+            }
+        }
+    }
+
+    // Add First Class & Initial Can / Abs / Pre Attendance Card
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    text = "Add First Class (Optional)",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+            }
+
+            OutlinedTextField(
+                value = courseName,
+                onValueChange = { if (it.length <= 48) onCourseNameChange(it) },
+                label = { Text("Course Name") },
+                placeholder = { Text("e.g., Data Structures") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_course_name_input")
+            )
+
+            OutlinedTextField(
+                value = courseCode,
+                onValueChange = { if (it.length <= 16) onCourseCodeChange(it) },
+                label = { Text("Course Code (Optional)") },
+                placeholder = { Text("e.g., CS 204") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_course_code_input")
+            )
+
+            if (courseName.isNotBlank()) {
                 Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
+                    text = "Log Today's First Attendance",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AttendancePillOrder.forEach { (statusKey, label) ->
+                        val isSelected = initialStatus == statusKey
+                        val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
+                        Surface(
+                            shape = RoundedCornerShape(if (isSelected) 18.dp else 14.dp),
+                            color = if (isSelected) activeBg else cs.surfaceContainerHigh,
+                            border = if (!isSelected) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)) else null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(if (isSelected) 18.dp else 14.dp))
+                                .clickable {
+                                    haptics.forAttendanceStatus(statusKey)
+                                    onInitialStatusChange(if (isSelected) null else statusKey)
+                                }
+                                .testTag("onboarding_first_status_${label.lowercase()}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                    ),
+                                    color = if (isSelected) activeFg else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

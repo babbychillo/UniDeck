@@ -198,6 +198,7 @@ fun UniDeckApp(
     val isBackingUpNow by viewModel.isBackingUpNow.collectAsStateWithLifecycle()
     val pendingBackupImport by viewModel.pendingBackupImport.collectAsStateWithLifecycle()
     val isImportingBackup by viewModel.isImportingBackup.collectAsStateWithLifecycle()
+    val detectedOnboardingBackupUri by viewModel.detectedOnboardingBackupUri.collectAsStateWithLifecycle()
     val isSwitchingSemester by viewModel.isSwitchingSemester.collectAsStateWithLifecycle()
     val isSharingSemester by viewModel.isSharingSemester.collectAsStateWithLifecycle()
     val appHaptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
@@ -565,21 +566,43 @@ fun UniDeckApp(
                     }
                 }
                 1 -> {
+                    LaunchedEffect(Unit) {
+                        viewModel.refreshDetectedOnboardingBackup()
+                    }
                     // Completely decoupled from main NavHost/tabs: zero recomposition or memory overhead once dismissed
                     OnboardingScreen(
                         preferences = preferences,
                         initialSemester = activeSemester,
                         isReplay = isReplayingTutorial,
-                        onSaveProfile = { name, month, day ->
-                            viewModel.saveUserProfile(name, month, day, showConfirmation = false)
+                        detectedBackupUri = detectedOnboardingBackupUri,
+                        onRestoreDetectedBackup = { uri ->
+                            viewModel.importBackup(uri)
                         },
-                        onConfigureInitialSemester = viewModel::configureInitialSemester,
+                        onSaveUserName = { name ->
+                            viewModel.saveUserProfile(name, null, null, showConfirmation = false)
+                        },
+                        onSelectCompanion = viewModel::setSelectedCompanion,
+                        onSetCompanionEnabled = viewModel::setCompanionEnabled,
+                        onSetThemeMode = viewModel::setThemeMode,
+                        onSetAccentKey = viewModel::setAccentKey,
+                        onSetDynamicMonet = viewModel::setDynamicMonet,
+                        onSetFontFamily = viewModel::setFontFamily,
                         onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
+                        onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled,
                         onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
-                        onImportBackup = {
-                            importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
+                        onCompleteSetup = { semName, startEpoch, endEpoch, minAtt, courseName, courseCode, initialStatus ->
+                            viewModel.completeOnboardingSetup(
+                                semesterName = semName,
+                                startEpochDay = startEpoch,
+                                endEpochDay = endEpoch,
+                                minAttendancePercent = minAtt,
+                                courseName = courseName,
+                                courseCode = courseCode,
+                                initialStatus = initialStatus
+                            )
+                            isReplayingTutorial = false
                         },
-                        onFinish = {
+                        onFinishReplay = {
                             isReplayingTutorial = false
                             if (!preferences.hasCompletedOnboarding) {
                                 viewModel.completeOnboarding()
