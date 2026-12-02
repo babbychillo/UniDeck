@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -593,30 +594,25 @@ fun UniDeckApp(
                         enterTransition = {
                             slideInHorizontally(
                                 initialOffsetX = { fullWidth -> fullWidth / 3 },
-                                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing))
+                                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing))
                         },
                         exitTransition = {
-                            slideOutHorizontally(
-                                targetOffsetX = { fullWidth -> -fullWidth / 6 },
-                                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(durationMillis = 120, easing = LinearEasing))
+                            fadeOut(animationSpec = tween(durationMillis = 100, easing = LinearEasing))
                         },
                         popEnterTransition = {
-                            slideInHorizontally(
-                                initialOffsetX = { fullWidth -> -fullWidth / 6 },
-                                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing))
+                            fadeIn(animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing))
                         },
                         popExitTransition = {
                             slideOutHorizontally(
-                                targetOffsetX = { fullWidth -> fullWidth / 3 },
-                                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(durationMillis = 110, easing = LinearEasing))
+                                targetOffsetX = { fullWidth -> fullWidth / 2 },
+                                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = LinearEasing))
                         }
                     ) {
             composable<HomeRoute> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
+                val topBarScope = rememberCoroutineScope()
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideScreen = maxWidth >= 600.dp
 
@@ -706,13 +702,13 @@ fun UniDeckApp(
                                     LaunchedEffect(gradesTapCount) {
                                         if (gradesTapCount == 0) return@LaunchedEffect
                                         gradesHopActive = true
-                                        delay(120L)
+                                        delay(130L)
                                         gradesHopActive = false
                                     }
                                     val gradesSpringSpec = remember {
                                         spring<Float>(
                                             dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium
+                                            stiffness = Spring.StiffnessHigh
                                         )
                                     }
                                     val gradesLiftFraction by animateFloatAsState(
@@ -721,12 +717,12 @@ fun UniDeckApp(
                                         label = "gradesHopLift"
                                     )
                                     val gradesTilt by animateFloatAsState(
-                                        targetValue = if (gradesHopActive) -10f else 0f,
+                                        targetValue = if (gradesHopActive) -14f else 0f,
                                         animationSpec = gradesSpringSpec,
                                         label = "gradesHopTilt"
                                     )
                                     val gradesScale by animateFloatAsState(
-                                        targetValue = if (gradesHopActive) 1.14f else 1f,
+                                        targetValue = if (gradesHopActive) 1.20f else 1f,
                                         animationSpec = gradesSpringSpec,
                                         label = "gradesHopScale"
                                     )
@@ -735,8 +731,11 @@ fun UniDeckApp(
                                         onClick = {
                                             haptics.tick()
                                             gradesTapCount += 1
-                                            navController.navigate(GradesRoute) {
-                                                launchSingleTop = true
+                                            topBarScope.launch {
+                                                delay(40L)
+                                                navController.navigate(GradesRoute) {
+                                                    launchSingleTop = true
+                                                }
                                             }
                                         },
                                         modifier = Modifier.testTag("top_bar_grades_button")
@@ -745,7 +744,7 @@ fun UniDeckApp(
                                             imageVector = Icons.Filled.School,
                                             contentDescription = "Grades & SGPA",
                                             modifier = Modifier.graphicsLayer {
-                                                translationY = gradesLiftFraction * (-6.dp.toPx())
+                                                translationY = gradesLiftFraction * (-8.dp.toPx())
                                                 rotationZ = gradesTilt
                                                 scaleX = gradesScale
                                                 scaleY = gradesScale
@@ -757,16 +756,16 @@ fun UniDeckApp(
                                     var settingsScaleTarget by remember { mutableFloatStateOf(1f) }
                                     LaunchedEffect(settingsTapCount) {
                                         if (settingsTapCount == 0) return@LaunchedEffect
-                                        settingsScaleTarget = 0.88f
-                                        delay(50L)
-                                        settingsScaleTarget = 1.05f
-                                        delay(75L)
+                                        settingsScaleTarget = 0.85f
+                                        delay(45L)
+                                        settingsScaleTarget = 1.12f
+                                        delay(70L)
                                         settingsScaleTarget = 1.0f
                                     }
                                     val settingsRotation by animateFloatAsState(
-                                        targetValue = settingsTapCount * 90f,
+                                        targetValue = settingsTapCount * 120f,
                                         animationSpec = tween(
-                                            durationMillis = 180,
+                                            durationMillis = 160,
                                             easing = FastOutSlowInEasing
                                         ),
                                         label = "settingsGearRotation"
@@ -774,7 +773,7 @@ fun UniDeckApp(
                                     val settingsScale by animateFloatAsState(
                                         targetValue = settingsScaleTarget,
                                         animationSpec = tween(
-                                            durationMillis = 70,
+                                            durationMillis = 55,
                                             easing = FastOutSlowInEasing
                                         ),
                                         label = "settingsGearScale"
@@ -784,8 +783,11 @@ fun UniDeckApp(
                                         onClick = {
                                             haptics.tick()
                                             settingsTapCount += 1
-                                            navController.navigate(SettingsRoute) {
-                                                launchSingleTop = true
+                                            topBarScope.launch {
+                                                delay(40L)
+                                                navController.navigate(SettingsRoute) {
+                                                    launchSingleTop = true
+                                                }
                                             }
                                         },
                                         modifier = Modifier.testTag("top_bar_settings_button")
@@ -1227,10 +1229,12 @@ private fun PredictiveBackSurface(
                 swipeEdge = event.swipeEdge
                 backProgress.snapTo(event.progress.coerceIn(0f, 1f))
             }
-            backProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing)
-            )
+            if (backProgress.value > 0.05f) {
+                backProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 35, easing = FastOutSlowInEasing)
+                )
+            }
             onBack()
         } catch (e: CancellationException) {
             backProgress.animateTo(

@@ -99,6 +99,7 @@ import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.system.AppIconOption
+import com.unideck.app.ui.components.AnimalCompanionSpecies
 import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
@@ -642,52 +643,46 @@ fun AppearanceScreen(
                             FlatSettingsSwitchRow(
                                 icon = Icons.Filled.Pets,
                                 title = "Animal Companion",
-                                subtitle = "Show an animated companion on empty schedule days",
+                                subtitle = "Warm moral-support buddy on free days, holidays & breaks",
                                 checked = preferences.companionEnabled,
                                 onCheckedChange = onSetCompanionEnabled,
                                 switchTestTag = "companion_enabled_switch"
                             )
                             AnimatedVisibility(visible = preferences.companionEnabled) {
-                                val companions = listOf(
-                                    "fox" to "Fox",
-                                    "owl" to "Owl",
-                                    "cat" to "Cat",
-                                    "bear" to "Bear",
-                                    "penguin" to "Penguin"
-                                )
+                                val companions = AnimalCompanionSpecies.entries
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    companions.forEach { (species, label) ->
-                                        val isSelected = preferences.selectedCompanion == species
+                                    companions.forEach { companion ->
+                                        val isSelected = preferences.selectedCompanion == companion.key
                                         val cs = MaterialTheme.colorScheme
                                         val tileBg by animateColorAsState(
                                             targetValue = if (isSelected) {
-                                                cs.primaryContainer
+                                                cs.primaryContainer.copy(alpha = 0.42f)
                                             } else {
-                                                cs.surfaceContainerHighest
+                                                cs.surfaceContainerHighest.copy(alpha = 0.72f)
                                             },
                                             animationSpec = tween(durationMillis = 160),
-                                            label = "companionTileBg_$species"
+                                            label = "companionTileBg_${companion.key}"
                                         )
                                         val tileBorder by animateColorAsState(
                                             targetValue = if (isSelected) {
                                                 cs.primary
                                             } else {
-                                                cs.outlineVariant.copy(alpha = 0.55f)
+                                                cs.outlineVariant.copy(alpha = 0.50f)
                                             },
                                             animationSpec = tween(durationMillis = 160),
-                                            label = "companionTileBorder_$species"
+                                            label = "companionTileBorder_${companion.key}"
                                         )
                                         val tileBorderWidth by animateDpAsState(
                                             targetValue = if (isSelected) 2.dp else 1.dp,
                                             animationSpec = tween(durationMillis = 160),
-                                            label = "companionTileBorderWidth_$species"
+                                            label = "companionTileBorderWidth_${companion.key}"
                                         )
-                                        val tileShape = RoundedCornerShape(16.dp)
+                                        val tileShape = RoundedCornerShape(18.dp)
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             modifier = Modifier
@@ -695,14 +690,14 @@ fun AppearanceScreen(
                                                 .clip(tileShape)
                                                 .clickable {
                                                     haptics.tick()
-                                                    onSetSelectedCompanion(species)
+                                                    onSetSelectedCompanion(companion.key)
                                                 }
                                                 .padding(vertical = 4.dp, horizontal = 2.dp)
-                                                .testTag("companion_tile_$species")
+                                                .testTag("companion_tile_${companion.key}")
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .widthIn(max = 64.dp)
+                                                    .widthIn(max = 80.dp)
                                                     .fillMaxWidth()
                                                     .aspectRatio(1f)
                                                     .clip(tileShape)
@@ -716,14 +711,15 @@ fun AppearanceScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 AnimalCompanionView(
-                                                    species = species,
+                                                    species = companion.key,
                                                     modifier = Modifier.fillMaxSize(),
-                                                    interactive = false
+                                                    interactive = false,
+                                                    showBackdrop = true
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(5.dp))
+                                            Spacer(modifier = Modifier.height(6.dp))
                                             Text(
-                                                text = label,
+                                                text = companion.label,
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                                 ),

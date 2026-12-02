@@ -8,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,37 +25,33 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Material 3 Expressive empty state for days with no scheduled classes
- * or dates outside the active semester window. Sits directly on the screen
- * background without an outer card container. When [companionEnabled] is true,
- * displays the user's selected [AnimalCompanionView] with tap-to-cycle insights.
+ * Centered Material 3 Expressive empty state for days with no scheduled classes,
+ * holidays, or dates outside/after the active semester window.
+ * Strictly dedicated to warm moral support and companionship — zero utility buttons
+ * or attendance-target calculators.
  */
 @Composable
 fun NoClassesEmptyState(
     titleText: String,
     subtitleText: String,
     isOutsideSemester: Boolean = false,
-    companionEnabled: Boolean = false,
-    selectedCompanion: String = "fox",
-    insightLines: List<String> = emptyList(),
+    companionEnabled: Boolean = true,
+    selectedCompanion: String = AnimalCompanionSpecies.RABBIT.key,
+    supportLines: List<String> = emptyList(),
     hapticsEnabled: Boolean = true,
-    actionLabel: String? = null,
-    actionIcon: ImageVector? = null,
-    onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -67,16 +61,58 @@ fun NoClassesEmptyState(
         UniDeckHaptics(view, enabled = hapticsEnabled && globalHapticsEnabled)
     }
 
-    var insightIndex by remember(insightLines) { mutableIntStateOf(0) }
-    val cycleInsight = remember(insightLines, haptics) {
+    val species = remember(selectedCompanion) { AnimalCompanionSpecies.fromKey(selectedCompanion) }
+    var lineIndex by remember(supportLines, selectedCompanion) { mutableIntStateOf(0) }
+    var activeMood by remember(selectedCompanion) { mutableStateOf(CompanionMood.IDLE) }
+
+    val cycleSupportLine = remember(supportLines) {
         {
-            if (insightLines.isNotEmpty()) {
-                insightIndex = (insightIndex + 1) % insightLines.size
+            if (supportLines.isNotEmpty()) {
+                lineIndex = (lineIndex + 1) % supportLines.size
             }
         }
     }
 
-    val icon = if (isOutsideSemester) {
+    val liveReactionLine = remember(activeMood, species) {
+        when (activeMood) {
+            CompanionMood.IDLE -> null
+            CompanionMood.HAPPY -> when (species) {
+                AnimalCompanionSpecies.RABBIT -> "Hop-hop! Glad you stopped by!"
+                AnimalCompanionSpecies.BEE -> "Bzzz! Sending sweet energy your way!"
+                AnimalCompanionSpecies.PENGUIN -> "Happy waddle! You're doing great!"
+                AnimalCompanionSpecies.CAT -> "Mrrrow~ cozy vibes only today!"
+            }
+            CompanionMood.PETTED -> when (species) {
+                AnimalCompanionSpecies.RABBIT -> "Hehe, gentle ear rubs are the best!"
+                AnimalCompanionSpecies.BEE -> "Bzzz~ pure honey bliss!"
+                AnimalCompanionSpecies.PENGUIN -> "Warm flipper flaps! Thank you!"
+                AnimalCompanionSpecies.CAT -> "Purrrr~ right behind the ears!"
+            }
+            CompanionMood.ANGRY -> when (species) {
+                AnimalCompanionSpecies.RABBIT -> "Hmph! Careful, you'll drop my carrot!"
+                AnimalCompanionSpecies.BEE -> "Hey! Easy on the buzz-pokes!"
+                AnimalCompanionSpecies.PENGUIN -> "Brrr! Too many pokes, human!"
+                AnimalCompanionSpecies.CAT -> "Hiss! Personal space, please!"
+            }
+            CompanionMood.PEEKING -> when (species) {
+                AnimalCompanionSpecies.RABBIT -> "Peeking back... truce? Tap to coax me!"
+                AnimalCompanionSpecies.BEE -> "Still buzzing over here... gentle pats?"
+                AnimalCompanionSpecies.PENGUIN -> "Peeking from the ice... all good now?"
+                AnimalCompanionSpecies.CAT -> "Staring from the corner... pet me nicely!"
+            }
+            CompanionMood.DRAGGING -> when (species) {
+                AnimalCompanionSpecies.RABBIT -> "Whoa—bunny lift-off!"
+                AnimalCompanionSpecies.BEE -> "Wheee! Flying without my wings!"
+                AnimalCompanionSpecies.PENGUIN -> "Ack! Penguins aren't meant to fly!"
+                AnimalCompanionSpecies.CAT -> "Hey! Put all four paws back down!"
+            }
+        }
+    }
+
+    val activePillText = liveReactionLine
+        ?: supportLines.getOrNull(lineIndex.coerceIn(0, (supportLines.lastIndex).coerceAtLeast(0)))
+
+    val fallbackIcon = if (isOutsideSemester) {
         Icons.Rounded.CalendarToday
     } else {
         Icons.Rounded.EventAvailable
@@ -85,8 +121,8 @@ fun NoClassesEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 280.dp)
-            .padding(horizontal = 20.dp, vertical = 28.dp)
+            .defaultMinSize(minHeight = 290.dp)
+            .padding(horizontal = 24.dp, vertical = 28.dp)
             .testTag("empty_schedule_state"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -98,9 +134,12 @@ fun NoClassesEmptyState(
             if (companionEnabled) {
                 AnimalCompanionView(
                     species = selectedCompanion,
-                    modifier = Modifier.size(132.dp),
+                    modifier = Modifier.size(136.dp),
+                    interactive = true,
+                    showBackdrop = true,
                     hapticsEnabled = hapticsEnabled,
-                    onTap = cycleInsight
+                    onTap = cycleSupportLine,
+                    onMoodChange = { activeMood = it }
                 )
             } else {
                 Surface(
@@ -110,7 +149,7 @@ fun NoClassesEmptyState(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = icon,
+                            imageVector = fallbackIcon,
                             contentDescription = titleText,
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(30.dp)
@@ -120,14 +159,14 @@ fun NoClassesEmptyState(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = titleText,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = cs.onSurface,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = subtitleText,
             style = MaterialTheme.typography.bodyMedium,
@@ -135,82 +174,39 @@ fun NoClassesEmptyState(
             textAlign = TextAlign.Center
         )
 
-        val hasInsight = insightLines.isNotEmpty()
-        val hasAction = !actionLabel.isNullOrBlank() && onActionClick != null
-        if (hasInsight || hasAction) {
+        if (!activePillText.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(16.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Surface(
+                shape = CircleShape,
+                color = when (activeMood) {
+                    CompanionMood.ANGRY, CompanionMood.PEEKING -> cs.errorContainer.copy(alpha = 0.85f)
+                    CompanionMood.PETTED, CompanionMood.HAPPY -> cs.primaryContainer.copy(alpha = 0.88f)
+                    else -> cs.secondaryContainer.copy(alpha = 0.78f)
+                },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.tick()
+                        cycleSupportLine()
+                    }
+                    .testTag("empty_state_insight_pill")
             ) {
-                if (hasInsight) {
-                    val activeInsight = insightLines[insightIndex.coerceIn(0, insightLines.lastIndex)]
-                    Surface(
-                        shape = CircleShape,
-                        color = cs.secondaryContainer.copy(alpha = 0.78f),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                haptics.tick()
-                                cycleInsight()
-                            }
-                            .testTag("empty_state_insight_pill")
-                    ) {
-                        AnimatedContent(
-                            targetState = activeInsight,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "empty_state_insight"
-                        ) { text ->
-                            Text(
-                                text = text,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = cs.onSecondaryContainer,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (hasAction) {
-                    Surface(
-                        shape = CircleShape,
-                        color = cs.primaryContainer,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                haptics.tick()
-                                onActionClick?.invoke()
-                            }
-                            .testTag("empty_state_action_chip")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (actionIcon != null) {
-                                Icon(
-                                    imageVector = actionIcon,
-                                    contentDescription = null,
-                                    tint = cs.onPrimaryContainer,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Text(
-                                text = actionLabel!!,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = cs.onPrimaryContainer,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                AnimatedContent(
+                    targetState = activePillText,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "empty_state_moral_support"
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = when (activeMood) {
+                            CompanionMood.ANGRY, CompanionMood.PEEKING -> cs.onErrorContainer
+                            CompanionMood.PETTED, CompanionMood.HAPPY -> cs.onPrimaryContainer
+                            else -> cs.onSecondaryContainer
+                        },
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                    )
                 }
             }
         }

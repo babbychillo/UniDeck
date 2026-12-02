@@ -356,39 +356,6 @@ fun AttendanceScreen(
     val emptyStats = remember(preferences.minAttendanceThreshold) {
         AcademicCalculator.computeAttendanceStats(emptyList(), preferences.minAttendanceThreshold)
     }
-    val emptyStateInsights = remember(
-        overallStats,
-        preferences.minAttendanceThreshold,
-        activeSemester,
-        isWithinSemester
-    ) {
-        buildList {
-            when {
-                overallStats.totalCounted == 0 -> {
-                    add("No classes logged yet • Target ${preferences.minAttendanceThreshold}%")
-                }
-                overallStats.safeBunks > 0 -> {
-                    val unit = if (overallStats.safeBunks == 1) "class" else "classes"
-                    add("Skip buffer: ${overallStats.safeBunks} $unit safe above ${preferences.minAttendanceThreshold}%")
-                }
-                overallStats.classesNeeded > 0 -> {
-                    val unit = if (overallStats.classesNeeded == 1) "class" else "classes"
-                    add("Need ${overallStats.classesNeeded} more $unit to reach ${preferences.minAttendanceThreshold}%")
-                }
-                else -> {
-                    add("Right on the ${preferences.minAttendanceThreshold}% attendance target")
-                }
-            }
-            if (overallStats.totalCounted > 0) {
-                val pct = String.format(java.util.Locale.getDefault(), "%.1f", overallStats.percentage)
-                add("Overall attendance: $pct% (${overallStats.present}/${overallStats.totalCounted})")
-            }
-            if (activeSemester != null) {
-                val statusSuffix = if (isWithinSemester) "active" else "outside window"
-                add("${activeSemester.name}: ${activeSemester.formatDateRange()} ($statusSuffix)")
-            }
-        }
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -693,77 +660,71 @@ fun AttendanceScreen(
                     }
 
                     if (timelineItems.isEmpty()) {
-                        val isViewingOtherDate = selectedDate != today
-                        val canAddExtraClassToday = !isViewingOtherDate &&
-                            !isReadOnly &&
-                            isWithinSemester &&
-                            selectedDayExam == null &&
-                            selectedHoliday == null &&
-                            courses.isNotEmpty()
-                        val emptyActionLabel: String? = when {
-                            isViewingOtherDate -> "Jump to Today"
-                            canAddExtraClassToday -> "Add Extra Class"
-                            courses.isNotEmpty() -> "View Courses"
-                            !isReadOnly -> "Add Course"
-                            else -> null
-                        }
-                        val emptyActionIcon = when {
-                            isViewingOtherDate -> Icons.Filled.Today
-                            canAddExtraClassToday -> Icons.Filled.Add
-                            courses.isNotEmpty() -> Icons.Filled.School
-                            !isReadOnly -> Icons.Filled.Add
-                            else -> null
-                        }
-                        val emptyActionClick: (() -> Unit)? = when {
-                            isViewingOtherDate -> onJumpToToday
-                            canAddExtraClassToday -> ({ showExtraClassSheet = true })
-                            courses.isNotEmpty() -> ({ onSelectSubTab(1) })
-                            !isReadOnly -> onOpenAddCourse
-                            else -> null
-                        }
-
                         val emptyKey: String
                         val emptyTitle: String
                         val emptySubtitle: String
+                        val emptySupportLines: List<String>
                         val emptyOutsideSemester: Boolean
                         val emptyModifier: Modifier
                         when {
                             selectedDayExam != null -> {
                                 emptyKey = "exam_day_empty_${selectedDayExam.id}"
-                                emptyTitle = "${selectedDayExam.label.ifBlank { "Exam Day" }} • No regular classes"
-                                emptySubtitle = "Regular classes are paused for scheduled exams"
+                                emptyTitle = selectedDayExam.label.ifBlank { "Exam Day" }
+                                emptySubtitle = "Regular classes are paused — breathe easy, you've got this!"
+                                emptySupportLines = listOf(
+                                    "You've prepared for this — trust yourself!",
+                                    "Stay hydrated and take it one question at a time.",
+                                    "Rooting for you all the way today!"
+                                )
                                 emptyOutsideSemester = false
                                 emptyModifier = Modifier
                             }
                             selectedHoliday != null -> {
+                                val holidayTitle = selectedHoliday.name.ifBlank { "Holiday" }
                                 emptyKey = "holiday_empty_${selectedHoliday.id}"
-                                emptyTitle = "${selectedHoliday.name.ifBlank { "Holiday" }} • No classes"
-                                emptySubtitle = "Enjoy your holiday or check your courses"
+                                emptyTitle = holidayTitle
+                                emptySubtitle = "Happy Holiday! Enjoy your break."
+                                emptySupportLines = listOf(
+                                    "Unplug, unwind, and soak up the holiday!",
+                                    "Zero lectures today — enjoy every minute.",
+                                    "Tap or pet me anytime you need a smile!"
+                                )
                                 emptyOutsideSemester = false
                                 emptyModifier = Modifier
                             }
-                            isWithinSemester -> {
+                            !isWithinSemester || isReadOnly -> {
+                                emptyKey = "outside_semester_empty"
+                                emptyTitle = if (isReadOnly) "Semester complete" else "Semester break"
+                                emptySubtitle = if (activeSemester != null) {
+                                    "You earned this breather — rest up and recharge!"
+                                } else {
+                                    "Peaceful day ahead — enjoy the calm!"
+                                }
+                                emptySupportLines = listOf(
+                                    "Proud of how far you've come — enjoy the break!",
+                                    "Good rest is part of great progress.",
+                                    "Tap, pet, or drag me around while you relax!"
+                                )
+                                emptyOutsideSemester = true
+                                emptyModifier = Modifier.testTag("outside_semester_banner")
+                            }
+                            else -> {
                                 emptyKey = "no_classes_today"
                                 emptyTitle = if (selectedDate == today) {
                                     "No classes today"
                                 } else {
                                     "No classes on ${selectedDate.format(DAY_LABEL_FORMATTER)}"
                                 }
-                                emptySubtitle = "Enjoy your free day or adjust your weekly timetable"
-                                emptyOutsideSemester = false
-                                emptyModifier = Modifier
-                            }
-                            activeSemester != null -> {
-                                emptyKey = "outside_semester_empty"
-                                emptyTitle = "Outside semester dates"
-                                emptySubtitle = "${activeSemester.formatDateRange()} • No scheduled classes"
-                                emptyOutsideSemester = true
-                                emptyModifier = Modifier.testTag("outside_semester_banner")
-                            }
-                            else -> {
-                                emptyKey = "no_active_semester_empty"
-                                emptyTitle = "No scheduled classes"
-                                emptySubtitle = "Add courses or set up a semester to see your schedule"
+                                emptySubtitle = if (selectedDate == today) {
+                                    "No classes today — rest up and recharge!"
+                                } else {
+                                    "A wide-open day — take it easy and recharge!"
+                                }
+                                emptySupportLines = listOf(
+                                    "No rush today — grab a cozy drink and breathe.",
+                                    "Free days are made for recharging your battery.",
+                                    "Pet me for good vibes or tap for encouragement!"
+                                )
                                 emptyOutsideSemester = false
                                 emptyModifier = Modifier
                             }
@@ -782,11 +743,8 @@ fun AttendanceScreen(
                                     isOutsideSemester = emptyOutsideSemester,
                                     companionEnabled = preferences.companionEnabled,
                                     selectedCompanion = preferences.selectedCompanion,
-                                    insightLines = emptyStateInsights,
+                                    supportLines = emptySupportLines,
                                     hapticsEnabled = preferences.hapticsEnabled,
-                                    actionLabel = emptyActionLabel,
-                                    actionIcon = emptyActionIcon,
-                                    onActionClick = emptyActionClick,
                                     modifier = emptyModifier
                                 )
                             }

@@ -112,7 +112,7 @@ data class UserPreferences(
     val birthDay: Int? = null,
     val lastCelebratedSemesterId: Long? = null,
     val companionEnabled: Boolean = true,
-    val selectedCompanion: String = "fox"
+    val selectedCompanion: String = "rabbit"
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -427,10 +427,10 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     private companion object {
-        val VALID_COMPANION_SPECIES = setOf("fox", "owl", "cat", "bear", "penguin")
+        val VALID_COMPANION_SPECIES = setOf("rabbit", "bee", "penguin", "cat")
 
         fun normalizeCompanionSpecies(species: String?): String =
-            species?.trim()?.lowercase()?.takeIf { it in VALID_COMPANION_SPECIES } ?: "fox"
+            species?.trim()?.lowercase()?.takeIf { it in VALID_COMPANION_SPECIES } ?: "rabbit"
     }
 
     suspend fun setLastCelebratedSemesterId(semesterId: Long?) {
