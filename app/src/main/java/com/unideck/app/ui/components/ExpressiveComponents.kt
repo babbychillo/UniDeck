@@ -106,6 +106,7 @@ import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import com.unideck.app.ui.theme.UniDeckExtendedColors
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
