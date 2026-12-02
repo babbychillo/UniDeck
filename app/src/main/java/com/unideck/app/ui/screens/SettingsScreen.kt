@@ -15,16 +15,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,21 +44,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import java.text.DateFormat
+import java.util.Date
 
 private data class SettingsHubItem(
     val key: String,
     val icon: ImageVector,
     val title: String,
     val subtitle: String,
+    val statusText: String,
+    val highlightStatus: Boolean = false,
     val testTag: String,
     val onClick: () -> Unit
 )
 
 @Composable
 fun SettingsScreen(
-    @Suppress("UNUSED_PARAMETER") preferences: UserPreferences,
+    preferences: UserPreferences,
     onBack: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenAcademic: () -> Unit,
@@ -66,12 +74,36 @@ fun SettingsScreen(
 ) {
     val haptics = rememberUniDeckHaptics()
 
-    val hubItems = listOf(
+    val themeSummary = when (preferences.themeMode) {
+        ThemeMode.DARK -> "Dark"
+        ThemeMode.LIGHT -> "Light"
+        ThemeMode.SYSTEM -> "Auto"
+    } + if (preferences.dynamicMonetEnabled) " · Dynamic" else ""
+
+    val academicSummary = buildString {
+        append("${preferences.minAttendanceThreshold}% target")
+        if (preferences.completedSemesterIds.isNotEmpty()) {
+            append(" · ${preferences.completedSemesterIds.size} done")
+        }
+    }
+
+    val clockLabel = if (preferences.use24HourFormat) "24h" else "12h"
+    val reminderStatus = if (preferences.reminderLeadMinutes > 0) {
+        "${preferences.reminderLeadMinutes}m · $clockLabel"
+    } else {
+        "Off · $clockLabel"
+    }
+
+    val backupStatus = if (preferences.autoBackupEnabled) "Auto-save on" else "Manual"
+
+    val personalizationItems = listOf(
         SettingsHubItem(
             key = "settings_row_appearance",
             icon = Icons.Filled.Palette,
             title = "Look & Feel",
             subtitle = "Theme colors, dark mode, font & app icon",
+            statusText = themeSummary,
+            highlightStatus = preferences.dynamicMonetEnabled,
             testTag = "settings_row_appearance",
             onClick = {
                 haptics.tick()
@@ -79,10 +111,28 @@ fun SettingsScreen(
             }
         ),
         SettingsHubItem(
+            key = "settings_row_replay_tutorial",
+            icon = Icons.Filled.AutoAwesome,
+            title = "Setup Wizard",
+            subtitle = "Revisit the 3-step quick setup",
+            statusText = if (preferences.hasCompletedOnboarding) "Completed" else "Ready",
+            highlightStatus = !preferences.hasCompletedOnboarding,
+            testTag = "settings_row_replay_tutorial",
+            onClick = {
+                haptics.tick()
+                onReplayTutorial()
+            }
+        )
+    )
+
+    val academicItems = listOf(
+        SettingsHubItem(
             key = "settings_row_academic",
             icon = Icons.Filled.School,
             title = "Academic & Semesters",
             subtitle = "Attendance target, semesters & profile",
+            statusText = academicSummary,
+            highlightStatus = true,
             testTag = "settings_row_academic",
             onClick = {
                 haptics.tick()
@@ -94,35 +144,57 @@ fun SettingsScreen(
             icon = Icons.Filled.NotificationsActive,
             title = "Reminders & Time",
             subtitle = "Class alerts, lead time & 24-hour clock",
+            statusText = reminderStatus,
+            highlightStatus = preferences.reminderLeadMinutes > 0,
             testTag = "settings_row_reminders",
             onClick = {
                 haptics.tick()
                 onOpenReminders()
             }
-        ),
+        )
+    )
+
+    val storageItems = listOf(
         SettingsHubItem(
             key = "settings_row_backup",
             icon = Icons.Filled.Backup,
             title = "Backup & Restore",
             subtitle = "Local .unideck backups & auto-save",
+            statusText = backupStatus,
+            highlightStatus = preferences.autoBackupEnabled,
             testTag = "settings_row_backup",
             onClick = {
                 haptics.tick()
                 onOpenBackup()
             }
-        ),
-        SettingsHubItem(
-            key = "settings_row_replay_tutorial",
-            icon = Icons.Filled.AutoAwesome,
-            title = "Setup Wizard",
-            subtitle = "Revisit the 3-step quick setup",
-            testTag = "settings_row_replay_tutorial",
-            onClick = {
-                haptics.tick()
-                onReplayTutorial()
-            }
         )
     )
+
+    val lastBackupFormatted = remember(preferences.lastAutoBackupTimestamp) {
+        preferences.lastAutoBackupTimestamp?.let { ts ->
+            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(ts))
+        }
+    }
+
+    val storageReadinessBody = when {
+        preferences.autoBackupEnabled && lastBackupFormatted != null -> {
+            val folderLabel = preferences.autoBackupFolderName?.takeIf { it.isNotBlank() }
+            if (folderLabel != null) {
+                "Auto-save active in $folderLabel · Last saved $lastBackupFormatted."
+            } else {
+                "Auto-save active on-device · Last saved $lastBackupFormatted."
+            }
+        }
+        preferences.autoBackupEnabled -> {
+            val folderLabel = preferences.autoBackupFolderName?.takeIf { it.isNotBlank() }
+            if (folderLabel != null) {
+                "Auto-save enabled in $folderLabel · .unideck snapshots stay local."
+            } else {
+                "Auto-save enabled · .unideck snapshots stay local on your device."
+            }
+        }
+        else -> "Timetables, attendance & grades stay offline on-device. Export a .unideck snapshot anytime."
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -152,13 +224,13 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "settings_display_header") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 20.dp),
+                        .padding(top = 4.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -177,30 +249,131 @@ fun SettingsScreen(
                 }
             }
 
-            itemsIndexed(
-                items = hubItems,
-                key = { _, item -> item.key }
-            ) { index, item ->
-                val topRadius = if (index == 0) 24.dp else 6.dp
-                val bottomRadius = if (index == hubItems.lastIndex) 24.dp else 6.dp
-                val shape = RoundedCornerShape(
-                    topStart = topRadius,
-                    topEnd = topRadius,
-                    bottomStart = bottomRadius,
-                    bottomEnd = bottomRadius
+            item(key = "settings_group_personalization") {
+                SettingsGroupCard(
+                    title = "Personalization",
+                    items = personalizationItems
                 )
+            }
+
+            item(key = "settings_group_academics") {
+                SettingsGroupCard(
+                    title = "Academics & Schedule",
+                    items = academicItems
+                )
+            }
+
+            item(key = "settings_group_storage") {
+                SettingsGroupCard(
+                    title = "Storage & Backups",
+                    items = storageItems
+                )
+            }
+
+            item(key = "settings_storage_readiness_card") {
                 Surface(
-                    shape = shape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(shape)
-                        .clickable(onClick = item.onClick)
-                        .testTag(item.testTag)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable {
+                            haptics.tick()
+                            onOpenBackup()
+                        }
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (preferences.autoBackupEnabled) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (preferences.autoBackupEnabled) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Offline .unideck Readiness",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SettingsStatusPill(
+                                    text = if (preferences.autoBackupEnabled) "Protected" else "On-device",
+                                    highlighted = preferences.autoBackupEnabled
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = storageReadinessBody,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    title: String,
+    items: List<SettingsHubItem>
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 10.dp, bottom = 8.dp)
+        )
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                items.forEachIndexed { index, item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = item.onClick)
+                            .testTag(item.testTag)
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -212,19 +385,30 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                SettingsStatusPill(
+                                    text = item.statusText,
+                                    highlighted = item.highlightStatus
+                                )
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = item.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -236,8 +420,42 @@ fun SettingsScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    if (index < items.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsStatusPill(
+    text: String,
+    highlighted: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        }
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = if (highlighted) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }

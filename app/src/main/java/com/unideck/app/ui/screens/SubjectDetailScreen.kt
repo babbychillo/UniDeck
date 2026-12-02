@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,10 +85,12 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.AttendanceActionRow
+import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.AttendanceTrendSparkline
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.UniformCardShape
+import com.unideck.app.ui.components.attendanceActiveColors
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
@@ -846,54 +849,30 @@ fun SubjectDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    InlineLogActionChip(
-                                        label = "Pre",
-                                        selected = normalizedStatus == AttendanceStatus.PRESENT,
-                                        fill = cs.surfaceContainerHigh,
-                                        content = cs.onSurfaceVariant,
-                                        selectedBg = cs.primaryContainer,
-                                        selectedFg = cs.onPrimaryContainer,
-                                        onClick = {
-                                            haptics.forAttendanceStatus(AttendanceStatus.PRESENT)
-                                            onUpdateLogStatus(log.id, AttendanceStatus.PRESENT)
-                                            expandedLogId = null
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("edit_log_present_${log.id}")
-                                    )
-                                    InlineLogActionChip(
-                                        label = "Abs",
-                                        selected = normalizedStatus == AttendanceStatus.ABSENT,
-                                        fill = cs.surfaceContainerHigh,
-                                        content = cs.onSurfaceVariant,
-                                        selectedBg = cs.errorContainer,
-                                        selectedFg = cs.onErrorContainer,
-                                        onClick = {
-                                            haptics.forAttendanceStatus(AttendanceStatus.ABSENT)
-                                            onUpdateLogStatus(log.id, AttendanceStatus.ABSENT)
-                                            expandedLogId = null
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("edit_log_absent_${log.id}")
-                                    )
-                                    InlineLogActionChip(
-                                        label = "Can",
-                                        selected = normalizedStatus == AttendanceStatus.CANCELLED,
-                                        fill = cs.surfaceContainerHigh,
-                                        content = cs.onSurfaceVariant,
-                                        selectedBg = cs.secondaryContainer,
-                                        selectedFg = cs.onSecondaryContainer,
-                                        onClick = {
-                                            haptics.forAttendanceStatus(AttendanceStatus.CANCELLED)
-                                            onUpdateLogStatus(log.id, AttendanceStatus.CANCELLED)
-                                            expandedLogId = null
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("edit_log_cancelled_${log.id}")
-                                    )
+                                    AttendancePillOrder.forEach { (statusKey, pillLabel) ->
+                                        val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
+                                        val suffix = when (statusKey) {
+                                            AttendanceStatus.CANCELLED -> "cancelled"
+                                            AttendanceStatus.ABSENT -> "absent"
+                                            else -> "present"
+                                        }
+                                        InlineLogActionChip(
+                                            label = pillLabel,
+                                            selected = normalizedStatus == statusKey,
+                                            fill = cs.surfaceContainerHigh,
+                                            content = cs.onSurfaceVariant,
+                                            selectedBg = activeBg,
+                                            selectedFg = activeFg,
+                                            onClick = {
+                                                haptics.forAttendanceStatus(statusKey)
+                                                onUpdateLogStatus(log.id, statusKey)
+                                                expandedLogId = null
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("edit_log_${suffix}_${log.id}")
+                                        )
+                                    }
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = cs.errorContainer.copy(alpha = 0.65f),
@@ -944,21 +923,18 @@ private fun InlineLogActionChip(
         ),
         label = "auditPillRadius"
     )
-    val bg by animateColorAsState(
-        targetValue = if (selected) selectedBg else fill,
-        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
-        label = "auditPillBg"
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) selectedFg else content,
-        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
-        label = "auditPillFg"
-    )
+    val bg = if (selected) selectedBg else fill
+    val fg = if (selected) selectedFg else content
     val shape = RoundedCornerShape(pillRadius.coerceAtLeast(0.dp))
 
     Surface(
         shape = shape,
         color = bg,
+        border = if (!selected) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        } else {
+            null
+        },
         shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = modifier
             .height(36.dp)
@@ -974,7 +950,8 @@ private fun InlineLogActionChip(
                 ),
                 color = fg,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

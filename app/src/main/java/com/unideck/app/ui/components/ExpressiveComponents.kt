@@ -16,6 +16,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
@@ -572,6 +573,25 @@ fun CircularAttendanceRing(
     }
 }
 
+/**
+ * Canonical left-to-right attendance action pill definitions: Can / Abs / Pre.
+ */
+val AttendancePillOrder: List<Pair<String, String>> = listOf(
+    AttendanceStatus.CANCELLED to "Can",
+    AttendanceStatus.ABSENT to "Abs",
+    AttendanceStatus.PRESENT to "Pre"
+)
+
+/**
+ * Returns the vibrant active/tapped (container, onContainer) semantic colors for an attendance status.
+ */
+fun UniDeckExtendedColors.attendanceActiveColors(statusKey: String): Pair<Color, Color> =
+    when (AttendanceStatus.normalize(statusKey)) {
+        AttendanceStatus.CANCELLED -> cancelledSelected to Color.White
+        AttendanceStatus.ABSENT -> absentContent to Color.White
+        else -> presentContent to if (isDark) Color(0xFF032112) else Color.White
+    }
+
 @Composable
 fun AttendanceActionRow(
     activeStatus: String?,
@@ -619,11 +639,14 @@ fun AttendanceActionRow(
         onSelectStatus(status)
     }
 
-    val items = listOf(
-        Triple(AttendanceStatus.PRESENT, "Present", "${testTagPrefix}_present"),
-        Triple(AttendanceStatus.ABSENT, "Absent", "${testTagPrefix}_absent"),
-        Triple(AttendanceStatus.CANCELLED, "Cancelled", "${testTagPrefix}_cancelled")
-    )
+    val items = AttendancePillOrder.map { (statusKey, label) ->
+        val suffix = when (statusKey) {
+            AttendanceStatus.CANCELLED -> "cancelled"
+            AttendanceStatus.ABSENT -> "absent"
+            else -> "present"
+        }
+        Triple(statusKey, label, "${testTagPrefix}_$suffix")
+    }
 
     Row(
         modifier = modifier
@@ -673,15 +696,7 @@ fun AttendanceActionRow(
                 AttendanceStatus.ABSENT -> ext.absentContent
                 else -> ext.cancelledContent
             }
-            val semanticSelectedBg = when (statusKey) {
-                AttendanceStatus.PRESENT -> ext.presentContent
-                AttendanceStatus.ABSENT -> ext.absentContent
-                else -> ext.cancelledSelected
-            }
-            val semanticSolidOnContent = when (statusKey) {
-                AttendanceStatus.PRESENT -> if (ext.isDark) Color(0xFF032112) else Color.White
-                else -> Color.White
-            }
+            val (semanticSelectedBg, semanticSolidOnContent) = ext.attendanceActiveColors(statusKey)
 
             TonalStatusButton(
                 label = label,
@@ -744,26 +759,16 @@ private fun TonalStatusButton(
     )
     val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
 
-    val targetBg = when {
+    val bg = when {
         isHighlighted -> semanticSelectedBg
         isPressed -> semanticFill
-        else -> semanticFill.copy(alpha = 0.60f)
+        else -> cs.surfaceContainerHigh
     }
-    val targetFg = when {
+    val fg = when {
         isHighlighted -> semanticSolidOnContent
-        else -> semanticContent
+        isPressed -> semanticContent
+        else -> cs.onSurfaceVariant
     }
-
-    val bg by animateColorAsState(
-        targetValue = targetBg,
-        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-        label = "tonalStatusBg"
-    )
-    val fg by animateColorAsState(
-        targetValue = targetFg,
-        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-        label = "tonalStatusFg"
-    )
 
     Surface(
         modifier = modifier
@@ -783,6 +788,11 @@ private fun TonalStatusButton(
             ),
         shape = shape,
         color = bg,
+        border = if (!isHighlighted && !isPressed) {
+            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+        } else {
+            null
+        },
         shadowElevation = if (isHighlighted) 2.dp else 0.dp
     ) {
         Box(
@@ -797,7 +807,8 @@ private fun TonalStatusButton(
                 ),
                 color = fg,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
