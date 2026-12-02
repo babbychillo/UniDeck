@@ -14,7 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachPointerEvent
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -395,7 +395,7 @@ fun AnimalCompanionView(
 
     val finalModifier = if (interactive) {
         baseModifier.pointerInput(resolvedSpecies, hapticsEnabled, globalHapticsEnabled) {
-            awaitEachPointerEvent {
+            awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val downPos = down.position
                 var movedPastSlop = false
