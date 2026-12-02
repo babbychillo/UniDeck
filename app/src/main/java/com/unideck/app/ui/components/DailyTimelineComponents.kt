@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -527,11 +528,7 @@ fun DailyClassTimelineRow(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Bottom Row: Sleek compact Material 3 tonal pills (neutral at rest, expressive push-away on press/tap)
-                val statusPills = listOf(
-                    AttendanceStatus.CANCELLED to "Can",
-                    AttendanceStatus.ABSENT to "Abs",
-                    AttendanceStatus.PRESENT to "Pre"
-                )
+                val statusPills = AttendancePillOrder
                 val neutralBg = if (isLive) cs.surface.copy(alpha = 0.28f) else cs.surfaceContainerHigh
                 val neutralFg = if (isLive) cs.onPrimaryContainer.copy(alpha = 0.9f) else cs.onSurfaceVariant
 
@@ -565,15 +562,7 @@ fun DailyClassTimelineRow(
                         val isFocused = focusIdx == idx
                         val showSemantic = isSelected || isPressed
 
-                        val semanticSolidBg = when (statusKey) {
-                            AttendanceStatus.PRESENT -> ext.presentContent
-                            AttendanceStatus.ABSENT -> ext.absentContent
-                            else -> ext.cancelledSelected
-                        }
-                        val semanticSolidFg = when (statusKey) {
-                            AttendanceStatus.PRESENT -> if (ext.isDark) Color(0xFF032112) else Color.White
-                            else -> Color.White
-                        }
+                        val (semanticSolidBg, semanticSolidFg) = ext.attendanceActiveColors(statusKey)
                         val semanticTintBg = when (statusKey) {
                             AttendanceStatus.PRESENT -> ext.presentFill
                             AttendanceStatus.ABSENT -> ext.absentFill
@@ -585,27 +574,16 @@ fun DailyClassTimelineRow(
                             else -> ext.cancelledContent
                         }
 
-                        val targetBg = when {
+                        val pillBg = when {
                             isSelected -> semanticSolidBg
                             isPressed -> semanticTintBg
                             else -> neutralBg
                         }
-                        val targetFg = when {
+                        val pillFg = when {
                             isSelected -> semanticSolidFg
                             isPressed -> semanticTintFg
                             else -> neutralFg
                         }
-
-                        val pillBg by animateColorAsState(
-                            targetValue = targetBg,
-                            animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                            label = "statusPillBg"
-                        )
-                        val pillFg by animateColorAsState(
-                            targetValue = targetFg,
-                            animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                            label = "statusPillFg"
-                        )
                         val targetWeight = when {
                             isFocused -> 1.14f
                             focusIdx != null -> 0.93f
@@ -653,6 +631,11 @@ fun DailyClassTimelineRow(
                         Surface(
                             shape = pillShape,
                             color = pillBg,
+                            border = if (!showSemantic) {
+                                BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                            } else {
+                                null
+                            },
                             shadowElevation = if (isSelected) 2.dp else 0.dp,
                             modifier = Modifier
                                 .weight(pillWeight.coerceAtLeast(0.6f))
@@ -689,7 +672,8 @@ fun DailyClassTimelineRow(
                                     ),
                                     color = pillFg,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -820,31 +804,24 @@ fun ClassNoteBottomSheet(
                         style = MaterialTheme.typography.labelLarge,
                         color = cs.onSurface
                     )
-                    val choices = listOf(
-                        AttendanceStatus.PRESENT to "Pre",
-                        AttendanceStatus.ABSENT to "Abs",
-                        AttendanceStatus.CANCELLED to "Can"
-                    )
+                    val choices = AttendancePillOrder
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         choices.forEach { (statusKey, label) ->
                             val isSelected = normalizedActiveStatus == statusKey
-                            val bg = when {
-                                !isSelected -> cs.surfaceContainerHigh
-                                statusKey == AttendanceStatus.PRESENT -> ext.presentContent
-                                statusKey == AttendanceStatus.ABSENT -> ext.absentContent
-                                else -> ext.cancelledSelected
-                            }
-                            val fg = when {
-                                !isSelected -> cs.onSurfaceVariant
-                                statusKey == AttendanceStatus.PRESENT -> if (ext.isDark) Color(0xFF032112) else Color.White
-                                else -> Color.White
-                            }
+                            val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
+                            val bg = if (isSelected) activeBg else cs.surfaceContainerHigh
+                            val fg = if (isSelected) activeFg else cs.onSurfaceVariant
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = bg,
+                                border = if (!isSelected) {
+                                    BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                                } else {
+                                    null
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(40.dp)
@@ -856,13 +833,16 @@ fun ClassNoteBottomSheet(
                                     }
                                     .testTag("class_note_status_${label.lowercase()}")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                                         ),
-                                        color = fg
+                                        color = fg,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }

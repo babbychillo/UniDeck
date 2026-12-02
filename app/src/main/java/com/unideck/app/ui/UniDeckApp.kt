@@ -9,7 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -74,6 +76,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -589,27 +592,27 @@ fun UniDeckApp(
                         startDestination = HomeRoute,
                         enterTransition = {
                             slideInHorizontally(
-                                initialOffsetX = { (it * 0.08f).toInt() },
-                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
+                                initialOffsetX = { fullWidth -> fullWidth / 3 },
+                                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing))
                         },
                         exitTransition = {
                             slideOutHorizontally(
-                                targetOffsetX = { -(it * 0.08f).toInt() },
-                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing))
+                                targetOffsetX = { fullWidth -> -fullWidth / 6 },
+                                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(durationMillis = 120, easing = LinearEasing))
                         },
                         popEnterTransition = {
                             slideInHorizontally(
-                                initialOffsetX = { -(it * 0.06f).toInt() },
-                                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing))
+                                initialOffsetX = { fullWidth -> -fullWidth / 6 },
+                                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing))
                         },
                         popExitTransition = {
                             slideOutHorizontally(
-                                targetOffsetX = { (it * 0.06f).toInt() },
-                                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing))
+                                targetOffsetX = { fullWidth -> fullWidth / 3 },
+                                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(durationMillis = 110, easing = LinearEasing))
                         }
                     ) {
             composable<HomeRoute> {
@@ -698,9 +701,40 @@ fun UniDeckApp(
                                         }
                                     }
 
+                                    var gradesTapCount by remember { mutableIntStateOf(0) }
+                                    var gradesHopActive by remember { mutableStateOf(false) }
+                                    LaunchedEffect(gradesTapCount) {
+                                        if (gradesTapCount == 0) return@LaunchedEffect
+                                        gradesHopActive = true
+                                        delay(120L)
+                                        gradesHopActive = false
+                                    }
+                                    val gradesSpringSpec = remember {
+                                        spring<Float>(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    }
+                                    val gradesLiftFraction by animateFloatAsState(
+                                        targetValue = if (gradesHopActive) 1f else 0f,
+                                        animationSpec = gradesSpringSpec,
+                                        label = "gradesHopLift"
+                                    )
+                                    val gradesTilt by animateFloatAsState(
+                                        targetValue = if (gradesHopActive) -10f else 0f,
+                                        animationSpec = gradesSpringSpec,
+                                        label = "gradesHopTilt"
+                                    )
+                                    val gradesScale by animateFloatAsState(
+                                        targetValue = if (gradesHopActive) 1.14f else 1f,
+                                        animationSpec = gradesSpringSpec,
+                                        label = "gradesHopScale"
+                                    )
+
                                     IconButton(
                                         onClick = {
                                             haptics.tick()
+                                            gradesTapCount += 1
                                             navController.navigate(GradesRoute) {
                                                 launchSingleTop = true
                                             }
@@ -709,12 +743,47 @@ fun UniDeckApp(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.School,
-                                            contentDescription = "Grades & SGPA"
+                                            contentDescription = "Grades & SGPA",
+                                            modifier = Modifier.graphicsLayer {
+                                                translationY = gradesLiftFraction * (-6.dp.toPx())
+                                                rotationZ = gradesTilt
+                                                scaleX = gradesScale
+                                                scaleY = gradesScale
+                                            }
                                         )
                                     }
+
+                                    var settingsTapCount by remember { mutableIntStateOf(0) }
+                                    var settingsScaleTarget by remember { mutableFloatStateOf(1f) }
+                                    LaunchedEffect(settingsTapCount) {
+                                        if (settingsTapCount == 0) return@LaunchedEffect
+                                        settingsScaleTarget = 0.88f
+                                        delay(50L)
+                                        settingsScaleTarget = 1.05f
+                                        delay(75L)
+                                        settingsScaleTarget = 1.0f
+                                    }
+                                    val settingsRotation by animateFloatAsState(
+                                        targetValue = settingsTapCount * 90f,
+                                        animationSpec = tween(
+                                            durationMillis = 180,
+                                            easing = FastOutSlowInEasing
+                                        ),
+                                        label = "settingsGearRotation"
+                                    )
+                                    val settingsScale by animateFloatAsState(
+                                        targetValue = settingsScaleTarget,
+                                        animationSpec = tween(
+                                            durationMillis = 70,
+                                            easing = FastOutSlowInEasing
+                                        ),
+                                        label = "settingsGearScale"
+                                    )
+
                                     IconButton(
                                         onClick = {
                                             haptics.tick()
+                                            settingsTapCount += 1
                                             navController.navigate(SettingsRoute) {
                                                 launchSingleTop = true
                                             }
@@ -723,7 +792,12 @@ fun UniDeckApp(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Settings,
-                                            contentDescription = "Settings"
+                                            contentDescription = "Settings",
+                                            modifier = Modifier.graphicsLayer {
+                                                rotationZ = settingsRotation
+                                                scaleX = settingsScale
+                                                scaleY = settingsScale
+                                            }
                                         )
                                     }
                                 },

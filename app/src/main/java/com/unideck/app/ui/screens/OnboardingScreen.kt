@@ -94,6 +94,7 @@ import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
+import com.unideck.app.ui.components.attendanceActiveColors
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -1197,11 +1198,16 @@ private fun OnboardingStepQuickControls() {
                     label = "demoPillWeight_Pre"
                 )
 
+                val ext = LocalUniDeckColors.current
+                val (canBg, canFg) = ext.attendanceActiveColors(AttendanceStatus.CANCELLED)
+                val (absBg, absFg) = ext.attendanceActiveColors(AttendanceStatus.ABSENT)
+                val (preBg, preFg) = ext.attendanceActiveColors(AttendanceStatus.PRESENT)
+
                 QuickDemoPill(
                     label = "Can",
                     selected = sampleStatus == AttendanceStatus.CANCELLED,
-                    selectedBg = cs.tertiaryContainer,
-                    selectedFg = cs.onTertiaryContainer,
+                    selectedBg = canBg,
+                    selectedFg = canFg,
                     onClick = {
                         haptics.forAttendanceStatus(AttendanceStatus.CANCELLED)
                         sampleStatus = AttendanceStatus.CANCELLED
@@ -1213,8 +1219,8 @@ private fun OnboardingStepQuickControls() {
                 QuickDemoPill(
                     label = "Abs",
                     selected = sampleStatus == AttendanceStatus.ABSENT,
-                    selectedBg = cs.secondaryContainer,
-                    selectedFg = cs.onSecondaryContainer,
+                    selectedBg = absBg,
+                    selectedFg = absFg,
                     onClick = {
                         haptics.forAttendanceStatus(AttendanceStatus.ABSENT)
                         sampleStatus = AttendanceStatus.ABSENT
@@ -1226,8 +1232,8 @@ private fun OnboardingStepQuickControls() {
                 QuickDemoPill(
                     label = "Pre",
                     selected = sampleStatus == AttendanceStatus.PRESENT,
-                    selectedBg = cs.primaryContainer,
-                    selectedFg = cs.onPrimaryContainer,
+                    selectedBg = preBg,
+                    selectedFg = preFg,
                     onClick = {
                         haptics.forAttendanceStatus(AttendanceStatus.PRESENT)
                         sampleStatus = AttendanceStatus.PRESENT
@@ -1272,16 +1278,8 @@ private fun QuickDemoPill(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val bg by animateColorAsState(
-        targetValue = if (selected) selectedBg else cs.surfaceContainerHigh,
-        animationSpec = tween(durationMillis = 180),
-        label = "demoPillBg_$label"
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) selectedFg else cs.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 180),
-        label = "demoPillFg_$label"
-    )
+    val bg = if (selected) selectedBg else cs.surfaceContainerHigh
+    val fg = if (selected) selectedFg else cs.onSurfaceVariant
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.95f else 1f,
         animationSpec = spring(

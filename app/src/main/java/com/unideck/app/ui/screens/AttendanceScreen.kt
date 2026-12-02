@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -132,6 +133,7 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
+import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.ClassNoteBottomSheet
 import com.unideck.app.ui.components.Cookie9SidedShape
@@ -153,6 +155,7 @@ import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.UniformCardShape
+import com.unideck.app.ui.components.attendanceActiveColors
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
@@ -390,7 +393,9 @@ fun AttendanceScreen(
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -398,7 +403,7 @@ fun AttendanceScreen(
                 bottom = when {
                     selectedSubTab == 0 && selectedDate != today -> 184.dp
                     selectedSubTab == 0 -> 168.dp
-                    else -> 108.dp
+                    else -> 148.dp
                 }
             ),
             verticalArrangement = Arrangement.Top
@@ -2811,6 +2816,7 @@ private fun CourseTonalAttendanceRow(
     testTagPrefix: String = "att"
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
     var flashStatus by remember { mutableStateOf<String?>(null) }
     var flashTick by remember { mutableIntStateOf(0) }
@@ -2838,11 +2844,14 @@ private fun CourseTonalAttendanceRow(
     val pressedIdx = pressedStates.indexOfFirst { it }.takeIf { it >= 0 }
     val focusIdx = pressedIdx ?: pulseIdx
 
-    val items = listOf(
-        Triple(AttendanceStatus.PRESENT, "Present", "${testTagPrefix}_present"),
-        Triple(AttendanceStatus.ABSENT, "Absent", "${testTagPrefix}_absent"),
-        Triple(AttendanceStatus.CANCELLED, "Cancelled", "${testTagPrefix}_cancelled")
-    )
+    val items = AttendancePillOrder.map { (statusKey, label) ->
+        val suffix = when (statusKey) {
+            AttendanceStatus.CANCELLED -> "cancelled"
+            AttendanceStatus.ABSENT -> "absent"
+            else -> "present"
+        }
+        Triple(statusKey, label, "${testTagPrefix}_$suffix")
+    }
 
     Row(
         modifier = modifier
@@ -2857,32 +2866,12 @@ private fun CourseTonalAttendanceRow(
             val isPressed = pressedStates[idx]
             val isFlashing = flashStatus == statusKey
             val isFocused = focusIdx == idx
+            val isActive = isSelected || isFlashing || isPressed
 
-            val (tonalBg, tonalFg) = when (statusKey) {
-                AttendanceStatus.PRESENT -> cs.primaryContainer to cs.onPrimaryContainer
-                AttendanceStatus.ABSENT -> cs.errorContainer to cs.onErrorContainer
-                else -> cs.secondaryContainer to cs.onSecondaryContainer
-            }
+            val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
 
-            val targetBg = when {
-                isSelected || isFlashing || isPressed -> tonalBg
-                else -> cs.surfaceContainerHigh
-            }
-            val targetFg = when {
-                isSelected || isFlashing || isPressed -> tonalFg
-                else -> cs.onSurfaceVariant
-            }
-
-            val pillBg by animateColorAsState(
-                targetValue = targetBg,
-                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                label = "coursePillBg"
-            )
-            val pillFg by animateColorAsState(
-                targetValue = targetFg,
-                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                label = "coursePillFg"
-            )
+            val pillBg = if (isActive) activeBg else cs.surfaceContainerHigh
+            val pillFg = if (isActive) activeFg else cs.onSurfaceVariant
             val pillWeight by animateFloatAsState(
                 targetValue = when {
                     isFocused -> 1.14f
@@ -2928,6 +2917,12 @@ private fun CourseTonalAttendanceRow(
             Surface(
                 shape = shape,
                 color = pillBg,
+                border = if (!isActive) {
+                    BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                } else {
+                    null
+                },
+                shadowElevation = if (isSelected || isFlashing) 2.dp else 0.dp,
                 modifier = Modifier
                     .weight(pillWeight.coerceAtLeast(0.5f))
                     .offset(x = pillNudge)
@@ -2981,6 +2976,7 @@ private fun AddExtraClassBottomSheet(
     onSave: (CourseEntity, String, String, Int?, Int?, String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -3121,16 +3117,18 @@ private fun AddExtraClassBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(
-                        Triple(AttendanceStatus.PRESENT, "Present", cs.primaryContainer to cs.onPrimaryContainer),
-                        Triple(AttendanceStatus.ABSENT, "Absent", cs.errorContainer to cs.onErrorContainer),
-                        Triple(AttendanceStatus.CANCELLED, "Cancelled", cs.secondaryContainer to cs.onSecondaryContainer)
-                    ).forEach { (statusKey, label, colors) ->
+                    AttendancePillOrder.forEach { (statusKey, label) ->
                         val isSelected = selectedStatus == statusKey
+                        val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
                         val shape = RoundedCornerShape(if (isSelected) 18.dp else 14.dp)
                         Surface(
                             shape = shape,
-                            color = if (isSelected) colors.first else cs.surfaceContainerHigh,
+                            color = if (isSelected) activeBg else cs.surfaceContainerHigh,
+                            border = if (!isSelected) {
+                                BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                            } else {
+                                null
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(40.dp)
@@ -3141,13 +3139,16 @@ private fun AddExtraClassBottomSheet(
                                 }
                                 .testTag("extra_class_status_${label.lowercase()}")
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                                     ),
-                                    color = if (isSelected) colors.second else cs.onSurfaceVariant
+                                    color = if (isSelected) activeFg else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
