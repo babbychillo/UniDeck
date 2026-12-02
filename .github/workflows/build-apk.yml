@@ -97,11 +97,11 @@ jobs:
           mkdir -p dist
           if [ "${HAS_KEYSTORE}" = "true" ] && [ "${HAS_STORE_PASS}" = "true" ] && [ "${HAS_KEY_PASS}" = "true" ]; then
             ./gradlew assembleRelease --no-daemon --stacktrace
-            cp app/build/outputs/apk/release/*.apk dist/UniDeck-release.apk
+            cp app/build/outputs/apk/release/*.apk dist/unideck.apk
           else
             echo "Release signing secrets not configured; falling back to assembleDebug."
             ./gradlew assembleDebug --no-daemon --stacktrace
-            cp app/build/outputs/apk/debug/*.apk dist/UniDeck-debug.apk
+            cp app/build/outputs/apk/debug/*.apk dist/unideck.apk
           fi
 
       - name: Clean Up Decoded Keystores
