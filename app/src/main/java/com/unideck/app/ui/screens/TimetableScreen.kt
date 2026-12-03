@@ -1,9 +1,16 @@
 package com.unideck.app.ui.screens
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.core.content.FileProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -46,12 +53,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,8 +92,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -247,14 +258,51 @@ fun TimetableScreen(
                 )
             }
 
-            ExpressiveSegmentedPillGroup(
-                items = listOf("In-App Timetable", "Timetable PDF"),
-                selectedIndex = selectedTab,
-                onSelect = { selectedTab = it },
-                testTags = listOf("timetable_tab_grid", "timetable_tab_pdf"),
-                showCheckmarkOnSelected = false,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            )
+            val context = LocalContext.current
+            val cs = MaterialTheme.colorScheme
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressiveSegmentedPillGroup(
+                    items = listOf("In-App Timetable", "Timetable PDF"),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                    testTags = listOf("timetable_tab_grid", "timetable_tab_pdf"),
+                    showCheckmarkOnSelected = false,
+                    modifier = Modifier.weight(1f)
+                )
+                if (schedules.isNotEmpty()) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptics.confirm()
+                            shareTimetableImage(
+                                context = context,
+                                semesterName = semesterName,
+                                schedules = schedules,
+                                coursesById = coursesById,
+                                use24Hour = preferences.use24HourFormat,
+                                bgColor = cs.surface.toArgb(),
+                                cardColor = cs.surfaceContainerHigh.toArgb(),
+                                accentColor = cs.primaryContainer.toArgb(),
+                                onAccentColor = cs.onPrimaryContainer.toArgb(),
+                                textColor = cs.onSurface.toArgb(),
+                                subTextColor = cs.onSurfaceVariant.toArgb()
+                            )
+                        },
+                        modifier = Modifier.testTag("export_timetable_image_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = "Export Timetable Image",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
 
             if (selectedTab == 0) {
                 InAppTimetableTab(
@@ -1190,5 +1238,99 @@ private fun ExpressiveDurationSliderSection(
                 }
             }
         }
+    }
+}
+
+private fun shareTimetableImage(
+    context: Context,
+    semesterName: String,
+    schedules: List<ClassScheduleEntity>,
+    coursesById: Map<Long, CourseEntity>,
+    use24Hour: Boolean,
+    bgColor: Int,
+    cardColor: Int,
+    accentColor: Int,
+    onAccentColor: Int,
+    textColor: Int,
+    subTextColor: Int
+) {
+    val activeDays = TIMETABLE_DAYS.filter { (dow, _) -> schedules.any { it.dayOfWeek == dow } }
+        .ifEmpty { TIMETABLE_DAYS }
+    val maxSlots = activeDays.maxOfOrNull { (dow, _) -> schedules.count { it.dayOfWeek == dow } } ?: 1
+    val width = 1200
+    val headerH = 120
+    val colPad = 24
+    val rowH = 84
+    val height = (headerH + 72 + maxSlots.coerceAtLeast(1) * rowH + 40).coerceAtLeast(420)
+
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    canvas.drawColor(bgColor)
+
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = textColor
+        textSize = 42f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = subTextColor
+        textSize = 24f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = cardColor
+        style = Paint.Style.FILL
+    }
+    val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = accentColor
+        style = Paint.Style.FILL
+    }
+    val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = onAccentColor
+        textSize = 24f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val cellTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = textColor
+        textSize = 22f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val cellSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = subTextColor
+        textSize = 18f
+    }
+
+    canvas.drawText("UniDeck • $semesterName Timetable", 32f, 64f, titlePaint)
+    canvas.drawText("Weekly Class Schedule", 32f, 98f, subPaint)
+
+    val colWidth = (width - colPad * 2f) / activeDays.size.coerceAtLeast(1)
+    activeDays.forEachIndexed { colIdx, (dow, dayName) ->
+        val x = colPad + colIdx * colWidth + 6f
+        val w = colWidth - 12f
+        canvas.drawRoundRect(RectF(x, headerH.toFloat(), x + w, headerH + 46f), 16f, 16f, pillPaint)
+        canvas.drawText(dayName, x + 16f, headerH + 32f, pillTextPaint)
+
+        val daySlots = schedules.filter { it.dayOfWeek == dow }.sortedBy { it.startTime }
+        daySlots.forEachIndexed { rowIdx, slot ->
+            val y = headerH + 60f + rowIdx * rowH
+            canvas.drawRoundRect(RectF(x, y, x + w, y + rowH - 10f), 16f, 16f, cardPaint)
+            val code = coursesById[slot.courseId]?.code?.ifBlank { coursesById[slot.courseId]?.name } ?: "Class"
+            val timeStr = AcademicCalculator.formatMinutes(slot.startTime, use24Hour)
+            canvas.drawText(code.take(12), x + 14f, y + 32f, cellTitlePaint)
+            canvas.drawText(timeStr, x + 14f, y + 58f, cellSubPaint)
+        }
+    }
+
+    runCatching {
+        val dir = File(context.cacheDir, "shared_timetables").apply { mkdirs() }
+        val outFile = File(dir, "unideck_timetable.png")
+        outFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Export Timetable Image"))
     }
 }

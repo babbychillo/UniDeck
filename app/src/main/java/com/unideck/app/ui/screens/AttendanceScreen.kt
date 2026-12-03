@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -214,6 +215,9 @@ fun AttendanceScreen(
     semesterCompleteBannerName: String? = null,
     semesterCelebrationPulse: Int = 0,
     onDismissSemesterCompleteBanner: () -> Unit = {},
+    schedules: List<com.unideck.app.data.local.ClassScheduleEntity> = emptyList(),
+    allLogs: List<com.unideck.app.data.local.AttendanceLogEntity> = emptyList(),
+    holidays: List<com.unideck.app.data.local.HolidayEntity> = emptyList(),
     isScreenActive: Boolean = true,
     isReadOnly: Boolean = false,
     modifier: Modifier = Modifier
@@ -232,6 +236,7 @@ fun AttendanceScreen(
     var showExamSheet by remember { mutableStateOf(false) }
     var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
     var showExtraClassSheet by remember { mutableStateOf(false) }
+    var showLeavePlannerDialog by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
@@ -1141,6 +1146,39 @@ fun AttendanceScreen(
                                     text = "Courses (${courses.size})",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = MaterialTheme.colorScheme.onBackground
+                                )
+                                if (schedules.isNotEmpty()) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            showLeavePlannerDialog = true
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("open_leave_planner_button")
+                                    ) {
+                                        Text(
+                                            text = "Leave Planner",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showLeavePlannerDialog) {
+                            item(key = "leave_planner_dialog_host") {
+                                LeavePlannerDialog(
+                                    courses = courses,
+                                    schedules = schedules,
+                                    allLogs = allLogs,
+                                    thresholdPercent = preferences.minAttendanceThreshold,
+                                    semesterStartEpochDay = activeSemester?.startDateEpochDay,
+                                    semesterEndEpochDay = activeSemester?.endDateEpochDay,
+                                    holidayEpochDays = remember(holidays) { holidays.mapTo(HashSet()) { it.dateEpochDay } },
+                                    examDates = projection.examDates,
+                                    onDismiss = { showLeavePlannerDialog = false }
                                 )
                             }
                         }
@@ -3312,4 +3350,147 @@ private fun AddExtraClassBottomSheet(
             }
         }
     }
+}
+
+@Composable
+private fun LeavePlannerDialog(
+    courses: List<CourseEntity>,
+    schedules: List<com.unideck.app.data.local.ClassScheduleEntity>,
+    allLogs: List<com.unideck.app.data.local.AttendanceLogEntity>,
+    thresholdPercent: Int,
+    semesterStartEpochDay: Long?,
+    semesterEndEpochDay: Long?,
+    holidayEpochDays: Set<Long>,
+    examDates: List<ExamDateEntity>,
+    onDismiss: () -> Unit
+) {
+    var leaveDays by remember { mutableIntStateOf(3) }
+    val startDate = remember { LocalDate.now().plusDays(1) }
+    val endDate = remember(startDate, leaveDays) { startDate.plusDays((leaveDays - 1).toLong().coerceAtLeast(0L)) }
+    val impacts = remember(
+        courses,
+        schedules,
+        allLogs,
+        startDate,
+        endDate,
+        thresholdPercent,
+        semesterStartEpochDay,
+        semesterEndEpochDay,
+        holidayEpochDays,
+        examDates
+    ) {
+        AcademicCalculator.simulateMultiDayLeave(
+            courses = courses,
+            schedules = schedules,
+            logs = allLogs,
+            startDate = startDate,
+            endDate = endDate,
+            thresholdPercent = thresholdPercent,
+            semesterStartEpochDay = semesterStartEpochDay,
+            semesterEndEpochDay = semesterEndEpochDay,
+            holidayEpochDays = holidayEpochDays,
+            examDates = examDates
+        )
+    }
+    val dateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Multi-Day Leave Simulator",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "If you take off $leaveDays ${if (leaveDays == 1) "day" else "days"} (${startDate.format(dateFmt)} – ${endDate.format(dateFmt)}):",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(1, 2, 3, 5, 7).forEach { days ->
+                        FilterChip(
+                            selected = leaveDays == days,
+                            onClick = { leaveDays = days },
+                            label = {
+                                Text(
+                                    text = "${days}d",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                        )
+                    }
+                }
+                if (impacts.isEmpty()) {
+                    Text(
+                        text = "No scheduled classes fall in this range.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        impacts.forEach { impact ->
+                            val bg = if (impact.dropsBelowTarget) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = bg,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${impact.course.code} (-${impact.missedClasses})",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (impact.dropsBelowTarget) {
+                                            Text(
+                                                text = "Attend ${impact.classesNeededAfter} after to recover",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${"%.0f".format(impact.beforePct)}% → ${"%.0f".format(impact.afterPct)}%",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = if (impact.dropsBelowTarget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }

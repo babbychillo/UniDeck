@@ -975,6 +975,9 @@ fun UniDeckApp(
                                                 semesterCompleteBannerName = semesterCompleteBannerName,
                                                 semesterCelebrationPulse = semesterCelebrationPulse,
                                                 onDismissSemesterCompleteBanner = { semesterCompleteBannerName = null },
+                                                schedules = activeSchedules,
+                                                allLogs = allAttendanceLogs,
+                                                holidays = activeHolidays,
                                                 isScreenActive = selectedTabIndex == 0
                                             )
                                         }
@@ -990,6 +993,7 @@ fun UniDeckApp(
                                                     projection = scoresProjection,
                                                     isReadOnly = isActiveSemesterLocked,
                                                     onUpdateCourse = viewModel::saveCourse,
+                                                    onSetCourseGradingConfig = viewModel::setCourseGradingConfig,
                                                     onOpenAddCourse = { showAddCourseDialog = true },
                                                     onOpenGrades = {
                                                         navController.navigate(GradesRoute) {

@@ -23,6 +23,7 @@ class ClassReminderReceiver : BroadcastReceiver() {
                 ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
 
                 val isTestReminder = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_TEST_REMINDER, false)
+                val isDeadlineReminder = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_DEADLINE_REMINDER, false)
                 val subject = intent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
                 val time = intent.getStringExtra(ReminderScheduler.EXTRA_TIME) ?: ""
                 val room = intent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: ""
@@ -33,19 +34,27 @@ class ClassReminderReceiver : BroadcastReceiver() {
                 val classStartMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_START_MILLIS, 0L)
                 val classEndMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_END_MILLIS, 0L)
 
-                if (isTestReminder) {
+                if (isTestReminder || isDeadlineReminder) {
                     if (ReminderScheduler.hasNotificationPermission(appContext)) {
+                        val notifId = if (isDeadlineReminder) {
+                            ReminderScheduler.DEADLINE_NOTIFICATION_ID
+                        } else {
+                            ReminderScheduler.TEST_NOTIFICATION_ID
+                        }
                         postReminderNotification(
                             appContext = appContext,
-                            notificationId = ReminderScheduler.TEST_NOTIFICATION_ID,
+                            notificationId = notifId,
                             title = subject,
                             detailLine = ReminderScheduler.formatReminderDetailLine(
                                 time = time,
                                 room = room,
                                 professor = professor
                             ),
-                            requestCode = ReminderScheduler.TEST_NOTIFICATION_ID
+                            requestCode = notifId
                         )
+                    }
+                    if (isDeadlineReminder) {
+                        ReminderScheduler.scheduleNextReminder(context = appContext)
                     }
                     return@launch
                 }

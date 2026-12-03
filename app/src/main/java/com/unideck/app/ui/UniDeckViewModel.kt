@@ -441,9 +441,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
      */
     val scoresProjection: StateFlow<ScoresUiProjection> = combine(
         activeCourses,
-        preferences.map { it.gradeCutoffs }
-    ) { courses, cutoffs ->
-        val all = courses.map { AcademicCalculator.summarizeCourseScore(it, cutoffs) }
+        preferences.map { it.gradeCutoffs to it.courseGradingConfigs }
+    ) { courses, (cutoffs, configs) ->
+        val all = courses.map { AcademicCalculator.summarizeCourseScore(it, cutoffs, configs[it.id]) }
         ScoresUiProjection(
             allSummaries = all,
             theorySummaries = all.filter { !it.course.isLab },
@@ -1393,6 +1393,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         ReminderScheduler.scheduleNextReminder(app)
         UniDeckWidgetUpdater.updateAll(app)
     }
+    fun setCourseGradingConfig(courseId: Long, config: com.unideck.app.data.prefs.CourseGradingConfig?) = viewModelScope.launch {
+        runCatching {
+            prefsRepo.setCourseGradingConfig(courseId, config)
+            UniDeckWidgetUpdater.updateAll(app)
+        }
+    }
+
     fun setGradeCutoffs(cutoffs: GradeCutoffs) = viewModelScope.launch {
         prefsRepo.setGradeCutoffs(cutoffs)
         UniDeckWidgetUpdater.updateAll(app)

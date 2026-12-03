@@ -34,6 +34,20 @@ enum class ThemeMode {
     DARK, LIGHT, SYSTEM
 }
 
+@Immutable
+@Serializable
+data class CourseGradingConfig(
+    val isAuditOrPassFail: Boolean = false,
+    val midSemMax: Int = 25,
+    val quiz1Max: Int = 10,
+    val quiz2Max: Int = 10,
+    val assignmentMax: Int = 5,
+    val endSemMax: Int = 50
+) {
+    val totalMax: Int
+        get() = (midSemMax + quiz1Max + quiz2Max + assignmentMax + endSemMax).coerceAtLeast(1)
+}
+
 
 @Immutable
 @Serializable
@@ -113,7 +127,8 @@ data class UserPreferences(
     val birthDay: Int? = null,
     val lastCelebratedSemesterId: Long? = null,
     val companionEnabled: Boolean = true,
-    val selectedCompanion: String = "rabbit"
+    val selectedCompanion: String = "rabbit",
+    val courseGradingConfigs: Map<Long, CourseGradingConfig> = emptyMap()
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -156,6 +171,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_CELEBRATED_SEMESTER_ID = longPreferencesKey("last_celebrated_semester_id")
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
         val SELECTED_COMPANION = stringPreferencesKey("selected_companion")
+        val COURSE_GRADING_CONFIGS_JSON = stringPreferencesKey("course_grading_configs_json")
     }
 
     private val startupBootPrefs by lazy {
@@ -289,7 +305,11 @@ class UserPreferencesRepository(private val context: Context) {
             birthDay = prefs[Keys.BIRTH_DAY]?.takeIf { it in 1..31 },
             lastCelebratedSemesterId = prefs[Keys.LAST_CELEBRATED_SEMESTER_ID],
             companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true,
-            selectedCompanion = normalizeCompanionSpecies(prefs[Keys.SELECTED_COMPANION])
+            selectedCompanion = normalizeCompanionSpecies(prefs[Keys.SELECTED_COMPANION]),
+            courseGradingConfigs = prefs[Keys.COURSE_GRADING_CONFIGS_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<Map<Long, CourseGradingConfig>>(raw) }
+                    .getOrDefault(emptyMap())
+            } ?: emptyMap()
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -425,6 +445,21 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setSelectedCompanion(companion: String) {
         val normalized = normalizeCompanionSpecies(companion)
         context.dataStore.edit { it[Keys.SELECTED_COMPANION] = normalized }
+    }
+
+    suspend fun setCourseGradingConfig(courseId: Long, config: CourseGradingConfig?) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.COURSE_GRADING_CONFIGS_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<Map<Long, CourseGradingConfig>>(raw) }
+                    .getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            if (config == null) {
+                current.remove(courseId)
+            } else {
+                current[courseId] = config
+            }
+            prefs[Keys.COURSE_GRADING_CONFIGS_JSON] = hubJson.encodeToString(current)
+        }
     }
 
     private companion object {

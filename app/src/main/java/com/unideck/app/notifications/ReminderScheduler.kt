@@ -58,12 +58,16 @@ object ReminderScheduler {
     const val EXTRA_CLASS_START_MILLIS = "extra_class_start_millis"
     const val EXTRA_CLASS_END_MILLIS = "extra_class_end_millis"
     const val EXTRA_IS_TEST_REMINDER = "extra_is_test_reminder"
+    const val EXTRA_IS_DEADLINE_REMINDER = "extra_is_deadline_reminder"
 
     private const val ALARM_REQUEST_CODE = 4041
     private const val ALARM_SHOW_REQUEST_CODE = 4042
     private const val TEST_ALARM_REQUEST_CODE = 4049
     private const val TEST_ALARM_SHOW_REQUEST_CODE = 4051
     internal const val TEST_NOTIFICATION_ID = 4050
+    private const val DEADLINE_ALARM_REQUEST_CODE = 4061
+    private const val DEADLINE_ALARM_SHOW_REQUEST_CODE = 4062
+    internal const val DEADLINE_NOTIFICATION_ID = 4063
     private const val LIVE_CLASS_NOTIFICATION_ID = 4099
     private const val LEGACY_BIRTHDAY_ALARM_REQUEST_CODE = 4201
     private const val LEGACY_BIRTHDAY_NOTIFICATION_ID = 4202
@@ -306,6 +310,13 @@ object ReminderScheduler {
                 getRecentlyFiredOccurrenceKey(appContext, nowMillis)?.let { add(it) }
             }
 
+            scheduleNextDeadlineReminder(
+                context = appContext,
+                alarmManager = alarmManager,
+                examDates = examDates,
+                nowMillis = nowMillis
+            )
+
             val next = computeNextReminderOccurrence(
                 semester = currentSem,
                 schedules = schedules,
@@ -446,6 +457,76 @@ object ReminderScheduler {
                 pendingIntent
             )
         }
+    }
+
+    private fun scheduleNextDeadlineReminder(
+        context: Context,
+        alarmManager: AlarmManager,
+        examDates: List<ExamDateEntity>,
+        nowMillis: Long
+    ) {
+        val cancelIntent = Intent(context, ClassReminderReceiver::class.java)
+        val existing = PendingIntent.getBroadcast(
+            context,
+            DEADLINE_ALARM_REQUEST_CODE,
+            cancelIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existing != null) {
+            runCatching { alarmManager.cancel(existing) }
+            runCatching { existing.cancel() }
+        }
+
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val todayEpoch = today.toEpochDay()
+
+        val nearestExam = examDates
+            .map { it to minOf(it.startDateEpochDay, it.endDateEpochDay) }
+            .filter { (_, startEpoch) -> startEpoch >= todayEpoch }
+            .minByOrNull { (_, startEpoch) -> startEpoch }
+            ?: return
+
+        val (exam, startEpoch) = nearestExam
+        val alertDate = if (startEpoch > todayEpoch) {
+            java.time.LocalDate.ofEpochDay(startEpoch - 1)
+        } else {
+            java.time.LocalDate.ofEpochDay(startEpoch)
+        }
+        val alertHour = if (startEpoch > todayEpoch) 8 else 7
+        val triggerMillis = LocalDateTime.of(alertDate, LocalTime.of(alertHour, 0))
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+        if (triggerMillis <= nowMillis) return
+
+        val examTitle = exam.label.ifBlank { exam.examType.displayLabel }
+        val subtitle = if (startEpoch > todayEpoch) {
+            "Tomorrow • ${exam.examType.shortLabel}"
+        } else {
+            "Today • ${exam.examType.shortLabel}"
+        }
+        val intent = Intent(context, ClassReminderReceiver::class.java).apply {
+            putExtra(EXTRA_IS_DEADLINE_REMINDER, true)
+            putExtra(EXTRA_SUBJECT, "Upcoming Exam: $examTitle")
+            putExtra(EXTRA_TIME, subtitle)
+            putExtra(EXTRA_ROOM, "")
+            putExtra(EXTRA_PROFESSOR, "")
+            putExtra(EXTRA_COMPONENT, "EXAM")
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            DEADLINE_ALARM_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleAlarmReliable(
+            context = context,
+            alarmManager = alarmManager,
+            triggerMillis = triggerMillis,
+            pendingIntent = pendingIntent,
+            showRequestCode = DEADLINE_ALARM_SHOW_REQUEST_CODE
+        )
     }
 
     private fun cancelExistingReminder(context: Context, alarmManager: AlarmManager) {

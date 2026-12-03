@@ -69,7 +69,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 
 @Composable
 fun GradesScreen(
@@ -94,13 +97,14 @@ fun GradesScreen(
     val haptics = rememberUniDeckHaptics()
     val activeSemId = activeSemester?.id ?: -1L
 
-    val trajectory = remember(semesters, allCourses, preferences.gradeCutoffs, activeSemId, whatIfGrades) {
+    val trajectory = remember(semesters, allCourses, preferences.gradeCutoffs, activeSemId, whatIfGrades, preferences.courseGradingConfigs) {
         AcademicCalculator.computeSemesterTrajectory(
             semesters = semesters,
             allCourses = allCourses,
             cutoffs = preferences.gradeCutoffs,
             activeSemesterId = activeSemId,
-            whatIfOverrides = whatIfGrades
+            whatIfOverrides = whatIfGrades,
+            courseConfigs = preferences.courseGradingConfigs
         )
     }
 
@@ -119,11 +123,11 @@ fun GradesScreen(
         }
     }
 
-    val currentSgpa = remember(activeCourses, preferences.gradeCutoffs, whatIfGrades) {
-        AcademicCalculator.computeSgpa(activeCourses, preferences.gradeCutoffs, whatIfGrades)
+    val currentSgpa = remember(activeCourses, preferences.gradeCutoffs, whatIfGrades, preferences.courseGradingConfigs) {
+        AcademicCalculator.computeSgpa(activeCourses, preferences.gradeCutoffs, whatIfGrades, preferences.courseGradingConfigs)
     }
-    val baseSgpa = remember(activeCourses, preferences.gradeCutoffs) {
-        AcademicCalculator.computeSgpa(activeCourses, preferences.gradeCutoffs)
+    val baseSgpa = remember(activeCourses, preferences.gradeCutoffs, preferences.courseGradingConfigs) {
+        AcademicCalculator.computeSgpa(activeCourses, preferences.gradeCutoffs, courseConfigs = preferences.courseGradingConfigs)
     }
     val cumulativeCgpa = remember(trajectory) {
         trajectory.lastOrNull()?.cumulativeCgpa ?: 0.0
@@ -330,6 +334,103 @@ fun GradesScreen(
                         subtitle = if (allCourses.isEmpty()) null else "Equiv ${"%.0f".format(equivalentPct)}%",
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+        }
+
+        // 1b. Cumulative CGPA Target Planner
+        if (allCourses.isNotEmpty()) {
+            item(key = "cgpa_target_planner") {
+                val totalCredits = remember(trajectory) { trajectory.sumOf { it.credits } }
+                var targetCgpa by remember(cumulativeCgpa) {
+                    mutableFloatStateOf(((cumulativeCgpa + 0.3).coerceIn(6.0, 9.8)).toFloat())
+                }
+                var nextCredits by remember { mutableFloatStateOf(20f) }
+                val requiredSgpa = remember(cumulativeCgpa, totalCredits, targetCgpa, nextCredits) {
+                    AcademicCalculator.computeRequiredNextSgpa(
+                        currentCgpa = cumulativeCgpa,
+                        completedCredits = totalCredits,
+                        targetCgpa = targetCgpa.toDouble(),
+                        nextCredits = nextCredits.toDouble()
+                    )
+                }
+
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = ext.cardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cgpa_target_planner_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "CGPA Target Planner",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = cs.onSurface
+                            )
+                            val reqText = when {
+                                requiredSgpa == null -> "--"
+                                requiredSgpa > 10.0 -> "Need ${"%.2f".format(requiredSgpa)} (>10)"
+                                requiredSgpa <= 0.0 -> "Already secured"
+                                else -> "Need ${"%.2f".format(requiredSgpa)} SGPA"
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = if (requiredSgpa != null && requiredSgpa > 10.0) cs.errorContainer else cs.primaryContainer
+                            ) {
+                                Text(
+                                    text = reqText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = if (requiredSgpa != null && requiredSgpa > 10.0) cs.onErrorContainer else cs.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Target CGPA: ${"%.2f".format(targetCgpa)}",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Next Sem: ${nextCredits.toInt()} cr",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+
+                        Slider(
+                            value = targetCgpa,
+                            onValueChange = { targetCgpa = (Math.round(it * 20f) / 20f).coerceIn(5.0f, 10.0f) },
+                            valueRange = 5.0f..10.0f
+                        )
+                        Slider(
+                            value = nextCredits,
+                            onValueChange = { nextCredits = Math.round(it).toFloat().coerceIn(8f, 32f) },
+                            valueRange = 8f..32f
+                        )
+                    }
                 }
             }
         }

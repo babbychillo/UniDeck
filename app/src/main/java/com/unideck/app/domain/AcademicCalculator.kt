@@ -11,6 +11,7 @@ import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.prefs.CourseGradingConfig
 import com.unideck.app.data.prefs.GradeCutoffs
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -611,20 +612,51 @@ object AcademicCalculator {
 
     fun summarizeCourseScore(
         course: CourseEntity,
-        cutoffs: GradeCutoffs
+        cutoffs: GradeCutoffs,
+        gradingConfig: CourseGradingConfig? = null
     ): CourseScoreSummary {
-        val internalMax = if (course.isLab) 60f else 50f
-        val endSemMax = if (course.isLab) 40f else 50f
-        val internalEarned = if (course.isLab) {
-            course.midSem.coerceIn(0f, 60f)
+        val internalMax: Float
+        val endSemMax: Float
+        val internalEarned: Float
+        val endSemEarned: Float
+        val rawTotal: Float
+
+        if (gradingConfig != null && !course.isLab) {
+            val midMax = gradingConfig.midSemMax.coerceAtLeast(0).toFloat()
+            val q1Max = gradingConfig.quiz1Max.coerceAtLeast(0).toFloat()
+            val q2Max = gradingConfig.quiz2Max.coerceAtLeast(0).toFloat()
+            val assignMax = gradingConfig.assignmentMax.coerceAtLeast(0).toFloat()
+            val endMax = gradingConfig.endSemMax.coerceAtLeast(0).toFloat()
+            internalMax = (midMax + q1Max + q2Max + assignMax).coerceAtLeast(0f)
+            endSemMax = endMax
+            internalEarned = course.midSem.coerceIn(0f, midMax) +
+                course.quiz1.coerceIn(0f, q1Max) +
+                course.quiz2.coerceIn(0f, q2Max) +
+                course.assignment.coerceIn(0f, assignMax)
+            endSemEarned = course.endSem.coerceIn(0f, endSemMax)
+            val totalCap = (internalMax + endSemMax).coerceAtLeast(1f)
+            rawTotal = (((internalEarned + endSemEarned) / totalCap) * 100f).coerceIn(0f, 100f)
+        } else if (gradingConfig != null && course.isLab) {
+            internalMax = gradingConfig.midSemMax.coerceAtLeast(0).toFloat()
+            endSemMax = gradingConfig.endSemMax.coerceAtLeast(0).toFloat()
+            internalEarned = course.midSem.coerceIn(0f, internalMax)
+            endSemEarned = course.endSem.coerceIn(0f, endSemMax)
+            val totalCap = (internalMax + endSemMax).coerceAtLeast(1f)
+            rawTotal = (((internalEarned + endSemEarned) / totalCap) * 100f).coerceIn(0f, 100f)
         } else {
-            (course.midSem.coerceIn(0f, 25f) +
-                course.quiz1.coerceIn(0f, 10f) +
-                course.quiz2.coerceIn(0f, 10f) +
-                course.assignment.coerceIn(0f, 5f)).coerceIn(0f, 50f)
+            internalMax = if (course.isLab) 60f else 50f
+            endSemMax = if (course.isLab) 40f else 50f
+            internalEarned = if (course.isLab) {
+                course.midSem.coerceIn(0f, 60f)
+            } else {
+                (course.midSem.coerceIn(0f, 25f) +
+                    course.quiz1.coerceIn(0f, 10f) +
+                    course.quiz2.coerceIn(0f, 10f) +
+                    course.assignment.coerceIn(0f, 5f)).coerceIn(0f, 50f)
+            }
+            endSemEarned = course.endSem.coerceIn(0f, endSemMax)
+            rawTotal = (internalEarned + endSemEarned).coerceIn(0f, 100f)
         }
-        val endSemEarned = course.endSem.coerceIn(0f, endSemMax)
-        val rawTotal = (internalEarned + endSemEarned).coerceIn(0f, 100f)
         val roundedTotal = roundUniversityScore(rawTotal)
         val total = roundedTotal.toFloat()
 
@@ -698,13 +730,16 @@ object AcademicCalculator {
     fun computeSgpa(
         courses: List<CourseEntity>,
         cutoffs: GradeCutoffs,
-        whatIfOverrides: Map<Long, GradeLetter> = emptyMap()
+        whatIfOverrides: Map<Long, GradeLetter> = emptyMap(),
+        courseConfigs: Map<Long, CourseGradingConfig> = emptyMap()
     ): Double {
-        val totalCredits = courses.sumOf { it.credits.coerceAtLeast(0.0) }
+        val gradedCourses = courses.filter { courseConfigs[it.id]?.isAuditOrPassFail != true }
+        val totalCredits = gradedCourses.sumOf { it.credits.coerceAtLeast(0.0) }
         if (totalCredits <= 0.0) return 0.0
-        val weightedSum = courses.sumOf { course ->
+        val weightedSum = gradedCourses.sumOf { course ->
             val safeCredits = course.credits.coerceAtLeast(0.0)
-            val grade = whatIfOverrides[course.id] ?: summarizeCourseScore(course, cutoffs).resolvedGrade
+            val cfg = courseConfigs[course.id]
+            val grade = whatIfOverrides[course.id] ?: summarizeCourseScore(course, cutoffs, cfg).resolvedGrade
             grade.points.toDouble() * safeCredits
         }
         return weightedSum / totalCredits
@@ -715,17 +750,20 @@ object AcademicCalculator {
         allCourses: List<CourseEntity>,
         cutoffs: GradeCutoffs,
         activeSemesterId: Long,
-        whatIfOverrides: Map<Long, GradeLetter> = emptyMap()
+        whatIfOverrides: Map<Long, GradeLetter> = emptyMap(),
+        courseConfigs: Map<Long, CourseGradingConfig> = emptyMap()
     ): List<SemesterGpaPoint> {
         var cumulativeWeighted = 0.0
         var cumulativeCredits = 0.0
         return semesters.map { semester ->
             val semCourses = allCourses.filter { it.semesterId == semester.id }
+            val gradedCourses = semCourses.filter { courseConfigs[it.id]?.isAuditOrPassFail != true }
             val overrides = if (semester.id == activeSemesterId) whatIfOverrides else emptyMap()
-            val semCredits = semCourses.sumOf { it.credits.coerceAtLeast(0.0) }
-            val semWeighted = semCourses.sumOf { course ->
+            val semCredits = gradedCourses.sumOf { it.credits.coerceAtLeast(0.0) }
+            val semWeighted = gradedCourses.sumOf { course ->
                 val safeCredits = course.credits.coerceAtLeast(0.0)
-                val grade = overrides[course.id] ?: summarizeCourseScore(course, cutoffs).resolvedGrade
+                val cfg = courseConfigs[course.id]
+                val grade = overrides[course.id] ?: summarizeCourseScore(course, cutoffs, cfg).resolvedGrade
                 grade.points.toDouble() * safeCredits
             }
             val sgpa = if (semCredits <= 0.0) 0.0 else semWeighted / semCredits
@@ -740,6 +778,95 @@ object AcademicCalculator {
                 cumulativeCgpa = cgpa
             )
         }
+    }
+
+    /**
+     * Computes the SGPA required in the next [nextCredits] to achieve [targetCgpa].
+     * Returns null when [nextCredits] <= 0.
+     */
+    fun computeRequiredNextSgpa(
+        currentCgpa: Double,
+        completedCredits: Double,
+        targetCgpa: Double,
+        nextCredits: Double
+    ): Double? {
+        if (nextCredits <= 0.0) return null
+        val safeCompleted = completedCredits.coerceAtLeast(0.0)
+        val totalTargetPoints = targetCgpa * (safeCompleted + nextCredits)
+        val currentPoints = currentCgpa * safeCompleted
+        return (totalTargetPoints - currentPoints) / nextCredits
+    }
+
+    data class CourseLeaveImpact(
+        val course: CourseEntity,
+        val missedClasses: Int,
+        val beforePresent: Int,
+        val beforeTotal: Int,
+        val beforePct: Double,
+        val afterPct: Double,
+        val dropsBelowTarget: Boolean,
+        val classesNeededAfter: Int
+    )
+
+    fun simulateMultiDayLeave(
+        courses: List<CourseEntity>,
+        schedules: List<ClassScheduleEntity>,
+        logs: List<AttendanceLogEntity>,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        thresholdPercent: Int,
+        semesterStartEpochDay: Long? = null,
+        semesterEndEpochDay: Long? = null,
+        holidayEpochDays: Set<Long> = emptySet(),
+        examDates: List<ExamDateEntity> = emptyList()
+    ): List<CourseLeaveImpact> {
+        if (courses.isEmpty() || endDate.isBefore(startDate)) return emptyList()
+        val logsByCourse = logs.groupBy { it.courseId }
+        val missedByCourse = mutableMapOf<Long, Int>()
+
+        var cursor = startDate
+        var safetyDays = 0
+        while (!cursor.isAfter(endDate) && safetyDays < 90) {
+            val epochDay = cursor.toEpochDay()
+            val withinSem = (semesterStartEpochDay == null || epochDay >= semesterStartEpochDay) &&
+                (semesterEndEpochDay == null || epochDay <= semesterEndEpochDay)
+            if (withinSem && epochDay !in holidayEpochDays && !examDates.isExamEpochDay(epochDay)) {
+                val dow = cursor.dayOfWeek.value
+                schedules.filter { it.dayOfWeek == dow }.forEach { slot ->
+                    missedByCourse[slot.courseId] = (missedByCourse[slot.courseId] ?: 0) + 1
+                }
+            }
+            cursor = cursor.plusDays(1)
+            safetyDays++
+        }
+
+        val target = thresholdPercent / 100.0
+        return courses.mapNotNull { course ->
+            val missed = missedByCourse[course.id] ?: 0
+            if (missed <= 0) return@mapNotNull null
+            val before = computeAttendanceStats(
+                logs = logsByCourse[course.id].orEmpty(),
+                thresholdPercent = thresholdPercent,
+                initialAttended = course.initialAttended,
+                initialTotal = course.initialTotal
+            )
+            val afterTotal = before.totalCounted + missed
+            val afterPct = if (afterTotal == 0) 0.0 else (before.present * 100.0) / afterTotal
+            val drops = afterTotal > 0 && afterPct < thresholdPercent
+            val neededAfter = if (drops && target < 1.0) {
+                ceil((target * afterTotal - before.present) / (1.0 - target)).toInt().coerceAtLeast(1)
+            } else 0
+            CourseLeaveImpact(
+                course = course,
+                missedClasses = missed,
+                beforePresent = before.present,
+                beforeTotal = before.totalCounted,
+                beforePct = before.percentage,
+                afterPct = afterPct,
+                dropsBelowTarget = drops,
+                classesNeededAfter = neededAfter
+            )
+        }.sortedWith(compareByDescending<CourseLeaveImpact> { it.dropsBelowTarget }.thenBy { it.afterPct })
     }
 
     fun formatCredits(credits: Double): String {
