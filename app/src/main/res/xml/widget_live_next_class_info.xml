@@ -3,6 +3,7 @@
     android:description="@string/widget_live_next_class_desc"
     android:minWidth="250dp"
     android:minHeight="110dp"
+    android:previewLayout="@layout/widget_preview_live_next_class"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="2"

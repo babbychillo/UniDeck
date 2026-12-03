@@ -3,6 +3,7 @@
     android:description="@string/widget_sgpa_score_gauge_desc"
     android:minWidth="110dp"
     android:minHeight="110dp"
+    android:previewLayout="@layout/widget_preview_sgpa_score_gauge"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

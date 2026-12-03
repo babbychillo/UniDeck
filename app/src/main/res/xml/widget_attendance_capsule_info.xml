@@ -3,6 +3,7 @@
     android:description="@string/widget_attendance_capsule_desc"
     android:minWidth="110dp"
     android:minHeight="40dp"
+    android:previewLayout="@layout/widget_preview_attendance_capsule"
     android:resizeMode="horizontal"
     android:targetCellWidth="2"
     android:targetCellHeight="1"
