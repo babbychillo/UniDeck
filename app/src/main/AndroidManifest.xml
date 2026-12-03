@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:name=".UniDeckApplication"
@@ -542,39 +543,87 @@
 
         <!-- Jetpack Glance Home Screen Widgets -->
         <receiver
-            android:name=".widget.TodaysClassesWidgetReceiver"
+            android:name=".widget.TodaysScheduleWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_todays_classes_label">
+            android:label="@string/widget_todays_schedule_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_todays_classes_info" />
+                android:resource="@xml/widget_todays_schedule_info" />
         </receiver>
 
         <receiver
-            android:name=".widget.AttendanceGpaWidgetReceiver"
+            android:name=".widget.LiveNextClassWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_snapshot_label">
+            android:label="@string/widget_live_next_class_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_snapshot_info" />
+                android:resource="@xml/widget_live_next_class_info" />
         </receiver>
 
         <receiver
-            android:name=".widget.NextClassAttendanceWidgetReceiver"
+            android:name=".widget.QuickActionDockWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_next_class_label">
+            android:label="@string/widget_quick_action_dock_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_next_class_info" />
+                android:resource="@xml/widget_quick_action_dock_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.AttendanceCapsuleWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_attendance_capsule_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_attendance_capsule_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BufferBadgeWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_buffer_badge_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_buffer_badge_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SgpaScoreGaugeWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_sgpa_score_gauge_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sgpa_score_gauge_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ExamCompanionWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_exam_companion_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_exam_companion_info" />
         </receiver>
 
         <!-- FileProvider for sharing zero-personal-data single-semester .unideck files -->

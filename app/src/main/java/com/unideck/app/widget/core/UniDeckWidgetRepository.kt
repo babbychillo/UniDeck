@@ -1,0 +1,462 @@
+package com.unideck.app.widget.core
+
+import android.content.Context
+import com.unideck.app.data.local.AttendanceLogEntity
+import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.data.local.ComponentType
+import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.UniDeckDatabase
+import com.unideck.app.data.local.isDateWithinSemester
+import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.data.prefs.UserPreferencesRepository
+import com.unideck.app.data.repository.UniDeckRepository
+import com.unideck.app.domain.AcademicCalculator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle as DateTextStyle
+import java.util.Locale
+import kotlin.math.roundToInt
+
+data class WidgetScheduleClass(
+    val scheduleId: Long,
+    val oneOffId: Long?,
+    val courseId: Long,
+    val code: String,
+    val name: String,
+    val faculty: String,
+    val room: String,
+    val typeLabel: String,
+    val componentType: String,
+    val dateEpochDay: Long,
+    val startMinutes: Int,
+    val endMinutes: Int,
+    val timeRange: String,
+    val startLabel: String,
+    val attendanceStatus: String?,
+    val isLive: Boolean,
+    val isUpcoming: Boolean,
+    val isCompleted: Boolean,
+    val progressFraction: Float,
+    val minutesRemaining: Int,
+    val minutesUntilStart: Int
+)
+
+data class WidgetCourseAttendance(
+    val courseId: Long,
+    val code: String,
+    val name: String,
+    val present: Int,
+    val total: Int,
+    val percentage: Double,
+    val percentageRounded: Int,
+    val canSkipCount: Int,
+    val mustAttendCount: Int,
+    val isAboveTarget: Boolean
+)
+
+data class WidgetCourseScore(
+    val courseId: Long,
+    val code: String,
+    val name: String,
+    val totalScore: Float,
+    val gradeLabel: String
+)
+
+data class WidgetExamItem(
+    val examId: Long,
+    val title: String,
+    val examTypeLabel: String,
+    val dateEpochDay: Long,
+    val daysRemaining: Int,
+    val formattedDate: String
+)
+
+data class UniDeckWidgetSnapshot(
+    val semesterId: Long?,
+    val semesterName: String,
+    val todayEpochDay: Long,
+    val dayLabel: String,
+    val isOutsideSemester: Boolean,
+    val isHoliday: Boolean,
+    val holidayName: String?,
+    val isExamDay: Boolean,
+    val use24HourFormat: Boolean,
+    val attendanceTargetPercent: Int,
+    val companionSpecies: String,
+    val todayClasses: List<WidgetScheduleClass>,
+    val liveOrNextClass: WidgetScheduleClass?,
+    val overallPresent: Int,
+    val overallTotal: Int,
+    val overallPercentage: Double?,
+    val overallPercentageRounded: Int,
+    val lowestCourse: WidgetCourseAttendance?,
+    val courseAttendances: List<WidgetCourseAttendance>,
+    val estimatedSgpa: Double?,
+    val avgScorePercent: Double?,
+    val bestScoreCourse: WidgetCourseScore?,
+    val lowestScoreCourse: WidgetCourseScore?,
+    val upcomingExams: List<WidgetExamItem>,
+    val preferences: UserPreferences
+)
+
+object UniDeckWidgetRepository {
+
+    suspend fun loadSnapshot(context: Context): UniDeckWidgetSnapshot = withContext(Dispatchers.IO) {
+        val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
+        val prefs = UserPreferencesRepository(context).getPreferencesSync()
+        val sem = dao.getCurrentSemesterSync()
+        val today = LocalDate.now()
+        val todayEpoch = today.toEpochDay()
+        val nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute }
+        val shortDay = today.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.getDefault())
+        val shortMonth = today.month.getDisplayName(DateTextStyle.SHORT, Locale.getDefault())
+        val dayLabel = "$shortDay, ${today.dayOfMonth} $shortMonth"
+        val companion = normalizeCompanionLabel(prefs.selectedCompanion)
+
+        if (sem == null) {
+            return@withContext UniDeckWidgetSnapshot(
+                semesterId = null,
+                semesterName = "UniDeck",
+                todayEpochDay = todayEpoch,
+                dayLabel = dayLabel,
+                isOutsideSemester = false,
+                isHoliday = false,
+                holidayName = null,
+                isExamDay = false,
+                use24HourFormat = prefs.use24HourFormat,
+                attendanceTargetPercent = prefs.minAttendanceThreshold,
+                companionSpecies = companion,
+                todayClasses = emptyList(),
+                liveOrNextClass = null,
+                overallPresent = 0,
+                overallTotal = 0,
+                overallPercentage = null,
+                overallPercentageRounded = 0,
+                lowestCourse = null,
+                courseAttendances = emptyList(),
+                estimatedSgpa = null,
+                avgScorePercent = null,
+                bestScoreCourse = null,
+                lowestScoreCourse = null,
+                upcomingExams = emptyList(),
+                preferences = prefs
+            )
+        }
+
+        val isCompleted = sem.id in prefs.completedSemesterIds
+        val withinSemester = !isCompleted && sem.isDateWithinSemester(todayEpoch)
+        val courses = dao.getCoursesBySemesterSync(sem.id)
+        val coursesById = courses.associateBy { it.id }
+        val schedules = dao.getSchedulesBySemesterSync(sem.id)
+        val allLogs = dao.getAllAttendanceLogsSync()
+        val oneOffs = dao.getAllOneOffClassesSync().filter { it.semesterId == sem.id && it.dateEpochDay == todayEpoch }
+        val holiday = dao.findHoliday(sem.id, todayEpoch)
+        val exams = dao.getExamDatesBySemesterSync(sem.id)
+        val isExamDay = exams.isExamEpochDay(todayEpoch)
+
+        val todayLogsByKey = allLogs
+            .filter { it.dateEpochDay == todayEpoch }
+            .associateBy { it.courseId to it.componentType }
+
+        val recurringToday = if (withinSemester && !isExamDay && holiday == null) {
+            schedules
+                .filter { it.dayOfWeek == today.dayOfWeek.value }
+                .mapNotNull { slot ->
+                    val course = coursesById[slot.courseId] ?: return@mapNotNull null
+                    buildWidgetClass(
+                        scheduleId = slot.id,
+                        oneOffId = null,
+                        course = course,
+                        componentType = slot.componentType,
+                        roomRaw = slot.roomNumber,
+                        startMinutes = slot.startTime,
+                        endMinutes = slot.endTime,
+                        dateEpochDay = todayEpoch,
+                        nowMinutes = nowMinutes,
+                        use24Hour = prefs.use24HourFormat,
+                        log = todayLogsByKey[course.id to slot.componentType]
+                    )
+                }
+        } else {
+            emptyList()
+        }
+
+        val oneOffToday = if (!isCompleted && holiday == null) {
+            oneOffs.mapNotNull { extra ->
+                val course = coursesById[extra.courseId] ?: return@mapNotNull null
+                buildWidgetClass(
+                    scheduleId = 0L,
+                    oneOffId = extra.id,
+                    course = course,
+                    componentType = extra.componentType,
+                    roomRaw = extra.roomNumber,
+                    startMinutes = extra.startTime,
+                    endMinutes = extra.endTime,
+                    dateEpochDay = todayEpoch,
+                    nowMinutes = nowMinutes,
+                    use24Hour = prefs.use24HourFormat,
+                    log = todayLogsByKey[course.id to extra.componentType]
+                )
+            }
+        } else {
+            emptyList()
+        }
+
+        val todayClasses = (recurringToday + oneOffToday)
+            .sortedWith(compareBy<WidgetScheduleClass> { it.startMinutes }.thenBy { it.endMinutes })
+
+        val liveOrNext = todayClasses.firstOrNull { it.isLive }
+            ?: todayClasses.firstOrNull { it.isUpcoming }
+
+        val overallStats = AcademicCalculator.computeSemesterAttendanceStats(
+            courses = courses,
+            allLogs = allLogs,
+            thresholdPercent = prefs.minAttendanceThreshold
+        )
+        val overallPct: Double? = if (overallStats.totalCounted > 0) overallStats.percentage else null
+
+        val logsByCourse = allLogs.groupBy { it.courseId }
+        val courseAttendances = courses
+            .map { course ->
+                val stats = AcademicCalculator.computeAttendanceStats(
+                    logs = logsByCourse[course.id].orEmpty(),
+                    thresholdPercent = prefs.minAttendanceThreshold,
+                    initialAttended = course.initialAttended,
+                    initialTotal = course.initialTotal
+                )
+                WidgetCourseAttendance(
+                    courseId = course.id,
+                    code = course.code.ifBlank { course.name },
+                    name = course.name,
+                    present = stats.present,
+                    total = stats.totalCounted,
+                    percentage = stats.percentage,
+                    percentageRounded = stats.percentage.roundToInt(),
+                    canSkipCount = stats.safeBunks,
+                    mustAttendCount = stats.classesNeeded,
+                    isAboveTarget = stats.totalCounted == 0 || stats.percentage >= prefs.minAttendanceThreshold
+                )
+            }
+            .sortedWith(compareBy<WidgetCourseAttendance> { it.percentage }.thenBy { it.code })
+
+        val lowestCourse = courseAttendances.firstOrNull { it.total > 0 } ?: courseAttendances.firstOrNull()
+
+        val scoreSummaries = courses.map { course ->
+            AcademicCalculator.summarizeCourseScore(course, prefs.gradeCutoffs)
+        }
+        val estimatedSgpa = if (courses.isNotEmpty()) {
+            AcademicCalculator.computeSgpa(courses, prefs.gradeCutoffs)
+        } else {
+            null
+        }
+        val avgScorePercent = if (scoreSummaries.isNotEmpty()) {
+            scoreSummaries.map { it.totalPercentage.toDouble() }.average()
+        } else {
+            null
+        }
+        val bestScoreCourse = scoreSummaries
+            .maxByOrNull { it.totalPercentage }
+            ?.let {
+                WidgetCourseScore(
+                    courseId = it.course.id,
+                    code = it.course.code.ifBlank { it.course.name },
+                    name = it.course.name,
+                    totalScore = it.totalPercentage,
+                    gradeLabel = it.resolvedGrade.label
+                )
+            }
+        val lowestScoreCourse = scoreSummaries
+            .minByOrNull { it.totalPercentage }
+            ?.let {
+                WidgetCourseScore(
+                    courseId = it.course.id,
+                    code = it.course.code.ifBlank { it.course.name },
+                    name = it.course.name,
+                    totalScore = it.totalPercentage,
+                    gradeLabel = it.resolvedGrade.label
+                )
+            }
+
+        val examDateFmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+        val upcomingExams = exams
+            .mapNotNull { exam ->
+                val startEpoch = minOf(exam.startDateEpochDay, exam.endDateEpochDay)
+                val endEpoch = maxOf(exam.startDateEpochDay, exam.endDateEpochDay)
+                val targetEpoch = when {
+                    todayEpoch in startEpoch..endEpoch -> todayEpoch
+                    startEpoch >= todayEpoch -> startEpoch
+                    else -> return@mapNotNull null
+                }
+                val daysRemaining = (targetEpoch - todayEpoch).toInt().coerceAtLeast(0)
+                val examDate = LocalDate.ofEpochDay(targetEpoch)
+                WidgetExamItem(
+                    examId = exam.id,
+                    title = exam.label.ifBlank { exam.examType.displayLabel },
+                    examTypeLabel = exam.examType.shortLabel,
+                    dateEpochDay = targetEpoch,
+                    daysRemaining = daysRemaining,
+                    formattedDate = examDate.format(examDateFmt)
+                )
+            }
+            .sortedBy { it.dateEpochDay }
+
+        UniDeckWidgetSnapshot(
+            semesterId = sem.id,
+            semesterName = sem.name,
+            todayEpochDay = todayEpoch,
+            dayLabel = dayLabel,
+            isOutsideSemester = !withinSemester,
+            isHoliday = holiday != null,
+            holidayName = holiday?.name?.ifBlank { null },
+            isExamDay = isExamDay,
+            use24HourFormat = prefs.use24HourFormat,
+            attendanceTargetPercent = prefs.minAttendanceThreshold,
+            companionSpecies = companion,
+            todayClasses = todayClasses,
+            liveOrNextClass = liveOrNext,
+            overallPresent = overallStats.present,
+            overallTotal = overallStats.totalCounted,
+            overallPercentage = overallPct,
+            overallPercentageRounded = overallPct?.roundToInt() ?: 0,
+            lowestCourse = lowestCourse,
+            courseAttendances = courseAttendances,
+            estimatedSgpa = estimatedSgpa,
+            avgScorePercent = avgScorePercent,
+            bestScoreCourse = bestScoreCourse,
+            lowestScoreCourse = lowestScoreCourse,
+            upcomingExams = upcomingExams,
+            preferences = prefs
+        )
+    }
+
+    suspend fun markClassAttendance(
+        context: Context,
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String,
+        targetStatus: String
+    ) = withContext(Dispatchers.IO) {
+        val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
+        val repo = UniDeckRepository(dao, context.applicationContext)
+        repo.markScheduledAttendance(
+            courseId = courseId,
+            dateEpochDay = dateEpochDay,
+            componentType = componentType,
+            status = targetStatus
+        )
+    }
+
+    suspend fun markAllUnmarkedPresentToday(context: Context): Int = withContext(Dispatchers.IO) {
+        val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
+        val prefs = UserPreferencesRepository(context).getPreferencesSync()
+        val sem = dao.getCurrentSemesterSync() ?: return@withContext 0
+        if (sem.id in prefs.completedSemesterIds) return@withContext 0
+
+        val today = LocalDate.now()
+        val todayEpoch = today.toEpochDay()
+        val withinSemester = sem.isDateWithinSemester(todayEpoch)
+        val isExamDay = dao.getExamDatesBySemesterSync(sem.id).isExamEpochDay(todayEpoch)
+        val holiday = dao.findHoliday(sem.id, todayEpoch)
+        val courses = dao.getCoursesBySemesterSync(sem.id).associateBy { it.id }
+
+        val keys = linkedSetOf<Pair<Long, String>>()
+        if (withinSemester && !isExamDay && holiday == null) {
+            dao.getSchedulesBySemesterSync(sem.id)
+                .filter { it.dayOfWeek == today.dayOfWeek.value && it.courseId in courses }
+                .forEach { keys.add(it.courseId to it.componentType) }
+        }
+        if (holiday == null) {
+            dao.getAllOneOffClassesSync()
+                .filter { it.semesterId == sem.id && it.dateEpochDay == todayEpoch && it.courseId in courses }
+                .forEach { keys.add(it.courseId to it.componentType) }
+        }
+
+        var marked = 0
+        for ((courseId, componentType) in keys) {
+            val existing = dao.findScheduledLog(courseId, todayEpoch, componentType)
+            if (existing == null) {
+                val savedNote = dao.findClassNote(courseId, todayEpoch, componentType)?.note.orEmpty()
+                dao.insertAttendanceLog(
+                    AttendanceLogEntity(
+                        courseId = courseId,
+                        dateEpochDay = todayEpoch,
+                        status = AttendanceStatus.PRESENT,
+                        componentType = componentType,
+                        isManualEntry = false,
+                        note = savedNote
+                    )
+                )
+                marked++
+            }
+        }
+        marked
+    }
+
+    private fun buildWidgetClass(
+        scheduleId: Long,
+        oneOffId: Long?,
+        course: CourseEntity,
+        componentType: String,
+        roomRaw: String,
+        startMinutes: Int,
+        endMinutes: Int,
+        dateEpochDay: Long,
+        nowMinutes: Int,
+        use24Hour: Boolean,
+        log: AttendanceLogEntity?
+    ): WidgetScheduleClass {
+        val typeLabel = when {
+            componentType == ComponentType.LAB || course.isLab -> "Lab"
+            componentType == ComponentType.TUTORIAL -> "Tut"
+            else -> "Theory"
+        }
+        val cleanRoom = roomRaw.trim().takeIf {
+            it.isNotBlank() && !it.equals("Room TBA", ignoreCase = true)
+        }.orEmpty()
+        val startStr = AcademicCalculator.formatMinutes(startMinutes, use24Hour)
+        val endStr = AcademicCalculator.formatMinutes(endMinutes, use24Hour)
+        val isLive = nowMinutes in startMinutes until endMinutes
+        val isUpcoming = nowMinutes < startMinutes
+        val isCompleted = nowMinutes >= endMinutes
+        val duration = (endMinutes - startMinutes).coerceAtLeast(1)
+        val progress = when {
+            isCompleted -> 1f
+            isLive -> ((nowMinutes - startMinutes).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            else -> 0f
+        }
+        return WidgetScheduleClass(
+            scheduleId = scheduleId,
+            oneOffId = oneOffId,
+            courseId = course.id,
+            code = course.code.ifBlank { course.name },
+            name = course.name,
+            faculty = course.professorName.trim(),
+            room = cleanRoom,
+            typeLabel = typeLabel,
+            componentType = componentType,
+            dateEpochDay = dateEpochDay,
+            startMinutes = startMinutes,
+            endMinutes = endMinutes,
+            timeRange = "$startStr–$endStr",
+            startLabel = startStr,
+            attendanceStatus = log?.status?.let(AttendanceStatus::normalize),
+            isLive = isLive,
+            isUpcoming = isUpcoming,
+            isCompleted = isCompleted,
+            progressFraction = progress,
+            minutesRemaining = if (isLive) (endMinutes - nowMinutes).coerceAtLeast(0) else 0,
+            minutesUntilStart = if (isUpcoming) (startMinutes - nowMinutes).coerceAtLeast(0) else 0
+        )
+    }
+
+    private fun normalizeCompanionLabel(raw: String?): String = when (raw?.trim()?.lowercase(Locale.ROOT)) {
+        "bee" -> "Bee"
+        "penguin" -> "Penguin"
+        "cat" -> "Cat"
+        else -> "Rabbit"
+    }
+}

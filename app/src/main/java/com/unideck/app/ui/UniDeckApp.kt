@@ -129,6 +129,7 @@ import com.unideck.app.ui.screens.ScoresScreen
 import com.unideck.app.ui.screens.SettingsScreen
 import com.unideck.app.ui.screens.SubjectDetailScreen
 import com.unideck.app.ui.screens.TimetableScreen
+import com.unideck.app.widget.core.WidgetDestination
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -334,6 +335,30 @@ fun UniDeckApp(
             semesterCompleteBannerName = semesterName
             semesterCelebrationPulse++
         }
+    }
+
+    val pendingWidgetDestination by viewModel.widgetDestinationEvents.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingWidgetDestination) {
+        val dest = pendingWidgetDestination ?: return@LaunchedEffect
+        isReplayingTutorial = false
+        navController.popBackStack(HomeRoute, inclusive = false)
+        when (dest) {
+            WidgetDestination.TODAY -> {
+                selectedTabIndex = 0
+                attendanceSubTab = 0
+            }
+            WidgetDestination.COURSES -> {
+                selectedTabIndex = 0
+                attendanceSubTab = 1
+            }
+            WidgetDestination.SCORES -> {
+                selectedTabIndex = 1
+            }
+            WidgetDestination.TIMETABLE -> {
+                selectedTabIndex = 2
+            }
+        }
+        viewModel.consumeWidgetDestination()
     }
 
     var showAddCourseDialog by remember { mutableStateOf(false) }

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -56,9 +57,13 @@ object ReminderScheduler {
     const val EXTRA_TRIGGER_MILLIS = "extra_trigger_millis"
     const val EXTRA_CLASS_START_MILLIS = "extra_class_start_millis"
     const val EXTRA_CLASS_END_MILLIS = "extra_class_end_millis"
+    const val EXTRA_IS_TEST_REMINDER = "extra_is_test_reminder"
 
     private const val ALARM_REQUEST_CODE = 4041
     private const val ALARM_SHOW_REQUEST_CODE = 4042
+    private const val TEST_ALARM_REQUEST_CODE = 4049
+    private const val TEST_ALARM_SHOW_REQUEST_CODE = 4051
+    internal const val TEST_NOTIFICATION_ID = 4050
     private const val LIVE_CLASS_NOTIFICATION_ID = 4099
     private const val LEGACY_BIRTHDAY_ALARM_REQUEST_CODE = 4201
     private const val LEGACY_BIRTHDAY_NOTIFICATION_ID = 4202
@@ -135,6 +140,20 @@ object ReminderScheduler {
         } else {
             true
         }
+    }
+
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            alarmManager?.canScheduleExactAlarms() == true
+        } else {
+            true
+        }
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        return powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
 
     /**
@@ -328,48 +347,104 @@ object ReminderScheduler {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val canUseExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                alarmManager.canScheduleExactAlarms()
-            } else {
-                true
-            }
+            scheduleAlarmReliable(
+                context = appContext,
+                alarmManager = alarmManager,
+                triggerMillis = next.triggerMillis,
+                pendingIntent = pendingIntent,
+                showRequestCode = ALARM_SHOW_REQUEST_CODE
+            )
+        }
+    }
 
-            if (canUseExact) {
-                val showIntent = PendingIntent.getActivity(
-                    appContext,
-                    ALARM_SHOW_REQUEST_CODE,
-                    Intent(appContext, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    fun scheduleTestReminderIn10Seconds(context: Context): Long {
+        val appContext = context.applicationContext
+        createNotificationChannels(appContext)
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        // Cancel any prior test alarm before scheduling a fresh 10-second trigger.
+        val cancelIntent = Intent(appContext, ClassReminderReceiver::class.java)
+        val existing = PendingIntent.getBroadcast(
+            appContext,
+            TEST_ALARM_REQUEST_CODE,
+            cancelIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existing != null) {
+            runCatching { alarmManager.cancel(existing) }
+            runCatching { existing.cancel() }
+        }
+
+        val triggerMillis = System.currentTimeMillis() + 10_000L
+        val testIntent = Intent(appContext, ClassReminderReceiver::class.java).apply {
+            putExtra(EXTRA_IS_TEST_REMINDER, true)
+            putExtra(EXTRA_SUBJECT, "UniDeck Test Reminder")
+            putExtra(EXTRA_TIME, "10s diagnostic alert")
+            putExtra(EXTRA_ROOM, "")
+            putExtra(EXTRA_PROFESSOR, "")
+            putExtra(EXTRA_COMPONENT, "TEST")
+            putExtra(EXTRA_TRIGGER_MILLIS, triggerMillis)
+            putExtra(EXTRA_CLASS_START_MILLIS, triggerMillis + 10 * 60_000L)
+            putExtra(EXTRA_CLASS_END_MILLIS, triggerMillis + 70 * 60_000L)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            appContext,
+            TEST_ALARM_REQUEST_CODE,
+            testIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleAlarmReliable(
+            context = appContext,
+            alarmManager = alarmManager,
+            triggerMillis = triggerMillis,
+            pendingIntent = pendingIntent,
+            showRequestCode = TEST_ALARM_SHOW_REQUEST_CODE
+        )
+        return triggerMillis
+    }
+
+    private fun scheduleAlarmReliable(
+        context: Context,
+        alarmManager: AlarmManager,
+        triggerMillis: Long,
+        pendingIntent: PendingIntent,
+        showRequestCode: Int
+    ) {
+        if (canScheduleExactAlarms(context)) {
+            val showIntent = PendingIntent.getActivity(
+                context,
+                showRequestCode,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            runCatching {
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerMillis, showIntent),
+                    pendingIntent
                 )
+            }.onFailure {
                 runCatching {
-                    alarmManager.setAlarmClock(
-                        AlarmManager.AlarmClockInfo(next.triggerMillis, showIntent),
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerMillis,
                         pendingIntent
                     )
                 }.onFailure {
-                    runCatching {
-                        alarmManager.setExactAndAllowWhileIdle(
-                            AlarmManager.RTC_WAKEUP,
-                            next.triggerMillis,
-                            pendingIntent
-                        )
-                    }.onFailure {
-                        alarmManager.setAndAllowWhileIdle(
-                            AlarmManager.RTC_WAKEUP,
-                            next.triggerMillis,
-                            pendingIntent
-                        )
-                    }
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        triggerMillis,
+                        pendingIntent
+                    )
                 }
-            } else {
-                alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    next.triggerMillis,
-                    pendingIntent
-                )
             }
+        } else {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerMillis,
+                pendingIntent
+            )
         }
     }
 

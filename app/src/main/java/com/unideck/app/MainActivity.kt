@@ -29,6 +29,8 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.ui.UniDeckApp
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.theme.UniDeckTheme
+import com.unideck.app.widget.core.EXTRA_WIDGET_DESTINATION
+import com.unideck.app.widget.core.WidgetDestination
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -160,6 +162,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(incomingIntent: Intent?, vm: UniDeckViewModel) {
         if (incomingIntent == null) return
+        val widgetDest = WidgetDestination.fromKey(incomingIntent.getStringExtra(EXTRA_WIDGET_DESTINATION))
+        if (widgetDest != null) {
+            vm.navigateFromWidget(widgetDest)
+            setIntent(Intent())
+            return
+        }
         val uri = extractIncomingBackupUri(incomingIntent) ?: return
         vm.handleIncomingBackupUri(uri)
         setIntent(Intent())

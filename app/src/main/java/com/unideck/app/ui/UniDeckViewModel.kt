@@ -40,7 +40,8 @@ import com.unideck.app.domain.UpcomingExamCountdown
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.components.DailyTimelineItem
-import com.unideck.app.widget.WidgetUpdater
+import com.unideck.app.widget.UniDeckWidgetUpdater
+import com.unideck.app.widget.core.WidgetDestination
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -505,6 +506,17 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     private val _semesterCompleteEvents = MutableSharedFlow<String>(extraBufferCapacity = 2)
     val semesterCompleteEvents: SharedFlow<String> = _semesterCompleteEvents.asSharedFlow()
 
+    private val _widgetDestinationEvents = MutableStateFlow<WidgetDestination?>(null)
+    val widgetDestinationEvents: StateFlow<WidgetDestination?> = _widgetDestinationEvents.asStateFlow()
+
+    fun navigateFromWidget(destination: WidgetDestination) {
+        _widgetDestinationEvents.value = destination
+    }
+
+    fun consumeWidgetDestination() {
+        _widgetDestinationEvents.value = null
+    }
+
     private val _splashState = MutableStateFlow(SplashScreenState())
     val splashState: StateFlow<SplashScreenState> = _splashState.asStateFlow()
 
@@ -579,7 +591,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 ReminderScheduler.createNotificationChannels(app)
                 ReminderScheduler.scheduleNextReminder(app)
-                WidgetUpdater.refreshAll(app)
+                UniDeckWidgetUpdater.updateAll(app)
                 val currentPrefs = prefsRepo.getPreferencesSync()
                 if (currentPrefs.autoBackupEnabled && !currentPrefs.autoBackupFolderUri.isNullOrBlank()) {
                     AutoBackupScheduler.scheduleDailyBackup(app)
@@ -607,7 +619,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
 
@@ -627,7 +639,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 repository.switchSemester(semesterId)
                 _whatIfGrades.value = emptyMap()
                 ReminderScheduler.scheduleNextReminder(app)
-                WidgetUpdater.refreshAll(app)
+                UniDeckWidgetUpdater.updateAll(app)
             } finally {
                 _isSwitchingSemester.value = false
             }
@@ -648,7 +660,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             )
             _whatIfGrades.value = emptyMap()
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Added $name")
         }
     }
@@ -657,7 +669,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.updateSemester(semester)
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Updated ${semester.name}")
         }
     }
@@ -665,7 +677,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun renameSemester(semester: SemesterEntity, newName: String) {
         viewModelScope.launch {
             repository.renameSemester(semester, newName)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
 
@@ -678,7 +690,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             repository.deleteSemester(semester)
             _whatIfGrades.value = emptyMap()
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Deleted ${semester.name}")
         }
     }
@@ -713,7 +725,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
             repository.saveCourse(course.copy(semesterId = semId))
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
 
@@ -729,7 +741,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteCourse(course)
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Removed ${course.code}")
         }
     }
@@ -744,7 +756,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
             repository.saveSchedule(schedule.copy(semesterId = semId))
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
 
@@ -752,7 +764,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteSchedule(schedule)
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
 
@@ -774,7 +786,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             )
 
             repository.markScheduledAttendance(course.id, dateEpochDay, componentType, status)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
 
             if (status == AttendanceStatus.ABSENT) {
                 checkAndAlertLowAttendance(course, beforeStats.percentage, beforeStats.totalCounted, threshold)
@@ -800,7 +812,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             )
 
             repository.addManualAttendance(course.id, dateEpochDay, status, componentType)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("${course.code} marked ${formatStatusDisplay(status)}")
 
             if (status == AttendanceStatus.ABSENT) {
@@ -842,7 +854,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     customEndTime = endTime
                 )
             )
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Extra class added for ${course.code} (${formatStatusDisplay(normalizedStatus)})")
 
             if (normalizedStatus == AttendanceStatus.ABSENT) {
@@ -855,7 +867,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val snapshot = repository.updateAttendanceLogStatusWithUndo(logId, newStatus) ?: return@launch
             lastAuditUndo = snapshot
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             _snackbarEvents.tryEmit(
                 UiSnackbarEvent(
                     message = "Log updated to ${formatStatusDisplay(newStatus)}",
@@ -871,7 +883,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val snapshot = repository.deleteAttendanceLogWithUndo(logId) ?: return@launch
             lastAuditUndo = snapshot
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             _snackbarEvents.tryEmit(
                 UiSnackbarEvent(
                     message = "Log entry deleted",
@@ -898,7 +910,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 if (snapshot.holidayModified) {
                     ReminderScheduler.scheduleNextReminder(app)
                 }
-                WidgetUpdater.refreshAll(app)
+                UniDeckWidgetUpdater.updateAll(app)
                 val msg = if (targetStatus == AttendanceStatus.PRESENT) {
                     "Marked ${snapshot.affectedCount} ${if (snapshot.affectedCount == 1) "class" else "classes"} Present"
                 } else {
@@ -932,7 +944,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
             repository.saveExamDate(exam.copy(semesterId = semId))
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("${exam.examType.shortLabel} dates saved")
         }
     }
@@ -941,7 +953,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteExamDate(exam)
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("${exam.examType.shortLabel} dates removed")
         }
     }
@@ -995,7 +1007,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             if (snapshot.holidayModified) {
                 ReminderScheduler.scheduleNextReminder(app)
             }
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Restored previous attendance")
         }
     }
@@ -1005,7 +1017,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         lastAuditUndo = null
         viewModelScope.launch {
             repository.restoreAuditLogSnapshot(snapshot)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Attendance change undone")
         }
     }
@@ -1131,31 +1143,31 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
         runCatching {
             prefsRepo.setThemeMode(mode)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
     fun setPitchBlack(enabled: Boolean) = viewModelScope.launch {
         runCatching {
             prefsRepo.setPitchBlack(enabled)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
     fun setDynamicMonet(enabled: Boolean) = viewModelScope.launch {
         runCatching {
             prefsRepo.setDynamicMonet(enabled)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
     fun setAccentKey(key: String) = viewModelScope.launch {
         runCatching {
             prefsRepo.setAccentKey(key, disableDynamicMonet = true)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
     fun setPaletteIndex(index: Int) = viewModelScope.launch {
         runCatching {
             prefsRepo.setPaletteIndex(index)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
     fun setCutCorners(enabled: Boolean) = viewModelScope.launch {
@@ -1164,7 +1176,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun setPaletteStyle(style: String) = viewModelScope.launch {
         runCatching {
             prefsRepo.setPaletteStyle(style)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
     fun setUseSystemFont(useSystem: Boolean) = viewModelScope.launch {
@@ -1183,7 +1195,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         runCatching { prefsRepo.setCompanionEnabled(enabled) }
     }
     fun setSelectedCompanion(companion: String) = viewModelScope.launch {
-        runCatching { prefsRepo.setSelectedCompanion(companion) }
+        runCatching {
+            prefsRepo.setSelectedCompanion(companion)
+            UniDeckWidgetUpdater.updateAll(app)
+        }
     }
     fun completeOnboarding() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
@@ -1338,7 +1353,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
             prefsRepo.setOnboardingCompleted(true)
             ReminderScheduler.scheduleNextReminder(app)
-            WidgetUpdater.refreshAll(app)
+            UniDeckWidgetUpdater.updateAll(app)
         }
     }
     fun saveUserProfile(
@@ -1371,16 +1386,16 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     }
     fun setMinAttendanceThreshold(threshold: Int) = viewModelScope.launch {
         prefsRepo.setMinAttendanceThreshold(threshold)
-        WidgetUpdater.refreshAll(app)
+        UniDeckWidgetUpdater.updateAll(app)
     }
     fun setUse24HourFormat(use24Hour: Boolean) = viewModelScope.launch {
         prefsRepo.setUse24HourFormat(use24Hour)
         ReminderScheduler.scheduleNextReminder(app)
-        WidgetUpdater.refreshAll(app)
+        UniDeckWidgetUpdater.updateAll(app)
     }
     fun setGradeCutoffs(cutoffs: GradeCutoffs) = viewModelScope.launch {
         prefsRepo.setGradeCutoffs(cutoffs)
-        WidgetUpdater.refreshAll(app)
+        UniDeckWidgetUpdater.updateAll(app)
         emitMessage("Grading scale updated")
     }
     fun setReminderLeadMinutes(minutes: Int) = viewModelScope.launch {
@@ -1452,7 +1467,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             _pendingBackupImport.value = null
                             _whatIfGrades.value = emptyMap()
                             ReminderScheduler.scheduleNextReminder(app)
-                            WidgetUpdater.refreshAll(app)
+                            UniDeckWidgetUpdater.updateAll(app)
                             val totalAdded = result.semestersAdded + result.coursesAdded +
                                 result.schedulesAdded + result.logsAdded + result.oneOffsAdded +
                                 result.examDatesAdded
@@ -1481,7 +1496,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                         .onSuccess { result ->
                             _pendingBackupImport.value = null
                             ReminderScheduler.scheduleNextReminder(app)
-                            WidgetUpdater.refreshAll(app)
+                            UniDeckWidgetUpdater.updateAll(app)
                             val courseWord = if (result.coursesAdded == 1) "course" else "courses"
                             val slotWord = if (result.schedulesAdded == 1) "slot" else "slots"
                             emitMessage(

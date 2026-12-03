@@ -1,10 +1,15 @@
 package com.unideck.app.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,10 +80,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,6 +120,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private val BACKUP_TIME_24H_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm")
 private val BACKUP_TIME_12H_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, h:mm a")
@@ -336,17 +344,36 @@ fun RemindersSettingsScreen(
     @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var showReminderDialog by remember { mutableStateOf(false) }
     var pendingLeadMinutes by remember { mutableStateOf<Int?>(null) }
+    var hasNotifications by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
+    var hasExactAlarms by remember { mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context)) }
+    var isBatteryUnrestricted by remember { mutableStateOf(ReminderScheduler.isIgnoringBatteryOptimizations(context)) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifications = ReminderScheduler.hasNotificationPermission(context)
+                hasExactAlarms = ReminderScheduler.canScheduleExactAlarms(context)
+                isBatteryUnrestricted = ReminderScheduler.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        hasNotifications = ReminderScheduler.hasNotificationPermission(context)
         val minutes = pendingLeadMinutes
         pendingLeadMinutes = null
         if (granted && minutes != null) {
             onSetReminderLeadMinutes(minutes)
-        } else if (!granted) {
+        } else if (!granted && minutes != null) {
             onSetReminderLeadMinutes(0)
         }
     }
@@ -432,6 +459,7 @@ fun RemindersSettingsScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Reminders & Time", style = MaterialTheme.typography.titleLarge) },
@@ -531,6 +559,79 @@ fun RemindersSettingsScreen(
                 )
             }
 
+            if (!hasNotifications || !hasExactAlarms || !isBatteryUnrestricted) {
+                item(key = "reminder_permission_diagnostics") {
+                    ReminderPermissionDiagnosticsCard(
+                        hasNotifications = hasNotifications,
+                        hasExactAlarms = hasExactAlarms,
+                        isBatteryUnrestricted = isBatteryUnrestricted,
+                        onGrantNotifications = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                openAppNotificationSettings(context)
+                            }
+                        },
+                        onGrantExactAlarms = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                                runCatching { context.startActivity(intent) }.onFailure {
+                                    openAppDetailsSettings(context)
+                                }
+                            }
+                        },
+                        onFixBatteryOptimization = {
+                            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                openAppDetailsSettings(context)
+                            }
+                        }
+                    )
+                }
+            }
+
+            item(key = "test_reminder_button") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !ReminderScheduler.hasNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                ReminderScheduler.scheduleTestReminderIn10Seconds(context)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Test reminder scheduled in 10 seconds")
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("test_reminder_10s_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Test Reminder (10s)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+
             item(key = "time_header") {
                 FlatSettingsSectionHeader("Time")
             }
@@ -547,6 +648,103 @@ fun RemindersSettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ReminderPermissionDiagnosticsCard(
+    hasNotifications: Boolean,
+    hasExactAlarms: Boolean,
+    isBatteryUnrestricted: Boolean,
+    onGrantNotifications: () -> Unit,
+    onGrantExactAlarms: () -> Unit,
+    onFixBatteryOptimization: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .testTag("reminder_permission_diagnostics_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Reminder Reliability Check",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!hasNotifications) {
+                PermissionFixRow(
+                    title = "Notifications disabled",
+                    actionLabel = "Allow",
+                    onClick = onGrantNotifications
+                )
+            }
+            if (!hasExactAlarms) {
+                PermissionFixRow(
+                    title = "Exact alarms restricted",
+                    actionLabel = "Enable",
+                    onClick = onGrantExactAlarms
+                )
+            }
+            if (!isBatteryUnrestricted) {
+                PermissionFixRow(
+                    title = "Battery optimization may delay alerts",
+                    actionLabel = "Unrestrict",
+                    onClick = onFixBatteryOptimization
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionFixRow(
+    title: String,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        TextButton(onClick = onClick) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            )
+        }
+    }
+}
+
+private fun openAppNotificationSettings(context: android.content.Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        openAppDetailsSettings(context)
+    }
+}
+
+private fun openAppDetailsSettings(context: android.content.Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.parse("package:${context.packageName}")
+    }
+    runCatching { context.startActivity(intent) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

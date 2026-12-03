@@ -1,0 +1,340 @@
+package com.unideck.app.widget.core
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Lightweight, anti-aliased Bitmap renderers for Material 3 Expressive Glance widget visuals
+ * using resolved GlanceTheme dynamic color tokens.
+ */
+object WidgetExpressiveGraphics {
+
+    fun renderWavyProgressBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        progress: Float,
+        activeColor: Int,
+        trackColor: Int,
+        thumbColor: Int,
+        density: Float
+    ): Bitmap {
+        val w = widthPx.coerceAtLeast(120)
+        val h = heightPx.coerceAtLeast(28)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val safeProgress = progress.coerceIn(0f, 1f)
+        val strokeWidth = (3.4f * density).coerceIn(4f, h * 0.28f)
+        val thumbHalfW = (2.2f * density).coerceAtLeast(3f)
+        val thumbHalfH = (h * 0.34f).coerceAtLeast(strokeWidth * 1.4f)
+        val padX = thumbHalfW + strokeWidth
+        val usableW = (w - padX * 2f).coerceAtLeast(16f)
+        val centerY = h / 2f
+        val activeEndX = padX + usableW * safeProgress
+        val amplitude = ((h - strokeWidth * 2f) * 0.24f).coerceAtLeast(2.5f)
+        val wavelength = (18f * density).coerceAtLeast(28f)
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = trackColor
+            style = Paint.Style.STROKE
+            strokeWidth = strokeWidth
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = activeColor
+            style = Paint.Style.STROKE
+            strokeWidth = strokeWidth
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = thumbColor
+            style = Paint.Style.FILL
+        }
+
+        // Remaining flat rounded track
+        val trackStartX = (activeEndX + thumbHalfW * 1.6f).coerceAtMost(w - padX)
+        if (trackStartX < w - padX) {
+            canvas.drawLine(trackStartX, centerY, w - padX, centerY, trackPaint)
+        }
+
+        // Active smooth sine wave using fine cubic-interpolated sampling
+        val activeLen = activeEndX - padX
+        if (activeLen > 2f) {
+            val path = Path()
+            val stepPx = 2f
+            val steps = (activeLen / stepPx).toInt().coerceAtLeast(8)
+            val dx = activeLen / steps
+            fun waveY(x: Float): Float {
+                val theta = ((x - padX) / wavelength) * (2.0 * PI)
+                return centerY + (sin(theta) * amplitude).toFloat()
+            }
+            fun waveSlope(x: Float): Float {
+                val k = (2.0 * PI) / wavelength
+                val theta = (x - padX) * k
+                return (cos(theta) * amplitude * k).toFloat()
+            }
+            path.moveTo(padX, waveY(padX))
+            for (i in 0 until steps) {
+                val x0 = padX + i * dx
+                val x1 = if (i == steps - 1) activeEndX else padX + (i + 1) * dx
+                val segDx = x1 - x0
+                val y0 = waveY(x0)
+                val y1 = waveY(x1)
+                val m0 = waveSlope(x0)
+                val m1 = waveSlope(x1)
+                path.cubicTo(
+                    x0 + segDx / 3f, y0 + m0 * segDx / 3f,
+                    x1 - segDx / 3f, y1 - m1 * segDx / 3f,
+                    x1, y1
+                )
+            }
+            canvas.drawPath(path, activePaint)
+        }
+
+        // Vertical pill thumb
+        val thumbRect = RectF(
+            activeEndX - thumbHalfW,
+            centerY - thumbHalfH,
+            activeEndX + thumbHalfW,
+            centerY + thumbHalfH
+        )
+        canvas.drawRoundRect(thumbRect, thumbHalfW, thumbHalfW, thumbPaint)
+        return bitmap
+    }
+
+    fun renderScallopedBadgeBitmap(
+        sizePx: Int,
+        fillColor: Int,
+        strokeColor: Int = 0,
+        lobes: Int = 12,
+        depthFraction: Float = 0.085f
+    ): Bitmap {
+        val size = sizePx.coerceAtLeast(96)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val cx = size / 2f
+        val cy = size / 2f
+        val pad = size * 0.03f
+        val baseRadius = (min(size, size) / 2f - pad) * (1f - depthFraction * 0.5f)
+        val amp = baseRadius * depthFraction
+
+        val path = Path()
+        val samples = lobes * 16
+        for (i in 0..samples) {
+            val angle = (2.0 * PI * i) / samples
+            val r = baseRadius + amp * cos(lobes * angle).toFloat()
+            val x = cx + (r * cos(angle)).toFloat()
+            val y = cy + (r * sin(angle)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawPath(path, fillPaint)
+
+        if (strokeColor != 0) {
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = strokeColor
+                style = Paint.Style.STROKE
+                strokeWidth = (size * 0.02f).coerceAtLeast(2f)
+            }
+            canvas.drawPath(path, strokePaint)
+        }
+        return bitmap
+    }
+
+    fun renderRadialArcGaugeBitmap(
+        sizePx: Int,
+        progress: Float,
+        activeColor: Int,
+        trackColor: Int,
+        strokeWidthPx: Float,
+        startAngle: Float = 135f,
+        sweepMax: Float = 270f
+    ): Bitmap {
+        val size = sizePx.coerceAtLeast(96)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val stroke = strokeWidthPx.coerceIn(6f, size * 0.14f)
+        val inset = stroke / 2f + size * 0.04f
+        val oval = RectF(inset, inset, size - inset, size - inset)
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = trackColor
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = Paint.Cap.ROUND
+        }
+        val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = activeColor
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        canvas.drawArc(oval, startAngle, sweepMax, false, trackPaint)
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped > 0.005f) {
+            canvas.drawArc(oval, startAngle, sweepMax * clamped, false, activePaint)
+        }
+        return bitmap
+    }
+
+    fun renderCapsuleProgressBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        progress: Float,
+        fillColor: Int,
+        trackColor: Int,
+        cornerRadiusPx: Float
+    ): Bitmap {
+        val w = widthPx.coerceAtLeast(120)
+        val h = heightPx.coerceAtLeast(48)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val radius = cornerRadiusPx.coerceIn(8f, h / 2f)
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = trackColor
+            style = Paint.Style.FILL
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColor
+            style = Paint.Style.FILL
+        }
+
+        val fullRect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        canvas.drawRoundRect(fullRect, radius, radius, trackPaint)
+
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped > 0.01f) {
+            val fillW = (w * clamped).coerceAtLeast(radius * 2f).coerceAtMost(w.toFloat())
+            val clipPath = Path().apply { addRoundRect(fullRect, radius, radius, Path.Direction.CW) }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawRoundRect(RectF(0f, 0f, fillW, h.toFloat()), radius, radius, fillPaint)
+            canvas.restore()
+        }
+        return bitmap
+    }
+
+    fun renderCompanionIllustrationBitmap(
+        sizePx: Int,
+        species: String,
+        bodyColor: Int,
+        accentColor: Int,
+        detailColor: Int
+    ): Bitmap {
+        val size = sizePx.coerceAtLeast(96)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val cx = size / 2f
+        val cy = size / 2f
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = bodyColor
+            style = Paint.Style.FILL
+        }
+        val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            style = Paint.Style.FILL
+        }
+        val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = detailColor
+            style = Paint.Style.FILL
+        }
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = detailColor
+            style = Paint.Style.STROKE
+            strokeWidth = (size * 0.045f).coerceAtLeast(2.5f)
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        when (species.trim().lowercase(Locale.ROOT)) {
+            "bee" -> {
+                // Wings
+                canvas.drawOval(RectF(cx - size * 0.34f, cy - size * 0.34f, cx - size * 0.02f, cy - size * 0.04f), accentPaint)
+                canvas.drawOval(RectF(cx + size * 0.02f, cy - size * 0.34f, cx + size * 0.34f, cy - size * 0.04f), accentPaint)
+                // Round bee body
+                val bodyRect = RectF(cx - size * 0.28f, cy - size * 0.16f, cx + size * 0.28f, cy + size * 0.32f)
+                canvas.drawRoundRect(bodyRect, size * 0.24f, size * 0.24f, bodyPaint)
+                // Stripes
+                canvas.drawLine(cx - size * 0.20f, cy + size * 0.05f, cx + size * 0.20f, cy + size * 0.05f, linePaint)
+                canvas.drawLine(cx - size * 0.18f, cy + size * 0.18f, cx + size * 0.18f, cy + size * 0.18f, linePaint)
+                // Eyes
+                canvas.drawCircle(cx - size * 0.09f, cy - size * 0.04f, size * 0.036f, detailPaint)
+                canvas.drawCircle(cx + size * 0.09f, cy - size * 0.04f, size * 0.036f, detailPaint)
+            }
+            "penguin" -> {
+                // Head & body
+                canvas.drawOval(RectF(cx - size * 0.30f, cy - size * 0.30f, cx + size * 0.30f, cy + size * 0.34f), bodyPaint)
+                // Belly patch
+                canvas.drawOval(RectF(cx - size * 0.18f, cy - size * 0.04f, cx + size * 0.18f, cy + size * 0.28f), accentPaint)
+                // Eyes
+                canvas.drawCircle(cx - size * 0.10f, cy - size * 0.10f, size * 0.038f, detailPaint)
+                canvas.drawCircle(cx + size * 0.10f, cy - size * 0.10f, size * 0.038f, detailPaint)
+                // Beak
+                val beak = Path().apply {
+                    moveTo(cx - size * 0.06f, cy - size * 0.02f)
+                    lineTo(cx + size * 0.06f, cy - size * 0.02f)
+                    lineTo(cx, cy + size * 0.05f)
+                    close()
+                }
+                canvas.drawPath(beak, detailPaint)
+            }
+            "cat" -> {
+                // Pointed ears
+                val leftEar = Path().apply {
+                    moveTo(cx - size * 0.28f, cy - size * 0.05f)
+                    lineTo(cx - size * 0.26f, cy - size * 0.36f)
+                    lineTo(cx - size * 0.06f, cy - size * 0.18f)
+                    close()
+                }
+                val rightEar = Path().apply {
+                    moveTo(cx + size * 0.28f, cy - size * 0.05f)
+                    lineTo(cx + size * 0.26f, cy - size * 0.36f)
+                    lineTo(cx + size * 0.06f, cy - size * 0.18f)
+                    close()
+                }
+                canvas.drawPath(leftEar, accentPaint)
+                canvas.drawPath(rightEar, accentPaint)
+                // Face
+                canvas.drawOval(RectF(cx - size * 0.30f, cy - size * 0.22f, cx + size * 0.30f, cy + size * 0.30f), bodyPaint)
+                // Eyes + nose
+                canvas.drawCircle(cx - size * 0.11f, cy + size * 0.01f, size * 0.038f, detailPaint)
+                canvas.drawCircle(cx + size * 0.11f, cy + size * 0.01f, size * 0.038f, detailPaint)
+                canvas.drawCircle(cx, cy + size * 0.09f, size * 0.028f, detailPaint)
+            }
+            else -> {
+                // Rabbit (default)
+                canvas.drawOval(RectF(cx - size * 0.20f, cy - size * 0.40f, cx - size * 0.04f, cy - size * 0.04f), bodyPaint)
+                canvas.drawOval(RectF(cx + size * 0.04f, cy - size * 0.40f, cx + size * 0.20f, cy - size * 0.04f), bodyPaint)
+                canvas.drawOval(RectF(cx - size * 0.15f, cy - size * 0.34f, cx - size * 0.08f, cy - size * 0.10f), accentPaint)
+                canvas.drawOval(RectF(cx + size * 0.08f, cy - size * 0.34f, cx + size * 0.15f, cy - size * 0.10f), accentPaint)
+                canvas.drawOval(RectF(cx - size * 0.29f, cy - size * 0.14f, cx + size * 0.29f, cy + size * 0.34f), bodyPaint)
+                canvas.drawCircle(cx - size * 0.10f, cy + size * 0.06f, size * 0.038f, detailPaint)
+                canvas.drawCircle(cx + size * 0.10f, cy + size * 0.06f, size * 0.038f, detailPaint)
+                canvas.drawCircle(cx, cy + size * 0.14f, size * 0.028f, accentPaint)
+            }
+        }
+        return bitmap
+    }
+}

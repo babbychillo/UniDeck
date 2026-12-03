@@ -1,11 +1,19 @@
 <resources>
     <string name="app_name">UniDeck</string>
-    <string name="widget_todays_classes_label">UniDeck — Today\'s Classes</string>
-    <string name="widget_todays_classes_desc">Shows today\'s scheduled classes, time, and room directly on your home screen.</string>
-    <string name="widget_snapshot_label">UniDeck — Attendance &amp; GPA</string>
-    <string name="widget_snapshot_desc">Displays overall attendance percentage and current SGPA at a glance.</string>
-    <string name="widget_next_class_label">UniDeck — Next Class &amp; Today</string>
-    <string name="widget_next_class_desc">Shows your next scheduled class and today\'s attendance percentage on your home screen.</string>
+    <string name="widget_todays_schedule_label">Today\'s Schedule</string>
+    <string name="widget_todays_schedule_desc">View today\'s classes and log Can, Abs, or Pre attendance directly on your home screen.</string>
+    <string name="widget_live_next_class_label">Live &amp; Next Class</string>
+    <string name="widget_live_next_class_desc">Live progress wave for your ongoing or upcoming class with quick attendance actions.</string>
+    <string name="widget_quick_action_dock_label">Quick Action Dock</string>
+    <string name="widget_quick_action_dock_desc">One-tap shortcuts to Today, Courses, Scores, and Timetable plus Mark All Pre.</string>
+    <string name="widget_attendance_capsule_label">Attendance Capsule</string>
+    <string name="widget_attendance_capsule_desc">Compact pill showing your overall or lowest course attendance percentage.</string>
+    <string name="widget_buffer_badge_label">Attendance Buffer</string>
+    <string name="widget_buffer_badge_desc">See how many classes you can skip or must attend per course to meet your target.</string>
+    <string name="widget_sgpa_score_gauge_label">SGPA &amp; Score Gauge</string>
+    <string name="widget_sgpa_score_gauge_desc">Radial gauge cycling through estimated SGPA, average score, and top or lowest course.</string>
+    <string name="widget_exam_companion_label">Exam &amp; Companion</string>
+    <string name="widget_exam_companion_desc">Upcoming exam countdown on class days and your active study companion on free days.</string>
     <string name="channel_class_reminders_name">Class Reminders</string>
     <string name="channel_class_reminders_desc">Offline alerts before scheduled lectures, labs, and tutorials.</string>
     <string name="channel_attendance_alerts_name">Attendance Alerts</string>

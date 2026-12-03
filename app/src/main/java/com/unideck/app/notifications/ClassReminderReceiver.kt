@@ -15,83 +15,77 @@ import kotlinx.coroutines.launch
 class ClassReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val appContext = context.applicationContext
-        ReminderScheduler.createNotificationChannels(appContext)
-        ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
-
-        val subject = intent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
-        val time = intent.getStringExtra(ReminderScheduler.EXTRA_TIME) ?: ""
-        val room = intent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: ""
-        val professor = intent.getStringExtra(ReminderScheduler.EXTRA_PROFESSOR) ?: ""
-        val component = intent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT) ?: "LECTURE"
-        val occurrenceKey = intent.getStringExtra(ReminderScheduler.EXTRA_OCCURRENCE_KEY)
-        val triggerMillis = intent.getLongExtra(ReminderScheduler.EXTRA_TRIGGER_MILLIS, 0L)
-        val classStartMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_START_MILLIS, 0L)
-        val classEndMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_END_MILLIS, 0L)
-
-        val nowMillis = System.currentTimeMillis()
-        val alreadyFired = occurrenceKey != null &&
-            ReminderScheduler.isOccurrenceRecentlyFired(appContext, occurrenceKey, nowMillis)
-        val shouldFire = ReminderScheduler.shouldFireReminder(
-            triggerMillis = triggerMillis,
-            classStartMillis = classStartMillis,
-            classEndMillis = classEndMillis,
-            nowMillis = nowMillis,
-            alreadyFired = alreadyFired
-        )
-
-        if (shouldFire) {
-            if (occurrenceKey != null) {
-                ReminderScheduler.markOccurrenceFired(
-                    context = appContext,
-                    occurrenceKey = occurrenceKey,
-                    triggerMillis = triggerMillis
-                )
-            }
-
-            if (ReminderScheduler.hasNotificationPermission(appContext)) {
-                val openIntent = Intent(appContext, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                }
-                val pendingIntent = PendingIntent.getActivity(
-                    appContext,
-                    (occurrenceKey ?: subject).hashCode(),
-                    openIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                val detailLine = ReminderScheduler.formatReminderDetailLine(
-                    time = time,
-                    room = room,
-                    professor = professor
-                )
-
-                val builder = NotificationCompat.Builder(appContext, ReminderScheduler.CHANNEL_CLASS_REMINDERS)
-                    .setSmallIcon(R.drawable.ic_launcher_foreground)
-                    .setContentTitle("$subject ($component)")
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                    .setContentIntent(pendingIntent)
-                    .setAutoCancel(true)
-                    .setOngoing(false)
-
-                if (detailLine.isNotEmpty()) {
-                    builder
-                        .setContentText(detailLine)
-                        .setStyle(NotificationCompat.BigTextStyle().bigText(detailLine))
-                }
-
-                runCatching {
-                    NotificationManagerCompat.from(appContext).notify(
-                        ReminderScheduler.notificationIdForOccurrence(occurrenceKey),
-                        builder.build()
-                    )
-                }
-            }
-        }
-
         val pendingResult = goAsync()
+
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                ReminderScheduler.createNotificationChannels(appContext)
+                ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
+
+                val isTestReminder = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_TEST_REMINDER, false)
+                val subject = intent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
+                val time = intent.getStringExtra(ReminderScheduler.EXTRA_TIME) ?: ""
+                val room = intent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: ""
+                val professor = intent.getStringExtra(ReminderScheduler.EXTRA_PROFESSOR) ?: ""
+                val component = intent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT) ?: "LECTURE"
+                val occurrenceKey = intent.getStringExtra(ReminderScheduler.EXTRA_OCCURRENCE_KEY)
+                val triggerMillis = intent.getLongExtra(ReminderScheduler.EXTRA_TRIGGER_MILLIS, 0L)
+                val classStartMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_START_MILLIS, 0L)
+                val classEndMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_END_MILLIS, 0L)
+
+                if (isTestReminder) {
+                    if (ReminderScheduler.hasNotificationPermission(appContext)) {
+                        postReminderNotification(
+                            appContext = appContext,
+                            notificationId = ReminderScheduler.TEST_NOTIFICATION_ID,
+                            title = subject,
+                            detailLine = ReminderScheduler.formatReminderDetailLine(
+                                time = time,
+                                room = room,
+                                professor = professor
+                            ),
+                            requestCode = ReminderScheduler.TEST_NOTIFICATION_ID
+                        )
+                    }
+                    return@launch
+                }
+
+                val nowMillis = System.currentTimeMillis()
+                val alreadyFired = occurrenceKey != null &&
+                    ReminderScheduler.isOccurrenceRecentlyFired(appContext, occurrenceKey, nowMillis)
+                val shouldFire = ReminderScheduler.shouldFireReminder(
+                    triggerMillis = triggerMillis,
+                    classStartMillis = classStartMillis,
+                    classEndMillis = classEndMillis,
+                    nowMillis = nowMillis,
+                    alreadyFired = alreadyFired
+                )
+
+                if (shouldFire) {
+                    if (occurrenceKey != null) {
+                        ReminderScheduler.markOccurrenceFired(
+                            context = appContext,
+                            occurrenceKey = occurrenceKey,
+                            triggerMillis = triggerMillis
+                        )
+                    }
+
+                    if (ReminderScheduler.hasNotificationPermission(appContext)) {
+                        val detailLine = ReminderScheduler.formatReminderDetailLine(
+                            time = time,
+                            room = room,
+                            professor = professor
+                        )
+                        postReminderNotification(
+                            appContext = appContext,
+                            notificationId = ReminderScheduler.notificationIdForOccurrence(occurrenceKey),
+                            title = "$subject ($component)",
+                            detailLine = detailLine,
+                            requestCode = (occurrenceKey ?: subject).hashCode()
+                        )
+                    }
+                }
+
                 ReminderScheduler.scheduleNextReminder(
                     context = appContext,
                     excludeOccurrenceKey = occurrenceKey
@@ -99,6 +93,43 @@ class ClassReminderReceiver : BroadcastReceiver() {
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    private fun postReminderNotification(
+        appContext: Context,
+        notificationId: Int,
+        title: String,
+        detailLine: String,
+        requestCode: Int
+    ) {
+        val openIntent = Intent(appContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            appContext,
+            requestCode,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(appContext, ReminderScheduler.CHANNEL_CLASS_REMINDERS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setOngoing(false)
+
+        if (detailLine.isNotEmpty()) {
+            builder
+                .setContentText(detailLine)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(detailLine))
+        }
+
+        runCatching {
+            NotificationManagerCompat.from(appContext).notify(notificationId, builder.build())
         }
     }
 }
