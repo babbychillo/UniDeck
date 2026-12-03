@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,6 +99,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.sin
 
 private val CLASS_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d")
@@ -320,60 +323,88 @@ fun DailyClassTimelineRow(
             val upcomingRailColor = cs.outlineVariant.copy(alpha = 0.4f)
             Canvas(
                 modifier = Modifier
-                    .width(18.dp)
+                    .width(24.dp)
                     .weight(1f)
                     .padding(vertical = 4.dp)
             ) {
+                val railHeight = size.height
+                if (railHeight <= 2f) return@Canvas
                 val centerX = size.width / 2f
                 val strokePx = 2.4.dp.toPx()
+                val verticalPad = (strokePx * 1.15f).coerceAtMost(railHeight * 0.12f)
+                val endY = (railHeight - verticalPad).coerceAtLeast(verticalPad + 1f)
                 when (temporalState) {
                     TimelineSlotTemporalState.LIVE -> {
-                        val amp = 3.0.dp.toPx()
-                        val wavelength = 18.dp.toPx().coerceAtLeast(8f)
+                        val glowStrokePx = strokePx * 2.1f
+                        val beaconMaxRadius = 6.7.dp.toPx()
+                        val maxSafeAmp = (centerX - maxOf(glowStrokePx / 2f, beaconMaxRadius) - 0.5.dp.toPx())
+                            .coerceAtLeast(1.5.dp.toPx())
+                        val amp = 2.8.dp.toPx().coerceAtMost(maxSafeAmp)
+                        val wavelength = 22.dp.toPx().coerceAtLeast(10f)
                         val phaseRad = liveMotion.wavePhase.value * (2f * PI.toFloat())
                         val pulse = liveMotion.pulse.value
-                        val splitY = (size.height * liveProgress.coerceIn(0.08f, 0.92f))
+                        val usableHeight = (endY - verticalPad).coerceAtLeast(2f)
+                        val splitY = verticalPad + usableHeight * liveProgress.coerceIn(0.08f, 0.92f)
 
                         fun waveX(y: Float): Float {
-                            val angle = (y / wavelength) * (2f * PI.toFloat()) - phaseRad
+                            val angle = ((y - verticalPad) / wavelength) * (2f * PI.toFloat()) - phaseRad
                             return centerX + amp * sin(angle)
                         }
 
-                        elapsedRailPath.reset()
-                        val elapsedSteps = 18
-                        for (s in 0..elapsedSteps) {
-                            val y = (s.toFloat() / elapsedSteps) * splitY
-                            val x = waveX(y)
-                            if (s == 0) elapsedRailPath.moveTo(x, y) else elapsedRailPath.lineTo(x, y)
-                        }
+                        buildSmoothVerticalWavePath(
+                            path = elapsedRailPath,
+                            startY = verticalPad,
+                            endY = splitY,
+                            originY = verticalPad,
+                            centerX = centerX,
+                            amplitude = amp,
+                            wavelengthPx = wavelength,
+                            phaseRad = phaseRad,
+                            maxStepPx = 2.dp.toPx()
+                        )
 
-                        remainingRailPath.reset()
-                        val remainingSteps = 18
-                        val remSpan = (size.height - splitY).coerceAtLeast(0f)
-                        for (s in 0..remainingSteps) {
-                            val y = splitY + (s.toFloat() / remainingSteps) * remSpan
-                            val x = waveX(y)
-                            if (s == 0) remainingRailPath.moveTo(x, y) else remainingRailPath.lineTo(x, y)
-                        }
+                        buildSmoothVerticalWavePath(
+                            path = remainingRailPath,
+                            startY = splitY,
+                            endY = endY,
+                            originY = verticalPad,
+                            centerX = centerX,
+                            amplitude = amp,
+                            wavelengthPx = wavelength,
+                            phaseRad = phaseRad,
+                            maxStepPx = 2.dp.toPx()
+                        )
 
                         drawPath(
                             path = remainingRailPath,
                             color = primary.copy(alpha = 0.32f),
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            style = Stroke(
+                                width = strokePx,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
                         )
                         drawPath(
                             path = elapsedRailPath,
                             color = primary.copy(alpha = if (shouldAnimateLive) 0.20f + 0.14f * pulse else 0.20f),
-                            style = Stroke(width = strokePx * 2.1f, cap = StrokeCap.Round)
+                            style = Stroke(
+                                width = glowStrokePx,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
                         )
                         drawPath(
                             path = elapsedRailPath,
                             brush = Brush.verticalGradient(
                                 colors = listOf(primary, tertiary),
-                                startY = 0f,
-                                endY = splitY.coerceAtLeast(1f)
+                                startY = verticalPad,
+                                endY = splitY.coerceAtLeast(verticalPad + 1f)
                             ),
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            style = Stroke(
+                                width = strokePx,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
                         )
 
                         val beaconCenter = Offset(waveX(splitY), splitY)
@@ -398,8 +429,8 @@ fun DailyClassTimelineRow(
                     TimelineSlotTemporalState.COMPLETED -> {
                         drawLine(
                             color = primary,
-                            start = Offset(centerX, 0f),
-                            end = Offset(centerX, size.height),
+                            start = Offset(centerX, verticalPad),
+                            end = Offset(centerX, endY),
                             strokeWidth = strokePx,
                             cap = StrokeCap.Round
                         )
@@ -407,8 +438,8 @@ fun DailyClassTimelineRow(
                     TimelineSlotTemporalState.UPCOMING -> {
                         drawLine(
                             color = upcomingRailColor,
-                            start = Offset(centerX, 0f),
-                            end = Offset(centerX, size.height),
+                            start = Offset(centerX, verticalPad),
+                            end = Offset(centerX, endY),
                             strokeWidth = strokePx,
                             cap = StrokeCap.Round
                         )
@@ -554,7 +585,7 @@ fun DailyClassTimelineRow(
                         Text(
                             text = profLine,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold
                             ),
                             color = cardSubColor,
                             maxLines = 1,
@@ -625,7 +656,7 @@ fun DailyClassTimelineRow(
                     Text(
                         text = bunkLine,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
                         color = if (stats.totalCounted > 0) bunkColor else cardSubColor,
@@ -651,7 +682,7 @@ fun DailyClassTimelineRow(
                                 Text(
                                     text = typeLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.ExtraBold,
                                         fontSize = 10.5.sp
                                     ),
                                     color = if (isLive) cs.onPrimaryContainer else cs.onSecondaryContainer,
@@ -668,7 +699,7 @@ fun DailyClassTimelineRow(
                                 Text(
                                     text = item.roomNumber,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         fontSize = 10.5.sp,
                                         fontFeatureSettings = TABULAR_NUMS
                                     ),
@@ -711,7 +742,7 @@ fun DailyClassTimelineRow(
                             Text(
                                 text = item.note,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.5.sp
                                 ),
                                 color = if (isLive) cs.onPrimaryContainer else cs.onSurface,
@@ -859,12 +890,12 @@ fun DailyClassTimelineRow(
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp)
                             ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                                         fontSize = 13.sp
                                     ),
                                     color = pillFg,
@@ -982,39 +1013,40 @@ private fun LiveClassProgressStrip(
         Canvas(
             modifier = Modifier
                 .weight(1f)
-                .height(14.dp)
+                .height(16.dp)
                 .testTag("live_class_progress_wave")
         ) {
+            val width = size.width
+            if (width <= 2f) return@Canvas
             val centerY = size.height / 2f
             val strokePx = 2.5.dp.toPx()
-            val minActivePx = 10.dp.toPx().coerceAtMost(size.width)
-            val splitX = (size.width * progress.coerceIn(0f, 1f)).coerceIn(minActivePx, size.width)
+            val minActivePx = 10.dp.toPx().coerceAtMost(width)
+            val splitX = (width * progress.coerceIn(0f, 1f)).coerceIn(minActivePx, width)
             val phaseRad = motion.wavePhase.value * (2f * PI.toFloat())
             val pulse = motion.pulse.value
-            val amp = 2.6.dp.toPx()
-            val wavelength = 20.dp.toPx().coerceAtLeast(8f)
+            val maxSafeAmp = (centerY - strokePx * 0.6f).coerceAtLeast(1.2.dp.toPx())
+            val amp = 2.6.dp.toPx().coerceAtMost(maxSafeAmp)
+            val wavelength = 22.dp.toPx().coerceAtLeast(8f)
 
-            if (splitX < size.width - 1f) {
+            if (splitX < width - 1f) {
                 drawLine(
                     color = trackColor,
                     start = Offset(splitX, centerY),
-                    end = Offset(size.width, centerY),
+                    end = Offset(width, centerY),
                     strokeWidth = 2.0.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
 
-            wavePath.reset()
-            val steps = ((splitX / 3f).toInt()).coerceIn(12, 48)
-            var tipY = centerY
-            for (s in 0..steps) {
-                val x = (s.toFloat() / steps) * splitX
-                val angle = (x / wavelength) * (2f * PI.toFloat()) - phaseRad
-                val edgeTaper = sin((s.toFloat() / steps) * PI.toFloat()).coerceIn(0.15f, 1f)
-                val y = centerY + amp * edgeTaper * sin(angle)
-                if (s == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
-                if (s == steps) tipY = y
-            }
+            val tipY = buildSmoothHorizontalWavePath(
+                path = wavePath,
+                endX = splitX,
+                centerY = centerY,
+                amplitude = amp,
+                wavelengthPx = wavelength,
+                phaseRad = phaseRad,
+                maxStepPx = 2.dp.toPx()
+            )
 
             val waveBrush = Brush.horizontalGradient(
                 colors = listOf(activeStart, activeEnd),
@@ -1024,7 +1056,11 @@ private fun LiveClassProgressStrip(
             drawPath(
                 path = wavePath,
                 brush = waveBrush,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                style = Stroke(
+                    width = strokePx,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
             )
 
             val tipCenter = Offset(splitX, tipY)
@@ -1050,7 +1086,7 @@ private fun LiveClassProgressStrip(
         Text(
             text = remainingLabel,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 fontSize = 11.sp,
                 fontFeatureSettings = TABULAR_NUMS
             ),
@@ -1059,6 +1095,124 @@ private fun LiveClassProgressStrip(
             softWrap = false
         )
     }
+}
+
+private fun buildSmoothVerticalWavePath(
+    path: Path,
+    startY: Float,
+    endY: Float,
+    originY: Float,
+    centerX: Float,
+    amplitude: Float,
+    wavelengthPx: Float,
+    phaseRad: Float,
+    maxStepPx: Float
+) {
+    path.reset()
+    val span = endY - startY
+    val omega = (2f * PI.toFloat()) / wavelengthPx
+    if (span <= 0.5f) {
+        val angle = (startY - originY) * omega - phaseRad
+        val x = centerX + amplitude * sin(angle)
+        path.moveTo(x, startY)
+        path.lineTo(x, endY)
+        return
+    }
+    val stepLimit = minOf(maxStepPx, wavelengthPx / 8f).coerceAtLeast(1.5f)
+    val segments = ceil(span / stepLimit).toInt().coerceIn(8, 120)
+    val dy = span / segments
+
+    var y0 = startY
+    val angle0 = (y0 - originY) * omega - phaseRad
+    var x0 = centerX + amplitude * sin(angle0)
+    var dx0 = amplitude * omega * cos(angle0)
+    path.moveTo(x0, y0)
+
+    for (i in 1..segments) {
+        val y1 = if (i == segments) endY else startY + i * dy
+        val h = y1 - y0
+        val angle1 = (y1 - originY) * omega - phaseRad
+        val x1 = centerX + amplitude * sin(angle1)
+        val dx1 = amplitude * omega * cos(angle1)
+        val thirdH = h / 3f
+
+        path.cubicTo(
+            x0 + thirdH * dx0,
+            y0 + thirdH,
+            x1 - thirdH * dx1,
+            y1 - thirdH,
+            x1,
+            y1
+        )
+
+        y0 = y1
+        x0 = x1
+        dx0 = dx1
+    }
+}
+
+private fun buildSmoothHorizontalWavePath(
+    path: Path,
+    endX: Float,
+    centerY: Float,
+    amplitude: Float,
+    wavelengthPx: Float,
+    phaseRad: Float,
+    maxStepPx: Float
+): Float {
+    path.reset()
+    if (endX <= 0.5f) {
+        path.moveTo(0f, centerY)
+        return centerY
+    }
+    val omega = (2f * PI.toFloat()) / wavelengthPx
+    val piOverSpan = PI.toFloat() / endX
+    val stepLimit = minOf(maxStepPx, wavelengthPx / 8f).coerceAtLeast(1.5f)
+    val segments = ceil(endX / stepLimit).toInt().coerceIn(10, 96)
+    val dx = endX / segments
+
+    fun evalY(x: Float): Float {
+        val u = (x / endX).coerceIn(0f, 1f)
+        val taper = 0.20f + 0.80f * sin(u * PI.toFloat())
+        val angle = x * omega - phaseRad
+        return centerY + amplitude * taper * sin(angle)
+    }
+
+    fun evalSlope(x: Float): Float {
+        val u = (x / endX).coerceIn(0f, 1f)
+        val piU = u * PI.toFloat()
+        val taper = 0.20f + 0.80f * sin(piU)
+        val dTaper = 0.80f * piOverSpan * cos(piU)
+        val angle = x * omega - phaseRad
+        return amplitude * (dTaper * sin(angle) + taper * omega * cos(angle))
+    }
+
+    var x0 = 0f
+    var y0 = evalY(x0)
+    var dy0 = evalSlope(x0)
+    path.moveTo(x0, y0)
+
+    for (i in 1..segments) {
+        val x1 = if (i == segments) endX else i * dx
+        val h = x1 - x0
+        val y1 = evalY(x1)
+        val dy1 = evalSlope(x1)
+        val thirdH = h / 3f
+
+        path.cubicTo(
+            x0 + thirdH,
+            y0 + thirdH * dy0,
+            x1 - thirdH,
+            y1 - thirdH * dy1,
+            x1,
+            y1
+        )
+
+        x0 = x1
+        y0 = y1
+        dy0 = dy1
+    }
+    return y0
 }
 
 /**
@@ -1080,7 +1234,7 @@ private fun TimelineRailTimestamp(
         Text(
             text = formatted,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (emphasized) FontWeight.ExtraBold else FontWeight.Medium,
+                fontWeight = if (emphasized) FontWeight.ExtraBold else FontWeight.Bold,
                 fontSize = if (emphasized) 12.sp else 11.sp,
                 lineHeight = 14.sp,
                 fontFeatureSettings = TABULAR_NUMS
@@ -1100,7 +1254,7 @@ private fun TimelineRailTimestamp(
             Text(
                 text = clockPart,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (emphasized) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    fontWeight = if (emphasized) FontWeight.ExtraBold else FontWeight.Bold,
                     fontSize = if (emphasized) 12.sp else 11.sp,
                     lineHeight = 13.sp,
                     fontFeatureSettings = TABULAR_NUMS
@@ -1113,7 +1267,7 @@ private fun TimelineRailTimestamp(
                 Text(
                     text = meridiemPart,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (emphasized) FontWeight.ExtraBold else FontWeight.SemiBold,
                         fontSize = 9.5.sp,
                         lineHeight = 11.sp,
                         letterSpacing = 0.2.sp
@@ -1161,13 +1315,13 @@ fun ClassNoteBottomSheet(
             Column {
                 Text(
                     text = if (item.note.isBlank()) "Class Details & Note" else "Edit Class Note",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${item.course.code} • ${item.course.name} • $dateLabel",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1178,7 +1332,7 @@ fun ClassNoteBottomSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Attendance Status",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = cs.onSurface
                     )
                     val choices = AttendancePillOrder
@@ -1214,7 +1368,7 @@ fun ClassNoteBottomSheet(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold
                                         ),
                                         color = fg,
                                         maxLines = 1,
@@ -1263,7 +1417,7 @@ fun ClassNoteBottomSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Clear")
+                        Text("Clear", fontWeight = FontWeight.Bold)
                     }
                 }
                 Button(
@@ -1277,7 +1431,7 @@ fun ClassNoteBottomSheet(
                         .height(48.dp)
                         .testTag("class_note_save_button")
                 ) {
-                    Text("Save Note")
+                    Text("Save Note", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1308,7 +1462,7 @@ fun HolidayNameDialog(
         title = {
             Text(
                 text = if (isEditingExisting) "Edit Holiday Name" else "Mark as Holiday",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
             )
         },
         text = {
@@ -1341,7 +1495,7 @@ fun HolidayNameDialog(
                 },
                 modifier = Modifier.testTag("holiday_dialog_confirm")
             ) {
-                Text(if (isEditingExisting) "Save" else "Mark Holiday")
+                Text(if (isEditingExisting) "Save" else "Mark Holiday", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -1352,7 +1506,7 @@ fun HolidayNameDialog(
                 },
                 modifier = Modifier.testTag("holiday_dialog_cancel")
             ) {
-                Text("Cancel")
+                Text("Cancel", fontWeight = FontWeight.SemiBold)
             }
         }
     )

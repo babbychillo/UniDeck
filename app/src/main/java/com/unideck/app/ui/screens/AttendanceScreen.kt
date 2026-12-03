@@ -472,7 +472,9 @@ fun AttendanceScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = wishBody,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -496,7 +498,7 @@ fun AttendanceScreen(
                             Text(
                                 text = timeGreeting,
                                 style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.1).sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -584,7 +586,7 @@ fun AttendanceScreen(
                                     Text(
                                         text = "Outside semester dates (${activeSemester.formatDateRange()})",
                                         style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Bold,
                                             fontFeatureSettings = TABULAR_NUMS
                                         ),
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -638,14 +640,14 @@ fun AttendanceScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = holidayTitle,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                             color = ext.cancelledContent,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = if (isReadOnly) "Holiday marked" else "Holiday • Tap to rename",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                             color = ext.cancelledContent.copy(alpha = 0.8f),
                                             maxLines = 1
                                         )
@@ -806,7 +808,7 @@ fun AttendanceScreen(
                             ) {
                                 Text(
                                     text = dateLabel,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = cs.onBackground,
                                     maxLines = 1,
                                     softWrap = false,
@@ -848,7 +850,7 @@ fun AttendanceScreen(
                                         Text(
                                             text = "All Pre",
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (allPresent) FontWeight.Bold else FontWeight.SemiBold,
+                                                fontWeight = if (allPresent) FontWeight.ExtraBold else FontWeight.Bold,
                                                 fontSize = 12.sp
                                             ),
                                             color = pillFg,
@@ -914,7 +916,7 @@ fun AttendanceScreen(
                                 ) {
                                     Text(
                                         text = "Logged on this date",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     unlinkedManualLogs.forEach { log ->
@@ -951,20 +953,20 @@ fun AttendanceScreen(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = course?.name ?: "Course",
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                     color = cs.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
                                                     text = "${course?.code ?: ""} • $extraPrefix$compLabel$timeRangeText",
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                                     color = cs.onSurfaceVariant
                                                 )
                                                 if (log.note.isNotBlank()) {
                                                     Text(
                                                         text = log.note,
-                                                        style = MaterialTheme.typography.labelSmall,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                                         color = cs.primary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
@@ -978,7 +980,7 @@ fun AttendanceScreen(
                                             ) {
                                                 Text(
                                                     text = statusLabel,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                                     color = statusColor,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                 )
@@ -1013,13 +1015,13 @@ fun AttendanceScreen(
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
                                     text = "Your semester workspace is ready",
-                                    style = MaterialTheme.typography.headlineSmall,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "Add your courses to track equal-weight attendance, plan safe bunks, record exam scores, and simulate SGPA — 100% offline.",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
@@ -1036,7 +1038,7 @@ fun AttendanceScreen(
                                     ) {
                                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Add Course")
+                                        Text("Add Course", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                     }
                                     FilledTonalButton(
                                         onClick = onImportBackup,
@@ -1046,7 +1048,7 @@ fun AttendanceScreen(
                                     ) {
                                         Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Import JSON")
+                                        Text("Import JSON", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -1064,7 +1066,7 @@ fun AttendanceScreen(
                                         Text(
                                             text = "OVERALL ATTENDANCE",
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                                 letterSpacing = 0.8.sp
                                             ),
                                             color = MaterialTheme.colorScheme.primary
@@ -1073,6 +1075,7 @@ fun AttendanceScreen(
                                         Text(
                                             text = if (overallStats.totalCounted == 0) "--" else "%.2f%%".format(overallStats.percentage),
                                             style = MaterialTheme.typography.displayMedium.copy(
+                                                fontWeight = FontWeight.ExtraBold,
                                                 fontFeatureSettings = TABULAR_NUMS
                                             ),
                                             color = MaterialTheme.colorScheme.onSurface
@@ -1080,7 +1083,10 @@ fun AttendanceScreen(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = "${overallStats.present}/${overallStats.totalCounted} classes • Target ${preferences.minAttendanceThreshold}%",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         if (lowCoursesCount > 0) {
@@ -1103,7 +1109,7 @@ fun AttendanceScreen(
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
                                                         text = "$lowCoursesCount ${if (lowCoursesCount == 1) "course" else "courses"} below ${preferences.minAttendanceThreshold}%",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                                         color = ext.danger
                                                     )
                                                 }
@@ -1133,7 +1139,7 @@ fun AttendanceScreen(
                             ) {
                                 Text(
                                     text = "Courses (${courses.size})",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                             }
@@ -1174,7 +1180,7 @@ fun AttendanceScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 text = course.code,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
@@ -1184,7 +1190,10 @@ fun AttendanceScreen(
                                             ) {
                                                 Text(
                                                     text = if (course.isLab) "LAB • $crLabel CR" else "$crLabel CR",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFeatureSettings = TABULAR_NUMS
+                                                    ),
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
@@ -1193,7 +1202,7 @@ fun AttendanceScreen(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = course.name,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -1201,7 +1210,10 @@ fun AttendanceScreen(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = "${stats.present}/${stats.totalCounted} • ${stats.statusHint}",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
                                             color = if (stats.totalCounted == 0) {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             } else {
@@ -1660,7 +1672,7 @@ private fun ExpandableCalendarCard(
                 CALENDAR_DAY_HEADERS.forEach { label ->
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
@@ -1791,7 +1803,7 @@ private fun CalendarDayCell(
             Text(
                 text = date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (isSelected || isToday || isExamDay) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    fontWeight = if (isSelected || isToday || isExamDay) FontWeight.ExtraBold else FontWeight.Bold,
                     fontFeatureSettings = TABULAR_NUMS
                 ),
                 color = badgeFg
@@ -1874,7 +1886,12 @@ private fun OfflineEventsAndAcademicHubSection(
 
         AlertDialog(
             onDismissRequest = { showAddNoteDialog = false },
-            title = { Text("Add Event / Note", style = MaterialTheme.typography.headlineSmall) },
+            title = {
+                Text(
+                    "Add Event / Note",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -1904,7 +1921,12 @@ private fun OfflineEventsAndAcademicHubSection(
                             FilterChip(
                                 selected = category == cat,
                                 onClick = { category = cat },
-                                label = { Text(cat) }
+                                label = {
+                                    Text(
+                                        cat,
+                                        fontWeight = if (category == cat) FontWeight.Bold else FontWeight.SemiBold
+                                    )
+                                }
                             )
                         }
                     }
@@ -1918,7 +1940,12 @@ private fun OfflineEventsAndAcademicHubSection(
                                 FilterChip(
                                     selected = courseCode == c.code,
                                     onClick = { courseCode = c.code },
-                                    label = { Text(c.code) }
+                                    label = {
+                                        Text(
+                                            c.code,
+                                            fontWeight = if (courseCode == c.code) FontWeight.Bold else FontWeight.SemiBold
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -1929,7 +1956,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         leadingIcon = {
                             Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
-                        label = { Text("Pin to top") }
+                        label = { Text("Pin to top", fontWeight = FontWeight.SemiBold) }
                     )
                 }
             },
@@ -1954,11 +1981,13 @@ private fun OfflineEventsAndAcademicHubSection(
                     enabled = title.isNotBlank(),
                     modifier = Modifier.testTag("hub_save_note_button")
                 ) {
-                    Text("Save")
+                    Text("Save", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddNoteDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showAddNoteDialog = false }) {
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
+                }
             }
         )
     }
@@ -1967,7 +1996,12 @@ private fun OfflineEventsAndAcademicHubSection(
         var taskTitle by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddTaskDialog = false },
-            title = { Text("Add Checklist Task", style = MaterialTheme.typography.headlineSmall) },
+            title = {
+                Text(
+                    "Add Checklist Task",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
+                )
+            },
             text = {
                 OutlinedTextField(
                     value = taskTitle,
@@ -1997,11 +2031,13 @@ private fun OfflineEventsAndAcademicHubSection(
                     enabled = taskTitle.isNotBlank(),
                     modifier = Modifier.testTag("hub_save_task_button")
                 ) {
-                    Text("Add")
+                    Text("Add", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddTaskDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showAddTaskDialog = false }) {
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
+                }
             }
         )
     }
@@ -2012,7 +2048,12 @@ private fun OfflineEventsAndAcademicHubSection(
         var msSubtitle by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddMilestoneDialog = false },
-            title = { Text("Add Academic Milestone", style = MaterialTheme.typography.headlineSmall) },
+            title = {
+                Text(
+                    "Add Academic Milestone",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -2057,11 +2098,13 @@ private fun OfflineEventsAndAcademicHubSection(
                     },
                     enabled = msTitle.isNotBlank()
                 ) {
-                    Text("Save")
+                    Text("Save", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddMilestoneDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showAddMilestoneDialog = false }) {
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
+                }
             }
         )
     }
@@ -2092,7 +2135,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Events & Course Notes",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = cs.onSurface
                         )
                     }
@@ -2104,7 +2147,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add", style = MaterialTheme.typography.labelLarge)
+                            Text("Add", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                         }
                     }
                 }
@@ -2121,7 +2164,12 @@ private fun OfflineEventsAndAcademicHubSection(
                                 haptics.tick()
                                 selectedCategory = cat
                             },
-                            label = { Text(cat) },
+                            label = {
+                                Text(
+                                    cat,
+                                    fontWeight = if (selectedCategory == cat) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                            },
                             modifier = Modifier.testTag("hub_filter_${cat.lowercase()}")
                         )
                     }
@@ -2130,7 +2178,7 @@ private fun OfflineEventsAndAcademicHubSection(
                 if (filteredNotes.isEmpty()) {
                     Text(
                         text = "No $selectedCategory events or faculty notes yet. Tap Add to save exam dates, assignment deadlines, or faculty cabin details offline.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = cs.onSurfaceVariant
                     )
                 } else {
@@ -2158,7 +2206,7 @@ private fun OfflineEventsAndAcademicHubSection(
                                         ) {
                                             Text(
                                                 text = note.category,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                                 color = cs.onPrimaryContainer,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
@@ -2170,7 +2218,7 @@ private fun OfflineEventsAndAcademicHubSection(
                                             ) {
                                                 Text(
                                                     text = note.courseCode,
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                     color = cs.onSecondaryContainer,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
@@ -2180,14 +2228,14 @@ private fun OfflineEventsAndAcademicHubSection(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = note.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                         color = cs.onSurface
                                     )
                                     if (note.body.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = note.body,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                             color = cs.onSurfaceVariant
                                         )
                                     }
@@ -2260,7 +2308,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Task & Admin Checklist",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = cs.onSurface
                         )
                     }
@@ -2271,7 +2319,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Task")
+                            Text("Add Task", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2279,7 +2327,7 @@ private fun OfflineEventsAndAcademicHubSection(
                 if (tasks.isEmpty()) {
                     Text(
                         text = "Keep track of exam registrations, lab records, and admin submissions.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = cs.onSurfaceVariant
                     )
                 } else {
@@ -2366,7 +2414,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Academic Milestones",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = cs.onSurface
                         )
                     }
@@ -2377,7 +2425,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Milestone")
+                            Text("Add Milestone", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2385,7 +2433,7 @@ private fun OfflineEventsAndAcademicHubSection(
                 if (milestones.isEmpty()) {
                     Text(
                         text = "Map your multi-year academic roadmap (2025 → 2028) offline.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = cs.onSurfaceVariant
                     )
                 } else {
@@ -2414,13 +2462,13 @@ private fun OfflineEventsAndAcademicHubSection(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = ms.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = cs.onSurface
                                 )
                                 if (ms.subtitle.isNotBlank()) {
                                     Text(
                                         text = ms.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = cs.onSurfaceVariant
                                     )
                                 }
@@ -2504,7 +2552,7 @@ fun CourseEditorDialog(
         title = {
             Text(
                 text = if (initialCourse == null) "Add Course" else "Edit Course",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
             )
         },
         text = {
@@ -2538,7 +2586,7 @@ fun CourseEditorDialog(
                     testTagName = "course_professor_input"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Credits", style = MaterialTheme.typography.labelLarge)
+                    Text("Credits", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2558,7 +2606,10 @@ fun CourseEditorDialog(
                                 label = {
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_NUMS),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -2579,6 +2630,7 @@ fun CourseEditorDialog(
                             label = {
                                 Text(
                                     text = "Custom",
+                                    fontWeight = if (isCustomCredits) FontWeight.Bold else FontWeight.SemiBold,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -2626,13 +2678,27 @@ fun CourseEditorDialog(
                     FilterChip(
                         selected = !isLab,
                         onClick = { isLab = false },
-                        label = { Text("Theory (50/50)", maxLines = 1, softWrap = false) },
+                        label = {
+                            Text(
+                                "Theory (50/50)",
+                                fontWeight = if (!isLab) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = isLab,
                         onClick = { isLab = true },
-                        label = { Text("Lab (60/40)", maxLines = 1, softWrap = false) },
+                        label = {
+                            Text(
+                                "Lab (60/40)",
+                                fontWeight = if (isLab) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -2659,7 +2725,7 @@ fun CourseEditorDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Starting Attendance (Mid-Sem Offset)",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -2668,7 +2734,7 @@ fun CourseEditorDialog(
                                     } else {
                                         "Optional • Sync past classes if starting mid-semester"
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (parsedInitTotal > 0) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -2727,13 +2793,13 @@ fun CourseEditorDialog(
                                 if (!offsetValid) {
                                     Text(
                                         text = "Already Attended cannot exceed Already Held",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 } else {
                                     Text(
                                         text = "Added automatically to your total attended and held counts.",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -2758,7 +2824,7 @@ fun CourseEditorDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Delete Course", color = MaterialTheme.colorScheme.error)
+                        Text("Delete Course", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -2790,11 +2856,11 @@ fun CourseEditorDialog(
                 enabled = code.isNotBlank() && name.isNotBlank() && offsetValid && creditsValid,
                 modifier = Modifier.testTag("save_course_button")
             ) {
-                Text("Save")
+                Text("Save", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Cancel", fontWeight = FontWeight.SemiBold) }
         }
     )
 }
@@ -2944,7 +3010,7 @@ private fun CourseTonalAttendanceRow(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected || isFlashing) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = if (isSelected || isFlashing) FontWeight.ExtraBold else FontWeight.Bold,
                             fontSize = 12.5.sp
                         ),
                         color = pillFg,
@@ -3031,13 +3097,13 @@ private fun AddExtraClassBottomSheet(
             Column {
                 Text(
                     text = "Add Extra Class",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = selectedDate.format(DAY_LABEL_FORMATTER),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.primary
                 )
             }
@@ -3045,7 +3111,7 @@ private fun AddExtraClassBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Course",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
                 Row(
@@ -3061,14 +3127,20 @@ private fun AddExtraClassBottomSheet(
                                 haptics.tick()
                                 selectedCourseId = course.id
                             },
-                            label = { Text(course.code, maxLines = 1) },
+                            label = {
+                                Text(
+                                    course.code,
+                                    fontWeight = if (course.id == selectedCourse.id) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            },
                             modifier = Modifier.testTag("extra_class_course_${course.id}")
                         )
                     }
                 }
                 Text(
                     text = selectedCourse.name,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -3078,7 +3150,7 @@ private fun AddExtraClassBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Session Type",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3093,7 +3165,12 @@ private fun AddExtraClassBottomSheet(
                                 haptics.tick()
                                 selectedComponent = type
                             },
-                            label = { Text(label) }
+                            label = {
+                                Text(
+                                    label,
+                                    fontWeight = if (selectedComponent == type) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                            }
                         )
                     }
                 }
@@ -3102,7 +3179,7 @@ private fun AddExtraClassBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Attendance Status",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
                 Row(
@@ -3135,7 +3212,7 @@ private fun AddExtraClassBottomSheet(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold
                                     ),
                                     color = if (isSelected) activeFg else cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -3156,12 +3233,12 @@ private fun AddExtraClassBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Include time slot",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = cs.onSurface
                     )
                     Text(
                         text = "Optional start & end time",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = cs.onSurfaceVariant
                     )
                 }
@@ -3212,7 +3289,7 @@ private fun AddExtraClassBottomSheet(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
                 }
                 Button(
                     onClick = {
@@ -3230,7 +3307,7 @@ private fun AddExtraClassBottomSheet(
                         .weight(1f)
                         .testTag("save_extra_class_button")
                 ) {
-                    Text("Add Class")
+                    Text("Add Class", fontWeight = FontWeight.Bold)
                 }
             }
         }
