@@ -20,24 +20,31 @@ class ClassReminderReceiver : BroadcastReceiver() {
 
         val subject = intent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
         val time = intent.getStringExtra(ReminderScheduler.EXTRA_TIME) ?: ""
-        val room = intent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: "Room TBA"
+        val room = intent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: ""
         val professor = intent.getStringExtra(ReminderScheduler.EXTRA_PROFESSOR) ?: ""
         val component = intent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT) ?: "LECTURE"
         val occurrenceKey = intent.getStringExtra(ReminderScheduler.EXTRA_OCCURRENCE_KEY)
         val triggerMillis = intent.getLongExtra(ReminderScheduler.EXTRA_TRIGGER_MILLIS, 0L)
+        val classStartMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_START_MILLIS, 0L)
         val classEndMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_END_MILLIS, 0L)
 
         val nowMillis = System.currentTimeMillis()
         val alreadyFired = occurrenceKey != null &&
             ReminderScheduler.isOccurrenceRecentlyFired(appContext, occurrenceKey, nowMillis)
-        val alreadyEnded = classEndMillis > 0L && nowMillis > classEndMillis
+        val shouldFire = ReminderScheduler.shouldFireReminder(
+            triggerMillis = triggerMillis,
+            classStartMillis = classStartMillis,
+            classEndMillis = classEndMillis,
+            nowMillis = nowMillis,
+            alreadyFired = alreadyFired
+        )
 
-        if (!alreadyFired && !alreadyEnded) {
+        if (shouldFire) {
             if (occurrenceKey != null) {
                 ReminderScheduler.markOccurrenceFired(
                     context = appContext,
                     occurrenceKey = occurrenceKey,
-                    triggerMillis = if (triggerMillis > 0L) triggerMillis else nowMillis
+                    triggerMillis = triggerMillis
                 )
             }
 
@@ -52,34 +59,31 @@ class ClassReminderReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
 
-                val detailLine = buildString {
-                    if (time.isNotBlank()) append(time)
-                    if (room.isNotBlank()) {
-                        if (isNotEmpty()) append(" • ")
-                        append(room)
-                    }
-                    if (professor.isNotBlank() && professor != "Instructor TBA") {
-                        if (isNotEmpty()) append(" • ")
-                        append(professor)
-                    }
-                }
+                val detailLine = ReminderScheduler.formatReminderDetailLine(
+                    time = time,
+                    room = room,
+                    professor = professor
+                )
 
-                val notification = NotificationCompat.Builder(appContext, ReminderScheduler.CHANNEL_CLASS_REMINDERS)
+                val builder = NotificationCompat.Builder(appContext, ReminderScheduler.CHANNEL_CLASS_REMINDERS)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle("$subject ($component)")
-                    .setContentText(detailLine)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(detailLine))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_REMINDER)
                     .setContentIntent(pendingIntent)
                     .setAutoCancel(true)
                     .setOngoing(false)
-                    .build()
+
+                if (detailLine.isNotEmpty()) {
+                    builder
+                        .setContentText(detailLine)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(detailLine))
+                }
 
                 runCatching {
                     NotificationManagerCompat.from(appContext).notify(
                         ReminderScheduler.notificationIdForOccurrence(occurrenceKey),
-                        notification
+                        builder.build()
                     )
                 }
             }

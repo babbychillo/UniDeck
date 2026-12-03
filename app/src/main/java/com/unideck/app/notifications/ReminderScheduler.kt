@@ -45,6 +45,7 @@ object ReminderScheduler {
     const val CHANNEL_CLASS_REMINDERS = "class_reminders"
     const val CHANNEL_ATTENDANCE_ALERTS = "attendance_alerts"
     private const val LEGACY_CHANNEL_LIVE_CLASS = "live_ongoing_class"
+    private const val LEGACY_CHANNEL_BIRTHDAY_WISHES = "birthday_wishes"
 
     const val EXTRA_SUBJECT = "extra_subject"
     const val EXTRA_TIME = "extra_time"
@@ -57,11 +58,15 @@ object ReminderScheduler {
     const val EXTRA_CLASS_END_MILLIS = "extra_class_end_millis"
 
     private const val ALARM_REQUEST_CODE = 4041
+    private const val ALARM_SHOW_REQUEST_CODE = 4042
     private const val LIVE_CLASS_NOTIFICATION_ID = 4099
+    private const val LEGACY_BIRTHDAY_ALARM_REQUEST_CODE = 4201
+    private const val LEGACY_BIRTHDAY_NOTIFICATION_ID = 4202
     private const val REMINDER_STATE_PREFS = "unideck_reminder_state"
     private const val KEY_LAST_FIRED_KEY = "last_fired_occurrence_key"
     private const val KEY_LAST_FIRED_TRIGGER_MS = "last_fired_trigger_millis"
     private const val EARLY_FIRE_TOLERANCE_MILLIS = 10_000L
+    private const val MAX_LATE_DELIVERY_MILLIS = 3 * 60_000L
     private const val DEDUP_WINDOW_MILLIS = 120_000L
 
     private val scheduleMutex = Mutex()
@@ -93,6 +98,32 @@ object ReminderScheduler {
         // Ensure legacy sticky/ongoing live-class notification and channel are always removed.
         runCatching { manager.cancel(LIVE_CLASS_NOTIFICATION_ID) }
         runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_LIVE_CLASS) }
+
+        // Ensure removed 12:01 AM birthday wish notification, alarm, and channel are deleted on existing installs.
+        runCatching { manager.cancel(LEGACY_BIRTHDAY_NOTIFICATION_ID) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_BIRTHDAY_WISHES) }
+        }
+        cancelLegacyBirthdayAlarm(appContext)
+    }
+
+    private fun cancelLegacyBirthdayAlarm(context: Context) {
+        val appContext = context.applicationContext
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val legacyIntent = Intent().setClassName(
+            appContext.packageName,
+            "com.unideck.app.notifications.BirthdayNotificationReceiver"
+        )
+        val pendingIntent = PendingIntent.getBroadcast(
+            appContext,
+            LEGACY_BIRTHDAY_ALARM_REQUEST_CODE,
+            legacyIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pendingIntent != null) {
+            runCatching { alarmManager.cancel(pendingIntent) }
+            runCatching { pendingIntent.cancel() }
+        }
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -171,6 +202,55 @@ object ReminderScheduler {
         return 100_000 + (occurrenceKey.hashCode() and 0x0FFFFFFF)
     }
 
+    internal fun formatReminderDetailLine(
+        time: String,
+        room: String?,
+        professor: String?
+    ): String {
+        val cleanTime = time.trim()
+        val cleanRoom = room?.trim()?.takeIf {
+            it.isNotEmpty() && !it.equals("Room TBA", ignoreCase = true)
+        }
+        val cleanProfessor = professor?.trim()?.takeIf {
+            it.isNotEmpty() && !it.equals("Instructor TBA", ignoreCase = true)
+        }
+        return buildString {
+            if (cleanTime.isNotEmpty()) append(cleanTime)
+            if (cleanRoom != null) {
+                if (isNotEmpty()) append(" • ")
+                append(cleanRoom)
+            }
+            if (cleanProfessor != null) {
+                if (isNotEmpty()) append(" • ")
+                append(cleanProfessor)
+            }
+        }
+    }
+
+    internal fun shouldFireReminder(
+        triggerMillis: Long,
+        classStartMillis: Long,
+        classEndMillis: Long,
+        nowMillis: Long,
+        alreadyFired: Boolean
+    ): Boolean {
+        if (alreadyFired) return false
+        if (triggerMillis <= 0L || classStartMillis <= 0L) return false
+        if (classEndMillis > 0L && nowMillis >= classEndMillis) return false
+        // Never fire at class start time (T+0) or while the class is already underway.
+        if (nowMillis >= classStartMillis) return false
+        // Ignore premature firing outside early-fire tolerance.
+        if (nowMillis < triggerMillis - EARLY_FIRE_TOLERANCE_MILLIS) return false
+        // Ignore stale/delayed triggers delivered near T+0 after Doze/inexact deferral.
+        val leadMillis = (classStartMillis - triggerMillis).coerceAtLeast(0L)
+        val maxLateMillis = if (leadMillis > 0L) {
+            minOf(MAX_LATE_DELIVERY_MILLIS, (leadMillis / 2L).coerceAtLeast(30_000L))
+        } else {
+            30_000L
+        }
+        return nowMillis <= triggerMillis + maxLateMillis
+    }
+
     suspend fun scheduleNextReminder(
         context: Context,
         excludeOccurrenceKey: String? = null
@@ -232,8 +312,8 @@ object ReminderScheduler {
             val intent = Intent(appContext, ClassReminderReceiver::class.java).apply {
                 putExtra(EXTRA_SUBJECT, subjectText)
                 putExtra(EXTRA_TIME, timeText)
-                putExtra(EXTRA_ROOM, schedule.roomNumber.ifBlank { "Room TBA" })
-                putExtra(EXTRA_PROFESSOR, course.professorName.ifBlank { "Instructor TBA" })
+                putExtra(EXTRA_ROOM, schedule.roomNumber.trim())
+                putExtra(EXTRA_PROFESSOR, course.professorName.trim())
                 putExtra(EXTRA_COMPONENT, schedule.componentType)
                 putExtra(EXTRA_OCCURRENCE_KEY, next.occurrenceKey)
                 putExtra(EXTRA_TRIGGER_MILLIS, next.triggerMillis)
@@ -255,18 +335,33 @@ object ReminderScheduler {
             }
 
             if (canUseExact) {
+                val showIntent = PendingIntent.getActivity(
+                    appContext,
+                    ALARM_SHOW_REQUEST_CODE,
+                    Intent(appContext, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
                 runCatching {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        next.triggerMillis,
+                    alarmManager.setAlarmClock(
+                        AlarmManager.AlarmClockInfo(next.triggerMillis, showIntent),
                         pendingIntent
                     )
                 }.onFailure {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        next.triggerMillis,
-                        pendingIntent
-                    )
+                    runCatching {
+                        alarmManager.setExactAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            next.triggerMillis,
+                            pendingIntent
+                        )
+                    }.onFailure {
+                        alarmManager.setAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            next.triggerMillis,
+                            pendingIntent
+                        )
+                    }
                 }
             } else {
                 alarmManager.setAndAllowWhileIdle(
@@ -320,10 +415,13 @@ object ReminderScheduler {
         }
 
         val leadMillis = leadMinutes.toLong() * 60_000L
-        val maxOffset = if (examDates.isEmpty() && holidayEpochDays.isEmpty()) 7 else 21
+        val startOffset = ((semester.startDateEpochDay ?: todayEpoch) - todayEpoch)
+            .coerceIn(0L, 90L)
+            .toInt()
+        val windowDays = if (examDates.isEmpty() && holidayEpochDays.isEmpty()) 7 else 30
         var best: ScheduledReminderTarget? = null
 
-        for (dayOffset in 0..maxOffset) {
+        for (dayOffset in startOffset..(startOffset + windowDays)) {
             val date = today.plusDays(dayOffset.toLong())
             val epochDay = date.toEpochDay()
             if (!semester.isDateWithinSemester(epochDay)) continue

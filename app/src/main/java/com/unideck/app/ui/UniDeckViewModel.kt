@@ -37,7 +37,6 @@ import com.unideck.app.domain.AttendanceStats
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.UpcomingExamCountdown
-import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.components.DailyTimelineItem
@@ -571,7 +570,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Defers WorkManager scheduling (reminders, birthday alarms, daily auto-backup) and widget
+     * Defers WorkManager scheduling (reminders, daily auto-backup) and widget
      * refreshes until after the first visible UI frame renders so cold start stays under 500ms.
      */
     fun scheduleDeferredBackgroundWork() {
@@ -580,7 +579,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 ReminderScheduler.createNotificationChannels(app)
                 ReminderScheduler.scheduleNextReminder(app)
-                BirthdayNotificationScheduler.scheduleFromPreferences(app)
                 WidgetUpdater.refreshAll(app)
                 val currentPrefs = prefsRepo.getPreferencesSync()
                 if (currentPrefs.autoBackupEnabled && !currentPrefs.autoBackupFolderUri.isNullOrBlank()) {
@@ -1190,7 +1188,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun completeOnboarding() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setOnboardingCompleted(true)
-            BirthdayNotificationScheduler.scheduleFromPreferences(app)
         }
     }
 
@@ -1341,7 +1338,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
             prefsRepo.setOnboardingCompleted(true)
             ReminderScheduler.scheduleNextReminder(app)
-            BirthdayNotificationScheduler.scheduleFromPreferences(app)
             WidgetUpdater.refreshAll(app)
         }
     }
@@ -1353,11 +1349,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     ) = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setUserProfile(userName, birthMonth, birthDay)
-            if (birthMonth != null && birthDay != null) {
-                BirthdayNotificationScheduler.scheduleBirthdayAlarm(app, birthMonth, birthDay)
-            } else {
-                BirthdayNotificationScheduler.cancelBirthdayAlarm(app)
-            }
             if (showConfirmation) {
                 emitMessage("Profile saved")
             }
@@ -1366,13 +1357,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun clearBirthdate() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.clearBirthdate()
-            BirthdayNotificationScheduler.cancelBirthdayAlarm(app)
             emitMessage("Birthdate cleared")
         }
-    }
-    fun openBirthdayCelebrationFromNotification() {
-        jumpToToday()
-        _birthdayCelebrationEvents.tryEmit(Unit)
     }
     fun setAcademicNotes(notes: List<com.unideck.app.data.prefs.AcademicNoteItem>) = viewModelScope.launch {
         prefsRepo.setAcademicNotes(notes)

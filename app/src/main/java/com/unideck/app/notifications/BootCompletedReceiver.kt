@@ -28,8 +28,6 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
                 ReminderScheduler.createNotificationChannels(appContext)
                 ReminderScheduler.scheduleNextReminder(appContext)
-                BirthdayNotificationScheduler.createNotificationChannel(appContext)
-                BirthdayNotificationScheduler.scheduleFromPreferences(appContext)
             } finally {
                 pendingResult.finish()
             }

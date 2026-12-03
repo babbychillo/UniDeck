@@ -26,7 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
-import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.UniDeckApp
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.theme.UniDeckTheme
@@ -161,11 +160,6 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(incomingIntent: Intent?, vm: UniDeckViewModel) {
         if (incomingIntent == null) return
-        if (incomingIntent.getBooleanExtra(BirthdayNotificationScheduler.EXTRA_OPEN_BIRTHDAY_TODAY, false)) {
-            vm.openBirthdayCelebrationFromNotification()
-            setIntent(Intent())
-            return
-        }
         val uri = extractIncomingBackupUri(incomingIntent) ?: return
         vm.handleIncomingBackupUri(uri)
         setIntent(Intent())

@@ -1199,29 +1199,7 @@ class AcademicCalculatorTest {
     }
 
     @Test
-    fun birthdayAlarmTargetsExact1201AmAndAllEightCompanionsHaveCustomMessages() {
-        val zone = java.time.ZoneId.of("UTC")
-
-        // Before 12:01 AM on birthday -> schedules for today 00:01 AM
-        val beforeTrigger = com.unideck.app.notifications.BirthdayNotificationScheduler.computeNextBirthdayTriggerMillis(
-            birthMonth = 11,
-            birthDay = 28,
-            now = java.time.LocalDateTime.of(2026, 11, 28, 0, 0, 30),
-            zone = zone
-        )
-        val beforeDt = java.time.Instant.ofEpochMilli(beforeTrigger).atZone(zone).toLocalDateTime()
-        assertEquals(java.time.LocalDateTime.of(2026, 11, 28, 0, 1, 0), beforeDt)
-
-        // After 12:01 AM on birthday -> rolls to next year 00:01 AM
-        val afterTrigger = com.unideck.app.notifications.BirthdayNotificationScheduler.computeNextBirthdayTriggerMillis(
-            birthMonth = 11,
-            birthDay = 28,
-            now = java.time.LocalDateTime.of(2026, 11, 28, 0, 2, 0),
-            zone = zone
-        )
-        val afterDt = java.time.Instant.ofEpochMilli(afterTrigger).atZone(zone).toLocalDateTime()
-        assertEquals(java.time.LocalDateTime.of(2027, 11, 28, 0, 1, 0), afterDt)
-
+    fun birthdayMessagesFormatCleanlyWithAndWithoutUserName() {
         // Birthday messages produce clean titles & bodies both with and without a userName
         val (namedTitle, namedBody) = com.unideck.app.notifications.BirthdayNotificationScheduler.buildBirthdayMessage("Rahul")
         assertTrue(namedTitle.startsWith("Happy Birthday, Rahul!"))

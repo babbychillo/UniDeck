@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -293,5 +294,138 @@ class ReminderSchedulerTest {
             holidayEpochDays = setOf(thursday.toEpochDay(), nextThursday.toEpochDay())
         )
         assertNull(allHolidays)
+    }
+
+    @Test
+    fun shouldFireReminderSuppressesClassTimeInProgressEndedStaleAndDuplicateDeliveries() {
+        val classStart = LocalDateTime.of(2026, 12, 3, 9, 0, 0).atZone(zone).toInstant().toEpochMilli()
+        val classEnd = LocalDateTime.of(2026, 12, 3, 10, 0, 0).atZone(zone).toInstant().toEpochMilli()
+        val trigger = classStart - 10 * 60_000L // 08:50:00
+
+        // Exact 10-minute advance trigger, small early jitter (-200ms), and minor Doze jitter (+30s) fire
+        assertTrue(ReminderScheduler.shouldFireReminder(trigger, classStart, classEnd, trigger, alreadyFired = false))
+        assertTrue(ReminderScheduler.shouldFireReminder(trigger, classStart, classEnd, trigger - 200L, alreadyFired = false))
+        assertTrue(ReminderScheduler.shouldFireReminder(trigger, classStart, classEnd, trigger + 30_000L, alreadyFired = false))
+
+        // At class start time (T+0) -> MUST be suppressed
+        assertFalse(ReminderScheduler.shouldFireReminder(trigger, classStart, classEnd, classStart, alreadyFired = false))
+
+        // While class is already in progress (T+15m) -> MUST be suppressed
+        assertFalse(
+            ReminderScheduler.shouldFireReminder(
+                trigger,
+                classStart,
+                classEnd,
+                classStart + 15 * 60_000L,
+                alreadyFired = false
+            )
+        )
+
+        // After class ended -> MUST be suppressed
+        assertFalse(
+            ReminderScheduler.shouldFireReminder(
+                trigger,
+                classStart,
+                classEnd,
+                classEnd + 60_000L,
+                alreadyFired = false
+            )
+        )
+
+        // Severely delayed / stale delivery just before T+0 (08:59:30) -> MUST be suppressed
+        assertFalse(
+            ReminderScheduler.shouldFireReminder(
+                trigger,
+                classStart,
+                classEnd,
+                classStart - 30_000L,
+                alreadyFired = false
+            )
+        )
+
+        // Duplicate delivery or missing timestamps -> MUST be suppressed
+        assertFalse(ReminderScheduler.shouldFireReminder(trigger, classStart, classEnd, trigger, alreadyFired = true))
+        assertFalse(ReminderScheduler.shouldFireReminder(0L, classStart, classEnd, trigger, alreadyFired = false))
+        assertFalse(ReminderScheduler.shouldFireReminder(trigger, 0L, classEnd, trigger, alreadyFired = false))
+    }
+
+    @Test
+    fun formatReminderDetailLineOmitsBlankRoomAndRoomTbaPlaceholders() {
+        assertEquals(
+            "09:00 – 10:00",
+            ReminderScheduler.formatReminderDetailLine(
+                time = "09:00 – 10:00",
+                room = "",
+                professor = ""
+            )
+        )
+        assertEquals(
+            "09:00 – 10:00 • Dr. Rao",
+            ReminderScheduler.formatReminderDetailLine(
+                time = "09:00 – 10:00",
+                room = null,
+                professor = "Dr. Rao"
+            )
+        )
+        assertEquals(
+            "09:00 – 10:00 • Dr. Rao",
+            ReminderScheduler.formatReminderDetailLine(
+                time = "09:00 – 10:00",
+                room = "Room TBA",
+                professor = "Dr. Rao"
+            )
+        )
+        assertEquals(
+            "09:00 – 10:00 • LH-102 • Dr. Rao",
+            ReminderScheduler.formatReminderDetailLine(
+                time = "09:00 – 10:00",
+                room = "LH-102",
+                professor = "Dr. Rao"
+            )
+        )
+        val noTba = ReminderScheduler.formatReminderDetailLine(
+            time = "09:00 – 10:00",
+            room = "   ",
+            professor = "Instructor TBA"
+        )
+        assertFalse(noTba.contains("TBA", ignoreCase = true))
+        assertEquals("09:00 – 10:00", noTba)
+    }
+
+    @Test
+    fun schedulesFirstClassWhenSemesterStartsMoreThanSevenDaysAhead() {
+        val today = LocalDate.of(2026, 12, 3)
+        val semStart = today.plusDays(14) // Dec 17 (Thursday)
+        val sem = SemesterEntity(
+            id = 1L,
+            name = "Spring 2027",
+            isCurrent = true,
+            startDateEpochDay = semStart.toEpochDay(),
+            endDateEpochDay = semStart.plusDays(90).toEpochDay()
+        )
+        val course = CourseEntity(id = 10L, semesterId = 1L, code = "CS301", name = "OS")
+        val slot = ClassScheduleEntity(
+            id = 100L,
+            courseId = 10L,
+            semesterId = 1L,
+            dayOfWeek = semStart.dayOfWeek.value,
+            startTime = 9 * 60,
+            endTime = 10 * 60
+        )
+        val nowMillis = LocalDateTime.of(2026, 12, 3, 8, 0, 0).atZone(zone).toInstant().toEpochMilli()
+        val expectedTrigger = LocalDateTime.of(2026, 12, 17, 8, 50, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val result = ReminderScheduler.computeNextReminderOccurrence(
+            semester = sem,
+            schedules = listOf(slot),
+            coursesById = mapOf(course.id to course),
+            examDates = emptyList(),
+            leadMinutes = 10,
+            nowMillis = nowMillis,
+            zone = zone
+        )
+
+        assertNotNull(result)
+        assertEquals(expectedTrigger, result!!.triggerMillis)
     }
 }
