@@ -69,7 +69,6 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
-import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
@@ -132,51 +131,14 @@ fun ScoresScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Filter Chips + Insights Button
+        // Header + Filter Chips
         item(key = "scores_filter_bar", contentType = "scores_filter_bar") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Exam Scores",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalButton(
-                            onClick = {
-                                haptics.tick()
-                                onOpenGrades()
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("open_grades_button")
-                        ) {
-                            Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Grades")
-                        }
-                        if (courses.isNotEmpty()) {
-                            FilledTonalButton(
-                                onClick = {
-                                    haptics.tick()
-                                    showInsightsSheet = true
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("scores_insights_button")
-                            ) {
-                                Icon(Icons.Filled.Insights, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Insights")
-                            }
-                        }
-                    }
-                }
+                Text(
+                    text = "Exam Scores",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
 
                 val filterLabels = remember { listOf("All", "Theory 50/50", "Lab 60/40") }
                 ExpressiveSegmentedPillGroup(
@@ -193,6 +155,13 @@ fun ScoresScreen(
             item(key = "scores_bento_overview", contentType = "scores_bento_overview") {
                 val cs = MaterialTheme.colorScheme
                 val cutoffs = preferences.gradeCutoffs
+                val totalCredits = remember(courses) {
+                    courses.sumOf { it.credits.coerceAtLeast(0.0) }
+                }
+                val estimatedSgpa = remember(courses, cutoffs) {
+                    AcademicCalculator.computeSgpa(courses, cutoffs)
+                }
+                val sgpaText = if (totalCredits > 0.0) "%.2f".format(estimatedSgpa) else "--"
                 val avgPct = remember(allSummaries) {
                     if (allSummaries.isEmpty()) 0 else allSummaries.map { it.totalPercentage }.average().toInt()
                 }
@@ -204,90 +173,253 @@ fun ScoresScreen(
                     }
                 }
                 val needPushCount = (allSummaries.size - onTargetCount).coerceAtLeast(0)
-                val targetSubtitle = if (needPushCount == 0) {
-                    "All courses on target"
+                val paceText = if (needPushCount == 0) {
+                    "All ${allSummaries.size} on A/A+ pace"
                 } else {
-                    "Push $needPushCount ${if (needPushCount == 1) "course" else "courses"} for target"
+                    "$onTargetCount/${allSummaries.size} on A/A+ pace • Push $needPushCount"
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ExpressiveBentoMetricTile(
-                        label = "Avg Score",
-                        value = if (allSummaries.isEmpty()) "--" else "$avgPct%",
-                        subtitle = "${allSummaries.size} ${if (allSummaries.size == 1) "course" else "courses"}",
-                        emphasized = true,
-                        modifier = Modifier.weight(1f)
+                val bestSummary = remember(allSummaries) {
+                    allSummaries.maxWithOrNull(
+                        compareBy<CourseScoreSummary> { it.totalPercentage }
+                            .thenBy { it.resolvedGrade.points }
                     )
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = cs.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                }
+                val lowestSummary = remember(allSummaries) {
+                    if (allSummaries.size > 1) {
+                        allSummaries.minWithOrNull(
+                            compareBy<CourseScoreSummary> { it.totalPercentage }
+                                .thenBy { it.resolvedGrade.points }
+                        )
+                    } else {
+                        null
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = cs.surfaceContainer,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                ) {
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(24.dp))
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Target & Pace".uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.7.sp
-                                ),
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "$onTargetCount",
-                                    style = MaterialTheme.typography.displaySmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 28.sp,
-                                        lineHeight = 32.sp,
-                                        letterSpacing = (-0.8).sp,
-                                        fontFeatureSettings = TABULAR_NUMS
+                                    text = "Quick grade & simulation stats",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold
                                     ),
                                     color = cs.onSurface,
                                     maxLines = 1,
-                                    softWrap = false
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = cs.secondaryContainer,
-                                    modifier = Modifier.padding(bottom = 3.dp)
+                                Text(
+                                    text = "${allSummaries.size} ${if (allSummaries.size == 1) "course" else "courses"} • Avg $avgPct%",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = cs.primaryContainer
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.End
                                 ) {
                                     Text(
-                                        text = "/ ${allSummaries.size}",
-                                        style = MaterialTheme.typography.labelMedium.copy(
+                                        text = "EST. SGPA",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.6.sp
+                                        ),
+                                        color = cs.onPrimaryContainer.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = sgpaText,
+                                        style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS
                                         ),
-                                        color = cs.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        color = cs.onPrimaryContainer,
                                         maxLines = 1,
                                         softWrap = false
                                     )
                                 }
                             }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = cs.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
-                                text = targetSubtitle,
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                text = paceText,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = TABULAR_NUMS
                                 ),
-                                color = cs.onSurfaceVariant,
+                                color = cs.onSecondaryContainer,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
+                        }
+
+                        if (bestSummary != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = cs.surfaceContainerHigh,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "BEST STANDING",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.6.sp
+                                            ),
+                                            color = cs.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = bestSummary.course.code,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${bestSummary.resolvedGrade.label} • ${bestSummary.totalPercentage.toInt()}%",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = cs.surfaceContainerHigh,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "LOWEST STANDING",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.6.sp
+                                            ),
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = lowestSummary?.course?.code ?: "--",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (lowestSummary != null) {
+                                                "${lowestSummary.resolvedGrade.label} • ${lowestSummary.totalPercentage.toInt()}%"
+                                            } else {
+                                                "Single course"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    haptics.tick()
+                                    onOpenGrades()
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("open_grades_button")
+                            ) {
+                                Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Grades",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    haptics.tick()
+                                    showInsightsSheet = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("scores_insights_button")
+                            ) {
+                                Icon(Icons.Filled.Insights, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Insights",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

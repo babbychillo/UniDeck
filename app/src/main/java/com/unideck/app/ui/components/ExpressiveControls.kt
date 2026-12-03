@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -113,8 +114,8 @@ class MorphingOrganicBadgeShape(
 }
 
 /**
- * Material 3 Expressive Pill Switch featuring an active checkmark inside the thumb
- * and crisp high-contrast track/thumb colors across both Light and Dark modes.
+ * Material 3 Expressive Pill Switch featuring an active checkmark or inactive close icon inside
+ * the thumb and crisp high-contrast track/thumb colors across Light, Dark, and AMOLED modes.
  */
 @Composable
 fun ExpressiveSwitch(
@@ -124,6 +125,7 @@ fun ExpressiveSwitch(
     enabled: Boolean = true
 ) {
     val haptics = rememberUniDeckHaptics()
+    val cs = MaterialTheme.colorScheme
     Switch(
         checked = checked,
         onCheckedChange = { next ->
@@ -132,17 +134,22 @@ fun ExpressiveSwitch(
         },
         enabled = enabled,
         colors = uniDeckSwitchColors(),
-        thumbContent = if (checked) {
-            {
+        thumbContent = {
+            if (checked) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = cs.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = null,
+                    tint = cs.surface,
                     modifier = Modifier.size(14.dp)
                 )
             }
-        } else {
-            null
         },
         modifier = modifier
     )
@@ -152,7 +159,7 @@ fun ExpressiveSwitch(
  * Material 3 Expressive Connected Segmented Pill Group (inspired by Expressive segmented
  * selection pills). Unselected items share subtle connected inner corners (6.dp) and outer
  * pill corners (20.dp); the active item morphs via a snappy spring into a full pill (`20.dp`)
- * with solid primary fill and an optional leading checkmark icon.
+ * with solid primary fill and an optional leading checkmark or custom icon.
  */
 @Composable
 fun ExpressiveSegmentedPillGroup(
@@ -161,7 +168,8 @@ fun ExpressiveSegmentedPillGroup(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     testTags: List<String> = emptyList(),
-    showCheckmarkOnSelected: Boolean = true
+    showCheckmarkOnSelected: Boolean = true,
+    icons: List<ImageVector>? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -241,7 +249,16 @@ fun ExpressiveSegmentedPillGroup(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (selected && showCheckmarkOnSelected) {
+                    val itemIcon = icons?.getOrNull(idx)
+                    if (itemIcon != null) {
+                        Icon(
+                            imageVector = itemIcon,
+                            contentDescription = null,
+                            tint = fgColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                    } else if (selected && showCheckmarkOnSelected) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
@@ -258,6 +275,7 @@ fun ExpressiveSegmentedPillGroup(
                         ),
                         color = fgColor,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

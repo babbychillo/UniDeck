@@ -44,6 +44,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ColorLens
@@ -53,6 +56,8 @@ import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
@@ -273,8 +278,7 @@ fun AppearanceScreen(
         resolveUniDeckPalette(preferences.accentKey)
     }
     val activeIcon = remember(preferences.activeIconKey) {
-        AppIconManager.allIcons.firstOrNull { it.key == preferences.activeIconKey }
-            ?: AppIconManager.allIcons.first()
+        AppIconManager.resolveIcon(preferences.activeIconKey)
     }
 
     val activeFontOption = remember(preferences.fontFamily) {
@@ -520,7 +524,13 @@ fun AppearanceScreen(
                                 items = modes.map { it.second },
                                 selectedIndex = selectedModeIndex,
                                 onSelect = { idx -> onSetThemeMode(modes[idx].first) },
-                                testTags = modes.map { "theme_segment_${it.first.name.lowercase()}" }
+                                testTags = modes.map { "theme_segment_${it.first.name.lowercase()}" },
+                                showCheckmarkOnSelected = false,
+                                icons = listOf(
+                                    Icons.Filled.BrightnessAuto,
+                                    Icons.Filled.LightMode,
+                                    Icons.Filled.DarkMode
+                                )
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(
@@ -612,7 +622,12 @@ fun AppearanceScreen(
                                 selectedIndex = selectedStyleIndex,
                                 onSelect = { idx -> onSetPaletteStyle(styles[idx].first) },
                                 testTags = styles.map { "palette_style_${it.first.lowercase()}" },
-                                showCheckmarkOnSelected = false
+                                showCheckmarkOnSelected = false,
+                                icons = listOf(
+                                    Icons.Filled.Palette,
+                                    Icons.Filled.AutoAwesome,
+                                    Icons.Filled.Bolt
+                                )
                             )
                         }
                     }
@@ -759,7 +774,7 @@ fun AppearanceScreen(
                         FlatSettingsRow(
                             icon = Icons.Filled.Apps,
                             title = "App Icon",
-                            subtitle = "${activeIcon.label} • ${AppIconManager.allIcons.size} adaptive icons",
+                            subtitle = "${activeIcon.label} • ${AppIconManager.allIcons.size} mascot icons",
                             onClick = { showIconSheet = true },
                             modifier = Modifier.testTag("open_icon_switcher"),
                             trailing = {
@@ -1537,7 +1552,8 @@ private fun FontFamilyPickerSheet(
                             text = option.label,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontFamily = option.family,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                fontSynthesis = FontSynthesis.All
                             ),
                             color = cardFg
                         )
@@ -1650,63 +1666,69 @@ private fun AppIconPickerSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 32.dp)
+            .navigationBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
     ) {
         Text(
             text = "Choose App Icon",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "${AppIconManager.allIcons.size} adaptive launcher icons",
+            text = "Classic mascot adaptive launcher icons",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(5),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.height(440.dp)
+        Spacer(modifier = Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            items(AppIconManager.allIcons, key = { it.key }) { option ->
+            AppIconManager.allIcons.forEach { option ->
                 val isSelected = option.key == activeKey
                 val iconCorner by animateDpAsState(
-                    targetValue = if (isSelected) 26.dp else 14.dp,
+                    targetValue = if (isSelected) 24.dp else 16.dp,
                     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                    label = "iconOptionCorner"
+                    label = "iconOptionCorner_${option.key}"
                 )
                 val safeIconShape = RoundedCornerShape(iconCorner.coerceAtLeast(0.dp))
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { onSelect(option.key) }
-                        .padding(2.dp)
+                        .padding(vertical = 4.dp, horizontal = 2.dp)
                         .testTag("icon_option_${option.key}")
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .widthIn(max = 68.dp)
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
                             .clip(safeIconShape)
                             .then(
                                 if (isSelected) {
                                     Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, safeIconShape)
-                                } else Modifier
+                                } else {
+                                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), safeIconShape)
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         AdaptiveIconPreview(option = option, modifier = Modifier.fillMaxSize())
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = option.label,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

@@ -2,9 +2,14 @@ package com.unideck.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -53,7 +58,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,10 +70,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -142,6 +153,66 @@ private enum class TimelineSlotTemporalState {
     UPCOMING
 }
 
+@Stable
+private class LiveClassMotionState(
+    val wavePhase: State<Float>,
+    val pulse: State<Float>,
+    val sweep: State<Float>
+)
+
+@Composable
+private fun rememberLiveClassMotionState(isActive: Boolean): LiveClassMotionState {
+    val staticPhase = remember { mutableFloatStateOf(0f) }
+    val staticPulse = remember { mutableFloatStateOf(0.45f) }
+    val staticSweep = remember { mutableFloatStateOf(-0.4f) }
+
+    if (!isActive) {
+        return remember(staticPhase, staticPulse, staticSweep) {
+            LiveClassMotionState(
+                wavePhase = staticPhase,
+                pulse = staticPulse,
+                sweep = staticSweep
+            )
+        }
+    }
+
+    val transition = rememberInfiniteTransition(label = "live_class_tracker")
+    val wavePhase = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "live_wave_phase"
+    )
+    val pulse = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "live_pulse"
+    )
+    val sweep = transition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "live_sweep"
+    )
+    return remember(wavePhase, pulse, sweep) {
+        LiveClassMotionState(
+            wavePhase = wavePhase,
+            pulse = pulse,
+            sweep = sweep
+        )
+    }
+}
+
 @Composable
 fun DailyClassTimelineRow(
     item: DailyTimelineItem,
@@ -158,26 +229,44 @@ fun DailyClassTimelineRow(
     onSelectStatus: (String) -> Unit,
     onOpenNote: (() -> Unit)? = null,
     isReadOnly: Boolean = false,
+    currentToday: LocalDate? = null,
+    currentMinutes: Int? = null,
+    isLiveAnimationEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalUniDeckColors.current
     val cs = MaterialTheme.colorScheme
     val primary = cs.primary
+    val tertiary = cs.tertiary
     val haptics = rememberUniDeckHaptics()
     val normalizedActiveStatus = item.activeStatus?.let(AttendanceStatus::normalize)
 
-    val today = remember { LocalDate.now() }
-    val nowMinutes = remember { LocalTime.now().let { it.hour * 60 + it.minute } }
+    val fallbackToday = remember { LocalDate.now() }
+    val fallbackMinutes = remember { LocalTime.now().let { it.hour * 60 + it.minute } }
+    val today = currentToday ?: fallbackToday
+    val nowMinutes = currentMinutes ?: fallbackMinutes
     val temporalState = remember(selectedDate, today, nowMinutes, item.startTime, item.endTime, normalizedActiveStatus) {
+        val isLiveWindow = if (item.endTime > item.startTime) {
+            nowMinutes in item.startTime until item.endTime
+        } else {
+            nowMinutes == item.startTime
+        }
         when {
             selectedDate.isBefore(today) -> TimelineSlotTemporalState.COMPLETED
             selectedDate.isAfter(today) -> TimelineSlotTemporalState.UPCOMING
-            nowMinutes in item.startTime..item.endTime -> TimelineSlotTemporalState.LIVE
-            nowMinutes > item.endTime || normalizedActiveStatus != null -> TimelineSlotTemporalState.COMPLETED
+            isLiveWindow -> TimelineSlotTemporalState.LIVE
+            nowMinutes >= item.endTime || normalizedActiveStatus != null -> TimelineSlotTemporalState.COMPLETED
             else -> TimelineSlotTemporalState.UPCOMING
         }
     }
     val isLive = temporalState == TimelineSlotTemporalState.LIVE
+    val shouldAnimateLive = rememberShouldAnimateInTab(extraCondition = isLive && isLiveAnimationEnabled)
+    val liveMotion = rememberLiveClassMotionState(isActive = shouldAnimateLive)
+
+    val durationMinutes = (item.endTime - item.startTime).coerceAtLeast(1)
+    val elapsedMinutes = (nowMinutes - item.startTime).coerceIn(0, durationMinutes)
+    val remainingMinutes = (item.endTime - nowMinutes).coerceAtLeast(0)
+    val liveProgress = (elapsedMinutes.toFloat() / durationMinutes.toFloat()).coerceIn(0f, 1f)
 
     val bunkLine = remember(stats, item.componentType, thresholdPercent) {
         formatTimelineBunkLine(stats, item.componentType, thresholdPercent)
@@ -202,6 +291,8 @@ fun DailyClassTimelineRow(
         else -> cs.onSurface
     }
     val cardSubColor = if (isLive) cs.onPrimaryContainer.copy(alpha = 0.8f) else cs.onSurfaceVariant
+    val elapsedRailPath = remember { Path() }
+    val remainingRailPath = remember { Path() }
 
     Row(
         modifier = modifier
@@ -237,20 +328,71 @@ fun DailyClassTimelineRow(
                 val strokePx = 2.4.dp.toPx()
                 when (temporalState) {
                     TimelineSlotTemporalState.LIVE -> {
-                        val path = Path()
                         val amp = 3.0.dp.toPx()
                         val wavelength = 18.dp.toPx().coerceAtLeast(8f)
-                        val steps = 24
-                        for (s in 0..steps) {
-                            val y = (s.toFloat() / steps) * size.height
-                            val angle = (y / wavelength) * (2f * PI.toFloat())
-                            val x = centerX + amp * sin(angle)
-                            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        val phaseRad = liveMotion.wavePhase.value * (2f * PI.toFloat())
+                        val pulse = liveMotion.pulse.value
+                        val splitY = (size.height * liveProgress.coerceIn(0.08f, 0.92f))
+
+                        fun waveX(y: Float): Float {
+                            val angle = (y / wavelength) * (2f * PI.toFloat()) - phaseRad
+                            return centerX + amp * sin(angle)
                         }
+
+                        elapsedRailPath.reset()
+                        val elapsedSteps = 18
+                        for (s in 0..elapsedSteps) {
+                            val y = (s.toFloat() / elapsedSteps) * splitY
+                            val x = waveX(y)
+                            if (s == 0) elapsedRailPath.moveTo(x, y) else elapsedRailPath.lineTo(x, y)
+                        }
+
+                        remainingRailPath.reset()
+                        val remainingSteps = 18
+                        val remSpan = (size.height - splitY).coerceAtLeast(0f)
+                        for (s in 0..remainingSteps) {
+                            val y = splitY + (s.toFloat() / remainingSteps) * remSpan
+                            val x = waveX(y)
+                            if (s == 0) remainingRailPath.moveTo(x, y) else remainingRailPath.lineTo(x, y)
+                        }
+
                         drawPath(
-                            path = path,
-                            color = primary,
+                            path = remainingRailPath,
+                            color = primary.copy(alpha = 0.32f),
                             style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                        drawPath(
+                            path = elapsedRailPath,
+                            color = primary.copy(alpha = if (shouldAnimateLive) 0.20f + 0.14f * pulse else 0.20f),
+                            style = Stroke(width = strokePx * 2.1f, cap = StrokeCap.Round)
+                        )
+                        drawPath(
+                            path = elapsedRailPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(primary, tertiary),
+                                startY = 0f,
+                                endY = splitY.coerceAtLeast(1f)
+                            ),
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+
+                        val beaconCenter = Offset(waveX(splitY), splitY)
+                        if (shouldAnimateLive) {
+                            drawCircle(
+                                color = primary.copy(alpha = 0.36f * (1f - pulse * 0.62f)),
+                                radius = (3.3.dp + 3.4.dp * pulse).toPx(),
+                                center = beaconCenter
+                            )
+                        }
+                        drawCircle(
+                            color = primary,
+                            radius = 3.3.dp.toPx(),
+                            center = beaconCenter
+                        )
+                        drawCircle(
+                            color = cs.onPrimary,
+                            radius = 1.25.dp.toPx(),
+                            center = beaconCenter
                         )
                     }
                     TimelineSlotTemporalState.COMPLETED -> {
@@ -296,6 +438,48 @@ fun DailyClassTimelineRow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (isLive) {
+                            Modifier.drawBehind {
+                                if (shouldAnimateLive) {
+                                    val sweepX = size.width * liveMotion.sweep.value
+                                    val bandHalfWidth = (size.width * 0.36f).coerceAtLeast(1f)
+                                    drawRect(
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                tertiary.copy(alpha = 0.09f),
+                                                primary.copy(alpha = 0.14f),
+                                                Color.Transparent
+                                            ),
+                                            start = Offset(sweepX - bandHalfWidth, 0f),
+                                            end = Offset(sweepX + bandHalfWidth, size.height * 0.65f)
+                                        )
+                                    )
+                                }
+                                val pulseAlpha = if (shouldAnimateLive) {
+                                    0.32f + 0.36f * liveMotion.pulse.value
+                                } else {
+                                    0.42f
+                                }
+                                val outline = cardShape.createOutline(size, layoutDirection, this)
+                                drawOutline(
+                                    outline = outline,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            primary.copy(alpha = pulseAlpha),
+                                            tertiary.copy(alpha = pulseAlpha * 0.85f)
+                                        ),
+                                        start = Offset.Zero,
+                                        end = Offset(size.width, size.height)
+                                    ),
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(14.dp)
             ) {
                 // Top Row: Leading Faculty/Course Icon + Course Title + Professor + Attendance Ring
@@ -309,6 +493,19 @@ fun DailyClassTimelineRow(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
+                            .then(
+                                if (isLive && shouldAnimateLive) {
+                                    Modifier.drawBehind {
+                                        val p = liveMotion.pulse.value
+                                        drawCircle(
+                                            color = primary.copy(alpha = 0.28f * (1f - p * 0.6f)),
+                                            radius = (size.minDimension / 2f) + 3.dp.toPx() * p
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .clip(CircleShape)
                             .background(
                                 if (isLive) cs.primary else cs.primaryContainer
@@ -344,20 +541,10 @@ fun DailyClassTimelineRow(
                             )
                             if (isLive) {
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    shape = CircleShape,
-                                    color = cs.primary
-                                ) {
-                                    Text(
-                                        text = "LIVE",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 9.5.sp
-                                        ),
-                                        color = cs.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
+                                LiveStatusPill(
+                                    motion = liveMotion,
+                                    isAnimating = shouldAnimateLive
+                                )
                             }
                         }
 
@@ -407,6 +594,16 @@ fun DailyClassTimelineRow(
                         hasData = stats.totalCounted > 0,
                         size = 44.dp,
                         strokeWidth = 4.5.dp
+                    )
+                }
+
+                if (isLive) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LiveClassProgressStrip(
+                        progress = liveProgress,
+                        remainingMinutes = remainingMinutes,
+                        motion = liveMotion,
+                        isAnimating = shouldAnimateLive
                     )
                 }
 
@@ -681,6 +878,186 @@ fun DailyClassTimelineRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LiveStatusPill(
+    motion: LiveClassMotionState,
+    isAnimating: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val pillBg = cs.primary
+    val pillFg = cs.onPrimary
+    val shimmerColor = cs.onPrimary.copy(alpha = 0.22f)
+
+    Surface(
+        shape = CircleShape,
+        color = pillBg,
+        modifier = modifier
+            .graphicsLayer {
+                if (isAnimating) {
+                    val s = 1f + 0.03f * motion.pulse.value
+                    scaleX = s
+                    scaleY = s
+                }
+            }
+            .testTag("live_class_pill")
+    ) {
+        Row(
+            modifier = Modifier
+                .drawBehind {
+                    if (isAnimating) {
+                        val centerX = size.width * motion.sweep.value
+                        val bandHalf = (size.width * 0.42f).coerceAtLeast(1f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, shimmerColor, Color.Transparent),
+                                startX = centerX - bandHalf,
+                                endX = centerX + bandHalf
+                            )
+                        )
+                    }
+                }
+                .padding(horizontal = 8.dp, vertical = 2.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Canvas(modifier = Modifier.size(8.dp)) {
+                val p = if (isAnimating) motion.pulse.value else 0.35f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val coreRadius = 2.2.dp.toPx()
+                if (isAnimating) {
+                    drawCircle(
+                        color = pillFg.copy(alpha = 0.55f * (1f - p)),
+                        radius = coreRadius + 2.1.dp.toPx() * p,
+                        center = center
+                    )
+                }
+                drawCircle(
+                    color = pillFg,
+                    radius = coreRadius,
+                    center = center
+                )
+            }
+            Text(
+                text = "LIVE",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.4.sp
+                ),
+                color = pillFg,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveClassProgressStrip(
+    progress: Float,
+    remainingMinutes: Int,
+    motion: LiveClassMotionState,
+    isAnimating: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeStart = cs.primary
+    val activeEnd = cs.tertiary
+    val trackColor = cs.onPrimaryContainer.copy(alpha = 0.18f)
+    val beaconCenterColor = cs.onPrimary
+    val wavePath = remember { Path() }
+    val remainingLabel = remember(remainingMinutes) {
+        if (remainingMinutes <= 1) "Ending now" else "${remainingMinutes}m left"
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .height(14.dp)
+                .testTag("live_class_progress_wave")
+        ) {
+            val centerY = size.height / 2f
+            val strokePx = 2.5.dp.toPx()
+            val minActivePx = 10.dp.toPx().coerceAtMost(size.width)
+            val splitX = (size.width * progress.coerceIn(0f, 1f)).coerceIn(minActivePx, size.width)
+            val phaseRad = motion.wavePhase.value * (2f * PI.toFloat())
+            val pulse = motion.pulse.value
+            val amp = 2.6.dp.toPx()
+            val wavelength = 20.dp.toPx().coerceAtLeast(8f)
+
+            if (splitX < size.width - 1f) {
+                drawLine(
+                    color = trackColor,
+                    start = Offset(splitX, centerY),
+                    end = Offset(size.width, centerY),
+                    strokeWidth = 2.0.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            wavePath.reset()
+            val steps = ((splitX / 3f).toInt()).coerceIn(12, 48)
+            var tipY = centerY
+            for (s in 0..steps) {
+                val x = (s.toFloat() / steps) * splitX
+                val angle = (x / wavelength) * (2f * PI.toFloat()) - phaseRad
+                val edgeTaper = sin((s.toFloat() / steps) * PI.toFloat()).coerceIn(0.15f, 1f)
+                val y = centerY + amp * edgeTaper * sin(angle)
+                if (s == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                if (s == steps) tipY = y
+            }
+
+            val waveBrush = Brush.horizontalGradient(
+                colors = listOf(activeStart, activeEnd),
+                startX = 0f,
+                endX = splitX.coerceAtLeast(1f)
+            )
+            drawPath(
+                path = wavePath,
+                brush = waveBrush,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+
+            val tipCenter = Offset(splitX, tipY)
+            if (isAnimating) {
+                drawCircle(
+                    color = activeStart.copy(alpha = 0.34f * (1f - pulse * 0.6f)),
+                    radius = (3.4.dp + 3.0.dp * pulse).toPx(),
+                    center = tipCenter
+                )
+            }
+            drawCircle(
+                color = activeStart,
+                radius = 3.2.dp.toPx(),
+                center = tipCenter
+            )
+            drawCircle(
+                color = beaconCenterColor,
+                radius = 1.25.dp.toPx(),
+                center = tipCenter
+            )
+        }
+
+        Text(
+            text = remainingLabel,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                fontFeatureSettings = TABULAR_NUMS
+            ),
+            color = cs.onPrimaryContainer.copy(alpha = 0.88f),
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

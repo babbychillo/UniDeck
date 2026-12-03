@@ -15,7 +15,6 @@ import androidx.core.content.ContextCompat
 import com.unideck.app.MainActivity
 import com.unideck.app.R
 import com.unideck.app.data.local.ClassScheduleEntity
-import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.SemesterEntity
@@ -25,58 +24,75 @@ import com.unideck.app.data.local.isExamEpochDay
 import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.domain.AcademicCalculator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
+data class ScheduledReminderTarget(
+    val occurrenceKey: String,
+    val triggerMillis: Long,
+    val classStartMillis: Long,
+    val classEndMillis: Long,
+    val schedule: ClassScheduleEntity,
+    val course: CourseEntity
+)
+
 object ReminderScheduler {
     const val CHANNEL_CLASS_REMINDERS = "class_reminders"
     const val CHANNEL_ATTENDANCE_ALERTS = "attendance_alerts"
-    const val CHANNEL_LIVE_CLASS = "live_ongoing_class"
+    private const val LEGACY_CHANNEL_LIVE_CLASS = "live_ongoing_class"
 
     const val EXTRA_SUBJECT = "extra_subject"
     const val EXTRA_TIME = "extra_time"
     const val EXTRA_ROOM = "extra_room"
     const val EXTRA_PROFESSOR = "extra_professor"
     const val EXTRA_COMPONENT = "extra_component"
+    const val EXTRA_OCCURRENCE_KEY = "extra_occurrence_key"
+    const val EXTRA_TRIGGER_MILLIS = "extra_trigger_millis"
+    const val EXTRA_CLASS_START_MILLIS = "extra_class_start_millis"
+    const val EXTRA_CLASS_END_MILLIS = "extra_class_end_millis"
 
     private const val ALARM_REQUEST_CODE = 4041
     private const val LIVE_CLASS_NOTIFICATION_ID = 4099
+    private const val REMINDER_STATE_PREFS = "unideck_reminder_state"
+    private const val KEY_LAST_FIRED_KEY = "last_fired_occurrence_key"
+    private const val KEY_LAST_FIRED_TRIGGER_MS = "last_fired_trigger_millis"
+    private const val EARLY_FIRE_TOLERANCE_MILLIS = 10_000L
+    private const val DEDUP_WINDOW_MILLIS = 120_000L
+
+    private val scheduleMutex = Mutex()
 
     fun createNotificationChannels(context: Context) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val appContext = context.applicationContext
+        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val classChannel = NotificationChannel(
             CHANNEL_CLASS_REMINDERS,
-            context.getString(R.string.channel_class_reminders_name),
+            appContext.getString(R.string.channel_class_reminders_name),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = context.getString(R.string.channel_class_reminders_desc)
+            description = appContext.getString(R.string.channel_class_reminders_desc)
             enableVibration(true)
         }
 
         val attendanceChannel = NotificationChannel(
             CHANNEL_ATTENDANCE_ALERTS,
-            context.getString(R.string.channel_attendance_alerts_name),
+            appContext.getString(R.string.channel_attendance_alerts_name),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = context.getString(R.string.channel_attendance_alerts_desc)
-        }
-
-        val liveChannel = NotificationChannel(
-            CHANNEL_LIVE_CLASS,
-            "Live Ongoing Class",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Shows an ongoing progress bar while a scheduled class is in session"
-            setShowBadge(false)
+            description = appContext.getString(R.string.channel_attendance_alerts_desc)
         }
 
         manager.createNotificationChannel(classChannel)
         manager.createNotificationChannel(attendanceChannel)
-        manager.createNotificationChannel(liveChannel)
+
+        // Ensure legacy sticky/ongoing live-class notification and channel are always removed.
+        runCatching { manager.cancel(LIVE_CLASS_NOTIFICATION_ID) }
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_LIVE_CLASS) }
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -90,138 +106,175 @@ object ReminderScheduler {
         }
     }
 
-    suspend fun scheduleNextReminder(context: Context) = withContext(Dispatchers.IO) {
+    /**
+     * Cancels any legacy sticky/ongoing live-class system notification and removes its channel.
+     */
+    fun cancelLiveOngoingClassNotification(context: Context) {
         val appContext = context.applicationContext
-        val prefs = UserPreferencesRepository(appContext).getPreferencesSync()
-        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-
-        updateLiveOngoingClassNotification(appContext, preloadedPrefs = prefs)
-        cancelExistingReminder(appContext, alarmManager)
-
-        val leadMinutes = prefs.reminderLeadMinutes
-        if (leadMinutes <= 0) return@withContext
-
-        val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
-        val currentSem = dao.getCurrentSemesterSync() ?: return@withContext
-        if (currentSem.id in prefs.completedSemesterIds || !currentSem.isDateWithinSemester(LocalDate.now().toEpochDay())) {
-            return@withContext
+        runCatching {
+            NotificationManagerCompat.from(appContext).cancel(LIVE_CLASS_NOTIFICATION_ID)
         }
-        val schedules = dao.getSchedulesBySemesterSync(currentSem.id)
-        if (schedules.isEmpty()) return@withContext
-        val coursesById = dao.getCoursesBySemesterSync(currentSem.id).associateBy { it.id }
-        val examDates = dao.getExamDatesBySemesterSync(currentSem.id)
-
-        val next = findNextOccurrence(currentSem, schedules, coursesById, examDates, leadMinutes) ?: return@withContext
-        val (triggerMillis, schedule, course) = next
-
-        val timeText = "${AcademicCalculator.formatMinutes(schedule.startTime, prefs.use24HourFormat)} – " +
-            AcademicCalculator.formatMinutes(schedule.endTime, prefs.use24HourFormat)
-
-        val intent = Intent(appContext, ClassReminderReceiver::class.java).apply {
-            putExtra(EXTRA_SUBJECT, "${course.code} • ${course.name}")
-            putExtra(EXTRA_TIME, timeText)
-            putExtra(EXTRA_ROOM, schedule.roomNumber.ifBlank { "Room TBA" })
-            putExtra(EXTRA_PROFESSOR, course.professorName.ifBlank { "Instructor TBA" })
-            putExtra(EXTRA_COMPONENT, schedule.componentType)
+        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        runCatching {
+            manager?.cancel(LIVE_CLASS_NOTIFICATION_ID)
+            manager?.deleteNotificationChannel(LEGACY_CHANNEL_LIVE_CLASS)
         }
-
-        val pendingIntent = PendingIntent.getBroadcast(
-            appContext,
-            ALARM_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
     }
 
-    /**
-     * Posts or updates a live ongoing-class notification with a determinate progress bar
-     * whenever a scheduled class is currently in session.
-     */
-    suspend fun updateLiveOngoingClassNotification(
+    internal fun markOccurrenceFired(
         context: Context,
-        preloadedPrefs: com.unideck.app.data.prefs.UserPreferences? = null
-    ) = withContext(Dispatchers.IO) {
-        val appContext = context.applicationContext
-        val notifManager = NotificationManagerCompat.from(appContext)
-        if (!hasNotificationPermission(appContext)) {
-            runCatching { notifManager.cancel(LIVE_CLASS_NOTIFICATION_ID) }
-            return@withContext
-        }
-
-        val prefs = preloadedPrefs ?: UserPreferencesRepository(appContext).getPreferencesSync()
-        if (!prefs.liveClassNotificationEnabled) {
-            runCatching { notifManager.cancel(LIVE_CLASS_NOTIFICATION_ID) }
-            return@withContext
-        }
-
-        val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
-        val sem = dao.getCurrentSemesterSync()
-        val today = LocalDate.now()
-        if (sem == null || sem.id in prefs.completedSemesterIds || !sem.isDateWithinSemester(today.toEpochDay())) {
-            runCatching { notifManager.cancel(LIVE_CLASS_NOTIFICATION_ID) }
-            return@withContext
-        }
-
-        val nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute }
-        val courses = dao.getCoursesBySemesterSync(sem.id)
-        val schedules = dao.getSchedulesBySemesterSync(sem.id)
-        val examDates = dao.getExamDatesBySemesterSync(sem.id)
-
-        val nextOrLive = AcademicCalculator.computeNextClass(
-            courses = courses,
-            schedules = schedules,
-            oneOffClasses = emptyList(),
-            today = today,
-            nowMinutes = nowMinutes,
-            startDateEpochDay = sem.startDateEpochDay,
-            endDateEpochDay = sem.endDateEpochDay,
-            examDates = examDates
-        )
-
-        if (nextOrLive == null || !nextOrLive.isOngoing) {
-            runCatching { notifManager.cancel(LIVE_CLASS_NOTIFICATION_ID) }
-            return@withContext
-        }
-
-        createNotificationChannels(context)
-        val duration = (nextOrLive.endTime - nextOrLive.startTime).coerceAtLeast(1)
-        val elapsed = (nowMinutes - nextOrLive.startTime).coerceIn(0, duration)
-        val startStr = AcademicCalculator.formatMinutes(nextOrLive.startTime, prefs.use24HourFormat)
-        val endStr = AcademicCalculator.formatMinutes(nextOrLive.endTime, prefs.use24HourFormat)
-        val typeLabel = when (nextOrLive.componentType) {
-            ComponentType.LAB -> "Lab"
-            ComponentType.TUTORIAL -> "Tutorial"
-            else -> "Theory"
-        }
-        val roomLabel = nextOrLive.roomNumber.ifBlank { typeLabel }
-
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            LIVE_CLASS_NOTIFICATION_ID,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_LIVE_CLASS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("${nextOrLive.courseName} • In progress now")
-            .setContentText("$startStr – $endStr • $typeLabel • $roomLabel")
-            .setSubText(nextOrLive.courseCode)
-            .setProgress(duration, elapsed, false)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setContentIntent(contentIntent)
-            .build()
-
+        occurrenceKey: String,
+        triggerMillis: Long
+    ) {
         runCatching {
-            notifManager.notify(LIVE_CLASS_NOTIFICATION_ID, notification)
+            context.applicationContext
+                .getSharedPreferences(REMINDER_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAST_FIRED_KEY, occurrenceKey)
+                .putLong(KEY_LAST_FIRED_TRIGGER_MS, triggerMillis)
+                .commit()
+        }
+    }
+
+    internal fun isOccurrenceRecentlyFired(
+        context: Context,
+        occurrenceKey: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val prefs = context.applicationContext
+            .getSharedPreferences(REMINDER_STATE_PREFS, Context.MODE_PRIVATE)
+        val lastKey = prefs.getString(KEY_LAST_FIRED_KEY, null) ?: return false
+        if (lastKey != occurrenceKey) return false
+        val lastTrigger = prefs.getLong(KEY_LAST_FIRED_TRIGGER_MS, 0L)
+        return nowMillis in (lastTrigger - EARLY_FIRE_TOLERANCE_MILLIS)..(lastTrigger + DEDUP_WINDOW_MILLIS)
+    }
+
+    private fun getRecentlyFiredOccurrenceKey(
+        context: Context,
+        nowMillis: Long
+    ): String? {
+        val prefs = context.applicationContext
+            .getSharedPreferences(REMINDER_STATE_PREFS, Context.MODE_PRIVATE)
+        val lastKey = prefs.getString(KEY_LAST_FIRED_KEY, null) ?: return null
+        val lastTrigger = prefs.getLong(KEY_LAST_FIRED_TRIGGER_MS, 0L)
+        return if (nowMillis in (lastTrigger - EARLY_FIRE_TOLERANCE_MILLIS)..(lastTrigger + DEDUP_WINDOW_MILLIS)) {
+            lastKey
+        } else {
+            null
+        }
+    }
+
+    internal fun notificationIdForOccurrence(occurrenceKey: String?): Int {
+        if (occurrenceKey.isNullOrBlank()) {
+            return (System.currentTimeMillis() % Int.MAX_VALUE).toInt().coerceAtLeast(100_000)
+        }
+        return 100_000 + (occurrenceKey.hashCode() and 0x0FFFFFFF)
+    }
+
+    suspend fun scheduleNextReminder(
+        context: Context,
+        excludeOccurrenceKey: String? = null
+    ) = withContext(Dispatchers.IO) {
+        scheduleMutex.withLock {
+            val appContext = context.applicationContext
+            cancelLiveOngoingClassNotification(appContext)
+
+            val prefs = UserPreferencesRepository(appContext).getPreferencesSync()
+            val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+            cancelExistingReminder(appContext, alarmManager)
+
+            val leadMinutes = prefs.reminderLeadMinutes
+            if (leadMinutes <= 0) return@withLock
+
+            val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
+            val currentSem = dao.getCurrentSemesterSync() ?: return@withLock
+            if (currentSem.id in prefs.completedSemesterIds) return@withLock
+
+            val schedules = dao.getSchedulesBySemesterSync(currentSem.id)
+            if (schedules.isEmpty()) return@withLock
+
+            val coursesById = dao.getCoursesBySemesterSync(currentSem.id).associateBy { it.id }
+            val examDates = dao.getExamDatesBySemesterSync(currentSem.id)
+            val holidayEpochDays = dao.getAllHolidaysSync()
+                .asSequence()
+                .filter { it.semesterId == currentSem.id }
+                .mapTo(HashSet()) { it.dateEpochDay }
+            val nowMillis = System.currentTimeMillis()
+
+            val excludedKeys = buildSet {
+                excludeOccurrenceKey?.let { add(it) }
+                getRecentlyFiredOccurrenceKey(appContext, nowMillis)?.let { add(it) }
+            }
+
+            val next = computeNextReminderOccurrence(
+                semester = currentSem,
+                schedules = schedules,
+                coursesById = coursesById,
+                examDates = examDates,
+                leadMinutes = leadMinutes,
+                nowMillis = nowMillis,
+                excludedOccurrenceKeys = excludedKeys,
+                completedSemesterIds = prefs.completedSemesterIds,
+                holidayEpochDays = holidayEpochDays
+            ) ?: return@withLock
+
+            val schedule = next.schedule
+            val course = next.course
+            val timeText = "${AcademicCalculator.formatMinutes(schedule.startTime, prefs.use24HourFormat)} – " +
+                AcademicCalculator.formatMinutes(schedule.endTime, prefs.use24HourFormat)
+            val subjectText = if (course.code.isNotBlank()) {
+                "${course.code} • ${course.name}"
+            } else {
+                course.name
+            }
+
+            val intent = Intent(appContext, ClassReminderReceiver::class.java).apply {
+                putExtra(EXTRA_SUBJECT, subjectText)
+                putExtra(EXTRA_TIME, timeText)
+                putExtra(EXTRA_ROOM, schedule.roomNumber.ifBlank { "Room TBA" })
+                putExtra(EXTRA_PROFESSOR, course.professorName.ifBlank { "Instructor TBA" })
+                putExtra(EXTRA_COMPONENT, schedule.componentType)
+                putExtra(EXTRA_OCCURRENCE_KEY, next.occurrenceKey)
+                putExtra(EXTRA_TRIGGER_MILLIS, next.triggerMillis)
+                putExtra(EXTRA_CLASS_START_MILLIS, next.classStartMillis)
+                putExtra(EXTRA_CLASS_END_MILLIS, next.classEndMillis)
+            }
+
+            val pendingIntent = PendingIntent.getBroadcast(
+                appContext,
+                ALARM_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val canUseExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                alarmManager.canScheduleExactAlarms()
+            } else {
+                true
+            }
+
+            if (canUseExact) {
+                runCatching {
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        next.triggerMillis,
+                        pendingIntent
+                    )
+                }.onFailure {
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        next.triggerMillis,
+                        pendingIntent
+                    )
+                }
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    next.triggerMillis,
+                    pendingIntent
+                )
+            }
         }
     }
 
@@ -239,35 +292,90 @@ object ReminderScheduler {
         }
     }
 
-    private fun findNextOccurrence(
+    /**
+     * Computes the earliest future reminder occurrence at exact `classStartMillis - leadMinutes * 60_000L`.
+     * Never clamps past triggers to `nowMillis` or shifts them to class start time (`T+0`).
+     */
+    internal fun computeNextReminderOccurrence(
         semester: SemesterEntity,
         schedules: List<ClassScheduleEntity>,
         coursesById: Map<Long, CourseEntity>,
         examDates: List<ExamDateEntity>,
-        leadMinutes: Int
-    ): Triple<Long, ClassScheduleEntity, CourseEntity>? {
-        val now = LocalDateTime.now()
-        val today = LocalDate.now()
-        val zone = ZoneId.systemDefault()
-        var best: Triple<Long, ClassScheduleEntity, CourseEntity>? = null
+        leadMinutes: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        excludedOccurrenceKeys: Set<String> = emptySet(),
+        completedSemesterIds: Set<Long> = emptySet(),
+        holidayEpochDays: Set<Long> = emptySet()
+    ): ScheduledReminderTarget? {
+        if (leadMinutes <= 0 || semester.id in completedSemesterIds || schedules.isEmpty()) {
+            return null
+        }
 
-        val maxOffset = if (examDates.isEmpty()) 7 else 14
+        val nowDateTime = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDateTime()
+        val today = nowDateTime.toLocalDate()
+        val todayEpoch = today.toEpochDay()
+        if (semester.endDateEpochDay != null && todayEpoch > semester.endDateEpochDay) {
+            return null
+        }
+
+        val leadMillis = leadMinutes.toLong() * 60_000L
+        val maxOffset = if (examDates.isEmpty() && holidayEpochDays.isEmpty()) 7 else 21
+        var best: ScheduledReminderTarget? = null
+
         for (dayOffset in 0..maxOffset) {
             val date = today.plusDays(dayOffset.toLong())
             val epochDay = date.toEpochDay()
             if (!semester.isDateWithinSemester(epochDay)) continue
+            if (epochDay in holidayEpochDays) continue
             if (examDates.isExamEpochDay(epochDay)) continue
+
             val isoDay = date.dayOfWeek.value
             for (slot in schedules) {
                 if (slot.dayOfWeek != isoDay) continue
+                if (slot.startTime !in 0 until 1440) continue
                 val course = coursesById[slot.courseId] ?: continue
+
                 val startTime = LocalTime.of(slot.startTime / 60, slot.startTime % 60)
-                val triggerDateTime = LocalDateTime.of(date, startTime).minusMinutes(leadMinutes.toLong())
-                if (triggerDateTime.isAfter(now.plusSeconds(15))) {
-                    val millis = triggerDateTime.atZone(zone).toInstant().toEpochMilli()
-                    if (best == null || millis < best.first) {
-                        best = Triple(millis, slot, course)
+                val classStartMillis = LocalDateTime.of(date, startTime)
+                    .atZone(zone)
+                    .toInstant()
+                    .toEpochMilli()
+                val classEndMillis = if (slot.endTime in (slot.startTime + 1)..1440) {
+                    val endDateTime = if (slot.endTime == 1440) {
+                        LocalDateTime.of(date.plusDays(1), LocalTime.MIDNIGHT)
+                    } else {
+                        LocalDateTime.of(date, LocalTime.of(slot.endTime / 60, slot.endTime % 60))
                     }
+                    endDateTime.atZone(zone).toInstant().toEpochMilli()
+                } else {
+                    classStartMillis + 60L * 60_000L
+                }
+
+                val triggerMillis = classStartMillis - leadMillis
+                if (triggerMillis <= nowMillis) continue
+
+                val occurrenceKey = "${slot.id}_${epochDay}_${triggerMillis}"
+                if (occurrenceKey in excludedOccurrenceKeys) continue
+
+                val candidate = ScheduledReminderTarget(
+                    occurrenceKey = occurrenceKey,
+                    triggerMillis = triggerMillis,
+                    classStartMillis = classStartMillis,
+                    classEndMillis = classEndMillis,
+                    schedule = slot,
+                    course = course
+                )
+
+                val currentBest = best
+                if (currentBest == null ||
+                    candidate.triggerMillis < currentBest.triggerMillis ||
+                    (candidate.triggerMillis == currentBest.triggerMillis &&
+                        (candidate.classStartMillis < currentBest.classStartMillis ||
+                            (candidate.classStartMillis == currentBest.classStartMillis &&
+                                candidate.schedule.id < currentBest.schedule.id)))
+                ) {
+                    best = candidate
                 }
             }
         }

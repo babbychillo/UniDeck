@@ -6,7 +6,10 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -97,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -163,6 +167,20 @@ private data object BackupSettingsRoute
 
 
 
+private val SettingsPopEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    slideInHorizontally(
+        initialOffsetX = { fullWidth -> -fullWidth / 6 },
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+    ) + fadeIn(animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing))
+}
+
+private val SettingsPopExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    slideOutHorizontally(
+        targetOffsetX = { fullWidth -> fullWidth / 3 },
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+    ) + fadeOut(animationSpec = tween(durationMillis = 100, easing = LinearEasing))
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UniDeckApp(
@@ -172,9 +190,11 @@ fun UniDeckApp(
     val splashState by viewModel.splashState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
-    val safeNavigateBack: () -> Unit = {
-        if (navController.previousBackStackEntry != null) {
-            navController.popBackStack()
+    val safeNavigateBack: () -> Unit = remember(navController) {
+        {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            }
         }
     }
 
@@ -623,15 +643,8 @@ fun UniDeckApp(
                         exitTransition = {
                             fadeOut(animationSpec = tween(durationMillis = 100, easing = LinearEasing))
                         },
-                        popEnterTransition = {
-                            fadeIn(animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing))
-                        },
-                        popExitTransition = {
-                            slideOutHorizontally(
-                                targetOffsetX = { fullWidth -> fullWidth / 2 },
-                                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(durationMillis = 90, easing = LinearEasing))
-                        }
+                        popEnterTransition = SettingsPopEnterTransition,
+                        popExitTransition = SettingsPopExitTransition
                     ) {
             composable<HomeRoute> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
@@ -1096,7 +1109,10 @@ fun UniDeckApp(
                 }
             }
 
-            composable<SettingsRoute> {
+            composable<SettingsRoute>(
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     SettingsScreen(
                         preferences = preferences,
@@ -1131,7 +1147,10 @@ fun UniDeckApp(
                 }
             }
 
-            composable<AppearanceRoute> {
+            composable<AppearanceRoute>(
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     AppearanceScreen(
                         preferences = preferences,
@@ -1153,7 +1172,10 @@ fun UniDeckApp(
                 }
             }
 
-            composable<AcademicSettingsRoute> {
+            composable<AcademicSettingsRoute>(
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     AcademicSettingsScreen(
                         preferences = preferences,
@@ -1176,7 +1198,10 @@ fun UniDeckApp(
                 }
             }
 
-            composable<RemindersSettingsRoute> {
+            composable<RemindersSettingsRoute>(
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     RemindersSettingsScreen(
                         preferences = preferences,
@@ -1188,7 +1213,10 @@ fun UniDeckApp(
                 }
             }
 
-            composable<BackupSettingsRoute> {
+            composable<BackupSettingsRoute>(
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     BackupSettingsScreen(
                         preferences = preferences,
@@ -1251,12 +1279,6 @@ private fun PredictiveBackSurface(
             progressFlow.collect { event ->
                 swipeEdge = event.swipeEdge
                 backProgress.snapTo(event.progress.coerceIn(0f, 1f))
-            }
-            if (backProgress.value > 0.05f) {
-                backProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 35, easing = FastOutSlowInEasing)
-                )
             }
             onBack()
         } catch (e: CancellationException) {

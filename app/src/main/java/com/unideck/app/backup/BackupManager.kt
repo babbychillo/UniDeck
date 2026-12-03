@@ -255,7 +255,6 @@ class BackupManager(
     suspend fun mergeBackupPayload(payload: UniDeckBackupPayload): Result<BackupMergeResult> =
         withContext(Dispatchers.IO) {
             runCatching {
-                require(payload.semesters.isNotEmpty()) { "Backup contains no semesters" }
                 val mergeResult = dao.mergeBackupData(
                     incomingSemesters = payload.semesters,
                     incomingCourses = payload.courses,
@@ -535,8 +534,8 @@ class BackupManager(
             val semestersElement = root["semesters"]
             val coursesElement = root["courses"]
             val preferencesElement = root["preferences"]
-            require(semestersElement is JsonArray && semestersElement.isNotEmpty()) {
-                "Backup contains no semesters"
+            require(semestersElement is JsonArray) {
+                "Backup is missing semesters list"
             }
             require(coursesElement is JsonArray) {
                 "Backup is missing courses list"
@@ -547,7 +546,6 @@ class BackupManager(
 
             val payload = decodeBackupPayload(trimmed)
             require(payload.version >= 1) { "Unsupported backup version" }
-            require(payload.semesters.isNotEmpty()) { "Backup contains no semesters" }
             require(payload.semesters.all { it.name.isNotBlank() }) {
                 "Backup contains an unnamed semester"
             }

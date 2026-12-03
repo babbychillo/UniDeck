@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import com.unideck.app.ui.theme.resolveUniDeckPalette
@@ -94,9 +95,9 @@ data class UserPreferences(
     val defaultAttendanceTab: Int = 0, // 0 = Today, 1 = Courses, 2 = Events
     val minAttendanceThreshold: Int = 75,
     val use24HourFormat: Boolean = false,
-    val reminderLeadMinutes: Int = 0, // 0 = Off, 5, 10, 15, 30
-    val liveClassNotificationEnabled: Boolean = true,
-    val activeIconKey: String = "dark",
+    val reminderLeadMinutes: Int = 10, // 0 = Off, 5, 10, 15, 30
+    val liveClassNotificationEnabled: Boolean = false,
+    val activeIconKey: String = AppIconManager.DEFAULT_ICON_KEY,
     val gradeCutoffs: GradeCutoffs = GradeCutoffs(),
     val completedSemesterIds: Set<Long> = emptySet(),
     val autoBackupEnabled: Boolean = false,
@@ -263,9 +264,9 @@ class UserPreferencesRepository(private val context: Context) {
             defaultAttendanceTab = (prefs[Keys.DEFAULT_ATTENDANCE_TAB] ?: 0).coerceIn(0, 2),
             minAttendanceThreshold = (prefs[Keys.MIN_ATTENDANCE] ?: 75).coerceIn(50, 99),
             use24HourFormat = prefs[Keys.USE_24_HOUR] ?: false,
-            reminderLeadMinutes = prefs[Keys.REMINDER_LEAD] ?: 0,
-            liveClassNotificationEnabled = prefs[Keys.LIVE_CLASS_NOTIFICATION] ?: true,
-            activeIconKey = prefs[Keys.ACTIVE_ICON] ?: "dark",
+            reminderLeadMinutes = (prefs[Keys.REMINDER_LEAD] ?: 10).coerceAtLeast(0),
+            liveClassNotificationEnabled = false,
+            activeIconKey = AppIconManager.normalizeIconKey(prefs[Keys.ACTIVE_ICON]),
             gradeCutoffs = GradeCutoffs(
                 aPlusMin = prefs[Keys.CUTOFF_A_PLUS] ?: 90,
                 aMin = prefs[Keys.CUTOFF_A] ?: 80,
@@ -452,15 +453,15 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setReminderLeadMinutes(minutes: Int) {
-        context.dataStore.edit { it[Keys.REMINDER_LEAD] = minutes }
+        context.dataStore.edit { it[Keys.REMINDER_LEAD] = minutes.coerceAtLeast(0) }
     }
 
-    suspend fun setLiveClassNotificationEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.LIVE_CLASS_NOTIFICATION] = enabled }
+    suspend fun setLiveClassNotificationEnabled(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LIVE_CLASS_NOTIFICATION] = false }
     }
 
     suspend fun setActiveIconKey(iconKey: String) {
-        context.dataStore.edit { it[Keys.ACTIVE_ICON] = iconKey }
+        context.dataStore.edit { it[Keys.ACTIVE_ICON] = AppIconManager.normalizeIconKey(iconKey) }
     }
 
     suspend fun setSemesterCompleted(semesterId: Long, completed: Boolean) {
@@ -540,8 +541,8 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.DEFAULT_ATTENDANCE_TAB] = prefs.defaultAttendanceTab.coerceIn(0, 2)
             it[Keys.MIN_ATTENDANCE] = prefs.minAttendanceThreshold.coerceIn(50, 99)
             it[Keys.USE_24_HOUR] = prefs.use24HourFormat
-            it[Keys.REMINDER_LEAD] = prefs.reminderLeadMinutes
-            it[Keys.LIVE_CLASS_NOTIFICATION] = prefs.liveClassNotificationEnabled
+            it[Keys.REMINDER_LEAD] = prefs.reminderLeadMinutes.coerceAtLeast(0)
+            it[Keys.LIVE_CLASS_NOTIFICATION] = false
             it[Keys.COMPLETED_SEMESTER_IDS] = prefs.completedSemesterIds.map { id -> id.toString() }.toSet()
             it[Keys.CUTOFF_A_PLUS] = prefs.gradeCutoffs.aPlusMin
             it[Keys.CUTOFF_A] = prefs.gradeCutoffs.aMin

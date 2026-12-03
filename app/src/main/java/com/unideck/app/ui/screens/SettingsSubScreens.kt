@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -334,7 +333,7 @@ fun RemindersSettingsScreen(
     onBack: () -> Unit,
     onSetReminderLeadMinutes: (Int) -> Unit,
     onSetUse24Hour: (Boolean) -> Unit,
-    onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showReminderDialog by remember { mutableStateOf(false) }
@@ -529,17 +528,6 @@ fun RemindersSettingsScreen(
                     subtitle = leadText,
                     onClick = { showReminderDialog = true },
                     modifier = Modifier.testTag("open_reminder_lead_dialog")
-                )
-            }
-
-            item(key = "row_live_class_notification") {
-                FlatSettingsSwitchRow(
-                    icon = Icons.Filled.Schedule,
-                    title = "Live ongoing-class notification",
-                    subtitle = "Show real-time progress bar while a scheduled class is in session",
-                    checked = preferences.liveClassNotificationEnabled,
-                    onCheckedChange = onSetLiveClassNotificationEnabled,
-                    switchTestTag = "live_class_notification_switch"
                 )
             }
 
@@ -899,7 +887,7 @@ private fun CutoffStepperRow(
 internal fun ManageSemestersDialog(
     semesters: List<SemesterEntity>,
     completedSemesterIds: Set<Long>,
-    allExamDates: List<ExamDateEntity> = emptyList(),
+    @Suppress("UNUSED_PARAMETER") allExamDates: List<ExamDateEntity> = emptyList(),
     onDismiss: () -> Unit,
     onAdd: (String, Long?, Long?) -> Unit,
     onUpdate: (SemesterEntity) -> Unit,
@@ -907,17 +895,13 @@ internal fun ManageSemestersDialog(
     onToggleCompleted: (Long) -> Unit,
     onDelete: (SemesterEntity) -> Unit,
     onSaveExamDate: (ExamDateEntity) -> Unit = {},
-    onDeleteExamDate: (ExamDateEntity) -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onDeleteExamDate: (ExamDateEntity) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
     var showAddEditor by remember { mutableStateOf(false) }
     var editingSemester by remember { mutableStateOf<SemesterEntity?>(null) }
     var examSheetSemesterId by remember { mutableStateOf<Long?>(null) }
-    var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
-    val examDatesBySemester = remember(allExamDates) {
-        allExamDates.groupBy { it.semesterId }
-    }
 
     if (showAddEditor) {
         SemesterEditorDialog(
@@ -952,23 +936,15 @@ internal fun ManageSemestersDialog(
     val targetExamSemId = examSheetSemesterId
     if (targetExamSemId != null) {
         val targetSem = semesters.firstOrNull { it.id == targetExamSemId }
-        val defaultEpoch = editingExamDate?.startDateEpochDay
-            ?: targetSem?.startDateEpochDay?.coerceAtLeast(LocalDate.now().toEpochDay())
+        val defaultEpoch = targetSem?.startDateEpochDay?.coerceAtLeast(LocalDate.now().toEpochDay())
             ?: LocalDate.now().toEpochDay()
         ExamDateBottomSheet(
             semesterId = targetExamSemId,
             initialDateEpochDay = defaultEpoch,
-            existingExam = editingExamDate,
-            onDismiss = {
-                examSheetSemesterId = null
-                editingExamDate = null
-            },
-            onSave = { exam ->
-                onSaveExamDate(exam)
-            },
-            onDelete = editingExamDate?.let { existing ->
-                { onDeleteExamDate(existing) }
-            }
+            existingExam = null,
+            onDismiss = { examSheetSemesterId = null },
+            onSave = { exam -> onSaveExamDate(exam) },
+            onDelete = null
         )
     }
 
@@ -989,16 +965,26 @@ internal fun ManageSemestersDialog(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Manage Semesters",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = cs.onSurface
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onDismiss) {
-                    Text("Done")
+                TextButton(
+                    onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Done",
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
 
@@ -1011,13 +997,16 @@ internal fun ManageSemestersDialog(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Start New Semester")
+                Text(
+                    text = "Start New Semester",
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             semesters.forEach { sem ->
                 val isManuallyCompleted = sem.id in completedSemesterIds
                 val isArchived = UniDeckViewModel.isSemesterArchived(sem, completedSemesterIds)
-                val semExams = examDatesBySemester[sem.id].orEmpty()
                 val cardShape = RoundedCornerShape(20.dp)
 
                 Surface(
@@ -1032,7 +1021,6 @@ internal fun ManageSemestersDialog(
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Top section: Semester Name + single status pill on Row 1, unobstructed Date Range on Row 2
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1054,34 +1042,24 @@ internal fun ManageSemestersDialog(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                when {
-                                    isArchived -> {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = cs.surfaceContainerHighest
+                                if (isArchived || sem.isCurrent) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = if (isArchived) cs.surfaceContainerHighest else cs.primaryContainer
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         ) {
                                             Text(
-                                                text = "Archived",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = cs.onSurfaceVariant,
+                                                text = if (isArchived) "Archived" else "Active",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (isArchived) FontWeight.SemiBold else FontWeight.Bold
+                                                ),
+                                                color = if (isArchived) cs.onSurfaceVariant else cs.onPrimaryContainer,
+                                                textAlign = TextAlign.Center,
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                    sem.isCurrent -> {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = cs.primaryContainer
-                                        ) {
-                                            Text(
-                                                text = "Active",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = cs.onPrimaryContainer,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                softWrap = false
                                             )
                                         }
                                     }
@@ -1093,154 +1071,69 @@ internal fun ManageSemestersDialog(
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
                             )
-                        }
-
-                        if (semExams.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                semExams.forEach { exam ->
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = cs.secondaryContainer.copy(alpha = 0.72f),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable {
-                                                editingExamDate = exam
-                                                examSheetSemesterId = sem.id
-                                            }
-                                            .testTag("semester_exam_chip_${exam.id}")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = buildString {
-                                                        append(exam.examType.shortLabel)
-                                                        append(" • ")
-                                                        append(exam.formatDateRange())
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontFeatureSettings = TABULAR_NUMS
-                                                    ),
-                                                    color = cs.onSecondaryContainer,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (exam.label.isNotBlank()) {
-                                                    Text(
-                                                        text = exam.label,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = cs.onSecondaryContainer.copy(alpha = 0.82f),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                            IconButton(
-                                                onClick = { onDeleteExamDate(exam) },
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .testTag("delete_semester_exam_${exam.id}")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Close,
-                                                    contentDescription = "Remove exam range",
-                                                    tint = cs.onSecondaryContainer,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         }
 
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
-                        // Bottom action row: comfortable spacing & crisp high-contrast icons
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(
-                                onClick = {
-                                    editingExamDate = null
-                                    examSheetSemesterId = sem.id
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("add_exam_semester_${sem.id}")
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EventNote,
+                                SemesterActionPill(
+                                    icon = Icons.Filled.EventNote,
+                                    label = "Exams",
                                     contentDescription = "Add exam dates for ${sem.name}",
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    containerColor = cs.primaryContainer.copy(alpha = 0.55f),
+                                    contentColor = cs.primary,
+                                    onClick = { examSheetSemesterId = sem.id },
+                                    modifier = Modifier.testTag("add_exam_semester_${sem.id}")
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Exams",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = cs.primary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-
-                            TextButton(
-                                onClick = { onToggleCompleted(sem.id) },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("toggle_complete_semester_${sem.id}")
-                            ) {
-                                Icon(
-                                    imageVector = if (isManuallyCompleted) Icons.Filled.LockOpen else Icons.Filled.CheckCircle,
+                                SemesterActionPill(
+                                    icon = if (isManuallyCompleted) Icons.Filled.LockOpen else Icons.Filled.CheckCircle,
+                                    label = if (isManuallyCompleted) "Reopen" else "Archive",
                                     contentDescription = if (isManuallyCompleted) "Reopen ${sem.name}" else "Archive ${sem.name}",
-                                    tint = if (isManuallyCompleted) cs.primary else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (isManuallyCompleted) "Reopen" else "Archive",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isManuallyCompleted) cs.primary else cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    containerColor = if (isManuallyCompleted) {
+                                        cs.primaryContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        cs.surfaceContainerHighest.copy(alpha = 0.78f)
+                                    },
+                                    contentColor = if (isManuallyCompleted) cs.primary else cs.onSurfaceVariant,
+                                    onClick = { onToggleCompleted(sem.id) },
+                                    modifier = Modifier.testTag("toggle_complete_semester_${sem.id}")
                                 )
                             }
 
-                            IconButton(
-                                onClick = { editingSemester = sem },
-                                modifier = Modifier.testTag("edit_semester_${sem.id}")
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
+                                SemesterActionIconButton(
+                                    icon = Icons.Filled.Edit,
                                     contentDescription = "Edit ${sem.name}",
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    containerColor = cs.surfaceContainerHighest.copy(alpha = 0.78f),
+                                    contentColor = cs.primary,
+                                    onClick = { editingSemester = sem },
+                                    modifier = Modifier.testTag("edit_semester_${sem.id}")
                                 )
-                            }
-
-                            if (semesters.size > 1) {
-                                IconButton(
-                                    onClick = { onDelete(sem) },
-                                    modifier = Modifier.testTag("delete_semester_${sem.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Delete,
+                                if (semesters.size > 1) {
+                                    SemesterActionIconButton(
+                                        icon = Icons.Filled.Delete,
                                         contentDescription = "Delete ${sem.name}",
-                                        tint = cs.error,
-                                        modifier = Modifier.size(20.dp)
+                                        containerColor = cs.errorContainer.copy(alpha = 0.55f),
+                                        contentColor = cs.error,
+                                        onClick = { onDelete(sem) },
+                                        modifier = Modifier.testTag("delete_semester_${sem.id}")
                                     )
                                 }
                             }
@@ -1248,6 +1141,78 @@ internal fun ManageSemestersDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SemesterActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pillShape = RoundedCornerShape(50)
+    Surface(
+        shape = pillShape,
+        color = containerColor,
+        modifier = modifier
+            .height(40.dp)
+            .clip(pillShape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = contentColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SemesterActionIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val buttonShape = RoundedCornerShape(50)
+    Surface(
+        shape = buttonShape,
+        color = containerColor,
+        modifier = modifier
+            .size(40.dp)
+            .clip(buttonShape)
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

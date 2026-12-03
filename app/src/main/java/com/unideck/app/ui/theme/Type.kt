@@ -4,16 +4,21 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.unideck.app.R
 
 /**
- * Bundled single-weight TTFs registered at FontWeight.Normal only so Compose applies
- * FontSynthesis.All (synthetic bold/italic) whenever SemiBold/Bold/ExtraBold/Italic is requested.
+ * Bundled single-weight TTFs with explicit fallback weight mappings (400/500/600/700)
+ * paired with FontSynthesis.All on typography styles so headings, body text, pills, and
+ * labels render crisply across all font choices.
  */
 private fun staticFontFamily(resId: Int): FontFamily = FontFamily(
-    Font(resId = resId, weight = FontWeight.Normal)
+    Font(resId = resId, weight = FontWeight.Normal),
+    Font(resId = resId, weight = FontWeight.Medium),
+    Font(resId = resId, weight = FontWeight.SemiBold),
+    Font(resId = resId, weight = FontWeight.Bold)
 )
 
 val PlusJakartaSansFamily = staticFontFamily(R.font.plus_jakarta_sans)
@@ -57,6 +62,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         displayLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 44.sp,
             lineHeight = 50.sp,
             letterSpacing = (-0.8).sp,
@@ -65,6 +71,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         displayMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 34.sp,
             lineHeight = 40.sp,
             letterSpacing = (-0.75).sp,
@@ -73,6 +80,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         displaySmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 28.sp,
             lineHeight = 34.sp,
             letterSpacing = (-0.5).sp,
@@ -82,6 +90,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         headlineLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 24.sp,
             lineHeight = 30.sp,
             letterSpacing = (-0.35).sp
@@ -89,6 +98,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         headlineMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 20.sp,
             lineHeight = 26.sp,
             letterSpacing = (-0.25).sp
@@ -96,6 +106,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         headlineSmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 18.sp,
             lineHeight = 24.sp,
             letterSpacing = (-0.2).sp
@@ -104,6 +115,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         titleLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 17.sp,
             lineHeight = 22.sp,
             letterSpacing = (-0.15).sp
@@ -111,12 +123,14 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         titleMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 15.sp,
             lineHeight = 20.sp
         ),
         titleSmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 13.5.sp,
             lineHeight = 18.sp
         ),
@@ -124,12 +138,14 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         bodyLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.SemiBold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 15.sp,
             lineHeight = 22.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.SemiBold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 14.sp,
             lineHeight = 20.sp
         ),
@@ -137,12 +153,14 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         bodySmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Medium,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 12.sp,
             lineHeight = 17.sp
         ),
         labelLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.SemiBold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 13.sp,
             lineHeight = 18.sp,
             fontFeatureSettings = TABULAR_NUMS
@@ -150,6 +168,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         labelMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.SemiBold,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontFeatureSettings = TABULAR_NUMS
@@ -157,6 +176,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         labelSmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Medium,
+            fontSynthesis = FontSynthesis.All,
             fontSize = 11.sp,
             lineHeight = 14.sp,
             fontFeatureSettings = TABULAR_NUMS

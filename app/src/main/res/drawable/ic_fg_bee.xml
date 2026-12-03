@@ -4,26 +4,49 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Wings -->
+    <!-- Classic Bee centered inside 66dp safe zone (x=29..79, y=28..76) -->
+    <!-- Translucent fluttering wings -->
     <path
-        android:fillColor="#E0F7FA"
-        android:strokeColor="#1A1A1A"
-        android:strokeWidth="3"
-        android:pathData="M46,42 C38,28 50,24 54,36 C58,24 70,28 62,42 Z" />
-    <!-- Yellow bee body -->
+        android:fillColor="#E3F7FF"
+        android:strokeColor="#231F20"
+        android:strokeWidth="2.4"
+        android:strokeLineJoin="round"
+        android:pathData="M45.5,43 C36.5,29 49.5,24.5 53.5,38 C57.5,24.5 70.5,29 61.5,43 Z" />
+    <!-- Curly antennae -->
     <path
-        android:fillColor="#FFD13B"
-        android:strokeColor="#1A1A1A"
-        android:strokeWidth="3.2"
-        android:pathData="M33,57 C33,45 42,39 54,39 C66,39 75,45 75,57 C75,69 66,75 54,75 C42,75 33,69 33,57 Z" />
-    <!-- Bold stripes -->
+        android:pathData="M40.5,42.5 C37.5,35.5 32.5,34 31.5,36.5"
+        android:strokeColor="#231F20"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
     <path
-        android:fillColor="#1A1A1A"
-        android:pathData="M48,39.5 L53,39.5 L53,74.5 L48,74.5 Z M60,40.5 L65,40.5 L65,73.5 L60,73.5 Z" />
-    <!-- Cute face & stinger -->
-    <path android:fillColor="#1A1A1A" android:pathData="M41,54m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0" />
-    <path android:fillColor="#FF758F" android:pathData="M39,60m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
+        android:pathData="M47,41 C45.5,34 42,31.5 40,34"
+        android:strokeColor="#231F20"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path android:fillColor="#231F20" android:pathData="M31.5,36.5m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
+    <path android:fillColor="#231F20" android:pathData="M40,34m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
+    <!-- Stinger -->
     <path
-        android:fillColor="#1A1A1A"
-        android:pathData="M75,54 L81,57 L75,60 Z" />
+        android:fillColor="#231F20"
+        android:pathData="M73,54.5 L79.5,57.5 L73,60.5 Z" />
+    <!-- Golden bee body -->
+    <path
+        android:fillColor="#FFD43B"
+        android:strokeColor="#231F20"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:pathData="M31.5,57.5 C31.5,45.5 40.5,39.5 52.5,39.5 C64.5,39.5 73.5,45.5 73.5,57.5 C73.5,69.5 64.5,75.5 52.5,75.5 C40.5,75.5 31.5,69.5 31.5,57.5 Z" />
+    <!-- Bold stripes clipped to body -->
+    <path
+        android:fillColor="#231F20"
+        android:pathData="M48,40.1 L53.2,40.1 L53.2,74.9 L48,74.9 Z" />
+    <path
+        android:fillColor="#231F20"
+        android:pathData="M59.2,41.3 L64.4,42.5 L64.4,72.5 L59.2,73.7 Z" />
+    <!-- Rosy cheek & cute face -->
+    <path android:fillColor="#FF85A1" android:pathData="M37.5,61.2m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
+    <path android:fillColor="#231F20" android:pathData="M39.5,54.8m-2.7,0a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M38.6,53.8m-0.9,0a0.9,0.9 0,1 1,1.8 0a0.9,0.9 0,1 1,-1.8 0" />
 </vector>

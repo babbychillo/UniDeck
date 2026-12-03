@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 @Dao
 interface UniDeckDao {
@@ -322,7 +323,8 @@ interface UniDeckDao {
         incomingOneOffClasses: List<OneOffClassEntity> = emptyList(),
         incomingClassNotes: List<ClassNoteEntity> = emptyList(),
         incomingHolidays: List<HolidayEntity> = emptyList(),
-        incomingExamDates: List<ExamDateEntity> = emptyList()
+        incomingExamDates: List<ExamDateEntity> = emptyList(),
+        @Suppress("UNUSED_PARAMETER") todayEpochDay: Long = LocalDate.now().toEpochDay()
     ): BackupMergeResult {
         val existingSemesters = getAllSemestersSync().toMutableList()
         var hasCurrentSemester = existingSemesters.any { it.isCurrent }
@@ -360,11 +362,6 @@ interface UniDeckDao {
                 semesterIdMap[inSem.id] = newId
                 semestersAdded++
             }
-        }
-
-        // Guarantee at least one active semester exists if DB was previously empty
-        if (!hasCurrentSemester && existingSemesters.isNotEmpty()) {
-            markCurrentSemester(existingSemesters.first().id)
         }
 
         val existingCourses = getAllCoursesSync().toMutableList()
@@ -614,6 +611,18 @@ interface UniDeckDao {
             }
         }
 
+        val prunedIds = pruneEmptySemesters()
+        if (prunedIds.isNotEmpty()) {
+            semesterIdMap.entries.removeAll { it.value in prunedIds }
+        }
+        val remainingSemesters = getAllSemestersSync()
+        if (remainingSemesters.isEmpty()) {
+            insertSemester(SemesterEntity(name = "Sem 1", isCurrent = true))
+        } else {
+            val latestSemester = selectLatestSemester(remainingSemesters)
+            setActiveSemester(latestSemester.id)
+        }
+
         return BackupMergeResult(
             semestersAdded = semestersAdded,
             semestersMatched = semestersMatched,
@@ -746,6 +755,14 @@ interface UniDeckDao {
             }
         }
 
+        if (coursesAdded > 0 || schedulesAdded > 0 || examDatesAdded > 0) {
+            pruneEmptySemesters()
+            val remaining = getAllSemestersSync()
+            if (remaining.none { it.isCurrent }) {
+                setActiveSemester(newSemesterId)
+            }
+        }
+
         return SharedSemesterImportResult(
             semesterId = newSemesterId,
             semesterName = resolvedName,
@@ -753,6 +770,60 @@ interface UniDeckDao {
             schedulesAdded = schedulesAdded,
             examDatesAdded = examDatesAdded
         )
+    }
+
+    /**
+     * Deletes semesters with zero courses, schedules, one-off classes, holidays, or exam dates
+     * whenever at least one non-empty semester exists. Returns the deleted semester IDs.
+     */
+    private suspend fun pruneEmptySemesters(): Set<Long> {
+        val allSemesters = getAllSemestersSync()
+        if (allSemesters.isEmpty()) return emptySet()
+
+        val nonEmptyIds = HashSet<Long>()
+        getAllCoursesSync().mapTo(nonEmptyIds) { it.semesterId }
+        getAllSchedulesSync().mapTo(nonEmptyIds) { it.semesterId }
+        getAllOneOffClassesSync().mapTo(nonEmptyIds) { it.semesterId }
+        getAllHolidaysSync().mapTo(nonEmptyIds) { it.semesterId }
+        getAllExamDatesSync().mapTo(nonEmptyIds) { it.semesterId }
+
+        if (nonEmptyIds.isEmpty()) {
+            // Keep only a single semester when all are empty so no orphaned empty semesters remain
+            val toDelete = allSemesters.drop(1)
+            toDelete.forEach { deleteSemester(it) }
+            return toDelete.mapTo(HashSet()) { it.id }
+        }
+
+        val deletedIds = HashSet<Long>()
+        for (sem in allSemesters) {
+            if (sem.id !in nonEmptyIds) {
+                deleteSemester(sem)
+                deletedIds.add(sem.id)
+            }
+        }
+        return deletedIds
+    }
+
+    /**
+     * Picks the semester with the latest end date (falling back to start date, then ID order).
+     */
+    private fun selectLatestSemester(semesters: List<SemesterEntity>): SemesterEntity {
+        return semesters.maxWith(
+            Comparator { a, b ->
+                val endCmp = compareNullableEpochDescFirst(a.endDateEpochDay, b.endDateEpochDay)
+                if (endCmp != 0) return@Comparator endCmp
+                val startCmp = compareNullableEpochDescFirst(a.startDateEpochDay, b.startDateEpochDay)
+                if (startCmp != 0) return@Comparator startCmp
+                a.id.compareTo(b.id)
+            }
+        )
+    }
+
+    private fun compareNullableEpochDescFirst(a: Long?, b: Long?): Int = when {
+        a == null && b == null -> 0
+        a == null -> -1
+        b == null -> 1
+        else -> a.compareTo(b)
     }
 }
 

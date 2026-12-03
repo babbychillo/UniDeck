@@ -88,7 +88,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -117,6 +116,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
@@ -145,8 +147,10 @@ import com.unideck.app.ui.components.ExpressiveConnectedButtonGroup
 import com.unideck.app.ui.components.ExpressiveFabMenu
 import com.unideck.app.ui.components.ExpressiveFabMenuItem
 import com.unideck.app.ui.components.ExpressiveGroupedCard
+import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.HolidayNameDialog
+import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.NoClassesEmptyState
 import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.SemesterCompleteBanner
@@ -165,6 +169,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -214,7 +219,11 @@ fun AttendanceScreen(
     modifier: Modifier = Modifier
 ) {
     val selectedDate = remember(selectedEpochDay) { LocalDate.ofEpochDay(selectedEpochDay) }
-    val today = remember { LocalDate.now() }
+    var currentDate by remember { mutableStateOf(LocalDate.now()) }
+    var currentMinutes by remember {
+        mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute })
+    }
+    val today = currentDate
     var isMonthExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var editingNoteItem by remember { mutableStateOf<DailyTimelineItem?>(null) }
@@ -245,6 +254,28 @@ fun AttendanceScreen(
     val unlinkedManualLogs = projection.unlinkedManualLogs
     val selectedHoliday = projection.selectedHoliday
     val selectedDayExam = projection.selectedDayExam
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val isTimelineVisible = isScreenActive &&
+        LocalTabActive.current &&
+        selectedSubTab == 0 &&
+        lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+
+    LaunchedEffect(isTimelineVisible, selectedDate == currentDate, timelineItems.isNotEmpty()) {
+        if (!isTimelineVisible) return@LaunchedEffect
+        while (true) {
+            val nowDate = LocalDate.now()
+            val nowTime = LocalTime.now()
+            if (currentDate != nowDate) currentDate = nowDate
+            val mins = nowTime.hour * 60 + nowTime.minute
+            if (currentMinutes != mins) currentMinutes = mins
+            if (selectedDate != nowDate || timelineItems.isEmpty()) break
+            val millisUntilNextMinute = ((60 - nowTime.second) * 1000L - (nowTime.nano / 1_000_000L))
+                .coerceIn(250L, 60_000L)
+            delay(millisUntilNextMinute)
+        }
+    }
 
     LaunchedEffect(semesterCelebrationPulse) {
         if (semesterCelebrationPulse > 0) {
@@ -858,6 +889,9 @@ fun AttendanceScreen(
                                 selectedDate = selectedDate,
                                 cutCorners = preferences.cutCorners,
                                 isReadOnly = isReadOnly,
+                                currentToday = today,
+                                currentMinutes = currentMinutes,
+                                isLiveAnimationEnabled = isScreenActive && selectedSubTab == 0,
                                 onOpenCourseDetail = onOpenDetail,
                                 onSelectStatus = onSelectStatus,
                                 onOpenNote = onOpenNote
@@ -3131,12 +3165,9 @@ private fun AddExtraClassBottomSheet(
                         color = cs.onSurfaceVariant
                     )
                 }
-                Switch(
+                ExpressiveSwitch(
                     checked = includeTime,
-                    onCheckedChange = {
-                        haptics.tick()
-                        includeTime = it
-                    }
+                    onCheckedChange = { includeTime = it }
                 )
             }
 

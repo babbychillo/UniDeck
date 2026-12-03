@@ -14,60 +14,84 @@ import kotlinx.coroutines.launch
 
 class ClassReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        ReminderScheduler.createNotificationChannels(context)
+        val appContext = context.applicationContext
+        ReminderScheduler.createNotificationChannels(appContext)
+        ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
 
         val subject = intent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
         val time = intent.getStringExtra(ReminderScheduler.EXTRA_TIME) ?: ""
         val room = intent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: "Room TBA"
         val professor = intent.getStringExtra(ReminderScheduler.EXTRA_PROFESSOR) ?: ""
         val component = intent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT) ?: "LECTURE"
+        val occurrenceKey = intent.getStringExtra(ReminderScheduler.EXTRA_OCCURRENCE_KEY)
+        val triggerMillis = intent.getLongExtra(ReminderScheduler.EXTRA_TRIGGER_MILLIS, 0L)
+        val classEndMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_END_MILLIS, 0L)
 
-        if (ReminderScheduler.hasNotificationPermission(context)) {
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                subject.hashCode(),
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+        val nowMillis = System.currentTimeMillis()
+        val alreadyFired = occurrenceKey != null &&
+            ReminderScheduler.isOccurrenceRecentlyFired(appContext, occurrenceKey, nowMillis)
+        val alreadyEnded = classEndMillis > 0L && nowMillis > classEndMillis
 
-            val detailLine = buildString {
-                if (time.isNotBlank()) append(time)
-                if (room.isNotBlank()) {
-                    if (isNotEmpty()) append(" • ")
-                    append(room)
-                }
-                if (professor.isNotBlank() && professor != "Instructor TBA") {
-                    if (isNotEmpty()) append(" • ")
-                    append(professor)
-                }
-            }
-
-            val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_CLASS_REMINDERS)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("$subject ($component)")
-                .setContentText(detailLine)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(detailLine))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setContentIntent(pendingIntent)
-                .setAutoCancel(true)
-                .build()
-
-            runCatching {
-                NotificationManagerCompat.from(context).notify(
-                    (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
-                    notification
+        if (!alreadyFired && !alreadyEnded) {
+            if (occurrenceKey != null) {
+                ReminderScheduler.markOccurrenceFired(
+                    context = appContext,
+                    occurrenceKey = occurrenceKey,
+                    triggerMillis = if (triggerMillis > 0L) triggerMillis else nowMillis
                 )
+            }
+
+            if (ReminderScheduler.hasNotificationPermission(appContext)) {
+                val openIntent = Intent(appContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pendingIntent = PendingIntent.getActivity(
+                    appContext,
+                    (occurrenceKey ?: subject).hashCode(),
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val detailLine = buildString {
+                    if (time.isNotBlank()) append(time)
+                    if (room.isNotBlank()) {
+                        if (isNotEmpty()) append(" • ")
+                        append(room)
+                    }
+                    if (professor.isNotBlank() && professor != "Instructor TBA") {
+                        if (isNotEmpty()) append(" • ")
+                        append(professor)
+                    }
+                }
+
+                val notification = NotificationCompat.Builder(appContext, ReminderScheduler.CHANNEL_CLASS_REMINDERS)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle("$subject ($component)")
+                    .setContentText(detailLine)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(detailLine))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    .setContentIntent(pendingIntent)
+                    .setAutoCancel(true)
+                    .setOngoing(false)
+                    .build()
+
+                runCatching {
+                    NotificationManagerCompat.from(appContext).notify(
+                        ReminderScheduler.notificationIdForOccurrence(occurrenceKey),
+                        notification
+                    )
+                }
             }
         }
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                ReminderScheduler.scheduleNextReminder(context.applicationContext)
+                ReminderScheduler.scheduleNextReminder(
+                    context = appContext,
+                    excludeOccurrenceKey = occurrenceKey
+                )
             } finally {
                 pendingResult.finish()
             }

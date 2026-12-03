@@ -74,101 +74,134 @@ fun SettingsScreen(
 ) {
     val haptics = rememberUniDeckHaptics()
 
-    val themeSummary = when (preferences.themeMode) {
-        ThemeMode.DARK -> "Dark"
-        ThemeMode.LIGHT -> "Light"
-        ThemeMode.SYSTEM -> "Auto"
-    } + if (preferences.dynamicMonetEnabled) " · Dynamic" else ""
+    val themeSummary = remember(preferences.themeMode, preferences.dynamicMonetEnabled) {
+        when (preferences.themeMode) {
+            ThemeMode.DARK -> "Dark"
+            ThemeMode.LIGHT -> "Light"
+            ThemeMode.SYSTEM -> "Auto"
+        } + if (preferences.dynamicMonetEnabled) " · Dynamic" else ""
+    }
 
-    val academicSummary = buildString {
-        append("${preferences.minAttendanceThreshold}% target")
-        if (preferences.completedSemesterIds.isNotEmpty()) {
-            append(" · ${preferences.completedSemesterIds.size} done")
+    val academicSummary = remember(preferences.minAttendanceThreshold, preferences.completedSemesterIds) {
+        buildString {
+            append("${preferences.minAttendanceThreshold}% target")
+            if (preferences.completedSemesterIds.isNotEmpty()) {
+                append(" · ${preferences.completedSemesterIds.size} done")
+            }
         }
     }
 
-    val clockLabel = if (preferences.use24HourFormat) "24h" else "12h"
-    val reminderStatus = if (preferences.reminderLeadMinutes > 0) {
-        "${preferences.reminderLeadMinutes}m · $clockLabel"
-    } else {
-        "Off · $clockLabel"
+    val reminderStatus = remember(preferences.use24HourFormat, preferences.reminderLeadMinutes) {
+        val clockLabel = if (preferences.use24HourFormat) "24h" else "12h"
+        if (preferences.reminderLeadMinutes > 0) {
+            "${preferences.reminderLeadMinutes}m · $clockLabel"
+        } else {
+            "Off · $clockLabel"
+        }
     }
 
-    val backupStatus = if (preferences.autoBackupEnabled) "Auto-save on" else "Manual"
+    val backupStatus = remember(preferences.autoBackupEnabled) {
+        if (preferences.autoBackupEnabled) "Auto-save on" else "Manual"
+    }
 
-    val personalizationItems = listOf(
-        SettingsHubItem(
-            key = "settings_row_appearance",
-            icon = Icons.Filled.Palette,
-            title = "Look & Feel",
-            subtitle = "Theme colors, dark mode, font & app icon",
-            statusText = themeSummary,
-            highlightStatus = preferences.dynamicMonetEnabled,
-            testTag = "settings_row_appearance",
-            onClick = {
-                haptics.tick()
-                onOpenAppearance()
-            }
-        ),
-        SettingsHubItem(
-            key = "settings_row_replay_tutorial",
-            icon = Icons.Filled.AutoAwesome,
-            title = "Setup Wizard",
-            subtitle = "Revisit the interactive companion setup",
-            statusText = if (preferences.hasCompletedOnboarding) "Completed" else "Ready",
-            highlightStatus = !preferences.hasCompletedOnboarding,
-            testTag = "settings_row_replay_tutorial",
-            onClick = {
-                haptics.tick()
-                onReplayTutorial()
-            }
+    val personalizationItems = remember(
+        themeSummary,
+        preferences.dynamicMonetEnabled,
+        preferences.hasCompletedOnboarding,
+        haptics,
+        onOpenAppearance,
+        onReplayTutorial
+    ) {
+        listOf(
+            SettingsHubItem(
+                key = "settings_row_appearance",
+                icon = Icons.Filled.Palette,
+                title = "Look & Feel",
+                subtitle = "Theme colors, dark mode, font & app icon",
+                statusText = themeSummary,
+                highlightStatus = preferences.dynamicMonetEnabled,
+                testTag = "settings_row_appearance",
+                onClick = {
+                    haptics.tick()
+                    onOpenAppearance()
+                }
+            ),
+            SettingsHubItem(
+                key = "settings_row_replay_tutorial",
+                icon = Icons.Filled.AutoAwesome,
+                title = "Setup Wizard",
+                subtitle = "Revisit the interactive companion setup",
+                statusText = if (preferences.hasCompletedOnboarding) "Completed" else "Ready",
+                highlightStatus = !preferences.hasCompletedOnboarding,
+                testTag = "settings_row_replay_tutorial",
+                onClick = {
+                    haptics.tick()
+                    onReplayTutorial()
+                }
+            )
         )
-    )
+    }
 
-    val academicItems = listOf(
-        SettingsHubItem(
-            key = "settings_row_academic",
-            icon = Icons.Filled.School,
-            title = "Academic & Semesters",
-            subtitle = "Attendance target, semesters & profile",
-            statusText = academicSummary,
-            highlightStatus = true,
-            testTag = "settings_row_academic",
-            onClick = {
-                haptics.tick()
-                onOpenAcademic()
-            }
-        ),
-        SettingsHubItem(
-            key = "settings_row_reminders",
-            icon = Icons.Filled.NotificationsActive,
-            title = "Reminders & Time",
-            subtitle = "Class alerts, lead time & 24-hour clock",
-            statusText = reminderStatus,
-            highlightStatus = preferences.reminderLeadMinutes > 0,
-            testTag = "settings_row_reminders",
-            onClick = {
-                haptics.tick()
-                onOpenReminders()
-            }
+    val academicItems = remember(
+        academicSummary,
+        reminderStatus,
+        preferences.reminderLeadMinutes,
+        haptics,
+        onOpenAcademic,
+        onOpenReminders
+    ) {
+        listOf(
+            SettingsHubItem(
+                key = "settings_row_academic",
+                icon = Icons.Filled.School,
+                title = "Academic & Semesters",
+                subtitle = "Attendance target, semesters & profile",
+                statusText = academicSummary,
+                highlightStatus = true,
+                testTag = "settings_row_academic",
+                onClick = {
+                    haptics.tick()
+                    onOpenAcademic()
+                }
+            ),
+            SettingsHubItem(
+                key = "settings_row_reminders",
+                icon = Icons.Filled.NotificationsActive,
+                title = "Reminders & Time",
+                subtitle = "Class alerts, lead time & 24-hour clock",
+                statusText = reminderStatus,
+                highlightStatus = preferences.reminderLeadMinutes > 0,
+                testTag = "settings_row_reminders",
+                onClick = {
+                    haptics.tick()
+                    onOpenReminders()
+                }
+            )
         )
-    )
+    }
 
-    val storageItems = listOf(
-        SettingsHubItem(
-            key = "settings_row_backup",
-            icon = Icons.Filled.Backup,
-            title = "Backup & Restore",
-            subtitle = "Local .unideck backups & auto-save",
-            statusText = backupStatus,
-            highlightStatus = preferences.autoBackupEnabled,
-            testTag = "settings_row_backup",
-            onClick = {
-                haptics.tick()
-                onOpenBackup()
-            }
+    val storageItems = remember(
+        backupStatus,
+        preferences.autoBackupEnabled,
+        haptics,
+        onOpenBackup
+    ) {
+        listOf(
+            SettingsHubItem(
+                key = "settings_row_backup",
+                icon = Icons.Filled.Backup,
+                title = "Backup & Restore",
+                subtitle = "Local .unideck backups & auto-save",
+                statusText = backupStatus,
+                highlightStatus = preferences.autoBackupEnabled,
+                testTag = "settings_row_backup",
+                onClick = {
+                    haptics.tick()
+                    onOpenBackup()
+                }
+            )
         )
-    )
+    }
 
     val lastBackupFormatted = remember(preferences.lastAutoBackupTimestamp) {
         preferences.lastAutoBackupTimestamp?.let { ts ->
@@ -176,24 +209,30 @@ fun SettingsScreen(
         }
     }
 
-    val storageReadinessBody = when {
-        preferences.autoBackupEnabled && lastBackupFormatted != null -> {
-            val folderLabel = preferences.autoBackupFolderName?.takeIf { it.isNotBlank() }
-            if (folderLabel != null) {
-                "Auto-save active in $folderLabel · Last saved $lastBackupFormatted."
-            } else {
-                "Auto-save active on-device · Last saved $lastBackupFormatted."
+    val storageReadinessBody = remember(
+        preferences.autoBackupEnabled,
+        preferences.autoBackupFolderName,
+        lastBackupFormatted
+    ) {
+        when {
+            preferences.autoBackupEnabled && lastBackupFormatted != null -> {
+                val folderLabel = preferences.autoBackupFolderName?.takeIf { it.isNotBlank() }
+                if (folderLabel != null) {
+                    "Auto-save active in $folderLabel · Last saved $lastBackupFormatted."
+                } else {
+                    "Auto-save active on-device · Last saved $lastBackupFormatted."
+                }
             }
-        }
-        preferences.autoBackupEnabled -> {
-            val folderLabel = preferences.autoBackupFolderName?.takeIf { it.isNotBlank() }
-            if (folderLabel != null) {
-                "Auto-save enabled in $folderLabel · .unideck snapshots stay local."
-            } else {
-                "Auto-save enabled · .unideck snapshots stay local on your device."
+            preferences.autoBackupEnabled -> {
+                val folderLabel = preferences.autoBackupFolderName?.takeIf { it.isNotBlank() }
+                if (folderLabel != null) {
+                    "Auto-save enabled in $folderLabel · .unideck snapshots stay local."
+                } else {
+                    "Auto-save enabled · .unideck snapshots stay local on your device."
+                }
             }
+            else -> "Timetables, attendance & grades stay offline on-device. Export a .unideck snapshot anytime."
         }
-        else -> "Timetables, attendance & grades stay offline on-device. Export a .unideck snapshot anytime."
     }
 
     Scaffold(

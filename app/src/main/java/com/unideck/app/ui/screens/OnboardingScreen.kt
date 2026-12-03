@@ -75,7 +75,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -108,6 +107,7 @@ import com.unideck.app.ui.components.AnimalCompanionSpecies
 import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.CompanionMood
+import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -138,7 +138,7 @@ fun OnboardingScreen(
     onSetDynamicMonet: (Boolean) -> Unit = {},
     onSetFontFamily: (String) -> Unit = {},
     onSetReminderLeadMinutes: (Int) -> Unit = {},
-    onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {},
     onAutoBackupFolderSelected: (Uri) -> Unit = {},
     onCompleteSetup: (
         semesterName: String,
@@ -309,8 +309,7 @@ fun OnboardingScreen(
                             5 -> StageBackupAndNotifications(
                                 preferences = preferences,
                                 onAutoBackupFolderSelected = onAutoBackupFolderSelected,
-                                onSetReminderLeadMinutes = onSetReminderLeadMinutes,
-                                onSetLiveClassNotificationEnabled = onSetLiveClassNotificationEnabled
+                                onSetReminderLeadMinutes = onSetReminderLeadMinutes
                             )
 
                             else -> StageInteractiveSemesterSetup(
@@ -832,12 +831,9 @@ private fun StageThemeAndAccent(
                                 color = cs.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        ExpressiveSwitch(
                             checked = preferences.dynamicMonetEnabled,
-                            onCheckedChange = {
-                                haptics.tick()
-                                onSetDynamicMonet(it)
-                            }
+                            onCheckedChange = onSetDynamicMonet
                         )
                     }
                 }
@@ -1166,8 +1162,7 @@ private fun StageCompanionWalkthrough(
 private fun StageBackupAndNotifications(
     preferences: UserPreferences,
     onAutoBackupFolderSelected: (Uri) -> Unit,
-    onSetReminderLeadMinutes: (Int) -> Unit,
-    onSetLiveClassNotificationEnabled: (Boolean) -> Unit
+    onSetReminderLeadMinutes: (Int) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -1266,47 +1261,28 @@ private fun StageBackupAndNotifications(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        tint = cs.primary
-                    )
-                    Column {
-                        Text(
-                            text = "Live Class Notification",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = cs.onSurface
-                        )
-                        Text(
-                            text = "Show ongoing class status during lectures",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant
-                        )
-                    }
-                }
-                Switch(
-                    checked = preferences.liveClassNotificationEnabled,
-                    onCheckedChange = {
-                        haptics.tick()
-                        onSetLiveClassNotificationEnabled(it)
-                    }
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = cs.primary
                 )
+                Column {
+                    Text(
+                        text = "Class Reminder Lead Time",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Get offline alerts before scheduled classes",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
             }
-
-            Text(
-                text = "Class Reminder Lead Time",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurface
-            )
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),

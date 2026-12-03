@@ -79,7 +79,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -337,31 +336,22 @@ fun UniDeckWordmark(
 }
 
 /**
- * Explicit high-contrast SwitchColors so unchecked switches in Dark & Pure Black modes
- * remain clearly separated from dark card surfaces.
+ * Explicit high-contrast SwitchColors using MaterialTheme.colorScheme tokens so checked and
+ * unchecked switches remain clearly separated from card surfaces across Light, Dark, and AMOLED modes.
  */
 @Composable
 fun uniDeckSwitchColors(): SwitchColors {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return if (isDark) {
-        SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-            checkedTrackColor = MaterialTheme.colorScheme.primary,
-            checkedBorderColor = MaterialTheme.colorScheme.primary,
-            uncheckedThumbColor = Color(0xFFBDC4D6),
-            uncheckedTrackColor = Color(0xFF2A2E3B),
-            uncheckedBorderColor = Color(0xFF4A5060)
-        )
-    } else {
-        SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-            checkedTrackColor = MaterialTheme.colorScheme.primary,
-            checkedBorderColor = MaterialTheme.colorScheme.primary,
-            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            uncheckedBorderColor = MaterialTheme.colorScheme.outline
-        )
-    }
+    val cs = MaterialTheme.colorScheme
+    return SwitchDefaults.colors(
+        checkedThumbColor = cs.onPrimary,
+        checkedTrackColor = cs.primary,
+        checkedBorderColor = cs.primary,
+        checkedIconColor = cs.primary,
+        uncheckedThumbColor = cs.onSurfaceVariant,
+        uncheckedTrackColor = cs.surfaceContainerHighest,
+        uncheckedBorderColor = cs.outline,
+        uncheckedIconColor = cs.surface
+    )
 }
 
 /**

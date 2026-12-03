@@ -74,10 +74,9 @@
             </intent-filter>
         </activity>
 
-        <!-- 31 Adaptive Vector Launcher Icons -->
-        <!-- Row 1: Minimal Core -->
+        <!-- Classic Mascot Adaptive Launcher Icons (Penguin default, Rabbit, Bee, Cat) -->
         <activity-alias
-            android:name=".IconDark"
+            android:name=".IconPenguin"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
@@ -91,112 +90,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".IconWhite"
+            android:name=".IconRabbit"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_white"
-            android:roundIcon="@mipmap/ic_launcher_white"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconMono"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_mono"
-            android:roundIcon="@mipmap/ic_launcher_mono"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <!-- Row 2: Minimal Animals -->
-        <activity-alias
-            android:name=".IconChameleon"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_chameleon"
-            android:roundIcon="@mipmap/ic_launcher_chameleon"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <!-- Row 3: More Animals -->
-        <activity-alias
-            android:name=".IconFox"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_fox"
-            android:roundIcon="@mipmap/ic_launcher_fox"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconPanda"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_panda"
-            android:roundIcon="@mipmap/ic_launcher_panda"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconOwl"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_owl"
-            android:roundIcon="@mipmap/ic_launcher_owl"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <!-- Row 4: Minimal Objects -->
-        <activity-alias
-            android:name=".IconMinimal"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_minimal"
-            android:roundIcon="@mipmap/ic_launcher_minimal"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconPenguin"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_penguin"
-            android:roundIcon="@mipmap/ic_launcher_penguin"
+            android:icon="@mipmap/ic_launcher_rabbit"
+            android:roundIcon="@mipmap/ic_launcher_rabbit"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -220,291 +118,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".IconLadybug"
+            android:name=".IconCat"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_ladybug"
-            android:roundIcon="@mipmap/ic_launcher_ladybug"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconFlamingo"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_flamingo"
-            android:roundIcon="@mipmap/ic_launcher_flamingo"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconGiraffe"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_giraffe"
-            android:roundIcon="@mipmap/ic_launcher_giraffe"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconCrocodile"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_crocodile"
-            android:roundIcon="@mipmap/ic_launcher_crocodile"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconTurtle"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_turtle"
-            android:roundIcon="@mipmap/ic_launcher_turtle"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconWhale"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_whale"
-            android:roundIcon="@mipmap/ic_launcher_whale"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconParrot"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_parrot"
-            android:roundIcon="@mipmap/ic_launcher_parrot"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconPig"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_pig"
-            android:roundIcon="@mipmap/ic_launcher_pig"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconMouse"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_mouse"
-            android:roundIcon="@mipmap/ic_launcher_mouse"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconSheep"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_sheep"
-            android:roundIcon="@mipmap/ic_launcher_sheep"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconClownfish"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_clownfish"
-            android:roundIcon="@mipmap/ic_launcher_clownfish"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconLlama"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_llama"
-            android:roundIcon="@mipmap/ic_launcher_llama"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconBeetle"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_beetle"
-            android:roundIcon="@mipmap/ic_launcher_beetle"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconChicken"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_chicken"
-            android:roundIcon="@mipmap/ic_launcher_chicken"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconSpider"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_spider"
-            android:roundIcon="@mipmap/ic_launcher_spider"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconHorse"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_horse"
-            android:roundIcon="@mipmap/ic_launcher_horse"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconBull"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_bull"
-            android:roundIcon="@mipmap/ic_launcher_bull"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconPlatypus"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_platypus"
-            android:roundIcon="@mipmap/ic_launcher_platypus"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconGorilla"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_gorilla"
-            android:roundIcon="@mipmap/ic_launcher_gorilla"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconBeaver"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_beaver"
-            android:roundIcon="@mipmap/ic_launcher_beaver"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".IconScholar"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_scholar"
-            android:roundIcon="@mipmap/ic_launcher_scholar"
+            android:icon="@mipmap/ic_launcher_cat"
+            android:roundIcon="@mipmap/ic_launcher_cat"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -527,6 +145,10 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

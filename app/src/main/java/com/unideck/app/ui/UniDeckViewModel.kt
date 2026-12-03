@@ -608,6 +608,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     endDateEpochDay = endDateEpochDay
                 )
             )
+            ReminderScheduler.scheduleNextReminder(app)
             WidgetUpdater.refreshAll(app)
         }
     }
@@ -688,6 +689,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val currentlyCompleted = semesterId in preferences.value.completedSemesterIds
             prefsRepo.setSemesterCompleted(semesterId, !currentlyCompleted)
+            ReminderScheduler.scheduleNextReminder(app)
             if (!currentlyCompleted) {
                 _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value - semesterId
                 emitMessage("Semester marked completed (read-only)")
@@ -712,6 +714,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 course.semesterId
             }
             repository.saveCourse(course.copy(semesterId = semId))
+            ReminderScheduler.scheduleNextReminder(app)
             WidgetUpdater.refreshAll(app)
         }
     }
@@ -894,6 +897,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             )
             if (snapshot.affectedCount > 0 || snapshot.holidayModified) {
                 lastBulkSnapshot = snapshot
+                if (snapshot.holidayModified) {
+                    ReminderScheduler.scheduleNextReminder(app)
+                }
                 WidgetUpdater.refreshAll(app)
                 val msg = if (targetStatus == AttendanceStatus.PRESENT) {
                     "Marked ${snapshot.affectedCount} ${if (snapshot.affectedCount == 1) "class" else "classes"} Present"
@@ -959,6 +965,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val semId = activeSemester.value?.id ?: return@launch
             val epochDay = _selectedEpochDay.value
             repository.upsertHoliday(semId, epochDay, holidayName)
+            ReminderScheduler.scheduleNextReminder(app)
             val label = holidayName.trim().ifBlank { "Holiday" }
             emitMessage("Holiday updated: $label")
         }
@@ -969,6 +976,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val semId = activeSemester.value?.id ?: return@launch
             val epochDay = _selectedEpochDay.value
             repository.clearHoliday(semId, epochDay)
+            ReminderScheduler.scheduleNextReminder(app)
             emitMessage("Holiday label removed")
         }
     }
@@ -986,6 +994,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         lastBulkSnapshot = null
         viewModelScope.launch {
             repository.restoreBulkAttendanceSnapshot(snapshot)
+            if (snapshot.holidayModified) {
+                ReminderScheduler.scheduleNextReminder(app)
+            }
             WidgetUpdater.refreshAll(app)
             emitMessage("Restored previous attendance")
         }
@@ -1329,6 +1340,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
 
             prefsRepo.setOnboardingCompleted(true)
+            ReminderScheduler.scheduleNextReminder(app)
             BirthdayNotificationScheduler.scheduleFromPreferences(app)
             WidgetUpdater.refreshAll(app)
         }
@@ -1386,19 +1398,21 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         emitMessage("Grading scale updated")
     }
     fun setReminderLeadMinutes(minutes: Int) = viewModelScope.launch {
-        prefsRepo.setReminderLeadMinutes(minutes)
+        val safeMinutes = minutes.coerceAtLeast(0)
+        prefsRepo.setReminderLeadMinutes(safeMinutes)
         ReminderScheduler.scheduleNextReminder(app)
-        val label = if (minutes == 0) "Class reminders turned off" else "Reminders set to $minutes min before class"
+        val label = if (safeMinutes == 0) "Class reminders turned off" else "Reminders set to $safeMinutes min before class"
         emitMessage(label)
     }
-    fun setLiveClassNotificationEnabled(enabled: Boolean) = viewModelScope.launch {
-        prefsRepo.setLiveClassNotificationEnabled(enabled)
-        ReminderScheduler.updateLiveOngoingClassNotification(app)
+    fun setLiveClassNotificationEnabled(@Suppress("UNUSED_PARAMETER") enabled: Boolean) = viewModelScope.launch {
+        prefsRepo.setLiveClassNotificationEnabled(false)
+        ReminderScheduler.cancelLiveOngoingClassNotification(app)
     }
     fun selectAppIcon(iconKey: String) = viewModelScope.launch {
-        AppIconManager.switchIcon(app, iconKey)
-        prefsRepo.setActiveIconKey(iconKey)
-        emitMessage("App icon updated (launcher may refresh shortly)")
+        val resolved = AppIconManager.resolveIcon(iconKey)
+        AppIconManager.switchIcon(app, resolved.key)
+        prefsRepo.setActiveIconKey(resolved.key)
+        emitMessage("App icon updated to ${resolved.label} (launcher may refresh shortly)")
     }
 
     // --- Dual .unideck / .json Backup Export & Safe Merge Import ---
