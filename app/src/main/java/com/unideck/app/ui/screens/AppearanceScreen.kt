@@ -166,7 +166,7 @@ internal fun FlatSettingsRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -174,7 +174,7 @@ internal fun FlatSettingsRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -219,7 +219,7 @@ internal fun FlatSettingsSwitchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -227,7 +227,7 @@ internal fun FlatSettingsSwitchRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -329,7 +329,12 @@ fun AppearanceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Look & Feel", style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    Text(
+                        text = "Look & Feel",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("appearance_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -499,7 +504,7 @@ fun AppearanceScreen(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
                                         text = "Dark theme",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
@@ -509,7 +514,7 @@ fun AppearanceScreen(
                                         ThemeMode.LIGHT -> "Light"
                                         ThemeMode.DARK -> "Dark"
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -554,12 +559,12 @@ fun AppearanceScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Pure AMOLED black",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "Pure #000000 background in dark mode",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -606,12 +611,12 @@ fun AppearanceScreen(
                                 Column {
                                     Text(
                                         text = "Palette style",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "Adjust color vibrancy",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -736,7 +741,7 @@ fun AppearanceScreen(
                                             Text(
                                                 text = companion.label,
                                                 style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                                                 ),
                                                 color = if (isSelected) cs.primary else cs.onSurfaceVariant,
                                                 textAlign = TextAlign.Center,
@@ -774,7 +779,7 @@ fun AppearanceScreen(
                         FlatSettingsRow(
                             icon = Icons.Filled.Apps,
                             title = "App Icon",
-                            subtitle = "${activeIcon.label} • ${AppIconManager.allIcons.size} mascot icons",
+                            subtitle = "${activeIcon.label} • ${AppIconManager.allIcons.size} adaptive icons",
                             onClick = { showIconSheet = true },
                             modifier = Modifier.testTag("open_icon_switcher"),
                             trailing = {
@@ -810,7 +815,7 @@ fun AppearanceScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
                                     text = "Attendance default view",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -976,7 +981,7 @@ private fun FourQuadrantTonalSwatch(
         Text(
             text = palette.name,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
             ),
             color = labelColor,
             maxLines = 1
@@ -1162,7 +1167,7 @@ private fun WidgetPreviewsSection(
                             )
                             Text(
                                 text = "LH-204 • Theory",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1225,7 +1230,7 @@ private fun WidgetPreviewsSection(
                         )
                         Text(
                             text = "Data Structures & Algorithms",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1264,7 +1269,7 @@ private fun WidgetPreviewsSection(
                         )
                         Text(
                             text = "Operating Systems Lab",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1301,12 +1306,12 @@ private fun AccentsPickerSheet(
     ) {
         Text(
             text = "Accents",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = if (dynamicMonetEnabled) "Picking an accent switches off Dynamic colors" else "Choose an accent color",
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -1346,7 +1351,7 @@ private fun AccentsPickerSheet(
                     Text(
                         text = pal.name,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
                         ),
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -1383,7 +1388,7 @@ private fun FontFamilyPickerSheet(
     ) {
         Text(
             text = "Font family",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = cs.onSurface
         )
 
@@ -1430,7 +1435,7 @@ private fun FontFamilyPickerSheet(
             ) { tint ->
                 Text(
                     text = "Aa",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = tint
                 )
             }
@@ -1588,7 +1593,12 @@ private fun FontFamilyPickerSheet(
                     .height(48.dp)
                     .testTag("font_sheet_cancel")
             ) {
-                Text("Cancel")
+                Text(
+                    text = "Cancel",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
             Button(
                 onClick = { onConfirm(draftFontKey) },
@@ -1598,7 +1608,12 @@ private fun FontFamilyPickerSheet(
                     .height(48.dp)
                     .testTag("font_sheet_confirm")
             ) {
-                Text("Confirm")
+                Text(
+                    text = "Confirm",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }
@@ -1667,7 +1682,7 @@ private fun AppIconPickerSheet(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
+            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
     ) {
         Text(
             text = "Choose App Icon",
@@ -1675,17 +1690,18 @@ private fun AppIconPickerSheet(
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Classic mascot adaptive launcher icons",
-            style = MaterialTheme.typography.bodySmall,
+            text = "${AppIconManager.allIcons.size} adaptive launcher icons",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
+        Spacer(modifier = Modifier.height(16.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.height(440.dp)
         ) {
-            AppIconManager.allIcons.forEach { option ->
+            items(AppIconManager.allIcons, key = { it.key }) { option ->
                 val isSelected = option.key == activeKey
                 val iconCorner by animateDpAsState(
                     targetValue = if (isSelected) 24.dp else 16.dp,
@@ -1696,7 +1712,6 @@ private fun AppIconPickerSheet(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .clickable { onSelect(option.key) }
                         .padding(vertical = 4.dp, horizontal = 2.dp)
@@ -1704,9 +1719,7 @@ private fun AppIconPickerSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .widthIn(max = 68.dp)
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
+                            .size(56.dp)
                             .clip(safeIconShape)
                             .then(
                                 if (isSelected) {
@@ -1723,12 +1736,11 @@ private fun AppIconPickerSheet(
                     Text(
                         text = option.label,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                         ),
                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
