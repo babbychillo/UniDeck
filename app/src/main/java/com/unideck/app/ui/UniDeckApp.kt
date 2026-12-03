@@ -206,6 +206,7 @@ fun UniDeckApp(
     val activeCourses by viewModel.activeCourses.collectAsStateWithLifecycle()
     val allCourses by viewModel.allCourses.collectAsStateWithLifecycle()
     val activeSchedules by viewModel.activeSchedules.collectAsStateWithLifecycle()
+    val activeHolidays by viewModel.activeHolidays.collectAsStateWithLifecycle()
     val allLogs by viewModel.allAttendanceLogs.collectAsStateWithLifecycle()
     val allExamDates by viewModel.allExamDates.collectAsStateWithLifecycle()
     val attendanceProjection by viewModel.attendanceProjection.collectAsStateWithLifecycle()
@@ -976,7 +977,7 @@ fun UniDeckApp(
                                                 semesterCelebrationPulse = semesterCelebrationPulse,
                                                 onDismissSemesterCompleteBanner = { semesterCompleteBannerName = null },
                                                 schedules = activeSchedules,
-                                                allLogs = allAttendanceLogs,
+                                                allLogs = allLogs,
                                                 holidays = activeHolidays,
                                                 isScreenActive = selectedTabIndex == 0
                                             )
