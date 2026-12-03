@@ -340,8 +340,13 @@ object UniDeckWidgetRepository {
         componentType: String,
         targetStatus: String
     ) = withContext(Dispatchers.IO) {
-        val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
-        val repo = UniDeckRepository(dao, context.applicationContext)
+        val appContext = context.applicationContext
+        val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
+        val repo = UniDeckRepository(
+            context = appContext,
+            dao = dao,
+            preferences = UserPreferencesRepository(appContext)
+        )
         repo.markScheduledAttendance(
             courseId = courseId,
             dateEpochDay = dateEpochDay,

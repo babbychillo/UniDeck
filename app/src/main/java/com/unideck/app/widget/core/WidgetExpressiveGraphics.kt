@@ -33,20 +33,20 @@ object WidgetExpressiveGraphics {
         val canvas = Canvas(bitmap)
 
         val safeProgress = progress.coerceIn(0f, 1f)
-        val strokeWidth = (3.4f * density).coerceIn(4f, h * 0.28f)
+        val lineStrokeWidth = (3.4f * density).coerceIn(4f, h * 0.28f)
         val thumbHalfW = (2.2f * density).coerceAtLeast(3f)
-        val thumbHalfH = (h * 0.34f).coerceAtLeast(strokeWidth * 1.4f)
-        val padX = thumbHalfW + strokeWidth
+        val thumbHalfH = (h * 0.34f).coerceAtLeast(lineStrokeWidth * 1.4f)
+        val padX = thumbHalfW + lineStrokeWidth
         val usableW = (w - padX * 2f).coerceAtLeast(16f)
         val centerY = h / 2f
         val activeEndX = padX + usableW * safeProgress
-        val amplitude = ((h - strokeWidth * 2f) * 0.24f).coerceAtLeast(2.5f)
+        val amplitude = ((h - lineStrokeWidth * 2f) * 0.24f).coerceAtLeast(2.5f)
         val wavelength = (18f * density).coerceAtLeast(28f)
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = trackColor
             style = Paint.Style.STROKE
-            strokeWidth = strokeWidth
+            strokeWidth = lineStrokeWidth
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
@@ -54,7 +54,7 @@ object WidgetExpressiveGraphics {
         val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = activeColor
             style = Paint.Style.STROKE
-            strokeWidth = strokeWidth
+            strokeWidth = lineStrokeWidth
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
