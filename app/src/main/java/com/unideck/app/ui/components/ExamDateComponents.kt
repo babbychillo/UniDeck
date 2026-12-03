@@ -137,7 +137,7 @@ fun ExamCountdownChip(
                 Text(
                     text = active.chipText,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = TABULAR_NUMS,
                         letterSpacing = 0.1.sp
                     ),
@@ -234,7 +234,7 @@ fun ExamDayBannerCard(
                     if (exam.label.isNotBlank()) {
                         Text(
                             text = exam.label,
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                             color = cs.onTertiaryContainer.copy(alpha = 0.92f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -273,7 +273,7 @@ fun ExamDayBannerCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Edit",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = cs.onTertiaryContainer
                         )
                     }
@@ -295,7 +295,7 @@ fun ExamDayBannerCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Remove Exam Day",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = cs.onTertiaryContainer.copy(alpha = 0.85f)
                         )
                     }
@@ -466,7 +466,7 @@ fun ExamDateBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = if (existingExam == null) "Schedule Exam Dates" else "Edit Exam Dates",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -495,7 +495,7 @@ fun ExamDateBottomSheet(
                             Text(
                                 text = examType.shortLabel,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selectedType == examType) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (selectedType == examType) FontWeight.ExtraBold else FontWeight.SemiBold
                                 ),
                                 maxLines = 1
                             )
@@ -631,7 +631,7 @@ fun ExamDateBottomSheet(
                 ) {
                     Text(
                         text = if (existingExam == null) "Save Exam Dates" else "Update Exam Dates",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
                     )
                 }
             }

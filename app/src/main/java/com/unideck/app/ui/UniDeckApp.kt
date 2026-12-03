@@ -400,7 +400,7 @@ fun UniDeckApp(
                             ) {
                                 Text(
                                     text = pending.displayName,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
@@ -408,7 +408,7 @@ fun UniDeckApp(
                         }
                         Text(
                             text = "Found ${pending.semesterCount} $semWord and ${pending.courseCount} $courseWord in this backup.",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -471,7 +471,7 @@ fun UniDeckApp(
                         ) {
                             Text(
                                 text = pending.semesterName,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
@@ -484,7 +484,7 @@ fun UniDeckApp(
                         }
                         Text(
                             text = "Contains ${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord$examSummary.",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -685,7 +685,7 @@ fun UniDeckApp(
                                             ) {
                                                 Text(
                                                     text = activeSemester?.name ?: "Sem 1",
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                                 )
                                                 Spacer(modifier = Modifier.width(2.dp))
@@ -710,7 +710,7 @@ fun UniDeckApp(
                                                     text = {
                                                         Text(
                                                             text = if (isArchived) "${sem.name} (Archived)" else sem.name,
-                                                            fontWeight = if (sem.isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                            fontWeight = if (sem.isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
                                                             color = if (sem.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                         )
                                                     },
@@ -723,7 +723,13 @@ fun UniDeckApp(
                                             }
                                             HorizontalDivider()
                                             DropdownMenuItem(
-                                                text = { Text("+ New Semester", color = MaterialTheme.colorScheme.primary) },
+                                                text = {
+                                                    Text(
+                                                        "+ New Semester",
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                },
                                                 onClick = {
                                                     haptics.tick()
                                                     menuExpanded = false

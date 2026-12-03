@@ -220,7 +220,7 @@ fun AttendanceAnalyticsScreen(
                         ) {
                             Text(
                                 text = if (projectedPct >= preferences.minAttendanceThreshold) "Above ${preferences.minAttendanceThreshold}%" else "Below ${preferences.minAttendanceThreshold}%",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 color = if (projectedPct >= preferences.minAttendanceThreshold) ext.safe else ext.danger,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
@@ -271,7 +271,7 @@ fun AttendanceAnalyticsScreen(
                                     Text(
                                         text = "STREAK",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
                                             letterSpacing = 0.6.sp
                                         ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -308,7 +308,7 @@ fun AttendanceAnalyticsScreen(
                                     Text(
                                         text = if (stats.percentage >= preferences.minAttendanceThreshold) "SAFE BUFFER" else "TO RECOVER",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
                                             letterSpacing = 0.6.sp
                                         ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant

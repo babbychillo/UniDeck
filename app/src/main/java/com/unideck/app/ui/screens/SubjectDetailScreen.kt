@@ -299,7 +299,7 @@ fun SubjectDetailScreen(
                             Text(
                                 text = "ATTENDANCE",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.8.sp
                                 ),
                                 color = MaterialTheme.colorScheme.primary
@@ -320,7 +320,7 @@ fun SubjectDetailScreen(
                                     withStyle(
                                         SpanStyle(
                                             fontSize = 20.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS,
                                             color = accent
                                         )
@@ -349,7 +349,7 @@ fun SubjectDetailScreen(
                                     Text(
                                         text = "Offset: ${course.initialAttended}/${course.initialTotal}",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS
                                         ),
                                         color = cs.onPrimaryContainer,
@@ -454,7 +454,7 @@ fun SubjectDetailScreen(
                                             ) {
                                                 Text(
                                                     text = "Slot Weight ${item.slotWeight}x",
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
@@ -618,7 +618,7 @@ fun SubjectDetailScreen(
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
                                             text = slot.componentType,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         if (slot.roomNumber.isNotBlank()) {
@@ -688,7 +688,7 @@ fun SubjectDetailScreen(
                                                 filter.label
                                             },
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                                 fontFeatureSettings = TABULAR_NUMS
                                             )
                                         )
@@ -767,7 +767,7 @@ fun SubjectDetailScreen(
                                 Text(
                                     text = LocalDate.ofEpochDay(log.dateEpochDay).format(dateFmt),
                                     style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = TABULAR_NUMS
                                     ),
                                     color = cs.onSurface
@@ -818,7 +818,7 @@ fun SubjectDetailScreen(
                                 ) {
                                     Text(
                                         text = statusLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                         color = pillContent,
                                         maxLines = 1,
                                         softWrap = false,
@@ -945,7 +945,7 @@ private fun InlineLogActionChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                     fontSize = 13.sp
                 ),
                 color = fg,

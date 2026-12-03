@@ -10,15 +10,11 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.R
 
 /**
- * Bundled single-weight TTFs with explicit fallback weight mappings (400/500/600/700)
- * paired with FontSynthesis.All on typography styles so headings, body text, pills, and
- * labels render crisply across all font choices.
+ * Bundled single-weight TTFs registered at FontWeight.Normal only so Compose applies
+ * FontSynthesis.All (synthetic bold/italic) whenever SemiBold/Bold/ExtraBold/Italic is requested.
  */
 private fun staticFontFamily(resId: Int): FontFamily = FontFamily(
-    Font(resId = resId, weight = FontWeight.Normal),
-    Font(resId = resId, weight = FontWeight.Medium),
-    Font(resId = resId, weight = FontWeight.SemiBold),
-    Font(resId = resId, weight = FontWeight.Bold)
+    Font(resId = resId, weight = FontWeight.Normal)
 )
 
 val PlusJakartaSansFamily = staticFontFamily(R.font.plus_jakarta_sans)
@@ -86,10 +82,10 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             letterSpacing = (-0.5).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
-        // Headings & Top Bar Wordmark: Bold (700)
+        // Headings & Top Bar Wordmark: ExtraBold (800)
         headlineLarge = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 24.sp,
             lineHeight = 30.sp,
@@ -97,7 +93,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         ),
         headlineMedium = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 20.sp,
             lineHeight = 26.sp,
@@ -105,16 +101,16 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         ),
         headlineSmall = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 18.sp,
             lineHeight = 24.sp,
             letterSpacing = (-0.2).sp
         ),
-        // Section Headers & Course Titles: Bold (700)
+        // Section Headers & Course Titles: ExtraBold (800)
         titleLarge = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 17.sp,
             lineHeight = 22.sp,
@@ -122,44 +118,44 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         ),
         titleMedium = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 15.sp,
             lineHeight = 20.sp
         ),
         titleSmall = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 13.5.sp,
             lineHeight = 18.sp
         ),
-        // Body, Chips & Buttons: SemiBold (600)
+        // Body, Chips & Buttons: Bold (700)
         bodyLarge = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 15.sp,
             lineHeight = 22.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 14.sp,
             lineHeight = 20.sp
         ),
-        // Subtitles & Metadata: Medium (500)
+        // Subtitles & Metadata: SemiBold (600) so static TTFs trigger FontSynthesis.All
         bodySmall = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 12.sp,
             lineHeight = 17.sp
         ),
         labelLarge = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 13.sp,
             lineHeight = 18.sp,
@@ -167,7 +163,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         ),
         labelMedium = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 12.sp,
             lineHeight = 16.sp,
@@ -175,7 +171,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         ),
         labelSmall = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
             fontSize = 11.sp,
             lineHeight = 14.sp,

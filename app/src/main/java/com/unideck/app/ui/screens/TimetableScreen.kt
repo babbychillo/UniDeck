@@ -349,7 +349,7 @@ private fun InAppTimetableTab(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold
                                 ),
                                 color = pillFg,
                                 maxLines = 1
@@ -474,7 +474,7 @@ private fun InAppTimetableTab(
                                 Text(
                                     text = "to $endFormatted",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = TABULAR_NUMS
                                     ),
                                     color = cs.onPrimaryContainer.copy(alpha = 0.78f),
@@ -523,7 +523,7 @@ private fun InAppTimetableTab(
                                         Text(
                                             text = badgeText,
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 10.5.sp,
                                                 fontFeatureSettings = TABULAR_NUMS
                                             ),
@@ -536,7 +536,7 @@ private fun InAppTimetableTab(
                             Text(
                                 text = course?.name ?: "Course",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = cs.onSurface,
                                 maxLines = 2,
@@ -870,7 +870,7 @@ private fun ScheduleEditorDialog(
                                 Text(
                                     text = lbl,
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold
                                     ),
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center,
@@ -1069,7 +1069,7 @@ private fun ExpressiveDurationSliderSection(
             ) {
                 Text(
                     text = "Duration",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
                 Surface(
@@ -1177,7 +1177,7 @@ private fun ExpressiveDurationSliderSection(
                     Text(
                         text = "${preset}m",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
                         color = if (isSelected) cs.primary else cs.onSurfaceVariant,

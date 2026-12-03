@@ -221,7 +221,7 @@ fun ScoresScreen(
                                 Text(
                                     text = "Quick grade & simulation stats",
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.ExtraBold
                                     ),
                                     color = cs.onSurface,
                                     maxLines = 1,
@@ -249,7 +249,7 @@ fun ScoresScreen(
                                     Text(
                                         text = "EST. SGPA",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
                                             letterSpacing = 0.6.sp
                                         ),
                                         color = cs.onPrimaryContainer.copy(alpha = 0.8f),
@@ -278,7 +278,7 @@ fun ScoresScreen(
                             Text(
                                 text = paceText,
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = TABULAR_NUMS
                                 ),
                                 color = cs.onSecondaryContainer,
@@ -305,7 +305,7 @@ fun ScoresScreen(
                                         Text(
                                             text = "BEST STANDING",
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                                 letterSpacing = 0.6.sp
                                             ),
                                             color = cs.primary,
@@ -315,7 +315,7 @@ fun ScoresScreen(
                                         Text(
                                             text = bestSummary.course.code,
                                             style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.ExtraBold
                                             ),
                                             color = cs.onSurface,
                                             maxLines = 1,
@@ -344,7 +344,7 @@ fun ScoresScreen(
                                         Text(
                                             text = "LOWEST STANDING",
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                                 letterSpacing = 0.6.sp
                                             ),
                                             color = cs.onSurfaceVariant,
@@ -354,7 +354,7 @@ fun ScoresScreen(
                                         Text(
                                             text = lowestSummary?.course?.code ?: "--",
                                             style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.ExtraBold
                                             ),
                                             color = cs.onSurface,
                                             maxLines = 1,
@@ -506,7 +506,7 @@ fun ScoresScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = course.code,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -516,7 +516,7 @@ fun ScoresScreen(
                                         ) {
                                             Text(
                                                 text = if (course.isLab) "Lab 60/40" else "Theory 50/50",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
@@ -587,7 +587,7 @@ fun ScoresScreen(
                             Text(
                                 text = guidanceText,
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = TABULAR_NUMS
                                 ),
                                 color = guidanceColor
@@ -910,7 +910,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Exam Insights",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
             }
@@ -930,7 +930,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = "INTERNAL AVG",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                             color = cs.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -952,7 +952,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = "END-SEM AVG",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                             color = cs.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -979,7 +979,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
                         text = "Subject Comparison",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = cs.onSurface
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -998,7 +998,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Overall Grade Targets",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = cs.onSurface
                     )
                     val matrixGrades = listOf(
@@ -1020,7 +1020,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                         matrixGrades.forEach { g ->
                             Text(
                                 text = g.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = cs.primary,
                                 maxLines = 1,
                                 softWrap = false,
@@ -1033,7 +1033,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = s.course.code,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 color = cs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1049,6 +1049,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                                 Text(
                                     text = txt,
                                     style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
                                         fontSize = 10.5.sp,
                                         fontFeatureSettings = TABULAR_NUMS
                                     ),

@@ -210,7 +210,7 @@ fun OnboardingScreen(
                         Text(
                             text = "Stage ${pagerState.currentPage + 1} of $ONBOARDING_STAGE_COUNT",
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
                             color = cs.onPrimaryContainer,
@@ -243,7 +243,7 @@ fun OnboardingScreen(
                                 )
                                 Text(
                                     text = "Restore .unideck",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = cs.onSecondaryContainer,
                                     maxLines = 1,
                                     softWrap = false,
@@ -358,7 +358,7 @@ fun OnboardingScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Back", fontWeight = FontWeight.SemiBold)
+                            Text("Back", fontWeight = FontWeight.Bold)
                         }
                     } else if (isReplay) {
                         OutlinedButton(
@@ -369,7 +369,7 @@ fun OnboardingScreen(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.testTag("onboarding_close_replay_button")
                         ) {
-                            Text("Close", fontWeight = FontWeight.SemiBold)
+                            Text("Close", fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Spacer(modifier = Modifier.width(84.dp))
@@ -442,7 +442,7 @@ fun OnboardingScreen(
                     ) {
                         Text(
                             text = if (isLastStage) "Finish Setup" else "Next",
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold
                         )
                         if (!isLastStage) {
                             Spacer(modifier = Modifier.width(6.dp))
@@ -539,7 +539,7 @@ private fun StageCompanionSelect(
                             }
                             Text(
                                 text = companion.label,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -550,7 +550,7 @@ private fun StageCompanionSelect(
                             ) {
                                 Text(
                                     text = companion.propLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -572,7 +572,7 @@ private fun StageCompanionSelect(
         ) {
             Text(
                 text = "Tap any character card above to lock in your buddy and continue.",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = cs.onSecondaryContainer,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -640,7 +640,7 @@ private fun StageCharacterName(
             ) {
                 Text(
                     text = greetingPrompt,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = cs.onPrimaryContainer,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -705,7 +705,7 @@ private fun StageThemeAndAccent(
                 )
                 Text(
                     text = "Appearance Mode",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
             }
@@ -747,7 +747,7 @@ private fun StageThemeAndAccent(
                         ) {
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = if (selected) cs.onPrimaryContainer else cs.onSurface
                             )
                             if (recommended) {
@@ -757,7 +757,7 @@ private fun StageThemeAndAccent(
                                 ) {
                                     Text(
                                         text = "Recommended",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = if (selected) cs.onPrimary else cs.onSecondaryContainer,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
@@ -801,7 +801,7 @@ private fun StageThemeAndAccent(
                 )
                 Text(
                     text = "Accent Swatch",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
             }
@@ -822,7 +822,7 @@ private fun StageThemeAndAccent(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Dynamic Wallpaper Colors",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = cs.onSurface
                             )
                             Text(
@@ -909,7 +909,7 @@ private fun StageFontSelection(
             Text(
                 text = "LIVE PREVIEW • ${activeOption.label.uppercase()}",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     fontFamily = activeOption.family
                 ),
                 color = cs.onPrimaryContainer.copy(alpha = 0.8f)
@@ -917,7 +917,7 @@ private fun StageFontSelection(
             Text(
                 text = "CS 204 • Data Structures",
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     fontFamily = activeOption.family
                 ),
                 color = cs.onPrimaryContainer
@@ -979,7 +979,7 @@ private fun StageFontSelection(
                             Text(
                                 text = option.label,
                                 style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     fontFamily = option.family
                                 ),
                                 color = if (isSelected) cs.onSecondaryContainer else cs.onSurface
@@ -1114,7 +1114,7 @@ private fun StageCompanionWalkthrough(
                             )
                             Text(
                                 text = feature.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = cs.onPrimaryContainer
                             )
                         }
@@ -1146,7 +1146,7 @@ private fun StageCompanionWalkthrough(
                     ) {
                         Text(
                             text = feature.title,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
@@ -1215,7 +1215,7 @@ private fun StageBackupAndNotifications(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Local .unideck Auto-Backup",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = cs.onSurface
                     )
                     Text(
@@ -1241,7 +1241,7 @@ private fun StageBackupAndNotifications(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (preferences.autoBackupEnabled) "Change Backup Folder" else "Choose Backup Folder",
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -1273,7 +1273,7 @@ private fun StageBackupAndNotifications(
                 Column {
                     Text(
                         text = "Class Reminder Lead Time",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = cs.onSurface
                     )
                     Text(
@@ -1312,7 +1312,7 @@ private fun StageBackupAndNotifications(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
                             color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1409,7 +1409,7 @@ private fun StageInteractiveSemesterSetup(
                 Column {
                     Text(
                         text = "Attendance Target",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = cs.onSurface
                     )
                     Text(
@@ -1439,7 +1439,7 @@ private fun StageInteractiveSemesterSetup(
                         Text(
                             text = "$minAttendance%",
                             style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
                             color = cs.onPrimaryContainer,
@@ -1461,7 +1461,7 @@ private fun StageInteractiveSemesterSetup(
 
             Text(
                 text = "Semester Dates (Optional)",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = cs.onSurfaceVariant
             )
 
@@ -1544,7 +1544,7 @@ private fun StageInteractiveSemesterSetup(
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                 Text(
                     text = "Add First Class (Optional)",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
             }
@@ -1576,7 +1576,7 @@ private fun StageInteractiveSemesterSetup(
             if (courseName.isNotBlank()) {
                 Text(
                     text = "Log Today's First Attendance",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
                 Row(
@@ -1604,7 +1604,7 @@ private fun StageInteractiveSemesterSetup(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold
                                     ),
                                     color = if (isSelected) activeFg else cs.onSurfaceVariant,
                                     maxLines = 1,

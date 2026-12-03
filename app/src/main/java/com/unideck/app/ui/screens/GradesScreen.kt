@@ -164,7 +164,7 @@ fun GradesScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Grades & SGPA Calculator",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
@@ -215,7 +215,7 @@ fun GradesScreen(
                                     Text(
                                         text = sem.name,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold
                                         ),
                                         color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
                                         maxLines = 1
@@ -295,7 +295,7 @@ fun GradesScreen(
                             Text(
                                 text = "WHAT-IF PREVIEW ACTIVE",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.8.sp
                                 ),
                                 color = cs.primary
@@ -451,7 +451,7 @@ fun GradesScreen(
                                         Text(
                                             text = point.semester.name,
                                             style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
+                                                fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold
                                             ),
                                             color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
@@ -464,7 +464,7 @@ fun GradesScreen(
                                             ) {
                                                 Text(
                                                     text = "Active",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                                 )
@@ -476,7 +476,7 @@ fun GradesScreen(
                                             ) {
                                                 Text(
                                                     text = "Archived",
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                                 )
@@ -618,7 +618,7 @@ fun GradesScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = course.code,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -648,7 +648,7 @@ fun GradesScreen(
                                     if (isSimulated) {
                                         Text(
                                             text = "Sim",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                             color = cs.primary
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))

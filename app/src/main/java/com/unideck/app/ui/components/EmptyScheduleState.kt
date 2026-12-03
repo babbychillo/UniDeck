@@ -162,7 +162,7 @@ fun NoClassesEmptyState(
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = titleText,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
             color = cs.onSurface,
             textAlign = TextAlign.Center
         )
@@ -198,7 +198,7 @@ fun NoClassesEmptyState(
                 ) { text ->
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = when (activeMood) {
                             CompanionMood.ANGRY, CompanionMood.PEEKING -> cs.onErrorContainer
                             CompanionMood.PETTED, CompanionMood.HAPPY -> cs.onPrimaryContainer

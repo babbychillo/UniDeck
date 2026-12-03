@@ -270,7 +270,7 @@ fun ExpressiveSegmentedPillGroup(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                             fontSize = 12.5.sp
                         ),
                         color = fgColor,
@@ -380,7 +380,7 @@ fun ExpressiveActionToolbar(
                         Text(
                             text = action.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (action.isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                fontWeight = if (action.isActive) FontWeight.ExtraBold else FontWeight.Bold,
                                 fontSize = 11.5.sp
                             ),
                             color = fg,
@@ -515,7 +515,7 @@ fun ExpressiveFabMenu(
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = cs.onPrimaryContainer,
                                 maxLines = 1,
@@ -667,7 +667,7 @@ fun ExpressiveNavigationRail(
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
                             color = if (selected) cs.onSurface else cs.onSurfaceVariant,
                             maxLines = 1,
@@ -731,7 +731,7 @@ fun ExpressiveTimeBlockTile(
             Text(
                 text = title.uppercase(),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.7.sp
                 ),
                 color = if (checked) cs.primary else cs.onSurfaceVariant,
@@ -839,7 +839,7 @@ fun ExpressiveBentoMetricTile(
             Text(
                 text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.7.sp
                 ),
                 color = labelColor,

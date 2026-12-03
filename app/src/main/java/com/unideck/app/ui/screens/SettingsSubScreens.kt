@@ -162,7 +162,7 @@ fun AcademicSettingsScreen(
         val namePart = preferences.userName.trim().takeIf { it.isNotEmpty() }
         when {
             namePart != null && formattedBirthdate != null -> "$namePart • Birthday: $formattedBirthdate"
-            namePart != null -> "$namePart • Add birthday for a 12:01 AM wish"
+            namePart != null -> "$namePart • Add birthday for an in-app birthday banner"
             formattedBirthdate != null -> "Birthday: $formattedBirthdate • Add your name"
             else -> "Add your name & optional birthday (100% on-device)"
         }
@@ -265,7 +265,7 @@ fun AcademicSettingsScreen(
                         Text(
                             text = "${preferences.minAttendanceThreshold}%",
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
                             color = MaterialTheme.colorScheme.primary
@@ -316,7 +316,7 @@ fun AcademicSettingsScreen(
                     trailing = {
                         Text(
                             text = if (preferences.userName.isNotBlank() || formattedBirthdate != null) "Edit" else "Set up",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -661,7 +661,7 @@ fun BackupSettingsScreen(
                     trailing = {
                         Text(
                             text = if (hasFolder) "Change" else "Choose",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -717,7 +717,7 @@ fun BackupSettingsScreen(
                         ) {
                             Text(
                                 text = "Default",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
@@ -970,7 +970,7 @@ internal fun ManageSemestersDialog(
             ) {
                 Text(
                     text = "Manage Semesters",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1036,7 +1036,7 @@ internal fun ManageSemestersDialog(
                             ) {
                                 Text(
                                     text = sem.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = if (sem.isCurrent) cs.primary else cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1054,7 +1054,7 @@ internal fun ManageSemestersDialog(
                                             Text(
                                                 text = if (isArchived) "Archived" else "Active",
                                                 style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = if (isArchived) FontWeight.SemiBold else FontWeight.Bold
+                                                    fontWeight = if (isArchived) FontWeight.Bold else FontWeight.ExtraBold
                                                 ),
                                                 color = if (isArchived) cs.onSurfaceVariant else cs.onPrimaryContainer,
                                                 textAlign = TextAlign.Center,
@@ -1177,7 +1177,7 @@ private fun SemesterActionPill(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = contentColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -1273,7 +1273,7 @@ private fun ProfileEditorDialog(
                         )
                         Text(
                             text = "Birthdate (optional)",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
                         )
                     }
                     if (birthMonth != null && birthDay != null) {
@@ -1300,7 +1300,7 @@ private fun ProfileEditorDialog(
                 )
 
                 Text(
-                    text = "Stored 100% locally for daily greetings and a birthday wish.",
+                    text = "Stored 100% locally for daily greetings and an in-app birthday banner.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1383,7 +1383,7 @@ private fun BirthdateMonthDayPickerRow(
                     Text(
                         text = monthLabel,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (selectedMonth != null) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (selectedMonth != null) FontWeight.Bold else FontWeight.SemiBold
                         ),
                         color = if (selectedMonth != null) cs.onSurface else cs.onSurfaceVariant,
                         maxLines = 1,
@@ -1436,7 +1436,7 @@ private fun BirthdateMonthDayPickerRow(
                     Text(
                         text = dayLabel,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (selectedDay != null) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (selectedDay != null) FontWeight.Bold else FontWeight.SemiBold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
                         color = if (selectedDay != null) cs.onSurface else cs.onSurfaceVariant

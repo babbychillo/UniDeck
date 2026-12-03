@@ -336,7 +336,7 @@ fun InteractiveAttendanceTrendChart(
             )
             Text(
                 text = "Target: $thresholdPercent%",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                 color = ext.danger
             )
             Text(
@@ -405,7 +405,7 @@ fun WeekdayBreakdownChart(
                 Text(
                     text = if (day.total == 0) "--" else "${day.percentage.roundToInt()}%",
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = TABULAR_NUMS
                     ),
                     color = if (day.total == 0) MaterialTheme.colorScheme.onSurfaceVariant else barColor,
@@ -460,7 +460,7 @@ fun SubjectComparisonBarChart(
                     Text(
                         text = "${"%.1f".format(summary.totalPercentage)}% (${summary.resolvedGrade.label})",
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
                         color = barColor
@@ -670,7 +670,7 @@ fun GradeDistributionBar(
                     Text(
                         text = "${grade.label}:$count",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             fontSize = 11.sp,
                             fontFeatureSettings = TABULAR_NUMS
                         ),

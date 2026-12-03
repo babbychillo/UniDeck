@@ -293,11 +293,12 @@ fun ExpressiveConnectedButtonGroup(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold
                         ),
                         color = contentColor,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -309,7 +310,7 @@ fun ExpressiveConnectedButtonGroup(
 fun UniDeckWordmark(
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 22.sp,
-    weight: FontWeight = FontWeight.Bold
+    weight: FontWeight = FontWeight.ExtraBold
 ) {
     val ext = LocalUniDeckColors.current
     val leadingColor = if (ext.isDark) Color(0xFFFFFFFF) else ext.wordmarkLeading
@@ -389,7 +390,7 @@ fun ArchivedSemesterBanner(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Viewing archived semester • Read-only",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -406,7 +407,7 @@ fun ArchivedSemesterBanner(
             ) {
                 Text(
                     text = "Unlock",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     softWrap = false
@@ -793,7 +794,7 @@ private fun TonalStatusButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = if (isHighlighted) FontWeight.ExtraBold else FontWeight.Bold,
                     fontSize = 13.sp
                 ),
                 color = fg,
@@ -968,7 +969,7 @@ fun ExpressiveFloatingNavBar(
                                     Text(
                                         text = tab.label,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.ExtraBold
                                         ),
                                         color = cs.onPrimaryContainer,
                                         maxLines = 1,
