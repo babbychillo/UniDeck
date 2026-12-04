@@ -1473,6 +1473,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                         .onSuccess { result ->
                             _pendingBackupImport.value = null
                             _whatIfGrades.value = emptyMap()
+                            if (!preferences.value.hasCompletedOnboarding) {
+                                prefsRepo.setOnboardingCompleted(true)
+                            }
                             ReminderScheduler.scheduleNextReminder(app)
                             UniDeckWidgetUpdater.updateAll(app)
                             val totalAdded = result.semestersAdded + result.coursesAdded +

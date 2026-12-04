@@ -24,8 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -364,72 +368,150 @@ fun GradesScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "CGPA Target Planner",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = cs.onSurface
-                            )
-                            val reqText = when {
-                                requiredSgpa == null -> "--"
-                                requiredSgpa > 10.0 -> "Need ${"%.2f".format(requiredSgpa)} (>10)"
-                                requiredSgpa <= 0.0 -> "Already secured"
-                                else -> "Need ${"%.2f".format(requiredSgpa)} SGPA"
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = if (requiredSgpa != null && requiredSgpa > 10.0) cs.errorContainer else cs.primaryContainer
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = reqText,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.Bold,
+                                    text = "CGPA Target Planner",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = cs.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                val isImpossible = requiredSgpa != null && requiredSgpa > 10.0
+                                val isAchievable = requiredSgpa != null && requiredSgpa <= 10.0
+                                val reqText = when {
+                                    requiredSgpa == null -> "--"
+                                    requiredSgpa > 10.0 -> "Need ${"%.2f".format(requiredSgpa)} (>10)"
+                                    requiredSgpa <= 0.0 -> "Already secured"
+                                    else -> "Need ${"%.2f".format(requiredSgpa)} SGPA"
+                                }
+                                val badgeContainer = when {
+                                    isImpossible -> ext.danger.copy(alpha = 0.16f)
+                                    isAchievable -> ext.safe.copy(alpha = 0.16f)
+                                    else -> cs.surfaceContainerHighest
+                                }
+                                val badgeContent = when {
+                                    isImpossible -> ext.danger
+                                    isAchievable -> ext.safe
+                                    else -> cs.onSurfaceVariant
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = badgeContainer
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (isImpossible || isAchievable) {
+                                            Icon(
+                                                imageVector = if (isImpossible) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                                contentDescription = null,
+                                                tint = badgeContent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = reqText,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = badgeContent,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "Slide to set your goal CGPA and next semester's credits to see the SGPA you need.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.TrackChanges,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Target CGPA",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onSurface
+                                    )
+                                }
+                                Text(
+                                    text = "${"%.2f".format(targetCgpa)} / 10",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = TABULAR_NUMS
                                     ),
-                                    color = if (requiredSgpa != null && requiredSgpa > 10.0) cs.onErrorContainer else cs.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    color = cs.primary
                                 )
                             }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Target CGPA: ${"%.2f".format(targetCgpa)}",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = TABULAR_NUMS
-                                ),
-                                color = cs.onSurfaceVariant
-                            )
-                            Text(
-                                text = "Next Sem: ${nextCredits.toInt()} cr",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = TABULAR_NUMS
-                                ),
-                                color = cs.onSurfaceVariant
+                            Slider(
+                                value = targetCgpa,
+                                onValueChange = { targetCgpa = (Math.round(it * 20f) / 20f).coerceIn(5.0f, 10.0f) },
+                                valueRange = 5.0f..10.0f
                             )
                         }
 
-                        Slider(
-                            value = targetCgpa,
-                            onValueChange = { targetCgpa = (Math.round(it * 20f) / 20f).coerceIn(5.0f, 10.0f) },
-                            valueRange = 5.0f..10.0f
-                        )
-                        Slider(
-                            value = nextCredits,
-                            onValueChange = { nextCredits = Math.round(it).toFloat().coerceIn(8f, 32f) },
-                            valueRange = 8f..32f
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.School,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Next Sem Credits",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onSurface
+                                    )
+                                }
+                                Text(
+                                    text = "${nextCredits.toInt()} cr",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.primary
+                                )
+                            }
+                            Slider(
+                                value = nextCredits,
+                                onValueChange = { nextCredits = Math.round(it).toFloat().coerceIn(8f, 32f) },
+                                valueRange = 8f..32f
+                            )
+                        }
                     }
                 }
             }

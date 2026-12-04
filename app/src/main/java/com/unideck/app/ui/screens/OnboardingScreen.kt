@@ -7,18 +7,24 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +43,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -47,17 +55,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -67,6 +78,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -78,6 +90,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,8 +100,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -98,24 +112,32 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.components.AnimalCompanionSpecies
 import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.AttendancePillOrder
+import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.CompanionMood
+import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
+import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import com.unideck.app.ui.theme.UniDeckFontOptions
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
+import com.unideck.app.ui.theme.resolveUniDeckPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -136,10 +158,12 @@ fun OnboardingScreen(
     onSetThemeMode: (ThemeMode) -> Unit = {},
     onSetAccentKey: (String) -> Unit = {},
     onSetDynamicMonet: (Boolean) -> Unit = {},
+    onSetPaletteStyle: (String) -> Unit = {},
     onSetFontFamily: (String) -> Unit = {},
     onSetReminderLeadMinutes: (Int) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {},
     onAutoBackupFolderSelected: (Uri) -> Unit = {},
+    onImportBackupClick: () -> Unit = {},
     onCompleteSetup: (
         semesterName: String,
         startEpochDay: Long?,
@@ -292,7 +316,8 @@ fun OnboardingScreen(
                                 preferences = preferences,
                                 onSetThemeMode = onSetThemeMode,
                                 onSetAccentKey = onSetAccentKey,
-                                onSetDynamicMonet = onSetDynamicMonet
+                                onSetDynamicMonet = onSetDynamicMonet,
+                                onSetPaletteStyle = onSetPaletteStyle
                             )
 
                             3 -> StageFontSelection(
@@ -327,7 +352,8 @@ fun OnboardingScreen(
                                 courseCode = draftCourseCode,
                                 onCourseCodeChange = { draftCourseCode = it },
                                 initialStatus = draftInitialStatus,
-                                onInitialStatusChange = { draftInitialStatus = it }
+                                onInitialStatusChange = { draftInitialStatus = it },
+                                onImportBackupClick = onImportBackupClick
                             )
                         }
                     }
@@ -651,7 +677,7 @@ private fun StageCharacterName(
                 value = name,
                 onValueChange = { if (it.length <= 32) onNameChange(it) },
                 label = { Text("Your name") },
-                placeholder = { Text("e.g., Rahul") },
+                placeholder = { Text("e.g., Alex") },
                 leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
@@ -663,24 +689,31 @@ private fun StageCharacterName(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StageThemeAndAccent(
     preferences: UserPreferences,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetAccentKey: (String) -> Unit,
-    onSetDynamicMonet: (Boolean) -> Unit
+    onSetDynamicMonet: (Boolean) -> Unit,
+    onSetPaletteStyle: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val haptics = rememberUniDeckHaptics()
-    val isDark = preferences.themeMode != ThemeMode.LIGHT
+    val systemDark = isSystemInDarkTheme()
+    val isDarkPreview = when (preferences.themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> systemDark
+    }
+    val activePalette = remember(preferences.accentKey) {
+        resolveUniDeckPalette(preferences.accentKey)
+    }
 
     StageHeader(
         title = "Pick Your Style",
-        subtitle = "Choose Dark or Light mode and your Material You accent palette."
+        subtitle = "Customize your theme, dynamic colors, and Material You palette."
     )
 
-    // Dark / Light Mode Card (Dark explicitly recommended)
+    // 1. Appearance Mode (System / Light / Dark)
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = cs.surfaceContainer,
@@ -691,92 +724,66 @@ private fun StageThemeAndAccent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = "Appearance Mode",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = cs.onSurface
-                )
-            }
-            Text(
-                text = "Dark mode is recommended for crisp contrast and battery efficiency.",
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                listOf(
-                    Triple(ThemeMode.DARK, "Dark", true),
-                    Triple(ThemeMode.LIGHT, "Light", false)
-                ).forEach { (mode, label, recommended) ->
-                    val selected = if (mode == ThemeMode.DARK) isDark else !isDark
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
-                        border = BorderStroke(
-                            if (selected) 2.dp else 1.dp,
-                            if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                haptics.tick()
-                                onSetThemeMode(mode)
-                            }
-                            .testTag("onboarding_theme_${label.lowercase()}")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = if (selected) cs.onPrimaryContainer else cs.onSurface
-                            )
-                            if (recommended) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (selected) cs.primary else cs.secondaryContainer
-                                ) {
-                                    Text(
-                                        text = "Recommended",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (selected) cs.onPrimary else cs.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = "Daylight",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = when (preferences.themeMode) {
+                            ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                            ThemeMode.LIGHT -> Icons.Filled.LightMode
+                            ThemeMode.DARK -> Icons.Filled.DarkMode
+                        },
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Appearance Mode",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
                 }
+                Text(
+                    text = when (preferences.themeMode) {
+                        ThemeMode.SYSTEM -> "System"
+                        ThemeMode.LIGHT -> "Light"
+                        ThemeMode.DARK -> "Dark"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.primary
+                )
             }
+
+            val modes = listOf(
+                ThemeMode.SYSTEM to "System",
+                ThemeMode.LIGHT to "Light",
+                ThemeMode.DARK to "Dark"
+            )
+            val selectedModeIndex = modes.indexOfFirst { it.first == preferences.themeMode }.coerceAtLeast(0)
+            ExpressiveSegmentedPillGroup(
+                items = modes.map { it.second },
+                selectedIndex = selectedModeIndex,
+                onSelect = { idx -> onSetThemeMode(modes[idx].first) },
+                testTags = modes.map { "onboarding_theme_${it.first.name.lowercase()}" },
+                showCheckmarkOnSelected = false,
+                icons = listOf(
+                    Icons.Filled.BrightnessAuto,
+                    Icons.Filled.LightMode,
+                    Icons.Filled.DarkMode
+                )
+            )
         }
     }
 
-    // Prebuilt Accent Swatches Card
+    // 2. Dynamic Wallpaper Colors + 4-Quadrant Accent Swatches + Palette Style
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = cs.surfaceContainer,
@@ -787,25 +794,8 @@ private fun StageThemeAndAccent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Palette,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = "Accent Swatch",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = cs.onSurface
-                )
-            }
-
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -822,7 +812,7 @@ private fun StageThemeAndAccent(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Dynamic Wallpaper Colors",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = cs.onSurface
                             )
                             Text(
@@ -833,46 +823,110 @@ private fun StageThemeAndAccent(
                         }
                         ExpressiveSwitch(
                             checked = preferences.dynamicMonetEnabled,
-                            onCheckedChange = onSetDynamicMonet
+                            onCheckedChange = onSetDynamicMonet,
+                            modifier = Modifier.testTag("onboarding_dynamic_monet_switch")
                         )
                     }
                 }
             }
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Accent Swatches Section Header with active accent name readout
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                UniDeckPalettes.forEach { palette ->
-                    val isSelected = !preferences.dynamicMonetEnabled && preferences.accentKey == palette.key
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(palette.swatchColor)
-                            .border(
-                                width = if (isSelected) 3.dp else 1.dp,
-                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.6f),
-                                shape = CircleShape
-                            )
-                            .clickable {
-                                haptics.confirm()
-                                onSetAccentKey(palette.key)
-                            }
-                            .testTag("onboarding_swatch_${palette.key}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = palette.name,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = if (preferences.dynamicMonetEnabled) {
+                            "Accent Swatches"
+                        } else {
+                            "Accent Swatches • ${activePalette.name}"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
                 }
+                if (preferences.dynamicMonetEnabled) {
+                    Text(
+                        text = "Dynamic",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Horizontal scrollable row of 4-quadrant circular Material You color wheels
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (preferences.dynamicMonetEnabled) 0.4f else 1f)
+                    .testTag("onboarding_swatch_carousel")
+            ) {
+                items(
+                    items = UniDeckPalettes,
+                    key = { it.key }
+                ) { palette ->
+                    val isSelected = !preferences.dynamicMonetEnabled && activePalette.key == palette.key
+                    FourQuadrantTonalSwatch(
+                        palette = palette,
+                        isDark = isDarkPreview,
+                        pureTheme = preferences.pitchBlackEnabled,
+                        paletteStyle = preferences.paletteStyle,
+                        selected = isSelected,
+                        enabled = !preferences.dynamicMonetEnabled,
+                        onClick = { onSetAccentKey(palette.key) }
+                    )
+                }
+            }
+
+            // Palette Style selector (Tonal Spot, Expressive, Vibrant)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Palette Style",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
+                }
+                val styles = listOf(
+                    "TonalSpot" to "Tonal Spot",
+                    "Expressive" to "Expressive",
+                    "Vibrant" to "Vibrant"
+                )
+                val activeStyleKey = if (preferences.paletteStyle == "Neutral") "Vibrant" else preferences.paletteStyle
+                val selectedStyleIndex = styles.indexOfFirst { it.first == activeStyleKey }.coerceAtLeast(0)
+                ExpressiveSegmentedPillGroup(
+                    items = styles.map { it.second },
+                    selectedIndex = selectedStyleIndex,
+                    onSelect = { idx -> onSetPaletteStyle(styles[idx].first) },
+                    testTags = styles.map { "onboarding_palette_style_${it.first.lowercase()}" },
+                    showCheckmarkOnSelected = false,
+                    icons = listOf(
+                        Icons.Filled.Palette,
+                        Icons.Filled.AutoAwesome,
+                        Icons.Filled.Bolt
+                    )
+                )
             }
         }
     }
@@ -1000,14 +1054,12 @@ private fun StageFontSelection(
     }
 }
 
-private data class WalkthroughFeature(
-    val key: String,
+private data class BentoTourItem(
     val title: String,
     val icon: ImageVector,
-    val description: String
+    val summary: String
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StageCompanionWalkthrough(
     speciesKey: String,
@@ -1015,54 +1067,103 @@ private fun StageCompanionWalkthrough(
     hapticsEnabled: Boolean
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
     val species = remember(speciesKey) { AnimalCompanionSpecies.fromKey(speciesKey) }
     val namePrefix = if (userName.isNotBlank()) "$userName, " else ""
 
-    val features = remember(namePrefix, species) {
+    // Guided step-by-step state: 0 -> tap Pre, 1 -> tap Abs, 2 -> tap Can, 3 -> complete (free play)
+    var tutorialStep by rememberSaveable { mutableIntStateOf(0) }
+    var selectedStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var buddyMood by remember { mutableStateOf(CompanionMood.IDLE) }
+
+    val tutorialLogs = remember(selectedStatus) {
+        if (selectedStatus != null) {
+            listOf(
+                AttendanceLogEntity(
+                    courseId = 0L,
+                    dateEpochDay = 0L,
+                    status = selectedStatus!!
+                )
+            )
+        } else {
+            emptyList()
+        }
+    }
+    val stats = remember(tutorialLogs) {
+        AcademicCalculator.computeAttendanceStats(
+            logs = tutorialLogs,
+            thresholdPercent = 75,
+            initialAttended = 4,
+            initialTotal = 5
+        )
+    }
+
+    val buddyBounce by animateFloatAsState(
+        targetValue = when (selectedStatus) {
+            AttendanceStatus.PRESENT -> 1.06f
+            AttendanceStatus.ABSENT -> 0.96f
+            else -> 1f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tourBuddyBounce"
+    )
+
+    val (coachStepLabel, coachMessage) = remember(tutorialStep, selectedStatus, species, namePrefix, stats) {
+        if (buddyMood == CompanionMood.ANGRY) {
+            "Whoa!" to "Careful with the pokes! Tap Pre, Abs, or Can below to test the card."
+        } else {
+            when (tutorialStep) {
+                0 -> "Step 1 of 3 • Tap Pre" to
+                    "${namePrefix}tap Pre (Present) on Environmental Science to log a class and boost your 75% buffer!"
+                1 -> "Step 2 of 3 • Tap Abs" to
+                    "Nice! Now tap Abs (Absent) to see how skipping shifts your stats and recovery count."
+                2 -> "Step 3 of 3 • Tap Can" to
+                    "Got it! Now tap Can (Cancelled) — cancelled classes never hurt your attendance."
+                else -> "Tutorial Complete!" to when (selectedStatus) {
+                    AttendanceStatus.PRESENT -> "Awesome! ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) — safe above 75%. Keep experimenting!"
+                    AttendanceStatus.ABSENT -> "Oof! ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) — ${stats.classesNeeded} class needed to recover."
+                    AttendanceStatus.CANCELLED -> "Class cancelled! Stays at ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) with zero penalty."
+                    else -> "Try tapping Pre, Abs, or Can anytime to see live attendance updates!"
+                }
+            }
+        }
+    }
+
+    val bentoItems = remember {
         listOf(
-            WalkthroughFeature(
-                key = "attendance",
-                title = "Attendance",
-                icon = Icons.Rounded.DoneAll,
-                description = "${namePrefix}tap Can, Abs, or Pre on any class card to log attendance in a split second!"
-            ),
-            WalkthroughFeature(
-                key = "targets",
+            BentoTourItem(
                 title = "Buffer & Targets",
                 icon = Icons.Rounded.TrendingUp,
-                description = "See how many classes you can safely skip—or need to attend—to stay above your target."
+                summary = "Know safe skips or classes needed."
             ),
-            WalkthroughFeature(
-                key = "scores",
+            BentoTourItem(
                 title = "Scores & SGPA",
                 icon = Icons.Rounded.School,
-                description = "Track quizzes, mid-sems, assignments, and what-if SGPA across every semester."
+                summary = "Track exams & what-if grades."
             ),
-            WalkthroughFeature(
-                key = "timetable",
+            BentoTourItem(
                 title = "Timetable",
                 icon = Icons.Rounded.Schedule,
-                description = "Your weekly classes, class notes, campus holidays, and exam days stay neatly organized."
+                summary = "Weekly slots, notes & holidays."
             ),
-            WalkthroughFeature(
-                key = "offline",
+            BentoTourItem(
                 title = "Offline-First",
                 icon = Icons.Rounded.Security,
-                description = "Zero cloud accounts or tracking—your entire academic deck lives safely on your device."
+                summary = "100% private on your device."
             )
         )
     }
 
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
-    val currentFeature = features[selectedIndex.coerceIn(0, features.lastIndex)]
-    var buddyMood by remember { mutableStateOf(CompanionMood.IDLE) }
-
     StageHeader(
         title = "Your UniDeck Tour",
-        subtitle = "${species.label} walks you through what's inside."
+        subtitle = "${species.label} coaches you through logging a class."
     )
 
+    // Part A: Study Buddy Coach + Interactive Attendance Tutorial Card
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = cs.surfaceContainer,
@@ -1072,84 +1173,396 @@ private fun StageCompanionWalkthrough(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AnimalCompanionView(
-                species = species.key,
-                modifier = Modifier.size(124.dp),
-                interactive = true,
-                showBackdrop = true,
-                hapticsEnabled = hapticsEnabled,
-                onTap = {
-                    selectedIndex = (selectedIndex + 1) % features.size
-                },
-                onMoodChange = { buddyMood = it }
-            )
-
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (buddyMood == CompanionMood.ANGRY) cs.errorContainer else cs.primaryContainer,
-                modifier = Modifier.fillMaxWidth()
+            // Study Buddy + Live Coaching Bubble
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AnimatedContent(
-                    targetState = currentFeature,
-                    transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
-                    label = "walkthrough_feature_card"
-                ) { feature ->
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .graphicsLayer {
+                            scaleX = buddyBounce
+                            scaleY = buddyBounce
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimalCompanionView(
+                        species = species.key,
+                        modifier = Modifier.fillMaxSize(),
+                        interactive = true,
+                        showBackdrop = true,
+                        hapticsEnabled = hapticsEnabled,
+                        onMoodChange = { buddyMood = it }
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = when {
+                        buddyMood == CompanionMood.ANGRY -> cs.errorContainer
+                        selectedStatus == AttendanceStatus.ABSENT -> ext.absentFill
+                        selectedStatus == AttendanceStatus.PRESENT -> ext.presentFill
+                        else -> cs.primaryContainer
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val bubbleFg = when {
+                        buddyMood == CompanionMood.ANGRY -> cs.onErrorContainer
+                        selectedStatus == AttendanceStatus.ABSENT -> ext.absentContent
+                        selectedStatus == AttendanceStatus.PRESENT -> ext.presentContent
+                        else -> cs.onPrimaryContainer
+                    }
+                    AnimatedContent(
+                        targetState = coachStepLabel to coachMessage,
+                        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                        label = "tour_coach_bubble"
+                    ) { (stepLabel, msg) ->
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Icon(
-                                imageVector = feature.icon,
-                                contentDescription = null,
-                                tint = cs.onPrimaryContainer,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                text = stepLabel.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = bubbleFg.copy(alpha = 0.85f)
                             )
                             Text(
-                                text = feature.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = cs.onPrimaryContainer
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = bubbleFg
                             )
                         }
-                        Text(
-                            text = feature.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onPrimaryContainer
-                        )
                     }
                 }
             }
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Interactive Attendance Tutorial Card (Environmental Science • Dr. Doom)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = ext.cardSurface,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_tour_attendance_card")
             ) {
-                features.forEachIndexed { idx, feature ->
-                    val isSelected = idx == selectedIndex
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Top Row: Leading Icon + Environmental Science / EVS101 • Dr. Doom + CircularAttendanceRing
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(cs.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Environmental Science",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 16.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "EVS101 • Dr. Doom",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        CircularAttendanceRing(
+                            percentage = stats.percentage,
+                            health = stats.health,
+                            hasData = stats.totalCounted > 0,
+                            size = 44.dp,
+                            strokeWidth = 4.5.dp
+                        )
+                    }
+
+                    // Live Stats + 75% Buffer Status Pill
+                    val bunkPillBg = when {
+                        selectedStatus == AttendanceStatus.CANCELLED -> ext.cancelledFill.copy(alpha = 0.72f)
+                        stats.health == AttendanceHealth.DANGER -> ext.absentFill.copy(alpha = 0.65f)
+                        stats.health == AttendanceHealth.MARGIN -> ext.margin.copy(alpha = 0.14f)
+                        else -> ext.presentFill.copy(alpha = 0.65f)
+                    }
+                    val bunkTextColor = when {
+                        selectedStatus == AttendanceStatus.CANCELLED -> ext.cancelledContent
+                        else -> healthColor(stats.health)
+                    }
+                    val bufferSummary = when {
+                        selectedStatus == AttendanceStatus.CANCELLED ->
+                            "${stats.present}/${stats.totalCounted} attended • Cancelled (excluded)"
+                        stats.health == AttendanceHealth.DANGER ->
+                            "${stats.present}/${stats.totalCounted} attended • Need ${stats.classesNeeded} to hit 75%"
+                        stats.safeBunks > 0 ->
+                            "${stats.present}/${stats.totalCounted} attended • Safe (${stats.safeBunks} skip buffer)"
+                        else ->
+                            "${stats.present}/${stats.totalCounted} attended • On 75% target edge"
+                    }
+
                     Surface(
-                        shape = CircleShape,
-                        color = if (isSelected) cs.primary else cs.surfaceContainerHigh,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                haptics.tick()
-                                selectedIndex = idx
-                            }
+                        shape = RoundedCornerShape(10.dp),
+                        color = bunkPillBg,
+                        modifier = Modifier.testTag("onboarding_tour_buffer_pill")
                     ) {
                         Text(
-                            text = feature.title,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            text = bufferSummary,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = bunkTextColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
+                    }
+
+                    // Interactive Can / Abs / Pre Material You Buttons with exact AttendanceScreen spring/push animations
+                    val statusPills = AttendancePillOrder
+                    val neutralBg = cs.surfaceContainerHigh
+                    val neutralFg = cs.onSurfaceVariant
+
+                    val interactionSources = remember { List(3) { MutableInteractionSource() } }
+                    val pressed0 by interactionSources[0].collectIsPressedAsState()
+                    val pressed1 by interactionSources[1].collectIsPressedAsState()
+                    val pressed2 by interactionSources[2].collectIsPressedAsState()
+                    val pressedStates = listOf(pressed0, pressed1, pressed2)
+                    val pressedIdx = pressedStates.indexOfFirst { it }.takeIf { it >= 0 }
+
+                    var pulseIdx by remember { mutableStateOf<Int?>(null) }
+                    var pulseTick by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(pulseTick) {
+                        if (pulseIdx != null) {
+                            delay(260L)
+                            pulseIdx = null
+                        }
+                    }
+                    val focusIdx = pressedIdx ?: pulseIdx
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        statusPills.forEachIndexed { idx, (statusKey, label) ->
+                            val isSelected = selectedStatus == statusKey
+                            val isPressed = pressedStates[idx]
+                            val isFocused = focusIdx == idx
+                            val showSemantic = isSelected || isPressed
+
+                            val (semanticSolidBg, semanticSolidFg) = ext.attendanceActiveColors(statusKey)
+                            val semanticTintBg = when (statusKey) {
+                                AttendanceStatus.PRESENT -> ext.presentFill
+                                AttendanceStatus.ABSENT -> ext.absentFill
+                                else -> ext.cancelledFill
+                            }
+                            val semanticTintFg = when (statusKey) {
+                                AttendanceStatus.PRESENT -> ext.presentContent
+                                AttendanceStatus.ABSENT -> ext.absentContent
+                                else -> ext.cancelledContent
+                            }
+
+                            val pillBg = when {
+                                isSelected -> semanticSolidBg
+                                isPressed -> semanticTintBg
+                                else -> neutralBg
+                            }
+                            val pillFg = when {
+                                isSelected -> semanticSolidFg
+                                isPressed -> semanticTintFg
+                                else -> neutralFg
+                            }
+                            val targetWeight = when {
+                                isFocused -> 1.14f
+                                focusIdx != null -> 0.93f
+                                else -> 1f
+                            }
+                            val pillWeight by animateFloatAsState(
+                                targetValue = targetWeight,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "tourPillWeight"
+                            )
+                            val targetNudge = when {
+                                focusIdx == null || isFocused -> 0.dp
+                                idx < focusIdx -> (-3.5).dp
+                                else -> 3.5.dp
+                            }
+                            val pillNudgeState = animateDpAsState(
+                                targetValue = targetNudge,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "tourPillNudge"
+                            )
+                            val pillScaleState = animateFloatAsState(
+                                targetValue = if (isPressed) 0.96f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "tourPillScale"
+                            )
+                            val pillRadius by animateDpAsState(
+                                targetValue = if (showSemantic || isFocused) 18.dp else 14.dp,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "tourPillRadius"
+                            )
+                            val pillShape = RoundedCornerShape(pillRadius.coerceAtLeast(0.dp))
+
+                            Surface(
+                                shape = pillShape,
+                                color = pillBg,
+                                border = if (!showSemantic) {
+                                    BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                                } else {
+                                    null
+                                },
+                                shadowElevation = if (isSelected) 2.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(pillWeight.coerceAtLeast(0.6f))
+                                    .height(36.dp)
+                                    .graphicsLayer {
+                                        val s = pillScaleState.value
+                                        scaleX = s
+                                        scaleY = s
+                                        translationX = pillNudgeState.value.toPx()
+                                    }
+                                    .clip(pillShape)
+                                    .clickable(
+                                        interactionSource = interactionSources[idx],
+                                        indication = LocalIndication.current,
+                                        onClick = {
+                                            pulseIdx = idx
+                                            pulseTick++
+                                            haptics.forAttendanceStatus(statusKey)
+                                            selectedStatus = statusKey
+                                            when {
+                                                tutorialStep == 0 && statusKey == AttendanceStatus.PRESENT -> tutorialStep = 1
+                                                tutorialStep == 1 && statusKey == AttendanceStatus.ABSENT -> tutorialStep = 2
+                                                tutorialStep == 2 && statusKey == AttendanceStatus.CANCELLED -> tutorialStep = 3
+                                            }
+                                        }
+                                    )
+                                    .testTag("onboarding_tour_${label.lowercase()}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        ),
+                                        color = pillFg,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Part B: "Everything Else Inside" Compact 2x2 Material You Mini-Bento Grid
+    Text(
+        text = "Everything Else Inside",
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+        color = cs.onBackground
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        bentoItems.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowItems.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(cs.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1176,7 +1589,7 @@ private fun StageBackupAndNotifications(
         }
     }
 
-    var pendingLeadMinutes by remember { mutableIntStateOf(preferences.reminderLeadMinutes) }
+    var pendingLeadMinutes by remember { mutableIntStateOf(if (preferences.reminderLeadMinutes > 0) preferences.reminderLeadMinutes else 10) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -1184,6 +1597,8 @@ private fun StageBackupAndNotifications(
             onSetReminderLeadMinutes(pendingLeadMinutes)
         }
     }
+
+    val remindersEnabled = preferences.reminderLeadMinutes > 0
 
     StageHeader(
         title = "Backups & Reminders",
@@ -1229,6 +1644,18 @@ private fun StageBackupAndNotifications(
                     )
                 }
             }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Tip: Create a dedicated new folder (e.g., \"UniDeck Backups\") in the picker so your snapshots stay tidy.",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
             FilledTonalButton(
                 onClick = {
                     haptics.tick()
@@ -1262,61 +1689,101 @@ private fun StageBackupAndNotifications(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.NotificationsActive,
-                    contentDescription = null,
-                    tint = cs.primary
-                )
-                Column {
-                    Text(
-                        text = "Class Reminder Lead Time",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = cs.onSurface
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = cs.primary
                     )
-                    Text(
-                        text = "Get offline alerts before scheduled classes",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
+                    Column {
+                        Text(
+                            text = "Enable Class Reminders",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface
+                        )
+                        Text(
+                            text = if (remindersEnabled) {
+                                "Offline alert ${preferences.reminderLeadMinutes}m before class"
+                            } else {
+                                "Get offline alerts before scheduled classes"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.width(10.dp))
+                ExpressiveSwitch(
+                    checked = remindersEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            val targetMinutes = 10
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !ReminderScheduler.hasNotificationPermission(context)
+                            ) {
+                                pendingLeadMinutes = targetMinutes
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onSetReminderLeadMinutes(targetMinutes)
+                            }
+                        } else {
+                            onSetReminderLeadMinutes(0)
+                        }
+                    },
+                    modifier = Modifier.testTag("onboarding_reminders_master_switch")
+                )
             }
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(0 to "Off", 5 to "5m", 10 to "10m", 15 to "15m", 30 to "30m").forEach { (mins, label) ->
-                    val selected = preferences.reminderLeadMinutes == mins
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
-                        border = if (selected) BorderStroke(1.5.dp, cs.primary) else null,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                haptics.tick()
-                                if (mins > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    !ReminderScheduler.hasNotificationPermission(context)
-                                ) {
-                                    pendingLeadMinutes = mins
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    onSetReminderLeadMinutes(mins)
-                                }
-                            }
+            AnimatedVisibility(visible = remindersEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Lead Time",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurfaceVariant
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
-                            ),
-                            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
+                        listOf(5 to "5m", 10 to "10m", 15 to "15m", 30 to "30m").forEach { (mins, label) ->
+                            val selected = preferences.reminderLeadMinutes == mins
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
+                                border = if (selected) BorderStroke(1.5.dp, cs.primary) else null,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptics.tick()
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !ReminderScheduler.hasNotificationPermission(context)
+                                        ) {
+                                            pendingLeadMinutes = mins
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            onSetReminderLeadMinutes(mins)
+                                        }
+                                    }
+                                    .testTag("onboarding_reminder_${label}")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                    ),
+                                    color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1340,7 +1807,8 @@ private fun StageInteractiveSemesterSetup(
     courseCode: String,
     onCourseCodeChange: (String) -> Unit,
     initialStatus: String?,
-    onInitialStatusChange: (String?) -> Unit
+    onInitialStatusChange: (String?) -> Unit,
+    onImportBackupClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalUniDeckColors.current
@@ -1617,5 +2085,30 @@ private fun StageInteractiveSemesterSetup(
                 }
             }
         }
+    }
+
+    // Secondary Returning-User Backup Import Action
+    OutlinedButton(
+        onClick = {
+            haptics.tick()
+            onImportBackupClick()
+        },
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_import_backup_button")
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Restore,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "Already have a backup? Import .unideck / .json",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

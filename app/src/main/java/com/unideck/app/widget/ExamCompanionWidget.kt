@@ -34,6 +34,8 @@ import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
+import com.unideck.app.R
+import com.unideck.app.ui.components.AnimalCompanionSpecies
 import com.unideck.app.widget.core.CycleWidgetItemAction
 import com.unideck.app.widget.core.UniDeckGlanceTheme
 import com.unideck.app.widget.core.UniDeckWidgetRepository
@@ -83,12 +85,17 @@ private fun ExamCompanionContent(
     val density = LocalContext.current.resources.displayMetrics.density
 
     if (isFreeOrHoliday) {
-        val companionBitmap = WidgetExpressiveGraphics.renderCompanionIllustrationBitmap(
-            sizePx = (104f * density).toInt(),
-            species = snapshot.companionSpecies,
-            bodyColor = resolveColorArgb(GlanceTheme.colors.primaryContainer),
-            accentColor = resolveColorArgb(GlanceTheme.colors.tertiaryContainer),
-            detailColor = resolveColorArgb(GlanceTheme.colors.onPrimaryContainer)
+        val species = AnimalCompanionSpecies.fromKey(snapshot.companionSpecies)
+        val mascotDrawableRes = when (species) {
+            AnimalCompanionSpecies.BEE -> R.drawable.ic_fg_bee
+            AnimalCompanionSpecies.PENGUIN -> R.drawable.ic_fg_penguin
+            AnimalCompanionSpecies.CAT -> R.drawable.ic_fg_cat
+            AnimalCompanionSpecies.RABBIT -> R.drawable.ic_fg_rabbit
+        }
+        val companionBitmap = WidgetExpressiveGraphics.renderCompanionDrawableBitmap(
+            context = context,
+            drawableResId = mascotDrawableRes,
+            sizePx = (96f * density).toInt()
         )
         val statusLabel = when {
             snapshot.isHoliday -> snapshot.holidayName ?: "Holiday"
@@ -104,24 +111,32 @@ private fun ExamCompanionContent(
                 .cornerRadius(26.dp)
                 .background(GlanceTheme.colors.surface)
                 .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
-                .padding(12.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                provider = ImageProvider(companionBitmap),
-                contentDescription = snapshot.companionSpecies,
-                modifier = GlanceModifier.size(74.dp)
-            )
-            Spacer(modifier = GlanceModifier.height(4.dp))
+            Box(
+                modifier = GlanceModifier
+                    .size(64.dp)
+                    .cornerRadius(20.dp)
+                    .background(GlanceTheme.colors.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(companionBitmap),
+                    contentDescription = species.label,
+                    modifier = GlanceModifier.size(56.dp)
+                )
+            }
+            Spacer(modifier = GlanceModifier.height(6.dp))
             Text(
                 text = statusLabel,
                 style = widgetBoldStyle(GlanceTheme.colors.onSurface, 13.sp).copy(textAlign = TextAlign.Center),
                 maxLines = 1
             )
             Text(
-                text = "${snapshot.companionSpecies} • ${snapshot.dayLabel}",
-                style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 10.sp).copy(textAlign = TextAlign.Center),
+                text = "${species.label} • ${snapshot.dayLabel}",
+                style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 11.sp).copy(textAlign = TextAlign.Center),
                 maxLines = 1
             )
         }

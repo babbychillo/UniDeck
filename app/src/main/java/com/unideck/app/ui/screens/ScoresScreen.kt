@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,7 +79,6 @@ import com.unideck.app.ui.components.ScallopedGradeBadge
 import com.unideck.app.ui.components.SubjectComparisonBarChart
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import androidx.compose.animation.core.spring
-import androidx.compose.material.icons.filled.Calculate
 import com.unideck.app.ui.ScoresUiProjection
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -158,6 +155,7 @@ fun ScoresScreen(
         if (courses.isNotEmpty()) {
             item(key = "scores_bento_overview", contentType = "scores_bento_overview") {
                 val cs = MaterialTheme.colorScheme
+                val ext = LocalUniDeckColors.current
                 val cutoffs = preferences.gradeCutoffs
                 val totalCredits = remember(courses, preferences.courseGradingConfigs) {
                     courses.filter { preferences.courseGradingConfigs[it.id]?.isAuditOrPassFail != true }
@@ -167,22 +165,6 @@ fun ScoresScreen(
                     AcademicCalculator.computeSgpa(courses, cutoffs, courseConfigs = preferences.courseGradingConfigs)
                 }
                 val sgpaText = if (totalCredits > 0.0) "%.2f".format(estimatedSgpa) else "--"
-                val avgPct = remember(allSummaries) {
-                    if (allSummaries.isEmpty()) 0 else allSummaries.map { it.totalPercentage }.average().toInt()
-                }
-                val onTargetCount = remember(allSummaries, cutoffs) {
-                    allSummaries.count {
-                        it.totalPercentage >= cutoffs.aMin ||
-                            it.resolvedGrade == GradeLetter.A_PLUS ||
-                            it.resolvedGrade == GradeLetter.A
-                    }
-                }
-                val needPushCount = (allSummaries.size - onTargetCount).coerceAtLeast(0)
-                val paceText = if (needPushCount == 0) {
-                    "All ${allSummaries.size} on A/A+ pace"
-                } else {
-                    "$onTargetCount/${allSummaries.size} on A/A+ pace • Push $needPushCount"
-                }
                 val bestSummary = remember(allSummaries) {
                     allSummaries.maxWithOrNull(
                         compareBy<CourseScoreSummary> { it.totalPercentage }
@@ -203,10 +185,10 @@ fun ScoresScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
+                        .height(116.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Left Bento Card: SGPA & Grades
+                    // Left Bento Card: Est. SGPA (tapping opens Grades)
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = cs.primaryContainer,
@@ -222,86 +204,35 @@ fun ScoresScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "EST. SGPA",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.6.sp
-                                    ),
-                                    color = cs.onPrimaryContainer.copy(alpha = 0.8f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = sgpaText,
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = cs.onPrimaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Text(
-                                    text = "${allSummaries.size} ${if (allSummaries.size == 1) "course" else "courses"} • Avg $avgPct%",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = cs.onPrimaryContainer.copy(alpha = 0.85f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = paceText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = cs.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = cs.surface.copy(alpha = 0.65f)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Calculate,
-                                        contentDescription = null,
-                                        tint = cs.onSurface,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Grades",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "EST. SGPA",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = cs.onPrimaryContainer.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = sgpaText,
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onPrimaryContainer,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
 
-                    // Right Bento Card: Standing & Insights
+                    // Right Bento Card: Highest & Lowest (tapping opens Insights)
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = cs.surfaceContainerHigh,
@@ -318,95 +249,60 @@ fun ScoresScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "STANDING",
-                                    style = MaterialTheme.typography.labelSmall.copy(
+                                    text = bestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
+                                    style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.6.sp
+                                        fontFeatureSettings = TABULAR_NUMS
                                     ),
-                                    color = cs.primary,
+                                    color = if (bestSummary != null) ext.safe else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = bestSummary?.course?.code ?: "--",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "Best",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = bestSummary?.let {
-                                            "${it.course.code} • ${it.resolvedGrade.label} ${it.totalPercentage.toInt()}%"
-                                        } ?: "--",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontFeatureSettings = TABULAR_NUMS
-                                        ),
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "Lowest",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = lowestSummary?.let {
-                                            "${it.course.code} • ${it.resolvedGrade.label} ${it.totalPercentage.toInt()}%"
-                                        } ?: if (bestSummary != null) "Single course" else "--",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontFeatureSettings = TABULAR_NUMS
-                                        ),
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = cs.secondaryContainer
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Insights,
-                                        contentDescription = null,
-                                        tint = cs.onSecondaryContainer,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Insights",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = cs.onSecondaryContainer,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = lowestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = if (lowestSummary != null) ext.danger else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = lowestSummary?.course?.code ?: if (bestSummary != null) "1 course" else "--",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

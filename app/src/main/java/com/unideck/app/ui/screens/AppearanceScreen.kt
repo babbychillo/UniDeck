@@ -853,12 +853,13 @@ fun AppearanceScreen(
  * (primary top half, secondary bottom-left quarter, tertiary bottom-right quarter).
  */
 @Composable
-private fun FourQuadrantTonalSwatch(
+internal fun FourQuadrantTonalSwatch(
     palette: UniDeckPalette,
     isDark: Boolean,
     pureTheme: Boolean,
     paletteStyle: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val previewScheme = remember(palette, isDark, pureTheme, paletteStyle) {
@@ -914,7 +915,7 @@ private fun FourQuadrantTonalSwatch(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(2.dp)
             .testTag("quadrant_swatch_${palette.key}")
     ) {

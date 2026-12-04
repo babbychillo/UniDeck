@@ -1,11 +1,14 @@
 package com.unideck.app.widget.core
 
 import android.content.Context
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import androidx.annotation.DrawableRes
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -233,6 +236,26 @@ object WidgetExpressiveGraphics {
             canvas.drawRoundRect(RectF(0f, 0f, fillW, h.toFloat()), radius, radius, fillPaint)
             canvas.restore()
         }
+        return bitmap
+    }
+
+    fun renderCompanionDrawableBitmap(
+        context: Context,
+        @DrawableRes drawableResId: Int,
+        sizePx: Int,
+        contentScale: Float = 1.42f
+    ): Bitmap {
+        val size = sizePx.coerceAtLeast(144)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val drawable = ContextCompat.getDrawable(context, drawableResId) ?: return bitmap
+        val canvas = Canvas(bitmap)
+        val cx = size / 2f
+        val cy = size / 2f
+        canvas.save()
+        canvas.scale(contentScale, contentScale, cx, cy)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        canvas.restore()
         return bitmap
     }
 

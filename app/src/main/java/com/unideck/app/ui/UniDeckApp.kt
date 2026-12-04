@@ -327,7 +327,9 @@ fun UniDeckApp(
             selectedTabIndex = 0
             attendanceSubTab = 0
             birthdayCelebrationPulse++
-            navController.popBackStack(HomeRoute, inclusive = false)
+            if (navController.currentBackStackEntry != null) {
+                runCatching { navController.popBackStack(HomeRoute, inclusive = false) }
+            }
         }
     }
 
@@ -339,28 +341,6 @@ fun UniDeckApp(
     }
 
     val pendingWidgetDestination by viewModel.widgetDestinationEvents.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingWidgetDestination) {
-        val dest = pendingWidgetDestination ?: return@LaunchedEffect
-        isReplayingTutorial = false
-        navController.popBackStack(HomeRoute, inclusive = false)
-        when (dest) {
-            WidgetDestination.TODAY -> {
-                selectedTabIndex = 0
-                attendanceSubTab = 0
-            }
-            WidgetDestination.COURSES -> {
-                selectedTabIndex = 0
-                attendanceSubTab = 1
-            }
-            WidgetDestination.SCORES -> {
-                selectedTabIndex = 1
-            }
-            WidgetDestination.TIMETABLE -> {
-                selectedTabIndex = 2
-            }
-        }
-        viewModel.consumeWidgetDestination()
-    }
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
@@ -583,6 +563,32 @@ fun UniDeckApp(
         else -> 2
     }
 
+    LaunchedEffect(pendingWidgetDestination, rootStage) {
+        if (rootStage != 2) return@LaunchedEffect
+        val dest = pendingWidgetDestination ?: return@LaunchedEffect
+        isReplayingTutorial = false
+        if (navController.currentBackStackEntry != null) {
+            runCatching { navController.popBackStack(HomeRoute, inclusive = false) }
+        }
+        when (dest) {
+            WidgetDestination.TODAY -> {
+                selectedTabIndex = 0
+                attendanceSubTab = 0
+            }
+            WidgetDestination.COURSES -> {
+                selectedTabIndex = 0
+                attendanceSubTab = 1
+            }
+            WidgetDestination.SCORES -> {
+                selectedTabIndex = 1
+            }
+            WidgetDestination.TIMETABLE -> {
+                selectedTabIndex = 2
+            }
+        }
+        viewModel.consumeWidgetDestination()
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Crossfade(
             targetState = rootStage,
@@ -632,10 +638,12 @@ fun UniDeckApp(
                         onSetThemeMode = viewModel::setThemeMode,
                         onSetAccentKey = viewModel::setAccentKey,
                         onSetDynamicMonet = viewModel::setDynamicMonet,
+                        onSetPaletteStyle = viewModel::setPaletteStyle,
                         onSetFontFamily = viewModel::setFontFamily,
                         onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
                         onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled,
                         onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
+                        onImportBackupClick = { importBackupLauncher.launch(arrayOf("*/*")) },
                         onCompleteSetup = { semName, startEpoch, endEpoch, minAtt, courseName, courseCode, initialStatus ->
                             viewModel.completeOnboardingSetup(
                                 semesterName = semName,
