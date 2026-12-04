@@ -1,7 +1,6 @@
 package com.unideck.app.widget.core
 
 import android.content.Context
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
