@@ -14,7 +14,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "io.github.babbychilloooo.unideck"
+    applicationId = "io.github.r4hulll.unideck"
     minSdk = 26
     targetSdk = 36
     versionCode = 2

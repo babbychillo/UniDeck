@@ -120,6 +120,6 @@ flowchart LR
 
 ## Project Metadata
 
-- **Application ID:** `io.github.babbychilloooo.unideck`
+- **Application ID:** `io.github.r4hulll.unideck`
 - **Min SDK:** `26` (Android 8.0)
 - **Target / Compile SDK:** `36`
