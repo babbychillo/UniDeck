@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -99,6 +100,7 @@ fun ScoresScreen(
     onOpenAddCourse: () -> Unit,
     onOpenGrades: () -> Unit = {},
     onSetCourseGradingConfig: (Long, CourseGradingConfig?) -> Unit = { _, _ -> },
+    activeSemesterName: String? = null,
     isReadOnly: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -182,16 +184,23 @@ fun ScoresScreen(
                     }
                 }
 
+                val sgpaLabel = remember(activeSemesterName) {
+                    activeSemesterName?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it SGPA" } ?: "EST. SGPA"
+                }
+                val courseCountLabel = "${courses.size} ${if (courses.size == 1) "course" else "courses"}"
+                val cardShape = RoundedCornerShape(24.dp)
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(116.dp),
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Left Bento Card: Est. SGPA (tapping opens Grades)
+                    // Left Bento Card: SGPA (matches GradesScreen SGPA tile, tapping opens Grades)
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = cardShape,
                         color = cs.primaryContainer,
+                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
                         onClick = {
                             haptics.tick()
                             onOpenGrades()
@@ -204,38 +213,65 @@ fun ScoresScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.Start
                         ) {
                             Text(
-                                text = "EST. SGPA",
+                                text = sgpaLabel.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp
+                                    letterSpacing = 0.7.sp
                                 ),
-                                color = cs.onPrimaryContainer.copy(alpha = 0.8f),
+                                color = cs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = sgpaText,
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 28.sp,
+                                        lineHeight = 32.sp,
+                                        letterSpacing = (-0.8).sp,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onPrimaryContainer,
+                                    modifier = Modifier.alignByBaseline(),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = "/ 10",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.alignByBaseline(),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                             Text(
-                                text = sgpaText,
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontWeight = FontWeight.ExtraBold,
+                                text = courseCountLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     fontFeatureSettings = TABULAR_NUMS
                                 ),
-                                color = cs.onPrimaryContainer,
+                                color = cs.onSurfaceVariant,
                                 maxLines = 1,
-                                softWrap = false
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    // Right Bento Card: Highest & Lowest (tapping opens Insights)
+                    // Right Bento Card: Highest & Lowest Standing (tapping opens Insights)
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = cs.surfaceContainerHigh,
+                        shape = cardShape,
+                        color = cs.surfaceContainerLow,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                         onClick = {
                             haptics.tick()
@@ -249,7 +285,7 @@ fun ScoresScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                         ) {
                             Row(
