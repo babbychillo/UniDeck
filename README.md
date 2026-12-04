@@ -1,147 +1,179 @@
+[unideck_readme (3).md](https://github.com/user-attachments/files/35880858/unideck_readme.3.md)
 <div align="center">
+
+<img src="https://api.iconify.design/material-symbols/school-rounded.svg?color=%237F52FF" width="76" height="76" alt="UniDeck Icon" />
 
 # UniDeck
 
 **100% Offline, Privacy-First Academic Manager for Android**
 
-[![Release](https://img.shields.io/github/v/release/babbychilloooo/UniDeck-V4?style=for-the-badge&logo=github&color=006874)](https://github.com/babbychilloooo/UniDeck-V4/releases)
-[![Build APK](https://img.shields.io/github/actions/workflow/status/babbychilloooo/UniDeck-V4/build-apk.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI%20Build)](https://github.com/babbychilloooo/UniDeck-V4/actions/workflows/build-apk.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/babbychillo/UniDeck?style=for-the-badge&logo=github&color=6750A4)](https://github.com/babbychillo/UniDeck/releases/latest)
+[![CI Build](https://img.shields.io/github/actions/workflow/status/babbychillo/UniDeck/build-apk.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Build)](https://github.com/babbychillo/UniDeck/actions/workflows/build-apk.yml)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
+[![Built with AI](https://img.shields.io/badge/Built_with-Gemini_%26_Antigravity-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](#-built-with-ai)
+[![License: MIT](https://img.shields.io/badge/License-MIT-006874?style=for-the-badge)](LICENSE)
 
-[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%E2%80%9336)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Design](https://img.shields.io/badge/Material%203-Expressive-6750A4?style=for-the-badge&logo=materialdesign&logoColor=white)](https://m3.material.io)
-[![Storage](https://img.shields.io/badge/Offline--First-Room%20v2%20%2B%20DataStore-006874?style=for-the-badge)](https://developer.android.com/training/data-storage/room)
+<br />
 
-Track multi-semester attendance, recurring timetables, internal/end-semester exam scores, and live SGPA/CGPA simulations — with zero accounts, zero cloud sync, and zero network permissions.
+Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGPA goals — with **zero accounts**, **zero cloud sync**, **zero ads**, and **zero internet permissions**.
+
+<br />
+
+<a href="https://github.com/babbychillo/UniDeck/releases/latest">
+  <img src="https://img.shields.io/badge/Download_Latest_APK-6750A4?style=for-the-badge&logo=android&logoColor=white" height="40" alt="Download Latest APK" />
+</a>
+&nbsp;
+<a href="https://apps.obtainium.imranr.dev/">
+  <img src="https://img.shields.io/badge/Auto--Update_via_Obtainium-2D2D2D?style=for-the-badge&logo=github&logoColor=white" height="40" alt="Get on Obtainium" />
+</a>
+
+<br /><br />
+
+[Screenshots](#-screenshots) • [Highlights](#-highlights) • [Widgets](#-interactive-widgets) • [Install](#-install) • [Architecture](#-architecture) • [Built with AI](#-built-with-ai)
 
 </div>
 
 ---
 
-## Download & Install
+## <img src="https://api.iconify.design/material-symbols/photo-library-rounded.svg?color=%237F52FF" width="22" height="22" align="absmiddle" /> Screenshots
 
-Grab the latest signed APK directly from [**GitHub Releases**](https://github.com/babbychilloooo/UniDeck-V4/releases/latest):
-
-1. Download the `.apk` asset from the latest release.
-2. Open it on your Android 8.0+ device and allow installation from your browser/file manager if prompted.
-
----
-
-## Highlights
-
-- **Material 3 Expressive & Material You:** Dynamic Android 12+ wallpaper theming, **Vibrant** high-chroma palette mode, Pure `#000000` AMOLED dark mode, 16 curated accent swatches, and 7 bundled typefaces (`System Default`, `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Outfit`, `DM Sans`, `JetBrains Mono`).
-- **Animated Animal Companions:** 4 interactive Material You geometric companions (**Rabbit**, **Bee**, **Penguin**, **Cat**) that appear on no-class days, holidays, and outside-semester dates with idle/happy/petted animations, haptic feedback, and live skip-buffer / semester insights.
-- **7 Jetpack Glance Home-Screen Widgets:** Interactive Material You widgets for Today's Schedule, Live Next Class, Attendance Capsule, Buffer Badge, Exam Companion, SGPA Score Gauge, and Quick Action Dock.
-- **Zero-Cloud Offline Architecture:** All courses, schedules, attendance logs, and marks live locally in a **Room v2** SQLite database with non-destructive migrations and **Jetpack DataStore** preferences.
-- **Portable `.unideck` & `.json` Backups:** Export, merge-import, share semester timetables, or schedule daily rolling local backups via **WorkManager** + Storage Access Framework (SAF).
-
----
-
-## Feature Breakdown
-
-<details open>
-<summary><strong>1. Attendance & Daily Timeline</strong></summary>
-
-- **Today & Courses Views:** Switch seamlessly between a chronological vertical timeline (`Today`) and a course health dashboard (`Courses`) with safe-bunk buffer and recovery lecture calculations.
-- **One-Tap & Bulk Logging:** Mark individual classes as **Present**, **Absent**, or **Cancelled**, or batch-update an entire day with **Mark All Present** and **Holiday** toggles.
-- **Full Per-Subject Audit Log:** Inspect, filter, inline-edit, or delete individual attendance entries in `SubjectDetailScreen`, complete with undoable snackbars and analytics.
-- **Semester Boundaries & Exam Days:** Configure optional semester start/end dates and exam schedules so recurring classes automatically pause on holidays, exam days, and outside-term dates.
-- **Animated Animal Companions:** On no-class days, holidays, or outside-semester dates, an expressive `AnimalCompanionView` card displays live skip-buffer / target-pace insights and responds to taps (toggleable and customizable in **Look & Feel**).
-
-</details>
-
-<details open>
-<summary><strong>2. Scores, Marks Division & SGPA/CGPA Simulator</strong></summary>
-
-- **Theory (50/50) & Lab (60/40) Evaluation:** Track Mid-Sem/Internal, Quizzes, Assignments, and End-Sem marks with live total percentage and grade calculation.
-- **High-Contrast Segmented Marks Bar:** Visualizes `Mid/Int`, `Quizzes`, `Asgn/Rec`, and `End-Sem` with distinct `MaterialTheme.colorScheme` segments (`primary`, `secondary`, `tertiary`, `inversePrimary`) and a next-cutoff marker.
-- **Target & Pace Overview:** Live bento summary showing **Avg Score** and **Target & Pace** (`courses on target` vs. `courses needing a push` against the semester's `A` cutoff).
-- **Interactive What-If Grade Simulator:** Tap scalloped organic grade badges (`A+` through `E`/`F`) to simulate live semester SGPA, cumulative CGPA, and equivalent percentage across custom decimal credits.
-- **Multi-Semester Archive Lock:** Completed semesters are automatically protected in read-only mode while contributing to cumulative CGPA.
-
-</details>
-
-<details open>
-<summary><strong>3. Timetable, Reminders & Home-Screen Widgets</strong></summary>
-
-- **Weekly Recurring Timetable:** Manage multi-slot weekly schedules (`Lecture`, `Lab`, `Tutorial`) with room numbers, weights, and offline **Professor Autocomplete** populated from saved faculty names.
-- **Timetable PDF Attachment & Sharing:** Attach a local timetable PDF or export/share a semester timetable & course bundle as a `.unideck` file.
-- **Smart Class Reminders:** Local `AlarmManager` notifications with configurable lead times and boot-completed rescheduling.
-- **7 Jetpack Glance Widgets:**
-  - `TodaysScheduleWidget` — Today's remaining classes at a glance
-  - `LiveNextClassWidget` — Countdown and room info for your upcoming class
-  - `AttendanceCapsuleWidget` — Compact overall attendance summary
-  - `BufferBadgeWidget` — Safe-bunk buffer status
-  - `ExamCompanionWidget` — Upcoming exam countdown
-  - `SgpaScoreGaugeWidget` — Live SGPA/score gauge
-  - `QuickActionDockWidget` — One-tap shortcuts into key app actions
-
-</details>
-
-<details open>
-<summary><strong>4. Look & Feel, Guided Setup & Backups</strong></summary>
-
-- **Guided Onboarding & Setup Wizard:** Companion-led onboarding (also accessible anytime via **Setup Wizard** in Settings) for profile/birthday greeting, initial semester setup, reminder preferences, and `.unideck` backup restore.
-- **Font Family Picker with Live Preview:** Preview all 7 typefaces with `Aa`, **Bold**, *Italic*, and <u>Underline</u> formatting toggles before applying app-wide.
-- **Adaptive App Icons:** Switch between multiple `<activity-alias>` adaptive launcher icons directly from **Look & Feel**.
-- **Dual `.unideck` & `.json` Backups:** Non-destructive safe-merge import, manual export, and scheduled daily rolling backups to a user-chosen SAF folder.
-
-</details>
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="25%">
+        <img src="screenshots/attendance-db.png" alt="Today Timeline & Live Class" width="100%" /><br />
+        <sub><b>Today &amp; Live Class</b></sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="screenshots/course.png" alt="Courses & Leave Planner" width="100%" /><br />
+        <sub><b>Courses &amp; Leave Planner</b></sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="screenshots/subject-detail.png" alt="Subject Analytics & Trend" width="100%" /><br />
+        <sub><b>Subject Analytics</b></sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="screenshots/scores-db.png" alt="Exam Scores & SGPA" width="100%" /><br />
+        <sub><b>Exam Scores &amp; SGPA</b></sub>
+      </td>
+    </tr>
+  </table>
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="screenshots/timetable-db.png" alt="Weekly Timetable" width="100%" /><br />
+        <sub><b>Weekly Timetable</b></sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="screenshots/widgets.png" alt="Interactive Glance Widgets" width="100%" /><br />
+        <sub><b>Interactive Glance Widgets</b></sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="screenshots/look-n-feel.png" alt="Material 3 Theme Studio" width="100%" /><br />
+        <sub><b>Material 3 Theme Studio</b></sub>
+      </td>
+    </tr>
+  </table>
+</div>
 
 ---
 
-## Architecture & Data Flow
+## <img src="https://api.iconify.design/material-symbols/auto-awesome-rounded.svg?color=%237F52FF" width="22" height="22" align="absmiddle" /> Highlights
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="https://api.iconify.design/material-symbols/event-available-rounded.svg?color=%237F52FF" width="20" height="20" align="absmiddle" /> <strong>Live Timeline &amp; Attendance Math</strong><br />
+      Wavy live-class progress bar, spring-animated <code>Can / Abs / Pre</code> logging, <strong>Leave Planner</strong>, safe-bunk buffer calculations, and per-subject attendance trend graphs.
+    </td>
+    <td width="50%">
+      <img src="https://api.iconify.design/material-symbols/trending-up-rounded.svg?color=%2338BDF8" width="20" height="20" align="absmiddle" /> <strong>Scores &amp; Smart CGPA Planner</strong><br />
+      Number-first <strong>SGPA</strong> &amp; <strong>Standing</strong> bento cards, Theory (<code>50/50</code>) &amp; Lab (<code>60/40</code>) mark splits, interactive What-If grade simulator, and Target CGPA sliders.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="https://api.iconify.design/material-symbols/palette-rounded.svg?color=%23F472B6" width="20" height="20" align="absmiddle" /> <strong>Material 3 Expressive &amp; Material You</strong><br />
+      Android 12+ wallpaper theming, <code>Tonal Spot / Expressive / Vibrant</code> palettes, curated 4-quadrant accent wheels, Pure AMOLED toggle, 7 bundled fonts, and adaptive icons.
+    </td>
+    <td width="50%">
+      <img src="https://api.iconify.design/material-symbols/widgets-rounded.svg?color=%233DDC84" width="20" height="20" align="absmiddle" /> <strong>7 Interactive Glance Widgets</strong><br />
+      Log attendance, mark all classes present, cycle courses, and monitor live classes, SGPA, or exam countdowns straight from your home screen.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="https://api.iconify.design/material-symbols/notifications-active-rounded.svg?color=%23FFB74D" width="20" height="20" align="absmiddle" /> <strong>Hardened Exact Reminders</strong><br />
+      Reliable <code>AlarmManager</code> class alerts with boot rescheduling, OEM permission diagnostics, and a built-in <strong>10-second Test Reminder</strong>.
+    </td>
+    <td width="50%">
+      <img src="https://api.iconify.design/material-symbols/shield-lock-rounded.svg?color=%2300BFA5" width="20" height="20" align="absmiddle" /> <strong>100% Offline &amp; Portable Backups</strong><br />
+      Stored locally in <strong>Room v2</strong> + <strong>DataStore</strong> with no <code>INTERNET</code> permission. Export, share, or schedule daily rolling <code>.unideck</code> / <code>.json</code> backups via SAF.
+    </td>
+  </tr>
+</table>
+
+---
+
+## <img src="https://api.iconify.design/material-symbols/widgets-rounded.svg?color=%237F52FF" width="22" height="22" align="absmiddle" /> Interactive Widgets
+
+| Widget | Size | What You Can Do on the Home Screen |
+| :--- | :---: | :--- |
+| **Today's Schedule** | `4×2` / `4×3` | Stacked tonal class pills with inline `Can / Abs / Pre` logging |
+| **Live & Next Class** | `4×2` | Wavy progress bar, time remaining, and one-tap attendance buttons |
+| **Attendance Capsule** | `2×1` | Tap to cycle Overall `%` vs. Lowest / At-Risk course |
+| **75% Buffer Badge** | `2×2` | Scalloped skip/attend badge with `<` / `>` course cycling |
+| **SGPA & Score Gauge** | `2×2` | Radial arc ring cycling Est. SGPA, Avg `%`, and Best/Lowest |
+| **Quick Action Dock** | `4×1` | 4 deep-link shortcuts (`Today`, `Courses`, `Scores`, `Timetable`) + `All Pre` |
+| **Exam Countdown / Free Day** | `2×2` | Upcoming exam countdown, or your active Study Buddy on breaks |
+
+---
+
+## <img src="https://api.iconify.design/material-symbols/download-rounded.svg?color=%237F52FF" width="22" height="22" align="absmiddle" /> Install
+
+1. Download the signed `.apk` from [**GitHub Releases**](https://github.com/babbychillo/UniDeck/releases/latest) (Android 8.0+).
+2. Open the file and allow installation from your browser or file manager if prompted.
+
+> [!TIP]
+> Want automatic updates without a Play Store? Add `https://github.com/babbychillo/UniDeck` to [**Obtainium**](https://github.com/ImranR98/Obtainium) to track and install new GitHub Releases directly.
+
+---
+
+## <img src="https://api.iconify.design/material-symbols/account-tree-rounded.svg?color=%237F52FF" width="22" height="22" align="absmiddle" /> Architecture
 
 ```mermaid
 flowchart LR
     UI["Jetpack Compose UI (Material 3 Expressive)"] --> VM["UniDeckViewModel (StateFlow)"]
     VM --> Repo["UniDeckRepository"]
-    VM --> Prefs["UserPreferencesRepository (DataStore + Boot Cache)"]
+    VM --> Prefs["UserPreferencesRepository (DataStore)"]
     Repo --> Room["UniDeckDatabase (Room v2 SQLite)"]
     Repo --> Backup["BackupManager (.unideck / .json / SAF)"]
-    VM --> Sched["AlarmManager & WorkManager (Reminders & Daily Backup)"]
-    VM --> Widget["Jetpack Glance Widgets"]
+    VM --> Sched["Exact AlarmManager & WorkManager"]
+    VM <--> Widget["7 Interactive Jetpack Glance Widgets"]
 ```
 
----
+<details>
+<summary><strong><img src="https://api.iconify.design/material-symbols/terminal-rounded.svg?color=%237F52FF" width="18" height="18" align="absmiddle" /> Tech Stack &amp; Build from Source</strong></summary>
 
-## Tech Stack
+<br />
 
 | Layer | Technologies |
-|---|---|
-| **Language & Concurrency** | Kotlin, Coroutines, `StateFlow` |
-| **UI & Design System** | Jetpack Compose, Material 3 Expressive, Compose `Canvas`, Navigation Compose (Type-Safe Routes) |
-| **Local Persistence** | Room v2 (SQLite + non-destructive migrations), Jetpack DataStore Preferences |
-| **Background & System** | WorkManager, `AlarmManager`, Storage Access Framework (`DocumentFile`), Jetpack Glance App Widgets |
-| **Build & Release** | Gradle Kotlin DSL, R8 / ProGuard optimization, GitHub Actions CI |
+| :--- | :--- |
+| **Language & UI** | Kotlin, Coroutines, `StateFlow`, Jetpack Compose, Material 3 Expressive |
+| **Storage & Widgets** | Room v2 (SQLite), Jetpack DataStore, Jetpack Glance |
+| **Background & CI** | `AlarmManager`, WorkManager, SAF, R8/ProGuard, GitHub Actions |
+| **Metadata** | `io.github.r4hulll.unideck` • Min SDK `26` • Target SDK `36` • Zero Network Permissions |
+
+```bash
+git clone https://github.com/babbychillo/UniDeck.git
+cd UniDeck
+./gradlew assembleDebug
+```
+
+</details>
 
 ---
 
-## Building from Source
+## <img src="https://api.iconify.design/material-symbols/smart-toy-rounded.svg?color=%234285F4" width="22" height="22" align="absmiddle" /> Built with AI
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/babbychilloooo/UniDeck-V4.git
-   cd UniDeck-V4
-   ```
-
-2. **Open in Android Studio** (Ladybug or newer) with JDK 17+ and Android SDK 36 configured, or build via Gradle:
-   ```bash
-   ./gradlew assembleDebug
-   ```
-
-3. **Release APK (R8 minified):**
-   The repository includes `.github/workflows/build-apk.yml` for automated release builds, or you can build locally with release signing env vars (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`):
-   ```bash
-   ./gradlew assembleRelease
-   ```
-
----
-
-## Project Metadata
-
-- **Application ID:** `io.github.r4hulll.unideck`
-- **Min SDK:** `26` (Android 8.0)
-- **Target / Compile SDK:** `36`
-- **License:** [MIT](LICENSE)
+<img src="https://cdn.simpleicons.org/googlegemini/4285F4" width="18" height="18" align="absmiddle" /> **UniDeck** was designed, architected, and built with the help of **Gemini** and **Antigravity** — combining human product vision, UI/UX direction, and real-world student testing with AI-assisted coding, refactoring, and debugging workflows.
