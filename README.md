@@ -1,4 +1,3 @@
-[unideck_readme (3).md](https://github.com/user-attachments/files/35880858/unideck_readme.3.md)
 <div align="center">
 
 <img src="https://api.iconify.design/material-symbols/school-rounded.svg?color=%237F52FF" width="76" height="76" alt="UniDeck Icon" />
