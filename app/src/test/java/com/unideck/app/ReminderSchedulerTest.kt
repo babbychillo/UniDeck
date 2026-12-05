@@ -214,9 +214,9 @@ class ReminderSchedulerTest {
             ExamDateEntity(
                 id = 1L,
                 semesterId = 1L,
-                examType = ExamType.END_SEM,
                 startDateEpochDay = thursday.toEpochDay(),
-                endDateEpochDay = thursday.toEpochDay()
+                endDateEpochDay = thursday.toEpochDay(),
+                type = ExamType.END_SEM.name
             )
         )
         val nowMillis = LocalDateTime.of(2026, 12, 3, 8, 0, 0).atZone(zone).toInstant().toEpochMilli()
