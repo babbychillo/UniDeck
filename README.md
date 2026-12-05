@@ -18,13 +18,9 @@ Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGP
 
 <br />
 
-<a href="https://github.com/babbychillo/UniDeck/releases/latest">
-  <img src="https://img.shields.io/badge/Download_Latest_APK-6750A4?style=for-the-badge&logo=android&logoColor=white" height="40" alt="Download Latest APK" />
-</a>
+<a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="https://img.shields.io/badge/Download_Latest_APK-6750A4?style=for-the-badge&logo=android&logoColor=white" height="40" alt="Download Latest APK" /></a>
 &nbsp;
-<a href="https://apps.obtainium.imranr.dev/">
-  <img src="https://img.shields.io/badge/Auto--Update_via_Obtainium-2D2D2D?style=for-the-badge&logo=github&logoColor=white" height="40" alt="Get on Obtainium" />
-</a>
+<a href="https://apps.obtainium.imranr.dev/"><img src="https://img.shields.io/badge/Auto--Update_via_Obtainium-2D2D2D?style=for-the-badge&logo=github&logoColor=white" height="40" alt="Get on Obtainium" /></a>
 
 <br /><br />
 
@@ -107,7 +103,7 @@ Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGP
     </td>
     <td width="50%">
       <img src="https://api.iconify.design/material-symbols/shield-lock-rounded.svg?color=%2300BFA5" width="20" height="20" align="absmiddle" /> <strong>100% Offline &amp; Portable Backups</strong><br />
-      Stored locally in <strong>Room v2</strong> + <strong>DataStore</strong> with no <code>INTERNET</code> permission. Export, share, or schedule daily rolling <code>.unideck</code> / <code>.json</code> backups via SAF.
+      Stored locally in <strong>Room (SQLite)</strong> + <strong>DataStore</strong> with no <code>INTERNET</code> permission. Export, share, or schedule daily rolling <code>.unideck</code> / <code>.json</code> backups via SAF.
     </td>
   </tr>
 </table>
@@ -145,7 +141,7 @@ flowchart LR
     UI["Jetpack Compose UI (Material 3 Expressive)"] --> VM["UniDeckViewModel (StateFlow)"]
     VM --> Repo["UniDeckRepository"]
     VM --> Prefs["UserPreferencesRepository (DataStore)"]
-    Repo --> Room["UniDeckDatabase (Room v2 SQLite)"]
+    Repo --> Room["UniDeckDatabase — Room (SQLite)"]
     Repo --> Backup["BackupManager (.unideck / .json / SAF)"]
     VM --> Sched["Exact AlarmManager & WorkManager"]
     VM <--> Widget["7 Interactive Jetpack Glance Widgets"]
@@ -159,7 +155,7 @@ flowchart LR
 | Layer | Technologies |
 | :--- | :--- |
 | **Language & UI** | Kotlin, Coroutines, `StateFlow`, Jetpack Compose, Material 3 Expressive |
-| **Storage & Widgets** | Room v2 (SQLite), Jetpack DataStore, Jetpack Glance |
+| **Storage & Widgets** | Room (SQLite), Jetpack DataStore, Jetpack Glance |
 | **Background & CI** | `AlarmManager`, WorkManager, SAF, R8/ProGuard, GitHub Actions |
 | **Metadata** | `io.github.r4hulll.unideck` • Min SDK `26` • Target SDK `36` • Zero Network Permissions |
 

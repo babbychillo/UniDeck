@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExamDateEntity::class
     ],
     version = 8,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class UniDeckDatabase : RoomDatabase() {
     abstract fun uniDeckDao(): UniDeckDao
