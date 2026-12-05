@@ -53,7 +53,10 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -903,7 +906,7 @@ fun BackupSettingsScreen(
 
             item(key = "row_export_unideck") {
                 FlatSettingsRow(
-                    icon = Icons.Filled.Download,
+                    icon = Icons.Rounded.Upload,
                     title = "Export Backup (.unideck)",
                     subtitle = "Recommended — tap or share from any messenger or file manager to open in UniDeck",
                     onClick = onExportUniDeck,
@@ -926,7 +929,7 @@ fun BackupSettingsScreen(
 
             item(key = "row_export_json") {
                 FlatSettingsRow(
-                    icon = Icons.Filled.FolderCopy,
+                    icon = Icons.Rounded.FileUpload,
                     title = "Export JSON (.json)",
                     subtitle = "Save as standard JSON for inspection or compatibility",
                     onClick = onExportJson,
@@ -936,9 +939,9 @@ fun BackupSettingsScreen(
 
             item(key = "row_import_backup") {
                 FlatSettingsRow(
-                    icon = Icons.Filled.Upload,
+                    icon = Icons.Rounded.Download,
                     title = "Import Backup (.unideck / .json)",
-                    subtitle = "Merge semesters, courses, timetable, and logs without deleting existing data",
+                    subtitle = "Merge or restore semesters, courses, timetable, and logs",
                     onClick = onImportBackup,
                     modifier = Modifier.testTag("import_json_button")
                 )

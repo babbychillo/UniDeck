@@ -1,8 +1,12 @@
 package com.unideck.app.ui.screens
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,6 +94,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -112,6 +117,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.SemesterEntity
@@ -1570,6 +1579,29 @@ private fun StageCompanionWalkthrough(
     }
 }
 
+private fun hasPostNotificationsPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+}
+
+private fun openOnboardingNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+        runCatching { context.startActivity(fallback) }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StageBackupAndNotifications(
@@ -1580,6 +1612,7 @@ private fun StageBackupAndNotifications(
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -1589,16 +1622,38 @@ private fun StageBackupAndNotifications(
         }
     }
 
+    var hasNotifPermission by remember { mutableStateOf(hasPostNotificationsPermission(context)) }
+    var showPermissionDeniedHint by remember { mutableStateOf(false) }
     var pendingLeadMinutes by remember { mutableIntStateOf(if (preferences.reminderLeadMinutes > 0) preferences.reminderLeadMinutes else 10) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = hasPostNotificationsPermission(context)
+                hasNotifPermission = granted
+                if (granted) {
+                    showPermissionDeniedHint = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        hasNotifPermission = granted
         if (granted) {
+            showPermissionDeniedHint = false
             onSetReminderLeadMinutes(pendingLeadMinutes)
+        } else {
+            showPermissionDeniedHint = true
+            onSetReminderLeadMinutes(0)
         }
     }
 
-    val remindersEnabled = preferences.reminderLeadMinutes > 0
+    val remindersEnabled = preferences.reminderLeadMinutes > 0 && hasNotifPermission
 
     StageHeader(
         title = "Backups & Reminders",
@@ -1724,13 +1779,14 @@ private fun StageBackupAndNotifications(
                     checked = remindersEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled) {
-                            val targetMinutes = 10
+                            val targetMinutes = if (pendingLeadMinutes > 0) pendingLeadMinutes else 10
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                !ReminderScheduler.hasNotificationPermission(context)
+                                !hasPostNotificationsPermission(context)
                             ) {
                                 pendingLeadMinutes = targetMinutes
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
+                                showPermissionDeniedHint = false
                                 onSetReminderLeadMinutes(targetMinutes)
                             }
                         } else {
@@ -1739,6 +1795,43 @@ private fun StageBackupAndNotifications(
                     },
                     modifier = Modifier.testTag("onboarding_reminders_master_switch")
                 )
+            }
+
+            AnimatedVisibility(visible = showPermissionDeniedHint && !hasNotifPermission) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.errorContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Notification permission denied. Enable it in system settings for class alerts.",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TextButton(
+                            onClick = {
+                                haptics.tick()
+                                openOnboardingNotificationSettings(context)
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("onboarding_open_notification_settings")
+                        ) {
+                            Text(
+                                text = "Open Settings",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
+                            )
+                        }
+                    }
+                }
             }
 
             AnimatedVisibility(visible = remindersEnabled) {

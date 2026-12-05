@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.unideck.app.UniDeckApplication
 import com.unideck.app.backup.AutoBackupScheduler
 import com.unideck.app.backup.BackupManager
+import com.unideck.app.backup.ImportMode
 import com.unideck.app.backup.PendingBackupImport
 import com.unideck.app.backup.SharedTimetableExportFile
 import com.unideck.app.data.local.AttendanceLogEntity
@@ -481,6 +482,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     private val _isBackingUpNow = MutableStateFlow(false)
     val isBackingUpNow: StateFlow<Boolean> = _isBackingUpNow.asStateFlow()
+
+    private val _pendingImportUri = MutableStateFlow<Uri?>(null)
+    val pendingImportUri: StateFlow<Uri?> = _pendingImportUri.asStateFlow()
 
     private val _pendingBackupImport = MutableStateFlow<PendingBackupImport?>(null)
     val pendingBackupImport: StateFlow<PendingBackupImport?> = _pendingBackupImport.asStateFlow()
@@ -1431,17 +1435,20 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun handleIncomingBackupUri(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        _pendingImportUri.value = uri
         repository.inspectBackupUri(uri)
             .onSuccess { pending ->
                 _pendingBackupImport.value = pending
             }
             .onFailure {
+                _pendingImportUri.value = null
                 emitMessage("Not a valid UniDeck backup file")
             }
     }
 
     fun dismissPendingBackupImport() {
         if (!_isImportingBackup.value) {
+            _pendingImportUri.value = null
             _pendingBackupImport.value = null
         }
     }
@@ -1462,15 +1469,16 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun confirmPendingBackupImport() = viewModelScope.launch(Dispatchers.IO) {
+    fun confirmPendingBackupImport(mode: ImportMode = ImportMode.MERGE) = viewModelScope.launch(Dispatchers.IO) {
         val pending = _pendingBackupImport.value ?: return@launch
         if (_isImportingBackup.value) return@launch
         _isImportingBackup.value = true
         try {
             when (pending) {
                 is PendingBackupImport.FullBackup -> {
-                    repository.mergeBackupPayload(pending.payload)
+                    repository.importBackupPayload(pending.payload, mode)
                         .onSuccess { result ->
+                            _pendingImportUri.value = null
                             _pendingBackupImport.value = null
                             _whatIfGrades.value = emptyMap()
                             if (!preferences.value.hasCompletedOnboarding) {
@@ -1481,21 +1489,25 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             val totalAdded = result.semestersAdded + result.coursesAdded +
                                 result.schedulesAdded + result.logsAdded + result.oneOffsAdded +
                                 result.examDatesAdded
-                            val summary = if (totalAdded == 0) {
+                            val summary = if (mode == ImportMode.REPLACE_ALL) {
+                                "Restored backup (${result.semestersAdded} sem, ${result.coursesAdded} courses)"
+                            } else if (totalAdded == 0 && result.semestersMatched == 0) {
                                 "Backup already up to date — existing data preserved"
                             } else {
                                 val parts = buildList {
                                     if (result.semestersAdded > 0) add("${result.semestersAdded} sem")
+                                    if (result.semestersMatched > 0) add("${result.semestersMatched} updated")
                                     if (result.coursesAdded > 0) add("${result.coursesAdded} courses")
                                     if (result.schedulesAdded > 0) add("${result.schedulesAdded} slots")
                                     if (result.examDatesAdded > 0) add("${result.examDatesAdded} exams")
                                     if (result.logsAdded > 0) add("${result.logsAdded} logs")
                                 }.ifEmpty { listOf("$totalAdded items") }
-                                "Merged into UniDeck (+${parts.joinToString(", ")})"
+                                "Merged into UniDeck (${parts.joinToString(", ")})"
                             }
                             emitMessage(summary)
                         }
                         .onFailure { err ->
+                            _pendingImportUri.value = null
                             _pendingBackupImport.value = null
                             emitMessage("Import failed: ${err.localizedMessage ?: "Error"}")
                         }
@@ -1504,6 +1516,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 is PendingBackupImport.TimetableShare -> {
                     repository.importSharedTimetablePayload(pending.payload)
                         .onSuccess { result ->
+                            _pendingImportUri.value = null
                             _pendingBackupImport.value = null
                             ReminderScheduler.scheduleNextReminder(app)
                             UniDeckWidgetUpdater.updateAll(app)
@@ -1514,6 +1527,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             )
                         }
                         .onFailure { err ->
+                            _pendingImportUri.value = null
                             _pendingBackupImport.value = null
                             emitMessage("Import failed: ${err.localizedMessage ?: "Error"}")
                         }

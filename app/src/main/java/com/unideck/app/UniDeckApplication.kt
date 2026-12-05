@@ -24,7 +24,7 @@ class UniDeckApplication : Application(), Configuration.Provider {
     }
 
     val backupManager: BackupManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        BackupManager(this, database.uniDeckDao(), preferencesRepository)
+        BackupManager(this, database.uniDeckDao(), preferencesRepository, database)
     }
 
     val repository: UniDeckRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

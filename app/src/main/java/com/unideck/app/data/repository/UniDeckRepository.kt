@@ -452,6 +452,12 @@ class UniDeckRepository(
     suspend fun inspectBackupUri(uri: Uri): Result<com.unideck.app.backup.PendingBackupImport> =
         backupManager.inspectBackupUri(uri)
 
+    suspend fun importBackupPayload(
+        payload: com.unideck.app.backup.UniDeckBackupPayload,
+        mode: com.unideck.app.backup.ImportMode = com.unideck.app.backup.ImportMode.MERGE
+    ): Result<com.unideck.app.data.local.BackupMergeResult> =
+        backupManager.importBackupPayload(payload, mode)
+
     suspend fun mergeBackupPayload(
         payload: com.unideck.app.backup.UniDeckBackupPayload
     ): Result<com.unideck.app.data.local.BackupMergeResult> =

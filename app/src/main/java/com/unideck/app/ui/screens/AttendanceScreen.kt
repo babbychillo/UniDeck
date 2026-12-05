@@ -1,6 +1,17 @@
 package com.unideck.app.ui.screens
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -93,6 +104,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -108,6 +120,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -117,7 +130,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.unideck.app.data.local.AttendanceLogEntity
@@ -136,6 +153,7 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
+import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.ClassNoteBottomSheet
@@ -182,6 +200,63 @@ private val DAY_LABEL_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern
 private val MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM")
 private val CALENDAR_DAY_HEADERS = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 private val HUB_NOTE_CATEGORIES = listOf("Assignments", "Exam", "Faculty", "Pinned")
+
+private val MASCOT_NOTIFICATION_NUDGE_MESSAGES = listOf(
+    "Psst — class reminders are off! Turn them on so you don't miss attendance.",
+    "Still no alerts? Let me ping you 10m before class!",
+    "Don't risk a bunk slip-up — enable notifications.",
+    "Alerts are muted right now — tap Enable so I can keep you on track!"
+)
+
+private object MascotNudgeSessionState {
+    var dismissedForSession: Boolean = false
+    var deniedInSession: Boolean = false
+    var resolvedMessageIndexForSession: Int? = null
+
+    fun nextMessageIndex(context: Context): Int {
+        resolvedMessageIndexForSession?.let { return it }
+        val prefs = context.getSharedPreferences("unideck_nudge_prefs", Context.MODE_PRIVATE)
+        val current = prefs.getInt("notif_nudge_index", 0)
+        val idx = ((current % MASCOT_NOTIFICATION_NUDGE_MESSAGES.size) + MASCOT_NOTIFICATION_NUDGE_MESSAGES.size) %
+            MASCOT_NOTIFICATION_NUDGE_MESSAGES.size
+        prefs.edit().putInt("notif_nudge_index", idx + 1).apply()
+        resolvedMessageIndexForSession = idx
+        return idx
+    }
+}
+
+private fun areAppNotificationsEnabled(context: Context): Boolean {
+    val runtimeGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+    return runtimeGranted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+}
+
+private fun Context.findActivity(): Activity? {
+    var cur: Context? = this
+    while (cur is ContextWrapper) {
+        if (cur is Activity) return cur
+        cur = cur.baseContext
+    }
+    return null
+}
+
+private fun openAppNotificationSettingsFromNudge(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+        runCatching { context.startActivity(fallback) }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -261,8 +336,32 @@ fun AttendanceScreen(
     val selectedHoliday = projection.selectedHoliday
     val selectedDayExam = projection.selectedDayExam
 
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    var notificationsEnabled by remember { mutableStateOf(areAppNotificationsEnabled(context)) }
+    var nudgeDismissedThisSession by remember { mutableStateOf(MascotNudgeSessionState.dismissedForSession) }
+    val nudgeMessage = remember(context) {
+        MASCOT_NOTIFICATION_NUDGE_MESSAGES[MascotNudgeSessionState.nextMessageIndex(context)]
+    }
+    val nudgePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsEnabled = granted && areAppNotificationsEnabled(context)
+        if (!granted) {
+            MascotNudgeSessionState.deniedInSession = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsEnabled = areAppNotificationsEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val isTimelineVisible = isScreenActive &&
         LocalTabActive.current &&
         selectedSubTab == 0 &&
@@ -565,6 +664,47 @@ fun AttendanceScreen(
 
             when (selectedSubTab.coerceIn(0, 1)) {
                 0 -> {
+                    if (preferences.hasCompletedOnboarding && !notificationsEnabled && !nudgeDismissedThisSession) {
+                        item(key = "mascot_notification_nudge", contentType = "mascot_notification_nudge") {
+                            MascotNotificationNudgeCard(
+                                species = preferences.selectedCompanion,
+                                message = nudgeMessage,
+                                onEnable = {
+                                    haptics.confirm()
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        val permGranted = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (!permGranted) {
+                                            val activity = context.findActivity()
+                                            val shouldShowRationale = activity != null &&
+                                                ActivityCompat.shouldShowRequestPermissionRationale(
+                                                    activity,
+                                                    Manifest.permission.POST_NOTIFICATIONS
+                                                )
+                                            if (MascotNudgeSessionState.deniedInSession && !shouldShowRationale) {
+                                                openAppNotificationSettingsFromNudge(context)
+                                            } else {
+                                                nudgePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                        } else {
+                                            openAppNotificationSettingsFromNudge(context)
+                                        }
+                                    } else {
+                                        openAppNotificationSettingsFromNudge(context)
+                                    }
+                                },
+                                onLater = {
+                                    haptics.tick()
+                                    MascotNudgeSessionState.dismissedForSession = true
+                                    nudgeDismissedThisSession = true
+                                },
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
+                    }
+
                     // TODAY VIEW: Outside-semester banner (when classes exist) + Bulk pills + Vertical Time-Rail & Connected Cards
                     if (!isWithinSemester && activeSemester != null && timelineItems.isNotEmpty()) {
                         item(key = "outside_semester_banner", contentType = "outside_semester_banner") {
@@ -3494,4 +3634,81 @@ private fun LeavePlannerDialog(
             }
         }
     )
+}
+
+@Composable
+private fun MascotNotificationNudgeCard(
+    species: String,
+    message: String,
+    onEnable: () -> Unit,
+    onLater: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = cs.secondaryContainer.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("mascot_notification_nudge_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AnimalCompanionView(
+                species = species,
+                interactive = false,
+                showBackdrop = true,
+                modifier = Modifier.size(54.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSecondaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onEnable,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("mascot_nudge_enable")
+                    ) {
+                        Text(
+                            text = "Enable",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
+                        )
+                    }
+                    TextButton(
+                        onClick = onLater,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("mascot_nudge_later")
+                    ) {
+                        Text(
+                            text = "Later",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSecondaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

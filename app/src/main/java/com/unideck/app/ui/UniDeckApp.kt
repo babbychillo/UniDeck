@@ -21,6 +21,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +66,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -106,6 +109,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.unideck.app.backup.BackupManager
+import com.unideck.app.backup.ImportMode
 import com.unideck.app.backup.PendingBackupImport
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
@@ -418,22 +422,43 @@ fun UniDeckApp(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Existing semesters, courses, timetable slots, attendance logs, marks, and settings will be preserved and safely merged.",
+                            text = "Merge keeps existing semesters and smartly resolves matching or colliding semester names.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Replace All permanently wipes all current semesters, courses, attendance logs, schedules, exams, and holidays before restoring.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            appHaptics.confirm()
-                            viewModel.confirmPendingBackupImport()
-                        },
-                        enabled = !isImportingBackup,
-                        modifier = Modifier.testTag("import_dialog_confirm")
-                    ) {
-                        Text(if (isImportingBackup) "Importing…" else "Import (Merge)")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                appHaptics.confirm()
+                                viewModel.confirmPendingBackupImport(ImportMode.REPLACE_ALL)
+                            },
+                            enabled = !isImportingBackup,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            modifier = Modifier.testTag("import_dialog_replace_all")
+                        ) {
+                            Text("Replace All")
+                        }
+                        Button(
+                            onClick = {
+                                appHaptics.confirm()
+                                viewModel.confirmPendingBackupImport(ImportMode.MERGE)
+                            },
+                            enabled = !isImportingBackup,
+                            modifier = Modifier.testTag("import_dialog_confirm")
+                        ) {
+                            Text(if (isImportingBackup) "Importing…" else "Merge")
+                        }
                     }
                 },
                 dismissButton = {
