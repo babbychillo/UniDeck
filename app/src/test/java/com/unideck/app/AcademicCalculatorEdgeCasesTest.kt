@@ -135,6 +135,7 @@ class AcademicCalculatorEdgeCasesTest {
         )
         val c2 = CourseEntity(
             id = 2, semesterId = 1, code = "PH101", name = "Physics", credits = 2.0,
+            relativeGradingEnabled = true,
             customGradeOverride = "A+" // 10 pts override
         )
         val cZero = CourseEntity(

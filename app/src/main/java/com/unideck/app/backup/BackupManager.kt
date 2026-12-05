@@ -912,6 +912,7 @@ class BackupManager(
 
             val payload = decodeBackupPayload(trimmed)
             require(payload.version >= 1) { "Unsupported backup version" }
+            require(payload.semesters.isNotEmpty()) { "Backup contains no semesters" }
             require(payload.semesters.all { it.name.isNotBlank() }) {
                 "Backup contains an unnamed semester"
             }

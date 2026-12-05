@@ -54,6 +54,25 @@ fun buildUniDeckShapes(cutCorners: Boolean = false): Shapes = UniDeckRoundedShap
  * Boosts/clamps accent chroma in HSV space so low-saturation or dull wallpapers never produce
  * muddy or grey Material You accents, while preserving the wallpaper's hue when chromatic.
  */
+private fun colorToHsv(color: Color, hsv: FloatArray) {
+    val r = color.red
+    val g = color.green
+    val b = color.blue
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val delta = max - min
+    val hue = when {
+        delta == 0f -> 0f
+        max == r -> 60f * (((g - b) / delta) % 6f)
+        max == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    val sat = if (max == 0f) 0f else delta / max
+    hsv[0] = hue
+    hsv[1] = sat
+    hsv[2] = max
+}
+
 fun boostAccentChroma(
     color: Color,
     isDark: Boolean,
@@ -62,7 +81,7 @@ fun boostAccentChroma(
     fallbackHue: Float = 212f
 ): Color {
     val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    colorToHsv(color, hsv)
     if (hsv[1] < 0.14f) {
         // Near-achromatic / grey wallpaper accent -> rescue to crisp electric cobalt hue
         hsv[0] = fallbackHue
@@ -75,17 +94,17 @@ fun boostAccentChroma(
     } else {
         hsv[2].coerceIn(0.50f, 0.74f)
     }
-    return Color(android.graphics.Color.HSVToColor(hsv))
+    return Color.hsv(hsv[0].coerceIn(0f, 360f), hsv[1].coerceIn(0f, 1f), hsv[2].coerceIn(0f, 1f))
 }
 
 private fun extractHue(color: Color, fallbackHue: Float = 212f): Float {
     val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    colorToHsv(color, hsv)
     return if (hsv[1] < 0.08f) fallbackHue else hsv[0]
 }
 
 private fun hsvColor(hue: Float, saturation: Float, value: Float): Color =
-    Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation.coerceIn(0f, 1f), value.coerceIn(0f, 1f))))
+    Color.hsv(((hue % 360f) + 360f) % 360f, saturation.coerceIn(0f, 1f), value.coerceIn(0f, 1f))
 
 private fun contrastingOnAccent(accent: Color): Color =
     if (accent.luminance() > 0.42f) Color(0xFF041322) else Color.White
@@ -268,17 +287,17 @@ private fun resolveStyledAccents(
     if (isDark) {
         return when (paletteStyle) {
             "Expressive" -> {
-                val hsvP = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.darkPrimary.toArgb(), it) }
-                val hsvT = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.darkTertiary.toArgb(), it) }
+                val hsvP = FloatArray(3).also { colorToHsv(palette.darkPrimary, it) }
+                val hsvT = FloatArray(3).also { colorToHsv(palette.darkTertiary, it) }
                 hsvP[0] = (hsvP[0] + 14f) % 360f
                 hsvP[1] = (hsvP[1] * 1.08f).coerceIn(0.62f, 0.96f)
                 hsvT[0] = (hsvP[0] + 108f) % 360f
                 hsvT[1] = (hsvT[1] * 1.05f).coerceIn(0.58f, 0.94f)
                 hsvT[2] = hsvT[2].coerceIn(0.86f, 0.98f)
                 PaletteAccentTriplet(
-                    primary = Color(android.graphics.Color.HSVToColor(hsvP)),
+                    primary = hsvColor(hsvP[0], hsvP[1], hsvP[2]),
                     secondary = palette.darkSecondary,
-                    tertiary = Color(android.graphics.Color.HSVToColor(hsvT))
+                    tertiary = hsvColor(hsvT[0], hsvT[1], hsvT[2])
                 )
             }
             "TonalSpot" -> PaletteAccentTriplet(
@@ -297,17 +316,17 @@ private fun resolveStyledAccents(
     } else {
         return when (paletteStyle) {
             "Expressive" -> {
-                val pHsv = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.lightPrimary.toArgb(), it) }
-                val sHsv = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.lightSecondary.toArgb(), it) }
-                val tHsv = FloatArray(3).also { android.graphics.Color.colorToHSV(palette.lightTertiary.toArgb(), it) }
+                val pHsv = FloatArray(3).also { colorToHsv(palette.lightPrimary, it) }
+                val sHsv = FloatArray(3).also { colorToHsv(palette.lightSecondary, it) }
+                val tHsv = FloatArray(3).also { colorToHsv(palette.lightTertiary, it) }
                 pHsv[0] = (pHsv[0] + 14f) % 360f
                 tHsv[0] = (pHsv[0] + 108f) % 360f
                 sHsv[2] = sHsv[2].coerceIn(0.48f, 0.72f)
                 tHsv[2] = tHsv[2].coerceIn(0.48f, 0.72f)
                 PaletteAccentTriplet(
-                    primary = Color(android.graphics.Color.HSVToColor(pHsv)),
-                    secondary = Color(android.graphics.Color.HSVToColor(sHsv)),
-                    tertiary = Color(android.graphics.Color.HSVToColor(tHsv))
+                    primary = hsvColor(pHsv[0], pHsv[1], pHsv[2]),
+                    secondary = hsvColor(sHsv[0], sHsv[1], sHsv[2]),
+                    tertiary = hsvColor(tHsv[0], tHsv[1], tHsv[2])
                 )
             }
             "TonalSpot" -> PaletteAccentTriplet(

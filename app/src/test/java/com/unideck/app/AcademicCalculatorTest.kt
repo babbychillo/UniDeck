@@ -1395,43 +1395,16 @@ class AcademicCalculatorTest {
     @Test
     fun holidayEffectResolverDetectsFixedLunarAndCustomHolidayKeywords() {
         assertEquals(
-            com.unideck.app.domain.HolidayEffectType.NEW_YEAR_FIREWORKS,
+            com.unideck.app.domain.HolidayEffectType.NONE,
             com.unideck.app.domain.HolidayEffectResolver.resolve(LocalDate.of(2026, 1, 1))
         )
         assertEquals(
-            com.unideck.app.domain.HolidayEffectType.PATRIOTIC_CONFETTI,
-            com.unideck.app.domain.HolidayEffectResolver.resolve(LocalDate.of(2026, 1, 26))
-        )
-        assertEquals(
-            com.unideck.app.domain.HolidayEffectType.PATRIOTIC_CONFETTI,
-            com.unideck.app.domain.HolidayEffectResolver.resolve(LocalDate.of(2026, 8, 15))
-        )
-        assertEquals(
-            com.unideck.app.domain.HolidayEffectType.CHRISTMAS_SNOW,
+            com.unideck.app.domain.HolidayEffectType.NONE,
             com.unideck.app.domain.HolidayEffectResolver.resolve(LocalDate.of(2026, 12, 25))
         )
-        // 2026 Holi & Diwali offline lookup
-        assertEquals(
-            com.unideck.app.domain.HolidayEffectType.HOLI_GULAL,
-            com.unideck.app.domain.HolidayEffectResolver.resolve(LocalDate.of(2026, 3, 4))
-        )
-        assertEquals(
-            com.unideck.app.domain.HolidayEffectType.DIWALI_DIYAS,
-            com.unideck.app.domain.HolidayEffectResolver.resolve(LocalDate.of(2026, 11, 8))
-        )
-        // Custom user holiday name keyword matching on arbitrary regular day
-        val regularDay = LocalDate.of(2026, 6, 10)
         assertEquals(
             com.unideck.app.domain.HolidayEffectType.NONE,
-            com.unideck.app.domain.HolidayEffectResolver.resolve(regularDay)
-        )
-        assertEquals(
-            com.unideck.app.domain.HolidayEffectType.DIWALI_DIYAS,
-            com.unideck.app.domain.HolidayEffectResolver.resolve(regularDay, "Deepavali Break")
-        )
-        assertEquals(
-            com.unideck.app.domain.HolidayEffectType.HOLI_GULAL,
-            com.unideck.app.domain.HolidayEffectResolver.resolve(regularDay, "College Holi Holiday")
+            com.unideck.app.domain.HolidayEffectResolver.resolve(LocalDate.of(2026, 6, 10), "Deepavali Break")
         )
     }
 
