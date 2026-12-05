@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HolidayEntity::class,
         ExamDateEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class UniDeckDatabase : RoomDatabase() {
@@ -177,6 +177,12 @@ abstract class UniDeckDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `courses` ADD COLUMN `customScoresJson` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): UniDeckDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -191,7 +197,8 @@ abstract class UniDeckDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     .build()
                     .also { INSTANCE = it }

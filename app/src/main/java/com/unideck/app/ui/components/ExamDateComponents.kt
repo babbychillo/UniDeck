@@ -1,5 +1,6 @@
 package com.unideck.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -7,23 +8,29 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
@@ -64,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.formatDateRange
@@ -166,16 +174,30 @@ fun ExamDayBannerCard(
     val haptics = rememberUniDeckHaptics()
 
     val cheerMessage = remember(exam.id, exam.type) {
-        if (exam.examType == ExamType.END_SEM) {
-            "Give your finals your best shot."
-        } else {
-            "Regular classes are paused for exams."
+        when (exam.examType) {
+            ExamType.END_SEM -> "Give your finals your best shot."
+            ExamType.MID_SEM -> "Regular classes are paused for exams."
+            ExamType.OTHER -> "Regular classes are paused for this event."
         }
+    }
+    val isOther = exam.examType == ExamType.OTHER
+    val bannerContainerColor = if (isOther) {
+        cs.secondaryContainer.copy(alpha = 0.78f)
+    } else {
+        cs.tertiaryContainer.copy(alpha = 0.78f)
+    }
+    val badgeColor = if (isOther) cs.secondary else cs.tertiary
+    val onBadgeColor = if (isOther) cs.onSecondary else cs.onTertiary
+    val onBannerColor = if (isOther) cs.onSecondaryContainer else cs.onTertiaryContainer
+    val bannerTitle = if (isOther) {
+        exam.label.ifBlank { "Upcoming Event" }
+    } else {
+        exam.examType.displayLabel
     }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = cs.tertiaryContainer.copy(alpha = 0.78f),
+        color = bannerContainerColor,
         modifier = modifier
             .fillMaxWidth()
             .testTag("exam_day_banner")
@@ -193,14 +215,14 @@ fun ExamDayBannerCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = cs.tertiary,
+                    color = badgeColor,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.EventNote,
                             contentDescription = exam.examType.displayLabel,
-                            tint = cs.onTertiary,
+                            tint = onBadgeColor,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -211,7 +233,7 @@ fun ExamDayBannerCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = cs.tertiary
+                        color = badgeColor
                     ) {
                         Text(
                             text = exam.examType.shortLabel.uppercase(),
@@ -220,22 +242,22 @@ fun ExamDayBannerCard(
                                 fontSize = 10.sp,
                                 letterSpacing = 0.6.sp
                             ),
-                            color = cs.onTertiary,
+                            color = onBadgeColor,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                     Text(
-                        text = exam.examType.displayLabel,
+                        text = bannerTitle,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = cs.onTertiaryContainer,
+                        color = onBannerColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (exam.label.isNotBlank()) {
+                    if (!isOther && exam.label.isNotBlank()) {
                         Text(
                             text = exam.label,
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = cs.onTertiaryContainer.copy(alpha = 0.92f),
+                            color = onBannerColor.copy(alpha = 0.92f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -243,7 +265,7 @@ fun ExamDayBannerCard(
                     Text(
                         text = "${exam.formatDateRange()} • $cheerMessage",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                        color = cs.onTertiaryContainer.copy(alpha = 0.80f),
+                        color = onBannerColor.copy(alpha = 0.80f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -267,14 +289,14 @@ fun ExamDayBannerCard(
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = null,
-                            tint = cs.onTertiaryContainer,
+                            tint = onBannerColor,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Edit",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.onTertiaryContainer
+                            color = onBannerColor
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -289,14 +311,14 @@ fun ExamDayBannerCard(
                         Icon(
                             imageVector = Icons.Filled.Delete,
                             contentDescription = null,
-                            tint = cs.onTertiaryContainer.copy(alpha = 0.85f),
+                            tint = onBannerColor.copy(alpha = 0.85f),
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Remove Exam Day",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = cs.onTertiaryContainer.copy(alpha = 0.85f)
+                            color = onBannerColor.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -384,14 +406,15 @@ fun SemesterCompleteBanner(
 }
 
 /**
- * Material 3 ModalBottomSheet for adding or editing a Mid-Sem / End-Sem exam date or date range.
+ * Material 3 ModalBottomSheet for adding or editing a Mid-Sem / End-Sem / Others exam date or date range.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExamDateBottomSheet(
     semesterId: Long,
     initialDateEpochDay: Long,
     existingExam: ExamDateEntity? = null,
+    courses: List<CourseEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (ExamDateEntity) -> Unit,
     onDelete: ((ExamDateEntity) -> Unit)? = null
@@ -458,7 +481,9 @@ fun ExamDateBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .testTag("exam_date_bottom_sheet"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -476,8 +501,8 @@ fun ExamDateBottomSheet(
                 )
             }
 
-            // 1. Mid-Sem / End-Sem segmented pill selector
-            val examTypes = remember { listOf(ExamType.MID_SEM, ExamType.END_SEM) }
+            // 1. Mid-Sem / End-Sem / Others segmented pill selector
+            val examTypes = remember { listOf(ExamType.MID_SEM, ExamType.END_SEM, ExamType.OTHER) }
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -488,6 +513,9 @@ fun ExamDateBottomSheet(
                         selected = selectedType == examType,
                         onClick = {
                             haptics.tick()
+                            if ((selectedType == ExamType.OTHER) != (examType == ExamType.OTHER)) {
+                                labelText = ""
+                            }
                             selectedType = examType
                         },
                         shape = SegmentedButtonDefaults.itemShape(idx, examTypes.size),
@@ -569,17 +597,91 @@ fun ExamDateBottomSheet(
                 }
             }
 
-            // 4. Optional custom label / subject note
-            OutlinedTextField(
-                value = labelText,
-                onValueChange = { labelText = it.take(80) },
-                label = { Text("Note or Subject (Optional)") },
-                placeholder = { Text("e.g. Theory Finals, DSA Mid-Sem") },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("exam_label_input")
-            )
+            // 4. Dynamic subject picker (Mid-Sem / End-Sem) or custom label input (Others)
+            AnimatedContent(
+                targetState = selectedType == ExamType.OTHER,
+                transitionSpec = {
+                    (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.97f, animationSpec = tween(180, easing = FastOutSlowInEasing)))
+                        .togetherWith(
+                            fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                                scaleOut(targetScale = 0.97f, animationSpec = tween(140, easing = FastOutSlowInEasing))
+                        )
+                },
+                label = "examLabelOrSubjectInput"
+            ) { isOthersSelected ->
+                if (isOthersSelected) {
+                    OutlinedTextField(
+                        value = labelText,
+                        onValueChange = { labelText = it.take(80) },
+                        label = { Text("Event or Exam Name") },
+                        placeholder = { Text("e.g. Viva, Practical, Project Defense") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_label_input")
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_subject_picker"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Subject (Optional)",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (courses.isEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "No subjects in this semester yet — switch to Others to type a custom label",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                )
+                            }
+                        } else {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                courses.forEach { course ->
+                                    val chipLabel = if (course.code.isNotBlank()) {
+                                        "${course.code} • ${course.name}"
+                                    } else {
+                                        course.name
+                                    }
+                                    val isSelected = labelText == chipLabel ||
+                                        labelText == course.name ||
+                                        (course.code.isNotBlank() && labelText == course.code)
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            haptics.tick()
+                                            labelText = if (isSelected) "" else chipLabel.take(80)
+                                        },
+                                        label = {
+                                            Text(
+                                                text = chipLabel,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("exam_subject_chip_${course.id}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // 5. Save / Delete Actions
             Row(

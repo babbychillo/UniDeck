@@ -5,6 +5,7 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
@@ -246,10 +247,22 @@ object UniDeckWidgetRepository {
         val lowestCourse = courseAttendances.firstOrNull { it.total > 0 } ?: courseAttendances.firstOrNull()
 
         val scoreSummaries = courses.map { course ->
-            AcademicCalculator.summarizeCourseScore(course, prefs.gradeCutoffs)
+            AcademicCalculator.summarizeCourseScore(
+                course = course,
+                cutoffs = prefs.gradeCutoffs,
+                gradingConfig = prefs.courseGradingConfigs[course.id],
+                theoryComponents = prefs.theoryComponents,
+                labComponents = prefs.labComponents
+            )
         }
         val estimatedSgpa = if (courses.isNotEmpty()) {
-            AcademicCalculator.computeSgpa(courses, prefs.gradeCutoffs)
+            AcademicCalculator.computeSgpa(
+                courses = courses,
+                cutoffs = prefs.gradeCutoffs,
+                courseConfigs = prefs.courseGradingConfigs,
+                theoryComponents = prefs.theoryComponents,
+                labComponents = prefs.labComponents
+            )
         } else {
             null
         }
@@ -295,7 +308,9 @@ object UniDeckWidgetRepository {
                 val examDate = LocalDate.ofEpochDay(targetEpoch)
                 WidgetExamItem(
                     examId = exam.id,
-                    title = exam.label.ifBlank { exam.examType.displayLabel },
+                    title = exam.label.ifBlank {
+                        if (exam.examType == ExamType.OTHER) "Upcoming Event" else exam.examType.displayLabel
+                    },
                     examTypeLabel = exam.examType.shortLabel,
                     dateEpochDay = targetEpoch,
                     daysRemaining = daysRemaining,

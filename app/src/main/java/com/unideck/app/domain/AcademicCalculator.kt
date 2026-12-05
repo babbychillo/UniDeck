@@ -11,8 +11,12 @@ import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.local.scoreForComponent
+import com.unideck.app.data.prefs.AssessmentCategory
+import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.CourseGradingConfig
 import com.unideck.app.data.prefs.GradeCutoffs
+import com.unideck.app.data.prefs.MarkingSchemeDefaults
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.DayOfWeek
@@ -343,7 +347,11 @@ object AcademicCalculator {
         val daysUntil = (startEpoch - todayEpoch).toInt()
         if (daysUntil !in 1..14) return null
 
-        val label = exam.examType.shortLabel
+        val label = if (exam.examType == ExamType.OTHER) {
+            exam.label.trim().ifBlank { "Upcoming Event" }
+        } else {
+            exam.examType.shortLabel
+        }
         val chipText = if (daysUntil == 1) "$label tomorrow" else "$label in ${daysUntil}d"
         return UpcomingExamCountdown(
             exam = exam,
@@ -613,13 +621,20 @@ object AcademicCalculator {
     fun summarizeCourseScore(
         course: CourseEntity,
         cutoffs: GradeCutoffs,
-        gradingConfig: CourseGradingConfig? = null
+        gradingConfig: CourseGradingConfig? = null,
+        theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
+        labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
     ): CourseScoreSummary {
         val internalMax: Float
         val endSemMax: Float
         val internalEarned: Float
         val endSemEarned: Float
         val rawTotal: Float
+        val activeComponents: List<AssessmentComponent> = if (course.isLab) {
+            labComponents.filter { it.maxMarks > 0.0 }.ifEmpty { MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS }
+        } else {
+            theoryComponents.filter { it.maxMarks > 0.0 }.ifEmpty { MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS }
+        }
 
         if (gradingConfig != null && !course.isLab) {
             val midMax = gradingConfig.midSemMax.coerceAtLeast(0).toFloat()
@@ -644,18 +659,27 @@ object AcademicCalculator {
             val totalCap = (internalMax + endSemMax).coerceAtLeast(1f)
             rawTotal = (((internalEarned + endSemEarned) / totalCap) * 100f).coerceIn(0f, 100f)
         } else {
-            internalMax = if (course.isLab) 60f else 50f
-            endSemMax = if (course.isLab) 40f else 50f
-            internalEarned = if (course.isLab) {
-                course.midSem.coerceIn(0f, 60f)
-            } else {
-                (course.midSem.coerceIn(0f, 25f) +
-                    course.quiz1.coerceIn(0f, 10f) +
-                    course.quiz2.coerceIn(0f, 10f) +
-                    course.assignment.coerceIn(0f, 5f)).coerceIn(0f, 50f)
+            var intMaxAcc = 0f
+            var endMaxAcc = 0f
+            var intEarnedAcc = 0f
+            var endEarnedAcc = 0f
+            for (comp in activeComponents) {
+                val max = comp.maxMarks.toFloat().coerceAtLeast(0f)
+                val earned = course.scoreForComponent(comp.id).coerceIn(0f, max)
+                if (comp.category == AssessmentCategory.END_SEM) {
+                    endMaxAcc += max
+                    endEarnedAcc += earned
+                } else {
+                    intMaxAcc += max
+                    intEarnedAcc += earned
+                }
             }
-            endSemEarned = course.endSem.coerceIn(0f, endSemMax)
-            rawTotal = (internalEarned + endSemEarned).coerceIn(0f, 100f)
+            internalMax = intMaxAcc
+            endSemMax = endMaxAcc
+            internalEarned = intEarnedAcc
+            endSemEarned = endEarnedAcc
+            val totalCap = (internalMax + endSemMax).coerceAtLeast(1f)
+            rawTotal = (((internalEarned + endSemEarned) / totalCap) * 100f).coerceIn(0f, 100f)
         }
         val roundedTotal = roundUniversityScore(rawTotal)
         val total = roundedTotal.toFloat()
@@ -666,18 +690,28 @@ object AcademicCalculator {
             gradeForScore(total, cutoffs)
         }
 
-        // Once End-Sem is entered, all exam components for the course are complete
+        // Once End-Sem is entered (or no End-Sem component exists and all marks are entered), course is finalized
         val isFinalized = endSemEarned > 0f
+        val totalSchemeMax = (internalMax + endSemMax).coerceAtLeast(1f)
         val remainingMax = if (isFinalized) {
             0
-        } else if (course.isLab) {
-            (if (course.midSem <= 0f) 60 else 0) + (if (course.endSem <= 0f) 40 else 0)
+        } else if (gradingConfig != null) {
+            val rawRem = if (course.isLab) {
+                (if (course.midSem <= 0f) internalMax else 0f) + (if (course.endSem <= 0f) endSemMax else 0f)
+            } else {
+                (if (course.midSem <= 0f) gradingConfig.midSemMax.coerceAtLeast(0).toFloat() else 0f) +
+                    (if (course.quiz1 <= 0f) gradingConfig.quiz1Max.coerceAtLeast(0).toFloat() else 0f) +
+                    (if (course.quiz2 <= 0f) gradingConfig.quiz2Max.coerceAtLeast(0).toFloat() else 0f) +
+                    (if (course.assignment <= 0f) gradingConfig.assignmentMax.coerceAtLeast(0).toFloat() else 0f) +
+                    (if (course.endSem <= 0f) endSemMax else 0f)
+            }
+            kotlin.math.round((rawRem / totalSchemeMax) * 100f).toInt()
         } else {
-            (if (course.midSem <= 0f) 25 else 0) +
-                (if (course.quiz1 <= 0f) 10 else 0) +
-                (if (course.quiz2 <= 0f) 10 else 0) +
-                (if (course.assignment <= 0f) 5 else 0) +
-                (if (course.endSem <= 0f) 50 else 0)
+            val rawRem = activeComponents.sumOf { comp ->
+                val max = comp.maxMarks.coerceAtLeast(0.0)
+                if (course.scoreForComponent(comp.id) <= 0f) max else 0.0
+            }.toFloat()
+            kotlin.math.round((rawRem / totalSchemeMax) * 100f).toInt()
         }
 
         val targetGrades = listOf(GradeLetter.A_PLUS, GradeLetter.A, GradeLetter.B, GradeLetter.C, GradeLetter.D)
@@ -731,7 +765,9 @@ object AcademicCalculator {
         courses: List<CourseEntity>,
         cutoffs: GradeCutoffs,
         whatIfOverrides: Map<Long, GradeLetter> = emptyMap(),
-        courseConfigs: Map<Long, CourseGradingConfig> = emptyMap()
+        courseConfigs: Map<Long, CourseGradingConfig> = emptyMap(),
+        theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
+        labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
     ): Double {
         val gradedCourses = courses.filter { courseConfigs[it.id]?.isAuditOrPassFail != true }
         val totalCredits = gradedCourses.sumOf { it.credits.coerceAtLeast(0.0) }
@@ -739,7 +775,13 @@ object AcademicCalculator {
         val weightedSum = gradedCourses.sumOf { course ->
             val safeCredits = course.credits.coerceAtLeast(0.0)
             val cfg = courseConfigs[course.id]
-            val grade = whatIfOverrides[course.id] ?: summarizeCourseScore(course, cutoffs, cfg).resolvedGrade
+            val grade = whatIfOverrides[course.id] ?: summarizeCourseScore(
+                course = course,
+                cutoffs = cutoffs,
+                gradingConfig = cfg,
+                theoryComponents = theoryComponents,
+                labComponents = labComponents
+            ).resolvedGrade
             grade.points.toDouble() * safeCredits
         }
         return weightedSum / totalCredits
@@ -751,7 +793,9 @@ object AcademicCalculator {
         cutoffs: GradeCutoffs,
         activeSemesterId: Long,
         whatIfOverrides: Map<Long, GradeLetter> = emptyMap(),
-        courseConfigs: Map<Long, CourseGradingConfig> = emptyMap()
+        courseConfigs: Map<Long, CourseGradingConfig> = emptyMap(),
+        theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
+        labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
     ): List<SemesterGpaPoint> {
         var cumulativeWeighted = 0.0
         var cumulativeCredits = 0.0
@@ -763,7 +807,13 @@ object AcademicCalculator {
             val semWeighted = gradedCourses.sumOf { course ->
                 val safeCredits = course.credits.coerceAtLeast(0.0)
                 val cfg = courseConfigs[course.id]
-                val grade = overrides[course.id] ?: summarizeCourseScore(course, cutoffs, cfg).resolvedGrade
+                val grade = overrides[course.id] ?: summarizeCourseScore(
+                    course = course,
+                    cutoffs = cutoffs,
+                    gradingConfig = cfg,
+                    theoryComponents = theoryComponents,
+                    labComponents = labComponents
+                ).resolvedGrade
                 grade.points.toDouble() * safeCredits
             }
             val sgpa = if (semCredits <= 0.0) 0.0 else semWeighted / semCredits

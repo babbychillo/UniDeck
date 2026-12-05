@@ -22,6 +22,7 @@ import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.examForEpochDay
@@ -41,6 +42,8 @@ import com.unideck.app.domain.UpcomingExamCountdown
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.components.DailyTimelineItem
+import androidx.glance.appwidget.updateAll
+import com.unideck.app.widget.ExamCompanionWidget
 import com.unideck.app.widget.UniDeckWidgetUpdater
 import com.unideck.app.widget.core.WidgetDestination
 import androidx.compose.runtime.Immutable
@@ -442,9 +445,19 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
      */
     val scoresProjection: StateFlow<ScoresUiProjection> = combine(
         activeCourses,
-        preferences.map { it.gradeCutoffs to it.courseGradingConfigs }
-    ) { courses, (cutoffs, configs) ->
-        val all = courses.map { AcademicCalculator.summarizeCourseScore(it, cutoffs, configs[it.id]) }
+        preferences
+    ) { courses, prefs ->
+        val cutoffs = prefs.gradeCutoffs
+        val configs = prefs.courseGradingConfigs
+        val all = courses.map {
+            AcademicCalculator.summarizeCourseScore(
+                course = it,
+                cutoffs = cutoffs,
+                gradingConfig = configs[it.id],
+                theoryComponents = prefs.theoryComponents,
+                labComponents = prefs.labComponents
+            )
+        }
         ScoresUiProjection(
             allSummaries = all,
             theorySummaries = all.filter { !it.course.isLab },
@@ -938,7 +951,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // --- Exam Dates (Mid-Sem / End-Sem) ---
+    // --- Exam Dates (Mid-Sem / End-Sem / Others) ---
     fun saveExamDate(exam: ExamDateEntity) {
         viewModelScope.launch {
             val semId = if (exam.semesterId == 0L) {
@@ -948,8 +961,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
             repository.saveExamDate(exam.copy(semesterId = semId))
             ReminderScheduler.scheduleNextReminder(app)
+            runCatching { ExamCompanionWidget().updateAll(app) }
             UniDeckWidgetUpdater.updateAll(app)
-            emitMessage("${exam.examType.shortLabel} dates saved")
+            val savedMsg = if (exam.examType == ExamType.OTHER && exam.label.isNotBlank()) {
+                "${exam.label.trim()} saved"
+            } else {
+                "${exam.examType.shortLabel} dates saved"
+            }
+            emitMessage(savedMsg)
         }
     }
 
@@ -957,8 +976,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteExamDate(exam)
             ReminderScheduler.scheduleNextReminder(app)
+            runCatching { ExamCompanionWidget().updateAll(app) }
             UniDeckWidgetUpdater.updateAll(app)
-            emitMessage("${exam.examType.shortLabel} dates removed")
+            val removedMsg = if (exam.examType == ExamType.OTHER && exam.label.isNotBlank()) {
+                "${exam.label.trim()} removed"
+            } else {
+                "${exam.examType.shortLabel} dates removed"
+            }
+            emitMessage(removedMsg)
         }
     }
 
@@ -1408,6 +1433,30 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setGradeCutoffs(cutoffs)
         UniDeckWidgetUpdater.updateAll(app)
         emitMessage("Grading scale updated")
+    }
+
+    fun setTheoryComponents(components: List<com.unideck.app.data.prefs.AssessmentComponent>) = viewModelScope.launch {
+        prefsRepo.setTheoryComponents(components)
+        UniDeckWidgetUpdater.updateAll(app)
+        emitMessage("Theory marking scheme updated")
+    }
+
+    fun setLabComponents(components: List<com.unideck.app.data.prefs.AssessmentComponent>) = viewModelScope.launch {
+        prefsRepo.setLabComponents(components)
+        UniDeckWidgetUpdater.updateAll(app)
+        emitMessage("Lab marking scheme updated")
+    }
+
+    fun resetTheoryComponents() = viewModelScope.launch {
+        prefsRepo.resetTheoryComponents()
+        UniDeckWidgetUpdater.updateAll(app)
+        emitMessage("Theory scheme reset to 50/50 default")
+    }
+
+    fun resetLabComponents() = viewModelScope.launch {
+        prefsRepo.resetLabComponents()
+        UniDeckWidgetUpdater.updateAll(app)
+        emitMessage("Lab scheme reset to 60/40 default")
     }
     fun setReminderLeadMinutes(minutes: Int) = viewModelScope.launch {
         val safeMinutes = minutes.coerceAtLeast(0)

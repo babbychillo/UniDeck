@@ -6,6 +6,8 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -96,8 +98,45 @@ data class CourseEntity(
     val relativeGradingEnabled: Boolean = false,
     val customGradeOverride: String? = null,
     val initialAttended: Int = 0,
-    val initialTotal: Int = 0
+    val initialTotal: Int = 0,
+    val customScoresJson: String = ""
 )
+
+private val courseScoreJson = Json { ignoreUnknownKeys = true }
+
+fun CourseEntity.parseCustomScores(): Map<String, Float> {
+    if (customScoresJson.isBlank()) return emptyMap()
+    return runCatching { courseScoreJson.decodeFromString<Map<String, Float>>(customScoresJson) }
+        .getOrDefault(emptyMap())
+}
+
+fun CourseEntity.scoreForComponent(componentId: String): Float {
+    val mapped = parseCustomScores()[componentId]
+    if (mapped != null) return mapped
+    return when (componentId) {
+        "mid_sem", "lab_internal" -> midSem
+        "quiz_1" -> quiz1
+        "quiz_2" -> quiz2
+        "assignment" -> assignment
+        "end_sem", "lab_end_sem" -> endSem
+        else -> 0f
+    }
+}
+
+fun CourseEntity.withUpdatedComponentScore(componentId: String, score: Float): CourseEntity {
+    val updatedMap = parseCustomScores().toMutableMap().apply {
+        this[componentId] = score
+    }
+    val encoded = courseScoreJson.encodeToString(updatedMap)
+    return when (componentId) {
+        "mid_sem", "lab_internal" -> copy(midSem = score, customScoresJson = encoded)
+        "quiz_1" -> copy(quiz1 = score, customScoresJson = encoded)
+        "quiz_2" -> copy(quiz2 = score, customScoresJson = encoded)
+        "assignment" -> copy(assignment = score, customScoresJson = encoded)
+        "end_sem", "lab_end_sem" -> copy(endSem = score, customScoresJson = encoded)
+        else -> copy(customScoresJson = encoded)
+    }
+}
 
 @Immutable
 @Serializable
@@ -240,14 +279,16 @@ enum class ExamType(
     val shortLabel: String
 ) {
     MID_SEM("Mid-Sem Exams", "Mid-Sem"),
-    END_SEM("End-Sem Exams", "End-Sem");
+    END_SEM("End-Sem Exams", "End-Sem"),
+    OTHER("Others", "Others");
 
     companion object {
         fun fromStorage(raw: String?): ExamType {
             val cleaned = raw?.trim().orEmpty()
             return entries.firstOrNull {
                 it.name.equals(cleaned, ignoreCase = true) ||
-                    it.shortLabel.equals(cleaned, ignoreCase = true)
+                    it.shortLabel.equals(cleaned, ignoreCase = true) ||
+                    it.displayLabel.equals(cleaned, ignoreCase = true)
             } ?: MID_SEM
         }
     }

@@ -1028,6 +1028,8 @@ fun UniDeckApp(
                                                     isReadOnly = isActiveSemesterLocked,
                                                     onUpdateCourse = viewModel::saveCourse,
                                                     onSetCourseGradingConfig = viewModel::setCourseGradingConfig,
+                                                    onSetTheoryComponents = viewModel::setTheoryComponents,
+                                                    onSetLabComponents = viewModel::setLabComponents,
                                                     onOpenAddCourse = { showAddCourseDialog = true },
                                                     onOpenGrades = {
                                                         navController.navigate(GradesRoute) {
@@ -1250,6 +1252,7 @@ fun UniDeckApp(
                         preferences = preferences,
                         semesters = semesters,
                         allExamDates = allExamDates,
+                        allCourses = allCourses,
                         onBack = safeNavigateBack,
                         onSetMinAttendance = viewModel::setMinAttendanceThreshold,
                         onSetGradeCutoffs = viewModel::setGradeCutoffs,
@@ -1262,7 +1265,9 @@ fun UniDeckApp(
                         onDeleteExamDate = viewModel::deleteExamDate,
                         onSaveUserProfile = { name, month, day ->
                             viewModel.saveUserProfile(name, month, day, showConfirmation = true)
-                        }
+                        },
+                        onSetTheoryComponents = viewModel::setTheoryComponents,
+                        onSetLabComponents = viewModel::setLabComponents
                     )
                 }
             }

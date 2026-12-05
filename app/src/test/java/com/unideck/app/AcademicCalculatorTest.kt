@@ -12,6 +12,7 @@ import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.data.local.isDateWithinSemester
+import com.unideck.app.data.local.withUpdatedComponentScore
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
@@ -1677,6 +1678,90 @@ class AcademicCalculatorTest {
         assertEquals("RM", SubjectNameFormatter.toShortName("Research Methodology"))
         assertEquals("DBMS Lab", SubjectNameFormatter.toShortName("DBMS Lab"))
         assertEquals("DBMS", SubjectNameFormatter.toShortName("DBMS"))
+    }
+
+    @Test
+    fun customMarkingSchemesNormalizePercentageAndSgpaCorrectly() {
+        val cutoffs = GradeCutoffs()
+        val theory3070 = listOf(
+            com.unideck.app.data.prefs.AssessmentComponent(
+                id = "mst_1",
+                label = "MST 1",
+                maxMarks = 30.0,
+                category = com.unideck.app.data.prefs.AssessmentCategory.MID_INT
+            ),
+            com.unideck.app.data.prefs.AssessmentComponent(
+                id = "end_sem",
+                label = "End-Sem",
+                maxMarks = 70.0,
+                category = com.unideck.app.data.prefs.AssessmentCategory.END_SEM
+            )
+        )
+        val lab50 = listOf(
+            com.unideck.app.data.prefs.AssessmentComponent(
+                id = "viva",
+                label = "Viva",
+                maxMarks = 20.0,
+                category = com.unideck.app.data.prefs.AssessmentCategory.MID_INT
+            ),
+            com.unideck.app.data.prefs.AssessmentComponent(
+                id = "lab_end_sem",
+                label = "Lab End-Sem",
+                maxMarks = 30.0,
+                category = com.unideck.app.data.prefs.AssessmentCategory.END_SEM
+            )
+        )
+
+        var theoryCourse = CourseEntity(
+            id = 10L,
+            semesterId = 1L,
+            code = "CS301",
+            name = "Operating Systems",
+            credits = 4.0,
+            isLab = false
+        )
+        theoryCourse = theoryCourse.withUpdatedComponentScore("mst_1", 24f)
+        theoryCourse = theoryCourse.withUpdatedComponentScore("end_sem", 56f)
+
+        val theorySummary = AcademicCalculator.summarizeCourseScore(
+            course = theoryCourse,
+            cutoffs = cutoffs,
+            theoryComponents = theory3070,
+            labComponents = lab50
+        )
+        assertEquals(80f, theorySummary.totalPercentage, 0.01f)
+        assertEquals(GradeLetter.A, theorySummary.resolvedGrade)
+        assertEquals(30f, theorySummary.internalMax, 0.01f)
+        assertEquals(70f, theorySummary.endSemMax, 0.01f)
+
+        var labCourse = CourseEntity(
+            id = 11L,
+            semesterId = 1L,
+            code = "CS302L",
+            name = "OS Lab",
+            credits = 2.0,
+            isLab = true
+        )
+        labCourse = labCourse.withUpdatedComponentScore("viva", 18f)
+        labCourse = labCourse.withUpdatedComponentScore("lab_end_sem", 27f)
+
+        val labSummary = AcademicCalculator.summarizeCourseScore(
+            course = labCourse,
+            cutoffs = cutoffs,
+            theoryComponents = theory3070,
+            labComponents = lab50
+        )
+        assertEquals(90f, labSummary.totalPercentage, 0.01f)
+        assertEquals(GradeLetter.A_PLUS, labSummary.resolvedGrade)
+
+        val sgpa = AcademicCalculator.computeSgpa(
+            courses = listOf(theoryCourse, labCourse),
+            cutoffs = cutoffs,
+            theoryComponents = theory3070,
+            labComponents = lab50
+        )
+        // (9 * 4 + 10 * 2) / 6 = 56 / 6 = 9.3333...
+        assertEquals(56.0 / 6.0, sgpa, 0.001)
     }
 }
 

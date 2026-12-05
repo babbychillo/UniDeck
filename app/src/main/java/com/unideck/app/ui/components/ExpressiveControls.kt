@@ -47,8 +47,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +75,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -893,4 +897,87 @@ fun ExpressiveBentoMetricTile(
         }
     }
 }
+
+/**
+ * Expressive spring tap/press animation for Settings & sub-screen leading icons.
+ * Reacts immediately on press via [interactionSource] and bounces cleanly on release
+ * (or when [tapTrigger] changes) using the same spring physics as the top-bar icons.
+ */
+@Composable
+fun Modifier.expressiveIconTap(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    tapTrigger: Any? = null,
+    tiltDegrees: Float = -12f,
+    bounceScale: Float = 1.18f
+): Modifier {
+    if (!enabled) return this
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var hopActive by remember { mutableStateOf(false) }
+    var wasPressed by remember { mutableStateOf(false) }
+    var hasInitializedTrigger by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isPressed) {
+        if (isPressed) {
+            wasPressed = true
+            hopActive = false
+        } else if (wasPressed) {
+            wasPressed = false
+            hopActive = true
+            delay(120L)
+            hopActive = false
+        }
+    }
+
+    LaunchedEffect(tapTrigger) {
+        if (!hasInitializedTrigger) {
+            hasInitializedTrigger = true
+            return@LaunchedEffect
+        }
+        if (tapTrigger != null) {
+            hopActive = true
+            delay(120L)
+            hopActive = false
+        }
+    }
+
+    val springSpec = remember {
+        spring<Float>(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        )
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = when {
+            isPressed -> 0.86f
+            hopActive -> bounceScale
+            else -> 1f
+        },
+        animationSpec = springSpec,
+        label = "expressiveIconScale"
+    )
+    val rotation by animateFloatAsState(
+        targetValue = when {
+            isPressed -> -tiltDegrees * 0.5f
+            hopActive -> tiltDegrees
+            else -> 0f
+        },
+        animationSpec = springSpec,
+        label = "expressiveIconRotation"
+    )
+    val liftFraction by animateFloatAsState(
+        targetValue = if (hopActive) 1f else 0f,
+        animationSpec = springSpec,
+        label = "expressiveIconLift"
+    )
+
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        rotationZ = rotation
+        translationY = liftFraction * (-3.dp.toPx())
+    }
+}
+
 

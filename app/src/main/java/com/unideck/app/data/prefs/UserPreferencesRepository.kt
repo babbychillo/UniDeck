@@ -34,6 +34,38 @@ enum class ThemeMode {
     DARK, LIGHT, SYSTEM
 }
 
+@Serializable
+enum class AssessmentCategory(val label: String) {
+    MID_INT("Mid-Sem / Internal"),
+    QUIZ("Quizzes"),
+    ASSIGNMENT_RECORD("Assignment / Record"),
+    END_SEM("End-Sem")
+}
+
+@Immutable
+@Serializable
+data class AssessmentComponent(
+    val id: String,
+    val label: String,
+    val maxMarks: Double,
+    val category: AssessmentCategory
+)
+
+object MarkingSchemeDefaults {
+    val DEFAULT_THEORY_COMPONENTS: List<AssessmentComponent> = listOf(
+        AssessmentComponent(id = "mid_sem", label = "Mid-Sem", maxMarks = 25.0, category = AssessmentCategory.MID_INT),
+        AssessmentComponent(id = "quiz_1", label = "Quiz 1", maxMarks = 10.0, category = AssessmentCategory.QUIZ),
+        AssessmentComponent(id = "quiz_2", label = "Quiz 2", maxMarks = 10.0, category = AssessmentCategory.QUIZ),
+        AssessmentComponent(id = "assignment", label = "Assignment", maxMarks = 5.0, category = AssessmentCategory.ASSIGNMENT_RECORD),
+        AssessmentComponent(id = "end_sem", label = "End-Sem", maxMarks = 50.0, category = AssessmentCategory.END_SEM)
+    )
+
+    val DEFAULT_LAB_COMPONENTS: List<AssessmentComponent> = listOf(
+        AssessmentComponent(id = "lab_internal", label = "Internal", maxMarks = 60.0, category = AssessmentCategory.MID_INT),
+        AssessmentComponent(id = "lab_end_sem", label = "End-Sem", maxMarks = 40.0, category = AssessmentCategory.END_SEM)
+    )
+}
+
 @Immutable
 @Serializable
 data class CourseGradingConfig(
@@ -128,7 +160,9 @@ data class UserPreferences(
     val lastCelebratedSemesterId: Long? = null,
     val companionEnabled: Boolean = true,
     val selectedCompanion: String = "rabbit",
-    val courseGradingConfigs: Map<Long, CourseGradingConfig> = emptyMap()
+    val courseGradingConfigs: Map<Long, CourseGradingConfig> = emptyMap(),
+    val theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
+    val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -172,6 +206,8 @@ class UserPreferencesRepository(private val context: Context) {
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
         val SELECTED_COMPANION = stringPreferencesKey("selected_companion")
         val COURSE_GRADING_CONFIGS_JSON = stringPreferencesKey("course_grading_configs_json")
+        val THEORY_COMPONENTS_JSON = stringPreferencesKey("theory_components_json")
+        val LAB_COMPONENTS_JSON = stringPreferencesKey("lab_components_json")
     }
 
     private val startupBootPrefs by lazy {
@@ -309,7 +345,17 @@ class UserPreferencesRepository(private val context: Context) {
             courseGradingConfigs = prefs[Keys.COURSE_GRADING_CONFIGS_JSON]?.let { raw ->
                 runCatching { hubJson.decodeFromString<Map<Long, CourseGradingConfig>>(raw) }
                     .getOrDefault(emptyMap())
-            } ?: emptyMap()
+            } ?: emptyMap(),
+            theoryComponents = prefs[Keys.THEORY_COMPONENTS_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<List<AssessmentComponent>>(raw) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+            } ?: MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
+            labComponents = prefs[Keys.LAB_COMPONENTS_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<List<AssessmentComponent>>(raw) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+            } ?: MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -546,6 +592,32 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setTheoryComponents(components: List<AssessmentComponent>) {
+        val sanitized = components
+            .filter { it.label.isNotBlank() && it.maxMarks > 0.0 }
+            .ifEmpty { MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS }
+        context.dataStore.edit {
+            it[Keys.THEORY_COMPONENTS_JSON] = hubJson.encodeToString(sanitized)
+        }
+    }
+
+    suspend fun setLabComponents(components: List<AssessmentComponent>) {
+        val sanitized = components
+            .filter { it.label.isNotBlank() && it.maxMarks > 0.0 }
+            .ifEmpty { MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS }
+        context.dataStore.edit {
+            it[Keys.LAB_COMPONENTS_JSON] = hubJson.encodeToString(sanitized)
+        }
+    }
+
+    suspend fun resetTheoryComponents() {
+        context.dataStore.edit { it.remove(Keys.THEORY_COMPONENTS_JSON) }
+    }
+
+    suspend fun resetLabComponents() {
+        context.dataStore.edit { it.remove(Keys.LAB_COMPONENTS_JSON) }
+    }
+
     suspend fun applyBackupPreferences(prefs: UserPreferences) {
         val resolvedPalette = resolveUniDeckPalette(prefs.accentKey)
         val resolvedFontFamily = prefs.fontFamily.ifBlank {
@@ -588,6 +660,12 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.ACADEMIC_NOTES_JSON] = hubJson.encodeToString(prefs.academicNotes)
             it[Keys.ACADEMIC_TASKS_JSON] = hubJson.encodeToString(prefs.academicTasks)
             it[Keys.ACADEMIC_MILESTONES_JSON] = hubJson.encodeToString(prefs.academicMilestones)
+            if (prefs.theoryComponents.isNotEmpty()) {
+                it[Keys.THEORY_COMPONENTS_JSON] = hubJson.encodeToString(prefs.theoryComponents)
+            }
+            if (prefs.labComponents.isNotEmpty()) {
+                it[Keys.LAB_COMPONENTS_JSON] = hubJson.encodeToString(prefs.labComponents)
+            }
             it[Keys.USER_NAME] = prefs.userName.trim().take(40)
             if (prefs.birthMonth != null && prefs.birthDay != null) {
                 it[Keys.BIRTH_MONTH] = prefs.birthMonth.coerceIn(1, 12)

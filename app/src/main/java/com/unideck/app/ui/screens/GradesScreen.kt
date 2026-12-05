@@ -101,14 +101,25 @@ fun GradesScreen(
     val haptics = rememberUniDeckHaptics()
     val activeSemId = activeSemester?.id ?: -1L
 
-    val trajectory = remember(semesters, allCourses, preferences.gradeCutoffs, activeSemId, whatIfGrades, preferences.courseGradingConfigs) {
+    val trajectory = remember(
+        semesters,
+        allCourses,
+        preferences.gradeCutoffs,
+        activeSemId,
+        whatIfGrades,
+        preferences.courseGradingConfigs,
+        preferences.theoryComponents,
+        preferences.labComponents
+    ) {
         AcademicCalculator.computeSemesterTrajectory(
             semesters = semesters,
             allCourses = allCourses,
             cutoffs = preferences.gradeCutoffs,
             activeSemesterId = activeSemId,
             whatIfOverrides = whatIfGrades,
-            courseConfigs = preferences.courseGradingConfigs
+            courseConfigs = preferences.courseGradingConfigs,
+            theoryComponents = preferences.theoryComponents,
+            labComponents = preferences.labComponents
         )
     }
 
@@ -127,21 +138,60 @@ fun GradesScreen(
         }
     }
 
-    val currentSgpa = remember(activeCourses, preferences.gradeCutoffs, whatIfGrades, preferences.courseGradingConfigs) {
-        AcademicCalculator.computeSgpa(activeCourses, preferences.gradeCutoffs, whatIfGrades, preferences.courseGradingConfigs)
+    val currentSgpa = remember(
+        activeCourses,
+        preferences.gradeCutoffs,
+        whatIfGrades,
+        preferences.courseGradingConfigs,
+        preferences.theoryComponents,
+        preferences.labComponents
+    ) {
+        AcademicCalculator.computeSgpa(
+            courses = activeCourses,
+            cutoffs = preferences.gradeCutoffs,
+            whatIfOverrides = whatIfGrades,
+            courseConfigs = preferences.courseGradingConfigs,
+            theoryComponents = preferences.theoryComponents,
+            labComponents = preferences.labComponents
+        )
     }
-    val baseSgpa = remember(activeCourses, preferences.gradeCutoffs, preferences.courseGradingConfigs) {
-        AcademicCalculator.computeSgpa(activeCourses, preferences.gradeCutoffs, courseConfigs = preferences.courseGradingConfigs)
+    val baseSgpa = remember(
+        activeCourses,
+        preferences.gradeCutoffs,
+        preferences.courseGradingConfigs,
+        preferences.theoryComponents,
+        preferences.labComponents
+    ) {
+        AcademicCalculator.computeSgpa(
+            courses = activeCourses,
+            cutoffs = preferences.gradeCutoffs,
+            courseConfigs = preferences.courseGradingConfigs,
+            theoryComponents = preferences.theoryComponents,
+            labComponents = preferences.labComponents
+        )
     }
     val cumulativeCgpa = remember(trajectory) {
         trajectory.lastOrNull()?.cumulativeCgpa ?: 0.0
     }
     val equivalentPct = cumulativeCgpa * 10.0
 
-    val gradeCounts = remember(activeCourses, preferences.gradeCutoffs, whatIfGrades) {
+    val gradeCounts = remember(
+        activeCourses,
+        preferences.gradeCutoffs,
+        whatIfGrades,
+        preferences.courseGradingConfigs,
+        preferences.theoryComponents,
+        preferences.labComponents
+    ) {
         activeCourses.groupingBy { course ->
             whatIfGrades[course.id]
-                ?: AcademicCalculator.summarizeCourseScore(course, preferences.gradeCutoffs).resolvedGrade
+                ?: AcademicCalculator.summarizeCourseScore(
+                    course = course,
+                    cutoffs = preferences.gradeCutoffs,
+                    gradingConfig = preferences.courseGradingConfigs[course.id],
+                    theoryComponents = preferences.theoryComponents,
+                    labComponents = preferences.labComponents
+                ).resolvedGrade
         }.eachCount()
     }
 

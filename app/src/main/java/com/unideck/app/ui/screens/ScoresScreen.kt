@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,6 +41,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -65,6 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.scoreForComponent
+import com.unideck.app.data.local.withUpdatedComponentScore
+import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.CourseGradingConfig
 import com.unideck.app.data.prefs.UserPreferences
@@ -76,9 +81,12 @@ import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.LegendDot
+import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.ScallopedGradeBadge
 import com.unideck.app.ui.components.SubjectComparisonBarChart
+import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.components.swatchColor
 import androidx.compose.animation.core.spring
 import com.unideck.app.ui.ScoresUiProjection
 import com.unideck.app.ui.theme.LocalUniDeckColors
@@ -100,14 +108,23 @@ fun ScoresScreen(
     onOpenAddCourse: () -> Unit,
     onOpenGrades: () -> Unit = {},
     onSetCourseGradingConfig: (Long, CourseGradingConfig?) -> Unit = { _, _ -> },
+    onSetTheoryComponents: (List<AssessmentComponent>) -> Unit = {},
+    onSetLabComponents: (List<AssessmentComponent>) -> Unit = {},
     activeSemesterName: String? = null,
     isReadOnly: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var activeFilter by remember { mutableStateOf(ScoreFilter.ALL) }
     var showInsightsSheet by remember { mutableStateOf(false) }
+    var showMarkingSchemeSheet by remember { mutableStateOf(false) }
     val expandedIds = remember { mutableStateMapOf<Long, Boolean>() }
     val haptics = rememberUniDeckHaptics()
+    val theoryBadge = remember(preferences.theoryComponents) {
+        formatSchemeBadgeLabel("Theory", preferences.theoryComponents)
+    }
+    val labBadge = remember(preferences.labComponents) {
+        formatSchemeBadgeLabel("Lab", preferences.labComponents)
+    }
 
     val allSummaries = projection.allSummaries
     val filteredSummaries = when (activeFilter) {
@@ -129,6 +146,17 @@ fun ScoresScreen(
         }
     }
 
+    if (showMarkingSchemeSheet) {
+        MarkingSchemeBottomSheet(
+            initialTheoryComponents = preferences.theoryComponents,
+            initialLabComponents = preferences.labComponents,
+            initialTabIsLab = activeFilter == ScoreFilter.LAB,
+            onDismiss = { showMarkingSchemeSheet = false },
+            onSaveTheory = onSetTheoryComponents,
+            onSaveLab = onSetLabComponents
+        )
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
@@ -137,13 +165,34 @@ fun ScoresScreen(
         // Header + Filter Chips
         item(key = "scores_filter_bar", contentType = "scores_filter_bar") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Exam Scores",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Exam Scores",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (!isReadOnly) {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                showMarkingSchemeSheet = true
+                            },
+                            modifier = Modifier.testTag("scores_customize_scheme_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = "Customize Marking Scheme",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
 
-                val filterLabels = remember { listOf("All", "Theory 50/50", "Lab 60/40") }
+                val filterLabels = remember(theoryBadge, labBadge) { listOf("All", theoryBadge, labBadge) }
                 ExpressiveSegmentedPillGroup(
                     items = filterLabels,
                     selectedIndex = ScoreFilter.entries.indexOf(activeFilter).coerceAtLeast(0),
@@ -435,7 +484,7 @@ fun ScoresScreen(
                                             color = MaterialTheme.colorScheme.secondaryContainer
                                         ) {
                                             Text(
-                                                text = if (course.isLab) "Lab 60/40" else "Theory 50/50",
+                                                text = if (course.isLab) labBadge else theoryBadge,
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -481,8 +530,14 @@ fun ScoresScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             // Full-Width Material You Segmented Score Bar with Target Tick
+                            val courseComponents = if (course.isLab) {
+                                preferences.labComponents
+                            } else {
+                                preferences.theoryComponents
+                            }
                             SegmentedScoreProgressBar(
                                 course = course,
+                                components = courseComponents,
                                 totalPercentage = summary.totalPercentage,
                                 cutoffs = preferences.gradeCutoffs
                             )
@@ -520,90 +575,29 @@ fun ScoresScreen(
                                         .padding(top = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    if (course.isLab) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            ScoreInputBox(
-                                                label = "Internal /60",
-                                                value = course.midSem,
-                                                maxValue = 60f,
-                                                enabled = !isReadOnly,
-                                                onCommit = {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(midSem = it))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            ScoreInputBox(
-                                                label = "End-Sem /40",
-                                                value = course.endSem,
-                                                maxValue = 40f,
-                                                enabled = !isReadOnly,
-                                                onCommit = {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(endSem = it))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    } else {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            ScoreInputBox(
-                                                label = "Mid-Sem /25",
-                                                value = course.midSem,
-                                                maxValue = 25f,
-                                                enabled = !isReadOnly,
-                                                onCommit = {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(midSem = it))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            ScoreInputBox(
-                                                label = "Quiz 1 /10",
-                                                value = course.quiz1,
-                                                maxValue = 10f,
-                                                enabled = !isReadOnly,
-                                                onCommit = {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(quiz1 = it))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            ScoreInputBox(
-                                                label = "Quiz 2 /10",
-                                                value = course.quiz2,
-                                                maxValue = 10f,
-                                                enabled = !isReadOnly,
-                                                onCommit = {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(quiz2 = it))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            ScoreInputBox(
-                                                label = "Assignment /5",
-                                                value = course.assignment,
-                                                maxValue = 5f,
-                                                enabled = !isReadOnly,
-                                                onCommit = {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(assignment = it))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            ScoreInputBox(
-                                                label = "End-Sem /50",
-                                                value = course.endSem,
-                                                maxValue = 50f,
-                                                enabled = !isReadOnly,
-                                                onCommit = {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(endSem = it))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                    courseComponents.chunked(2).forEach { rowItems ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            rowItems.forEach { comp ->
+                                                val maxMarkFloat = comp.maxMarks.toFloat().coerceAtLeast(1f)
+                                                val maxLabel = AcademicCalculator.formatMark(maxMarkFloat)
+                                                ScoreInputBox(
+                                                    label = "${comp.label} /$maxLabel",
+                                                    value = course.scoreForComponent(comp.id),
+                                                    maxValue = maxMarkFloat,
+                                                    enabled = !isReadOnly,
+                                                    onCommit = { newVal ->
+                                                        haptics.tick()
+                                                        onUpdateCourse(course.withUpdatedComponentScore(comp.id, newVal))
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            if (rowItems.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
                                         }
                                     }
 
@@ -715,27 +709,21 @@ fun ScoresScreen(
 @Composable
 private fun SegmentedScoreProgressBar(
     course: CourseEntity,
+    components: List<AssessmentComponent>,
     totalPercentage: Float,
     cutoffs: GradeCutoffs
 ) {
     val cs = MaterialTheme.colorScheme
     val trackColor = cs.surfaceContainerHighest
-    val segments: List<Pair<Float, Color>> = if (course.isLab) {
-        listOf(
-            course.midSem.coerceIn(0f, 60f) to cs.primary,
-            course.endSem.coerceIn(0f, 40f) to cs.inversePrimary
-        )
-    } else {
-        val quizzesCombined = (course.quiz1.coerceIn(0f, 10f) + course.quiz2.coerceIn(0f, 10f))
-        listOf(
-            course.midSem.coerceIn(0f, 25f) to cs.primary,
-            quizzesCombined to cs.secondary,
-            course.assignment.coerceIn(0f, 5f) to cs.tertiary,
-            course.endSem.coerceIn(0f, 50f) to cs.inversePrimary
-        )
+    val active = components.filter { it.maxMarks > 0.0 }
+    val segments: List<Pair<Float, Color>> = active.map { comp ->
+        val max = comp.maxMarks.toFloat().coerceAtLeast(0f)
+        val earned = course.scoreForComponent(comp.id).coerceIn(0f, max)
+        earned to comp.category.swatchColor()
     }
-    val totalEarned = segments.sumOf { it.first.toDouble() }.toFloat().coerceIn(0f, 100f)
-    val remaining = (100f - totalEarned).coerceAtLeast(0f)
+    val totalSchemeMax = active.sumOf { it.maxMarks.coerceAtLeast(0.0) }.toFloat().coerceAtLeast(1f)
+    val totalEarned = segments.sumOf { it.first.toDouble() }.toFloat().coerceIn(0f, totalSchemeMax)
+    val remaining = (totalSchemeMax - totalEarned).coerceAtLeast(0f)
 
     // Next reachable grade cutoff tick (or A+ cutoff if already high)
     val nextCutoffFraction = remember(totalPercentage, cutoffs) {

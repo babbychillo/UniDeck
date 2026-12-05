@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -100,9 +101,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
+import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.notifications.BirthdayNotificationScheduler
@@ -112,7 +115,9 @@ import com.unideck.app.ui.components.ExamDateBottomSheet
 import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveTimeBlockTile
+import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.SemesterEditorDialog
+import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.Instant
@@ -134,6 +139,7 @@ fun AcademicSettingsScreen(
     preferences: UserPreferences,
     semesters: List<SemesterEntity>,
     allExamDates: List<ExamDateEntity> = emptyList(),
+    allCourses: List<CourseEntity> = emptyList(),
     onBack: () -> Unit,
     onSetMinAttendance: (Int) -> Unit,
     onSetGradeCutoffs: (GradeCutoffs) -> Unit,
@@ -144,10 +150,13 @@ fun AcademicSettingsScreen(
     onDeleteSemester: (SemesterEntity) -> Unit,
     onSaveExamDate: (ExamDateEntity) -> Unit = {},
     onDeleteExamDate: (ExamDateEntity) -> Unit = {},
-    onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> }
+    onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
+    onSetTheoryComponents: (List<AssessmentComponent>) -> Unit = {},
+    onSetLabComponents: (List<AssessmentComponent>) -> Unit = {}
 ) {
     var showAttendanceDialog by remember { mutableStateOf(false) }
     var showCutoffsDialog by remember { mutableStateOf(false) }
+    var showMarkingSchemeSheet by remember { mutableStateOf(false) }
     var showSemestersDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
@@ -201,11 +210,22 @@ fun AcademicSettingsScreen(
         )
     }
 
+    if (showMarkingSchemeSheet) {
+        MarkingSchemeBottomSheet(
+            initialTheoryComponents = preferences.theoryComponents,
+            initialLabComponents = preferences.labComponents,
+            onDismiss = { showMarkingSchemeSheet = false },
+            onSaveTheory = onSetTheoryComponents,
+            onSaveLab = onSetLabComponents
+        )
+    }
+
     if (showSemestersDialog) {
         ManageSemestersDialog(
             semesters = semesters,
             completedSemesterIds = preferences.completedSemesterIds,
             allExamDates = allExamDates,
+            allCourses = allCourses,
             onDismiss = { showSemestersDialog = false },
             onAdd = onAddSemester,
             onUpdate = onUpdateSemester,
@@ -293,6 +313,18 @@ fun AcademicSettingsScreen(
                     subtitle = "A+:${c.aPlusMin}+ • A:${c.aMin}+ • B:${c.bMin}+ • C:${c.cMin}+ • D:${c.dMin}+ • E:${c.eMin}+",
                     onClick = { showCutoffsDialog = true },
                     modifier = Modifier.testTag("open_grade_cutoffs_dialog")
+                )
+            }
+
+            item(key = "row_marking_scheme") {
+                val theorySummary = formatSchemeBadgeLabel("Theory", preferences.theoryComponents)
+                val labSummary = formatSchemeBadgeLabel("Lab", preferences.labComponents)
+                FlatSettingsRow(
+                    icon = Icons.Filled.Tune,
+                    title = "Customize Marking Scheme",
+                    subtitle = "$theorySummary • $labSummary",
+                    onClick = { showMarkingSchemeSheet = true },
+                    modifier = Modifier.testTag("open_marking_scheme_sheet")
                 )
             }
 
@@ -1089,6 +1121,7 @@ internal fun ManageSemestersDialog(
     semesters: List<SemesterEntity>,
     completedSemesterIds: Set<Long>,
     @Suppress("UNUSED_PARAMETER") allExamDates: List<ExamDateEntity> = emptyList(),
+    allCourses: List<CourseEntity> = emptyList(),
     onDismiss: () -> Unit,
     onAdd: (String, Long?, Long?) -> Unit,
     onUpdate: (SemesterEntity) -> Unit,
@@ -1143,6 +1176,7 @@ internal fun ManageSemestersDialog(
             semesterId = targetExamSemId,
             initialDateEpochDay = defaultEpoch,
             existingExam = null,
+            courses = allCourses.filter { it.semesterId == targetExamSemId },
             onDismiss = { examSheetSemesterId = null },
             onSave = { exam -> onSaveExamDate(exam) },
             onDelete = null

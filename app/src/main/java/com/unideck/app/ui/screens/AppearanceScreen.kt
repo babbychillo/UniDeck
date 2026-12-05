@@ -11,9 +11,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +112,7 @@ import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.MorphingOrganicBadgeShape
 import com.unideck.app.ui.components.expressiveConnectedCardShape
+import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -145,11 +148,16 @@ internal fun FlatSettingsRow(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val haptics = rememberUniDeckHaptics()
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
-            .clickable(enabled = enabled) {
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current
+            ) {
                 haptics.tick()
                 onClick()
             }
@@ -160,7 +168,9 @@ internal fun FlatSettingsRow(
             imageVector = icon,
             contentDescription = null,
             tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier
+                .size(24.dp)
+                .expressiveIconTap(interactionSource = interactionSource, enabled = enabled)
         )
         Spacer(modifier = Modifier.width(20.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -198,11 +208,15 @@ internal fun FlatSettingsSwitchRow(
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberUniDeckHaptics()
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
-            .clickable {
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current
+            ) {
                 haptics.tick()
                 onCheckedChange(!checked)
             }
@@ -213,7 +227,12 @@ internal fun FlatSettingsSwitchRow(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier
+                .size(24.dp)
+                .expressiveIconTap(
+                    interactionSource = interactionSource,
+                    tapTrigger = checked
+                )
         )
         Spacer(modifier = Modifier.width(20.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -605,7 +624,12 @@ fun AppearanceScreen(
                                     imageVector = Icons.Filled.Tune,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .expressiveIconTap(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            tapTrigger = preferences.paletteStyle
+                                        )
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
@@ -810,7 +834,12 @@ fun AppearanceScreen(
                                     imageVector = Icons.Filled.ViewAgenda,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .expressiveIconTap(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            tapTrigger = preferences.defaultAttendanceTab
+                                        )
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
