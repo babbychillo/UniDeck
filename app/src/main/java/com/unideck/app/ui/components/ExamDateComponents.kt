@@ -445,6 +445,9 @@ fun ExamDateBottomSheet(
     }
     var pickingStartDate by remember { mutableStateOf(false) }
     var pickingEndDate by remember { mutableStateOf(false) }
+    val semesterCourses = remember(courses, semesterId) {
+        courses.filter { it.semesterId == semesterId }
+    }
 
     if (pickingStartDate) {
         UniDeckDatePickerDialog(
@@ -633,7 +636,7 @@ fun ExamDateBottomSheet(
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (courses.isEmpty()) {
+                        if (semesterCourses.isEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -652,7 +655,7 @@ fun ExamDateBottomSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                courses.forEach { course ->
+                                semesterCourses.forEach { course ->
                                     val chipLabel = if (course.code.isNotBlank()) {
                                         "${course.code} • ${course.name}"
                                     } else {

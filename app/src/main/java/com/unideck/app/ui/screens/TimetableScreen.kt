@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,7 +58,11 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -810,16 +815,20 @@ private fun ScheduleEditorDialog(
     onSave: (ClassScheduleEntity, String) -> Unit,
     onDelete: (() -> Unit)?
 ) {
-    val initialCourseId = initial?.courseId ?: courses.firstOrNull()?.id ?: 0L
-    var selectedCourseId by remember(initial, courses) {
+    val activeSemesterCourses = remember(courses, semesterId) {
+        courses.filter { it.semesterId == semesterId }
+    }
+    val initialCourseId = initial?.courseId ?: activeSemesterCourses.firstOrNull()?.id ?: 0L
+    var selectedCourseId by remember(initial, activeSemesterCourses) {
         mutableStateOf(initialCourseId)
     }
+    var courseMenuExpanded by remember { mutableStateOf(false) }
     var professor by remember(initial, courses) {
         mutableStateOf(courses.firstOrNull { it.id == initialCourseId }?.professorName ?: "")
     }
     var dayOfWeek by remember(initial, defaultDay) { mutableIntStateOf(initial?.dayOfWeek ?: defaultDay) }
     var startMinutes by remember(initial) { mutableIntStateOf(initial?.startTime ?: 540) } // 9:00 AM
-    var endMinutes by remember(initial) { mutableIntStateOf(initial?.endTime ?: 600) } // 10:00 AM
+    var endMinutes by remember(initial) { mutableIntStateOf(initial?.endTime ?: 590) } // 9:50 AM (50m default)
     var room by remember(initial) { mutableStateOf(initial?.roomNumber ?: "") }
     var componentType by remember(initial) { mutableStateOf(initial?.componentType ?: ComponentType.LECTURE) }
     var weight by remember(initial) { mutableIntStateOf(initial?.weight ?: 1) }
@@ -838,7 +847,7 @@ private fun ScheduleEditorDialog(
             onConfirm = { picked ->
                 startMinutes = picked
                 if (endMinutes < picked) {
-                    endMinutes = (picked + 60).coerceAtMost(1439)
+                    endMinutes = (picked + 50).coerceAtMost(1439)
                 }
                 pickingStartTime = false
             }
@@ -875,21 +884,110 @@ private fun ScheduleEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val hasCourses = activeSemesterCourses.isNotEmpty()
+                val selectedCourse = activeSemesterCourses.firstOrNull { it.id == selectedCourseId }
+                    ?: courses.firstOrNull { it.id == selectedCourseId }
+                val courseDisplayText = if (!hasCourses) {
+                    "No courses in this semester"
+                } else {
+                    selectedCourse?.name.orEmpty()
+                }
+
                 Text("Course", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(
-                        items = courses,
-                        key = { it.id },
-                        contentType = { "course_chip" }
-                    ) { course ->
-                        FilterChip(
-                            selected = selectedCourseId == course.id,
-                            onClick = {
-                                selectedCourseId = course.id
-                                professor = course.professorName
-                            },
-                            label = { Text(course.code, maxLines = 1, softWrap = false) }
-                        )
+                ExposedDropdownMenuBox(
+                    expanded = courseMenuExpanded && hasCourses,
+                    onExpandedChange = { shouldExpand ->
+                        if (hasCourses) {
+                            courseMenuExpanded = shouldExpand
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = courseDisplayText,
+                        onValueChange = {},
+                        readOnly = true,
+                        enabled = hasCourses,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        supportingText = if (hasCourses && selectedCourse != null && selectedCourse.code.isNotBlank()) {
+                            {
+                                Text(
+                                    text = selectedCourse.code,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(
+                                expanded = courseMenuExpanded && hasCourses
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = hasCourses)
+                            .testTag("schedule_course_dropdown")
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = courseMenuExpanded && hasCourses,
+                        onDismissRequest = { courseMenuExpanded = false },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.heightIn(max = 260.dp)
+                    ) {
+                        activeSemesterCourses.forEach { course ->
+                            val isSelected = course.id == selectedCourseId
+                            DropdownMenuItem(
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = course.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (course.code.isNotBlank()) {
+                                            Text(
+                                                text = course.code,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    selectedCourseId = course.id
+                                    professor = course.professorName
+                                    courseMenuExpanded = false
+                                },
+                                contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                                modifier = Modifier
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .testTag("schedule_course_option_${course.id}")
+                            )
+                        }
                     }
                 }
 
@@ -951,13 +1049,11 @@ private fun ScheduleEditorDialog(
                     )
                 }
 
-                // Dynamic 0–60 Min Material 3 Expressive Duration Slider synced with Start & End
+                // Discrete Duration Slider synced with Start & End
                 ExpressiveDurationSliderSection(
                     durationMinutes = currentDuration,
                     onDurationChange = { newMinutes ->
-                        val prevBucket = currentDuration / 5
-                        val newBucket = newMinutes / 5
-                        if (newBucket != prevBucket) {
+                        if (newMinutes != currentDuration) {
                             haptics.tick()
                         }
                         endMinutes = (startMinutes + newMinutes).coerceAtMost(1439)
@@ -1096,8 +1192,13 @@ private fun ExpressiveDurationSliderSection(
     onQuickSelect: (Int) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val sliderValue = durationMinutes.coerceIn(0, 60).toFloat()
-    val presets = listOf(0, 15, 30, 45, 60)
+    val durationStops = listOf(30, 45, 50, 60, 90, 120, 180)
+    val nearestIndex = remember(durationMinutes) {
+        durationStops.indices.minByOrNull { idx ->
+            kotlin.math.abs(durationStops[idx] - durationMinutes)
+        } ?: 2
+    }
+    val sliderValue = nearestIndex.toFloat()
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1141,9 +1242,11 @@ private fun ExpressiveDurationSliderSection(
             Slider(
                 value = sliderValue,
                 onValueChange = { raw ->
-                    onDurationChange(raw.roundToInt().coerceIn(0, 60))
+                    val idx = raw.roundToInt().coerceIn(0, durationStops.lastIndex)
+                    onDurationChange(durationStops[idx])
                 },
-                valueRange = 0f..60f,
+                valueRange = 0f..durationStops.lastIndex.toFloat(),
+                steps = durationStops.size - 2,
                 colors = SliderDefaults.colors(
                     thumbColor = cs.primary,
                     activeTrackColor = cs.primary,
@@ -1199,7 +1302,9 @@ private fun ExpressiveDurationSliderSection(
                         }
 
                         val dotRadius = 2.dp.toPx()
-                        listOf(0.25f, 0.5f, 0.75f, 1f).forEach { stop ->
+                        val lastIdx = durationStops.lastIndex.toFloat()
+                        for (i in durationStops.indices) {
+                            val stop = i / lastIdx
                             val x = (size.width * stop).coerceIn(dotRadius + 4f, size.width - dotRadius - 4f)
                             if (kotlin.math.abs(x - thumbX) > thumbGap + dotRadius) {
                                 drawCircle(
@@ -1220,10 +1325,15 @@ private fun ExpressiveDurationSliderSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                presets.forEach { preset ->
-                    val isSelected = durationMinutes == preset
+                durationStops.forEach { stop ->
+                    val isSelected = durationMinutes == stop
+                    val label = if (stop >= 120 && stop % 60 == 0) {
+                        "${stop / 60}h"
+                    } else {
+                        "${stop}m"
+                    }
                     Text(
-                        text = "${preset}m",
+                        text = label,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                             fontFeatureSettings = TABULAR_NUMS
@@ -1231,9 +1341,9 @@ private fun ExpressiveDurationSliderSection(
                         color = if (isSelected) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable { onQuickSelect(preset) }
+                            .clickable { onQuickSelect(stop) }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
-                            .testTag("schedule_duration_preset_$preset")
+                            .testTag("schedule_duration_preset_$stop")
                     )
                 }
             }

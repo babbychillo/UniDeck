@@ -440,7 +440,7 @@ fun AttendanceScreen(
             semesterId = activeSemester.id,
             initialDateEpochDay = selectedEpochDay,
             existingExam = editingExamDate,
-            courses = courses,
+            courses = courses.filter { it.semesterId == activeSemester.id },
             onDismiss = {
                 showExamSheet = false
                 editingExamDate = null
