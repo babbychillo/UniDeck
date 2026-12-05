@@ -20,7 +20,6 @@ Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGP
 
 <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="https://img.shields.io/badge/Download_Latest_APK-6750A4?style=for-the-badge&logo=android&logoColor=white" height="40" alt="Download Latest APK" /></a>
 &nbsp;
-<a href="https://apps.obtainium.imranr.dev/"><img src="https://img.shields.io/badge/Auto--Update_via_Obtainium-2D2D2D?style=for-the-badge&logo=github&logoColor=white" height="40" alt="Get on Obtainium" /></a>
 
 <br /><br />
 
