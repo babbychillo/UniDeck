@@ -5,6 +5,8 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.unideck.app.data.prefs.AssessmentComponent
+import com.unideck.app.data.prefs.MarkingSchemeDefaults
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -99,7 +101,8 @@ data class CourseEntity(
     val customGradeOverride: String? = null,
     val initialAttended: Int = 0,
     val initialTotal: Int = 0,
-    val customScoresJson: String = ""
+    val customScoresJson: String = "",
+    val customSchemeJson: String = ""
 )
 
 private val courseScoreJson = Json { ignoreUnknownKeys = true }
@@ -135,6 +138,40 @@ fun CourseEntity.withUpdatedComponentScore(componentId: String, score: Float): C
         "assignment" -> copy(assignment = score, customScoresJson = encoded)
         "end_sem", "lab_end_sem" -> copy(endSem = score, customScoresJson = encoded)
         else -> copy(customScoresJson = encoded)
+    }
+}
+
+fun CourseEntity.parseCustomScheme(): List<AssessmentComponent>? {
+    if (customSchemeJson.isBlank()) return null
+    return runCatching {
+        courseScoreJson.decodeFromString<List<AssessmentComponent>>(customSchemeJson)
+            .filter { it.label.isNotBlank() && it.maxMarks > 0.0 }
+            .takeIf { it.isNotEmpty() }
+    }.getOrNull()
+}
+
+fun CourseEntity.resolvedComponents(
+    defaultTheory: List<AssessmentComponent>,
+    defaultLab: List<AssessmentComponent>
+): List<AssessmentComponent> {
+    parseCustomScheme()?.let { return it }
+    return (if (isLab) defaultLab else defaultTheory)
+        .filter { it.maxMarks > 0.0 }
+        .ifEmpty {
+            if (isLab) MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
+            else MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS
+        }
+}
+
+fun CourseEntity.withCustomScheme(components: List<AssessmentComponent>?): CourseEntity {
+    if (components == null) return copy(customSchemeJson = "")
+    val valid = components
+        .filter { it.label.isNotBlank() && it.maxMarks > 0.0 }
+        .map { it.copy(label = it.label.trim()) }
+    return if (valid.isEmpty()) {
+        copy(customSchemeJson = "")
+    } else {
+        copy(customSchemeJson = courseScoreJson.encodeToString(valid))
     }
 }
 

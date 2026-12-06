@@ -470,7 +470,9 @@ interface UniDeckDao {
                     endSem = if (matched.endSem > 0f) matched.endSem else inCourse.endSem,
                     customGradeOverride = matched.customGradeOverride ?: inCourse.customGradeOverride,
                     initialAttended = if (matched.initialTotal > 0) matched.initialAttended else inCourse.initialAttended,
-                    initialTotal = if (matched.initialTotal > 0) matched.initialTotal else inCourse.initialTotal
+                    initialTotal = if (matched.initialTotal > 0) matched.initialTotal else inCourse.initialTotal,
+                    customScoresJson = matched.customScoresJson.ifBlank { inCourse.customScoresJson },
+                    customSchemeJson = matched.customSchemeJson.ifBlank { inCourse.customSchemeJson }
                 )
                 if (merged != matched) {
                     updateCourse(merged)

@@ -11,6 +11,7 @@ import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.local.resolvedComponents
 import com.unideck.app.data.local.scoreForComponent
 import com.unideck.app.data.prefs.AssessmentCategory
 import com.unideck.app.data.prefs.AssessmentComponent
@@ -649,18 +650,15 @@ object AcademicCalculator {
         val internalEarned: Float
         val endSemEarned: Float
         val rawTotal: Float
-        val activeComponents: List<AssessmentComponent> = if (course.isLab) {
-            labComponents.filter { it.maxMarks > 0.0 }.ifEmpty { MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS }
-        } else {
-            theoryComponents.filter { it.maxMarks > 0.0 }.ifEmpty { MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS }
-        }
+        val activeComponents: List<AssessmentComponent> = course.resolvedComponents(theoryComponents, labComponents)
+        val legacyConfig = gradingConfig?.takeIf { course.customSchemeJson.isBlank() }
 
-        if (gradingConfig != null && !course.isLab) {
-            val midMax = gradingConfig.midSemMax.coerceAtLeast(0).toFloat()
-            val q1Max = gradingConfig.quiz1Max.coerceAtLeast(0).toFloat()
-            val q2Max = gradingConfig.quiz2Max.coerceAtLeast(0).toFloat()
-            val assignMax = gradingConfig.assignmentMax.coerceAtLeast(0).toFloat()
-            val endMax = gradingConfig.endSemMax.coerceAtLeast(0).toFloat()
+        if (legacyConfig != null && !course.isLab) {
+            val midMax = legacyConfig.midSemMax.coerceAtLeast(0).toFloat()
+            val q1Max = legacyConfig.quiz1Max.coerceAtLeast(0).toFloat()
+            val q2Max = legacyConfig.quiz2Max.coerceAtLeast(0).toFloat()
+            val assignMax = legacyConfig.assignmentMax.coerceAtLeast(0).toFloat()
+            val endMax = legacyConfig.endSemMax.coerceAtLeast(0).toFloat()
             internalMax = (midMax + q1Max + q2Max + assignMax).coerceAtLeast(0f)
             endSemMax = endMax
             internalEarned = course.midSem.coerceIn(0f, midMax) +
@@ -670,9 +668,9 @@ object AcademicCalculator {
             endSemEarned = course.endSem.coerceIn(0f, endSemMax)
             val totalCap = (internalMax + endSemMax).coerceAtLeast(1f)
             rawTotal = (((internalEarned + endSemEarned) / totalCap) * 100f).coerceIn(0f, 100f)
-        } else if (gradingConfig != null && course.isLab) {
-            internalMax = gradingConfig.midSemMax.coerceAtLeast(0).toFloat()
-            endSemMax = gradingConfig.endSemMax.coerceAtLeast(0).toFloat()
+        } else if (legacyConfig != null && course.isLab) {
+            internalMax = legacyConfig.midSemMax.coerceAtLeast(0).toFloat()
+            endSemMax = legacyConfig.endSemMax.coerceAtLeast(0).toFloat()
             internalEarned = course.midSem.coerceIn(0f, internalMax)
             endSemEarned = course.endSem.coerceIn(0f, endSemMax)
             val totalCap = (internalMax + endSemMax).coerceAtLeast(1f)
@@ -709,19 +707,19 @@ object AcademicCalculator {
             gradeForScore(total, cutoffs)
         }
 
-        // Once End-Sem is entered (or no End-Sem component exists and all marks are entered), course is finalized
-        val isFinalized = endSemEarned > 0f
+        // Once End-Sem is entered (only when scheme includes End-Sem), course is finalized
+        val isFinalized = endSemMax > 0f && endSemEarned > 0f
         val totalSchemeMax = (internalMax + endSemMax).coerceAtLeast(1f)
         val remainingMax = if (isFinalized) {
             0
-        } else if (gradingConfig != null) {
+        } else if (legacyConfig != null) {
             val rawRem = if (course.isLab) {
                 (if (course.midSem <= 0f) internalMax else 0f) + (if (course.endSem <= 0f) endSemMax else 0f)
             } else {
-                (if (course.midSem <= 0f) gradingConfig.midSemMax.coerceAtLeast(0).toFloat() else 0f) +
-                    (if (course.quiz1 <= 0f) gradingConfig.quiz1Max.coerceAtLeast(0).toFloat() else 0f) +
-                    (if (course.quiz2 <= 0f) gradingConfig.quiz2Max.coerceAtLeast(0).toFloat() else 0f) +
-                    (if (course.assignment <= 0f) gradingConfig.assignmentMax.coerceAtLeast(0).toFloat() else 0f) +
+                (if (course.midSem <= 0f) legacyConfig.midSemMax.coerceAtLeast(0).toFloat() else 0f) +
+                    (if (course.quiz1 <= 0f) legacyConfig.quiz1Max.coerceAtLeast(0).toFloat() else 0f) +
+                    (if (course.quiz2 <= 0f) legacyConfig.quiz2Max.coerceAtLeast(0).toFloat() else 0f) +
+                    (if (course.assignment <= 0f) legacyConfig.assignmentMax.coerceAtLeast(0).toFloat() else 0f) +
                     (if (course.endSem <= 0f) endSemMax else 0f)
             }
             kotlin.math.round((rawRem / totalSchemeMax) * 100f).toInt()
