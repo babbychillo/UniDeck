@@ -12,9 +12,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -24,7 +22,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -65,7 +62,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -75,7 +71,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.ExpandLess
@@ -88,7 +83,6 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material3.AlertDialog
@@ -159,20 +153,17 @@ import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidaySpan
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
-import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.prefs.AcademicMilestoneItem
 import com.unideck.app.data.prefs.AcademicNoteItem
 import com.unideck.app.data.prefs.AcademicTaskItem
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
-import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
 import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.ClassNoteBottomSheet
-import com.unideck.app.ui.components.Cookie9SidedShape
 import com.unideck.app.ui.components.DailyClassTimelineRow
 import com.unideck.app.ui.components.DailyTimelineItem
 import com.unideck.app.ui.components.ExamCountdownChip
@@ -192,7 +183,6 @@ import com.unideck.app.ui.components.SemesterCompleteConfettiOverlay
 import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
-import com.unideck.app.ui.components.UniformCardShape
 import com.unideck.app.ui.components.attendanceActiveColors
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics

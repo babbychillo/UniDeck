@@ -1,6 +1,7 @@
 package com.unideck.app
 
 import com.unideck.app.backup.BackupManager
+import com.unideck.app.backup.UniDeckBackupPayload
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ClassNoteEntity
@@ -11,7 +12,10 @@ import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
+import com.unideck.app.data.local.holidaySpanForEpochDay
 import com.unideck.app.data.local.isDateWithinSemester
+import com.unideck.app.data.local.matchLogsToDayScheduleParts
+import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.local.withUpdatedComponentScore
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.ThemeMode
@@ -27,12 +31,14 @@ import com.unideck.app.ui.theme.PitchBlackBackground
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.buildDarkScheme
 import com.unideck.app.ui.theme.resolveUniDeckPalette
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 class AcademicCalculatorTest {
@@ -1763,6 +1769,298 @@ class AcademicCalculatorTest {
         // (9 * 4 + 10 * 2) / 6 = 56 / 6 = 9.3333...
         assertEquals(56.0 / 6.0, sgpa, 0.001)
     }
+
+    @Test
+    fun splitByWeightAndMatchLogsHandleMultiPartAndLegacyLogsWithoutDoubleCounting() {
+        val doubleLab = ClassScheduleEntity(
+            id = 10L,
+            courseId = 1L,
+            semesterId = 1L,
+            dayOfWeek = 1,
+            startTime = 540, // 09:00
+            endTime = 660,   // 11:00
+            componentType = ComponentType.LAB,
+            weight = 2
+        )
+        val split2x = doubleLab.splitByWeight()
+        assertEquals(2, split2x.size)
+        assertEquals(0, split2x[0].partIndex)
+        assertEquals(2, split2x[0].partCount)
+        assertEquals(540, split2x[0].startTime)
+        assertEquals(600, split2x[0].endTime)
+        assertEquals(1, split2x[1].partIndex)
+        assertEquals(600, split2x[1].startTime)
+        assertEquals(660, split2x[1].endTime)
+
+        val tripleWithRemainder = ClassScheduleEntity(
+            id = 11L,
+            courseId = 2L,
+            semesterId = 1L,
+            dayOfWeek = 1,
+            startTime = 540,
+            endTime = 640, // 100m -> 33m, 33m, 34m
+            componentType = ComponentType.LECTURE,
+            weight = 3
+        )
+        val split3x = tripleWithRemainder.splitByWeight()
+        assertEquals(3, split3x.size)
+        assertEquals(540 to 573, split3x[0].startTime to split3x[0].endTime)
+        assertEquals(573 to 606, split3x[1].startTime to split3x[1].endTime)
+        assertEquals(606 to 640, split3x[2].startTime to split3x[2].endTime)
+
+        val epochDay = 20500L
+        // 1. Independent timed logs for 2x slot parts match their exact part windows
+        val timedLogs = listOf(
+            AttendanceLogEntity(
+                id = 1L,
+                courseId = 1L,
+                dateEpochDay = epochDay,
+                status = AttendanceStatus.PRESENT,
+                componentType = ComponentType.LAB,
+                isManualEntry = false,
+                customStartTime = 540,
+                customEndTime = 600
+            ),
+            AttendanceLogEntity(
+                id = 2L,
+                courseId = 1L,
+                dateEpochDay = epochDay,
+                status = AttendanceStatus.ABSENT,
+                componentType = ComponentType.LAB,
+                isManualEntry = false,
+                customStartTime = 600,
+                customEndTime = 660
+            ),
+            // Manual log should never match scheduled timetable parts
+            AttendanceLogEntity(
+                id = 3L,
+                courseId = 2L,
+                dateEpochDay = epochDay,
+                status = AttendanceStatus.PRESENT,
+                componentType = ComponentType.LECTURE,
+                isManualEntry = true
+            )
+        )
+        val matchedTimed = matchLogsToDayScheduleParts(split2x + split3x, timedLogs)
+        assertEquals(AttendanceStatus.PRESENT, matchedTimed[10L to 0]?.status)
+        assertEquals(AttendanceStatus.ABSENT, matchedTimed[10L to 1]?.status)
+        assertNull(matchedTimed[11L to 0])
+
+        // 2. Legacy untimed log maps to Part 1 ONLY (partIndex == 0) with zero double-counting
+        val legacyLog = AttendanceLogEntity(
+            id = 4L,
+            courseId = 2L,
+            dateEpochDay = epochDay,
+            status = AttendanceStatus.PRESENT,
+            componentType = ComponentType.LECTURE,
+            isManualEntry = false,
+            customStartTime = null,
+            customEndTime = null
+        )
+        val matchedLegacy = matchLogsToDayScheduleParts(split3x, listOf(legacyLog))
+        assertEquals(1, matchedLegacy.size)
+        assertEquals(4L, matchedLegacy[11L to 0]?.id)
+        assertNull(matchedLegacy[11L to 1])
+        assertNull(matchedLegacy[11L to 2])
+
+        // 3. Backup merge preserves distinct 2x/3x part logs on the same date without colliding
+        kotlinx.coroutines.runBlocking {
+            val fakeDao = InMemoryUniDeckDao()
+            val sem = SemesterEntity(id = 1L, name = "Sem 1", isCurrent = true)
+            val course = CourseEntity(id = 1L, semesterId = 1L, code = "CS101L", name = "Lab", isLab = true)
+            val mergeRes = fakeDao.mergeBackupData(
+                incomingSemesters = listOf(sem),
+                incomingCourses = listOf(course),
+                incomingSchedules = listOf(doubleLab),
+                incomingLogs = timedLogs.take(2)
+            )
+            assertEquals(2, mergeRes.logsAdded)
+            assertEquals(2, fakeDao.getAllAttendanceLogsSync().size)
+        }
+    }
+
+    @Test
+    fun weekendDaySwapsIgnoreWeekdaysAndRoundTripInBackupJson() {
+        val saturday = LocalDate.of(2026, 12, 5) // SATURDAY
+        val sunday = LocalDate.of(2026, 12, 6)   // SUNDAY
+        val monday = LocalDate.of(2026, 12, 7)   // MONDAY
+
+        val prefs = UserPreferences(
+            weekendDaySwaps = mapOf(
+                saturday.toEpochDay() to DayOfWeek.MONDAY.name,
+                sunday.toEpochDay() to DayOfWeek.WEDNESDAY.name,
+                monday.toEpochDay() to DayOfWeek.FRIDAY.name // Must be ignored on Mon-Fri
+            )
+        )
+
+        assertEquals(DayOfWeek.MONDAY, prefs.resolvedWeekendSwap(saturday.toEpochDay()))
+        assertEquals(DayOfWeek.MONDAY, prefs.effectiveDayOfWeek(saturday.toEpochDay()))
+        assertEquals(DayOfWeek.WEDNESDAY, prefs.resolvedWeekendSwap(sunday.toEpochDay()))
+        assertEquals(DayOfWeek.WEDNESDAY, prefs.effectiveDayOfWeek(sunday.toEpochDay()))
+        assertNull(prefs.resolvedWeekendSwap(monday.toEpochDay()))
+        assertEquals(DayOfWeek.MONDAY, prefs.effectiveDayOfWeek(monday.toEpochDay()))
+
+        // Invalid weekend target (e.g. SATURDAY) is ignored
+        val invalidTargetPrefs = UserPreferences(
+            weekendDaySwaps = mapOf(saturday.toEpochDay() to DayOfWeek.SATURDAY.name)
+        )
+        assertNull(invalidTargetPrefs.resolvedWeekendSwap(saturday.toEpochDay()))
+        assertEquals(DayOfWeek.SATURDAY, invalidTargetPrefs.effectiveDayOfWeek(saturday.toEpochDay()))
+
+        // Backup JSON round-trip preserves weekendDaySwaps
+        val payload = UniDeckBackupPayload(
+            semesters = listOf(SemesterEntity(id = 1L, name = "Fall 2026", isCurrent = true)),
+            courses = listOf(CourseEntity(id = 1L, semesterId = 1L, code = "CS101", name = "DSA")),
+            schedules = emptyList(),
+            attendanceLogs = emptyList(),
+            preferences = prefs
+        )
+        val encoded = BackupManager.json.encodeToString(payload)
+        val decoded = BackupManager.parseAndValidateBackupJson(encoded).getOrThrow()
+        assertEquals(prefs.weekendDaySwaps, decoded.preferences.weekendDaySwaps)
+        assertEquals(DayOfWeek.MONDAY, decoded.preferences.resolvedWeekendSwap(saturday.toEpochDay()))
+    }
+
+    @Test
+    fun holidaySpanAndAcademicCalculatorHonorVacationsAndWeekendSwaps() {
+        val mon = LocalDate.of(2026, 11, 30) // Monday (dow 1)
+        val tue = LocalDate.of(2026, 12, 1)  // Tuesday (dow 2)
+        val wed = LocalDate.of(2026, 12, 2)  // Wednesday (dow 3)
+        val thu = LocalDate.of(2026, 12, 3)  // Thursday (dow 4)
+        val sat = LocalDate.of(2026, 12, 5)  // Saturday (dow 6)
+
+        val holidays = listOf(
+            HolidayEntity(id = 1L, semesterId = 1L, dateEpochDay = mon.toEpochDay(), name = "Winter Break"),
+            HolidayEntity(id = 2L, semesterId = 1L, dateEpochDay = tue.toEpochDay(), name = " winter break "),
+            HolidayEntity(id = 3L, semesterId = 1L, dateEpochDay = wed.toEpochDay(), name = "Winter Break"),
+            HolidayEntity(id = 4L, semesterId = 1L, dateEpochDay = thu.toEpochDay(), name = "Convocation"),
+            HolidayEntity(id = 5L, semesterId = 2L, dateEpochDay = mon.minusDays(1).toEpochDay(), name = "Winter Break")
+        )
+        val span = holidays.holidaySpanForEpochDay(tue.toEpochDay())
+        assertNotNull(span)
+        assertEquals("winter break", span!!.name)
+        assertEquals(mon.toEpochDay(), span.startEpochDay)
+        assertEquals(wed.toEpochDay(), span.endEpochDay)
+        assertEquals(3, span.dayCount)
+        assertEquals("Nov 30 – Dec 2 • 3 days", span.formatSpanLabel())
+
+        val singleSpan = holidays.holidaySpanForEpochDay(thu.toEpochDay())
+        assertNotNull(singleSpan)
+        assertEquals(1, singleSpan!!.dayCount)
+        assertEquals("Dec 3", singleSpan.formatSpanLabel())
+
+        // InMemoryUniDeckDao holiday range operations
+        kotlinx.coroutines.runBlocking {
+            val fakeDao = InMemoryUniDeckDao()
+            fakeDao.upsertHolidays(1L, mon.toEpochDay(), wed.toEpochDay(), "Winter Break")
+            assertEquals(3, fakeDao.getHolidaysInRange(1L, mon.toEpochDay(), wed.toEpochDay()).size)
+            fakeDao.deleteHolidayRange(1L, mon.toEpochDay(), tue.toEpochDay())
+            val remaining = fakeDao.getHolidaysInRange(1L, mon.toEpochDay(), wed.toEpochDay())
+            assertEquals(1, remaining.size)
+            assertEquals(wed.toEpochDay(), remaining.single().dateEpochDay)
+        }
+
+        val sem = SemesterEntity(
+            id = 1L,
+            name = "Fall 2026",
+            isCurrent = true,
+            startDateEpochDay = mon.toEpochDay(),
+            endDateEpochDay = sat.toEpochDay()
+        )
+        val course = CourseEntity(id = 10L, semesterId = 1L, code = "CS201", name = "Algorithms")
+        val mondayDoubleSlot = ClassScheduleEntity(
+            id = 1L,
+            courseId = 10L,
+            semesterId = 1L,
+            dayOfWeek = DayOfWeek.MONDAY.value,
+            startTime = 540,
+            endTime = 660,
+            weight = 2
+        )
+        val holidayDays = setOf(mon.toEpochDay(), tue.toEpochDay(), wed.toEpochDay())
+        val swaps = mapOf(sat.toEpochDay() to DayOfWeek.MONDAY.name)
+
+        // Regular classes paused on vacation Monday
+        val vacationDaily = AcademicCalculator.computeDailyAttendance(
+            courses = listOf(course),
+            schedules = listOf(mondayDoubleSlot),
+            oneOffClasses = emptyList(),
+            logs = emptyList(),
+            today = mon,
+            startDateEpochDay = sem.startDateEpochDay,
+            endDateEpochDay = sem.endDateEpochDay,
+            holidayEpochDays = holidayDays,
+            weekendDaySwaps = swaps
+        )
+        assertEquals(0, vacationDaily.scheduledTodayCount)
+
+        // Swapped Saturday follows Monday's 2x schedule -> scheduledTodayCount = 2
+        val swappedSatDaily = AcademicCalculator.computeDailyAttendance(
+            courses = listOf(course),
+            schedules = listOf(mondayDoubleSlot),
+            oneOffClasses = emptyList(),
+            logs = emptyList(),
+            today = sat,
+            startDateEpochDay = sem.startDateEpochDay,
+            endDateEpochDay = sem.endDateEpochDay,
+            holidayEpochDays = holidayDays,
+            weekendDaySwaps = swaps
+        )
+        assertEquals(2, swappedSatDaily.scheduledTodayCount)
+
+        // computeNextClass skips vacation Monday and picks up swapped Saturday (dayOffset = 5)
+        val nextClass = AcademicCalculator.computeNextClass(
+            courses = listOf(course),
+            schedules = listOf(mondayDoubleSlot),
+            oneOffClasses = emptyList(),
+            today = mon,
+            nowMinutes = 480,
+            startDateEpochDay = sem.startDateEpochDay,
+            endDateEpochDay = sem.endDateEpochDay,
+            holidayEpochDays = holidayDays,
+            weekendDaySwaps = swaps
+        )
+        assertNotNull(nextClass)
+        assertEquals(5, nextClass!!.dayOffset)
+
+        // computeUpcomingCourseClasses skips vacation Monday and emits swapped Saturday
+        val upcoming = AcademicCalculator.computeUpcomingCourseClasses(
+            schedules = listOf(mondayDoubleSlot),
+            startDateEpochDay = sem.startDateEpochDay,
+            endDateEpochDay = sem.endDateEpochDay,
+            today = mon,
+            holidayEpochDays = holidayDays,
+            weekendDaySwaps = swaps
+        )
+        assertEquals(listOf(sat), upcoming.map { it.first })
+
+        // resolveFinalScheduledClassEpochDay finds swapped Saturday
+        assertEquals(
+            sat.toEpochDay(),
+            AcademicCalculator.resolveFinalScheduledClassEpochDay(
+                semester = sem,
+                schedules = listOf(mondayDoubleSlot),
+                holidayEpochDays = holidayDays,
+                weekendDaySwaps = swaps
+            )
+        )
+
+        // simulateMultiDayLeave skips vacation days and counts 2 missed sessions on swapped Saturday
+        val leaveImpacts = AcademicCalculator.simulateMultiDayLeave(
+            courses = listOf(course),
+            schedules = listOf(mondayDoubleSlot),
+            logs = emptyList(),
+            startDate = mon,
+            endDate = sat,
+            thresholdPercent = 75,
+            semesterStartEpochDay = sem.startDateEpochDay,
+            semesterEndEpochDay = sem.endDateEpochDay,
+            holidayEpochDays = holidayDays,
+            weekendDaySwaps = swaps
+        )
+        assertEquals(1, leaveImpacts.size)
+        assertEquals(2, leaveImpacts.single().missedClasses)
+    }
 }
 
 private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
@@ -1840,6 +2138,31 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     override suspend fun getAllAttendanceLogsSync() = logs.toList()
     override suspend fun findScheduledLog(courseId: Long, dateEpochDay: Long, componentType: String) =
         logs.firstOrNull { it.courseId == courseId && it.dateEpochDay == dateEpochDay && it.componentType == componentType && !it.isManualEntry }
+    override suspend fun findScheduledLogByTime(
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String,
+        customStartTime: Int,
+        customEndTime: Int
+    ) = logs.firstOrNull {
+        it.courseId == courseId &&
+            it.dateEpochDay == dateEpochDay &&
+            it.componentType == componentType &&
+            !it.isManualEntry &&
+            it.customStartTime == customStartTime &&
+            it.customEndTime == customEndTime
+    }
+    override suspend fun findLegacyUntimedScheduledLogs(
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String
+    ) = logs.filter {
+        it.courseId == courseId &&
+            it.dateEpochDay == dateEpochDay &&
+            it.componentType == componentType &&
+            !it.isManualEntry &&
+            it.customStartTime == null
+    }.sortedBy { it.id }
     override suspend fun insertAttendanceLog(log: AttendanceLogEntity): Long {
         val id = if (log.id == 0L) nextLogId++ else log.id
         logs.removeAll { it.id == id }
@@ -1869,6 +2192,7 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
         if (idx >= 0) oneOffs[idx] = item
     }
     override suspend fun deleteOneOffClass(item: OneOffClassEntity) { oneOffs.removeAll { it.id == item.id } }
+    override suspend fun deleteOneOffClassById(id: Long) { oneOffs.removeAll { it.id == id } }
     override suspend fun deleteAllOneOffClasses() { oneOffs.clear() }
     override suspend fun insertOneOffClasses(items: List<OneOffClassEntity>) { items.forEach { insertOneOffClass(it) } }
 
@@ -1908,6 +2232,16 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     override suspend fun deleteHoliday(item: HolidayEntity) { holidays.removeAll { it.id == item.id } }
     override suspend fun deleteHolidayByDate(semesterId: Long, dateEpochDay: Long) {
         holidays.removeAll { it.semesterId == semesterId && it.dateEpochDay == dateEpochDay }
+    }
+    override suspend fun deleteHolidayRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long) {
+        val lo = minOf(startEpochDay, endEpochDay)
+        val hi = maxOf(startEpochDay, endEpochDay)
+        holidays.removeAll { it.semesterId == semesterId && it.dateEpochDay in lo..hi }
+    }
+    override suspend fun getHolidaysInRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long): List<HolidayEntity> {
+        val lo = minOf(startEpochDay, endEpochDay)
+        val hi = maxOf(startEpochDay, endEpochDay)
+        return holidays.filter { it.semesterId == semesterId && it.dateEpochDay in lo..hi }
     }
     override suspend fun insertHolidays(items: List<HolidayEntity>) { items.forEach { insertHoliday(it) } }
     override suspend fun deleteAllHolidays() { holidays.clear() }

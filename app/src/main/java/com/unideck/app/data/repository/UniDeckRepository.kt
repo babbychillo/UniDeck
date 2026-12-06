@@ -356,9 +356,16 @@ class UniDeckRepository(
                 )
             }
         }
-        val existingLog = dao.findScheduledLog(courseId, dateEpochDay, componentType)
-        if (existingLog != null && existingLog.note != cleaned) {
-            dao.updateAttendanceLog(existingLog.copy(note = cleaned))
+        val matchingLogs = dao.getAllAttendanceLogsSync().filter {
+            !it.isManualEntry &&
+                it.courseId == courseId &&
+                it.dateEpochDay == dateEpochDay &&
+                it.componentType.equals(componentType, ignoreCase = true)
+        }
+        for (log in matchingLogs) {
+            if (log.note != cleaned) {
+                dao.updateAttendanceLog(log.copy(note = cleaned))
+            }
         }
     }
 

@@ -14,6 +14,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -427,5 +428,69 @@ class ReminderSchedulerTest {
 
         assertNotNull(result)
         assertEquals(expectedTrigger, result!!.triggerMillis)
+    }
+
+    @Test
+    fun honorsWeekendSwapsAndSkipsVacationRanges() {
+        val friday = LocalDate.of(2026, 12, 4)
+        val saturday = LocalDate.of(2026, 12, 5)
+        val monday = LocalDate.of(2026, 12, 7)
+        val nextMonday = LocalDate.of(2026, 12, 14)
+
+        val sem = SemesterEntity(
+            id = 1L,
+            name = "Fall 2026",
+            isCurrent = true,
+            startDateEpochDay = friday.toEpochDay(),
+            endDateEpochDay = nextMonday.toEpochDay()
+        )
+        val course = CourseEntity(id = 10L, semesterId = 1L, code = "CS201", name = "Algorithms")
+        val mondaySlot = ClassScheduleEntity(
+            id = 100L,
+            courseId = 10L,
+            semesterId = 1L,
+            dayOfWeek = DayOfWeek.MONDAY.value,
+            startTime = 9 * 60,
+            endTime = 10 * 60
+        )
+
+        val nowMillis = LocalDateTime.of(2026, 12, 4, 8, 0, 0).atZone(zone).toInstant().toEpochMilli()
+        val swappedSatTrigger = LocalDateTime.of(2026, 12, 5, 8, 50, 0).atZone(zone).toInstant().toEpochMilli()
+        val swaps = mapOf(saturday.toEpochDay() to DayOfWeek.MONDAY.name)
+
+        // Saturday swapped to Monday triggers Monday's 09:00 class reminder at 08:50 on Saturday
+        val swappedResult = ReminderScheduler.computeNextReminderOccurrence(
+            semester = sem,
+            schedules = listOf(mondaySlot),
+            coursesById = mapOf(course.id to course),
+            examDates = emptyList(),
+            leadMinutes = 10,
+            nowMillis = nowMillis,
+            zone = zone,
+            weekendDaySwaps = swaps
+        )
+        assertNotNull(swappedResult)
+        assertEquals(swappedSatTrigger, swappedResult!!.triggerMillis)
+
+        // When Saturday + Monday Dec 7 are inside a vacation range, skips both and schedules Dec 14
+        val vacationDays = setOf(
+            saturday.toEpochDay(),
+            LocalDate.of(2026, 12, 6).toEpochDay(),
+            monday.toEpochDay()
+        )
+        val nextMondayTrigger = LocalDateTime.of(2026, 12, 14, 8, 50, 0).atZone(zone).toInstant().toEpochMilli()
+        val afterVacation = ReminderScheduler.computeNextReminderOccurrence(
+            semester = sem,
+            schedules = listOf(mondaySlot),
+            coursesById = mapOf(course.id to course),
+            examDates = emptyList(),
+            leadMinutes = 10,
+            nowMillis = nowMillis,
+            zone = zone,
+            holidayEpochDays = vacationDays,
+            weekendDaySwaps = swaps
+        )
+        assertNotNull(afterVacation)
+        assertEquals(nextMondayTrigger, afterVacation!!.triggerMillis)
     }
 }

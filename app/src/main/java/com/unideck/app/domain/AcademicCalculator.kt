@@ -10,7 +10,6 @@ import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
-import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
 import com.unideck.app.data.local.scoreForComponent
 import com.unideck.app.data.prefs.AssessmentCategory

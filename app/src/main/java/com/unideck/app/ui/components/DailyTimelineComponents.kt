@@ -1,6 +1,5 @@
 package com.unideck.app.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -1750,8 +1749,8 @@ fun HolidayVacationBottomSheet(
                 Text(
                     text = when {
                         isEditingExisting -> "Update the holiday dates or label."
-                        isDateRange -> "All classes across the selected dates will be marked Cancelled."
-                        else -> "All classes on $singleDateLabel will be marked Cancelled."
+                        isDateRange -> "Regular classes & class reminders pause automatically across these dates."
+                        else -> "Regular classes & class reminders pause automatically on $singleDateLabel."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant
