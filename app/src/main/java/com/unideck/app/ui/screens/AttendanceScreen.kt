@@ -26,6 +26,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -82,23 +84,32 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,6 +129,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -142,6 +156,7 @@ import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.HolidaySpan
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.data.local.isDateWithinSemester
@@ -162,13 +177,13 @@ import com.unideck.app.ui.components.DailyClassTimelineRow
 import com.unideck.app.ui.components.DailyTimelineItem
 import com.unideck.app.ui.components.ExamCountdownChip
 import com.unideck.app.ui.components.ExamDateBottomSheet
+import com.unideck.app.ui.components.ExamDayBannerCard
 import com.unideck.app.ui.components.ExpressiveConnectedButtonGroup
 import com.unideck.app.ui.components.ExpressiveFabMenu
 import com.unideck.app.ui.components.ExpressiveFabMenuItem
 import com.unideck.app.ui.components.ExpressiveGroupedCard
-import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.HeroTintCard
-import com.unideck.app.ui.components.HolidayNameDialog
+import com.unideck.app.ui.components.HolidayVacationBottomSheet
 import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.NoClassesEmptyState
 import com.unideck.app.ui.components.ProfessorAutocompleteField
@@ -191,10 +206,12 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val DAY_LABEL_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d")
 private val MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM")
@@ -296,6 +313,14 @@ fun AttendanceScreen(
     holidays: List<com.unideck.app.data.local.HolidayEntity> = emptyList(),
     isScreenActive: Boolean = true,
     isReadOnly: Boolean = false,
+    onMarkTimelineItem: (DailyTimelineItem, Long, String) -> Unit = { item, epochDay, status ->
+        onMarkScheduledClass(item.course, epochDay, item.componentType, status)
+    },
+    onCreateExtraClass: (CourseEntity, String, Int, Int, String) -> Unit = { _, _, _, _, _ -> },
+    onDeleteExtraClass: (DailyTimelineItem) -> Unit = {},
+    onSetWeekendDaySwap: (Long, DayOfWeek?) -> Unit = { _, _ -> },
+    onSaveHolidayRange: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onClearHolidayRange: (Long, Long) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val selectedDate = remember(selectedEpochDay) { LocalDate.ofEpochDay(selectedEpochDay) }
@@ -308,7 +333,7 @@ fun AttendanceScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var editingNoteItem by remember { mutableStateOf<DailyTimelineItem?>(null) }
     var showHolidayDialog by remember { mutableStateOf(false) }
-    var editingExistingHoliday by remember { mutableStateOf(false) }
+    var pendingRemoveHolidaySpan by remember { mutableStateOf<HolidaySpan?>(null) }
     var showExamSheet by remember { mutableStateOf(false) }
     var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
     var showExtraClassSheet by remember { mutableStateOf(false) }
@@ -332,9 +357,15 @@ fun AttendanceScreen(
     val courseStatsMap = projection.courseStatsMap
     val lowCoursesCount = projection.lowCoursesCount
     val timelineItems = projection.timelineItems
-    val unlinkedManualLogs = projection.unlinkedManualLogs
+    val unlinkedManualLogs = remember(projection.unlinkedManualLogs) {
+        projection.unlinkedManualLogs.filterNot { it.isExtraClass }
+    }
     val selectedHoliday = projection.selectedHoliday
+    val selectedHolidaySpan = projection.selectedHolidaySpan
     val selectedDayExam = projection.selectedDayExam
+    val selectedDayExams = projection.selectedDayExams
+    val selectedWeekendSwap = projection.selectedWeekendSwap
+    val isWeekendDay = selectedDate.dayOfWeek == DayOfWeek.SATURDAY || selectedDate.dayOfWeek == DayOfWeek.SUNDAY
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -413,23 +444,85 @@ fun AttendanceScreen(
                 onSaveClassNote(activeNoteItem, selectedEpochDay, newNote)
             },
             onSelectStatus = { status ->
-                onMarkScheduledClass(activeNoteItem.course, selectedEpochDay, activeNoteItem.componentType, status)
+                onMarkTimelineItem(activeNoteItem, selectedEpochDay, status)
             }
         )
     }
 
     if (showHolidayDialog && !isReadOnly) {
-        HolidayNameDialog(
+        HolidayVacationBottomSheet(
             selectedDate = selectedDate,
             initialName = selectedHoliday?.name.orEmpty(),
-            isEditingExisting = editingExistingHoliday,
+            initialStartEpochDay = selectedHolidaySpan?.startEpochDay ?: selectedEpochDay,
+            initialEndEpochDay = selectedHolidaySpan?.endEpochDay ?: selectedEpochDay,
+            isEditingExisting = selectedHoliday != null,
             onDismiss = { showHolidayDialog = false },
-            onConfirm = { holidayName ->
+            onConfirm = { start, end, name ->
                 showHolidayDialog = false
-                if (editingExistingHoliday) {
-                    onUpdateHolidayName(holidayName)
-                } else {
-                    onBulkMarkDay(AttendanceStatus.CANCELLED, holidayName)
+                onSaveHolidayRange(start, end, name)
+            }
+        )
+    }
+
+    val removeSpan = pendingRemoveHolidaySpan
+    if (removeSpan != null && !isReadOnly) {
+        val lo = minOf(removeSpan.startEpochDay, removeSpan.endEpochDay)
+        val hi = maxOf(removeSpan.startEpochDay, removeSpan.endEpochDay)
+        AlertDialog(
+            onDismissRequest = { pendingRemoveHolidaySpan = null },
+            title = {
+                Text(
+                    text = "Remove Vacation / Holiday?",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "${removeSpan.name.ifBlank { "Vacation" }} (${removeSpan.formatSpanLabel()}). Choose what to remove:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            haptics.reject()
+                            pendingRemoveHolidaySpan = null
+                            onClearHoliday()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("remove_holiday_just_this_day")
+                    ) {
+                        Text(
+                            text = "Just this day (${selectedDate.format(DAY_LABEL_FORMATTER)})",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            haptics.reject()
+                            pendingRemoveHolidaySpan = null
+                            onClearHolidayRange(lo, hi)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("remove_holiday_entire_vacation")
+                    ) {
+                        Text(
+                            text = "Entire vacation (${removeSpan.dayCount} days)",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.tick()
+                        pendingRemoveHolidaySpan = null
+                    }
+                ) {
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -441,6 +534,7 @@ fun AttendanceScreen(
             initialDateEpochDay = selectedEpochDay,
             existingExam = editingExamDate,
             courses = courses.filter { it.semesterId == activeSemester.id },
+            existingExamDates = projection.examDates,
             onDismiss = {
                 showExamSheet = false
                 editingExamDate = null
@@ -455,13 +549,20 @@ fun AttendanceScreen(
     }
 
     if (showExtraClassSheet && !isReadOnly && courses.isNotEmpty()) {
+        val semesterCourses = remember(courses, activeSemester) {
+            if (activeSemester != null) {
+                courses.filter { it.semesterId == activeSemester.id }.ifEmpty { courses }
+            } else {
+                courses
+            }
+        }
         AddExtraClassBottomSheet(
-            courses = courses,
+            courses = semesterCourses,
             selectedDate = selectedDate,
             use24Hour = preferences.use24HourFormat,
             onDismiss = { showExtraClassSheet = false },
-            onSave = { course, status, componentType, startTime, endTime, note ->
-                onAddExtraClass(course, status, componentType, startTime, endTime, note)
+            onSave = { course, componentType, startTime, endTime, note ->
+                onCreateExtraClass(course, componentType, startTime, endTime, note)
                 showExtraClassSheet = false
             }
         )
@@ -636,6 +737,7 @@ fun AttendanceScreen(
                     isMonthExpanded = isMonthExpanded,
                     logsByDate = logsByDate,
                     examEpochDays = projection.examEpochDays,
+                    holidayEpochDays = projection.holidayEpochDays,
                     onSelectDate = {
                         haptics.tick()
                         onSelectDate(it.toEpochDay())
@@ -749,6 +851,15 @@ fun AttendanceScreen(
                         item(key = "holiday_banner_${selectedHoliday.id}", contentType = "holiday_banner") {
                             val ext = LocalUniDeckColors.current
                             val holidayTitle = selectedHoliday.name.ifBlank { "Holiday" }
+                            val spanLabel = selectedHolidaySpan?.formatSpanLabel()
+                            val dayCount = selectedHolidaySpan?.dayCount ?: 1
+                            val subtitleText = when {
+                                spanLabel != null && dayCount > 1 -> spanLabel
+                                spanLabel != null && !isReadOnly -> "$spanLabel • Tap to edit"
+                                spanLabel != null -> spanLabel
+                                isReadOnly -> "Holiday marked"
+                                else -> "Holiday • Tap to edit"
+                            }
                             Surface(
                                 shape = MaterialTheme.shapes.large,
                                 color = ext.cancelledFill,
@@ -758,7 +869,6 @@ fun AttendanceScreen(
                                     .clip(MaterialTheme.shapes.large)
                                     .clickable(enabled = !isReadOnly) {
                                         haptics.tick()
-                                        editingExistingHoliday = true
                                         showHolidayDialog = true
                                     }
                                     .testTag("holiday_banner")
@@ -779,7 +889,7 @@ fun AttendanceScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Celebration,
                                             contentDescription = null,
-                                            tint = androidx.compose.ui.graphics.Color.White,
+                                            tint = Color.White,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -793,17 +903,20 @@ fun AttendanceScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = if (isReadOnly) "Holiday marked" else "Holiday • Tap to rename",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = ext.cancelledContent.copy(alpha = 0.8f),
-                                            maxLines = 1
+                                            text = subtitleText,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = ext.cancelledContent.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     if (!isReadOnly) {
                                         IconButton(
                                             onClick = {
                                                 haptics.tick()
-                                                editingExistingHoliday = true
                                                 showHolidayDialog = true
                                             },
                                             modifier = Modifier
@@ -812,7 +925,7 @@ fun AttendanceScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Edit,
-                                                contentDescription = "Edit holiday name",
+                                                contentDescription = "Edit holiday",
                                                 tint = ext.cancelledContent,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -820,7 +933,12 @@ fun AttendanceScreen(
                                         IconButton(
                                             onClick = {
                                                 haptics.tick()
-                                                onClearHoliday()
+                                                val span = selectedHolidaySpan
+                                                if (span != null && span.dayCount > 1) {
+                                                    pendingRemoveHolidaySpan = span
+                                                } else {
+                                                    onClearHoliday()
+                                                }
                                             },
                                             modifier = Modifier
                                                 .size(34.dp)
@@ -828,7 +946,7 @@ fun AttendanceScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Close,
-                                                contentDescription = "Remove holiday label",
+                                                contentDescription = "Remove holiday",
                                                 tint = ext.cancelledContent,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -839,94 +957,133 @@ fun AttendanceScreen(
                         }
                     }
 
-                    if (timelineItems.isEmpty()) {
-                        val emptyKey: String
-                        val emptyTitle: String
-                        val emptySubtitle: String
-                        val emptySupportLines: List<String>
-                        val emptyOutsideSemester: Boolean
-                        val emptyModifier: Modifier
-                        when {
-                            selectedDayExam != null -> {
-                                emptyKey = "exam_day_empty_${selectedDayExam.id}"
-                                emptyTitle = selectedDayExam.label.ifBlank { "Exam Day" }
-                                emptySubtitle = "Regular classes are paused — breathe easy, you've got this!"
-                                emptySupportLines = listOf(
-                                    "You've prepared for this — trust yourself!",
-                                    "Stay hydrated and take it one question at a time.",
-                                    "Rooting for you all the way today!"
-                                )
-                                emptyOutsideSemester = false
-                                emptyModifier = Modifier
-                            }
-                            selectedHoliday != null -> {
-                                val holidayTitle = selectedHoliday.name.ifBlank { "Holiday" }
-                                emptyKey = "holiday_empty_${selectedHoliday.id}"
-                                emptyTitle = holidayTitle
-                                emptySubtitle = "Happy Holiday! Enjoy your break."
-                                emptySupportLines = listOf(
-                                    "Unplug, unwind, and soak up the holiday!",
-                                    "Zero lectures today — enjoy every minute.",
-                                    "Tap or pet me anytime you need a smile!"
-                                )
-                                emptyOutsideSemester = false
-                                emptyModifier = Modifier
-                            }
-                            !isWithinSemester || isReadOnly -> {
-                                emptyKey = "outside_semester_empty"
-                                emptyTitle = if (isReadOnly) "Semester complete" else "Semester break"
-                                emptySubtitle = if (activeSemester != null) {
-                                    "You earned this breather — rest up and recharge!"
-                                } else {
-                                    "Peaceful day ahead — enjoy the calm!"
-                                }
-                                emptySupportLines = listOf(
-                                    "Proud of how far you've come — enjoy the break!",
-                                    "Good rest is part of great progress.",
-                                    "Tap, pet, or drag me around while you relax!"
-                                )
-                                emptyOutsideSemester = true
-                                emptyModifier = Modifier.testTag("outside_semester_banner")
-                            }
-                            else -> {
-                                emptyKey = "no_classes_today"
-                                emptyTitle = if (selectedDate == today) {
-                                    "No classes today"
-                                } else {
-                                    "No classes on ${selectedDate.format(DAY_LABEL_FORMATTER)}"
-                                }
-                                emptySubtitle = if (selectedDate == today) {
-                                    "No classes today — rest up and recharge!"
-                                } else {
-                                    "A wide-open day — take it easy and recharge!"
-                                }
-                                emptySupportLines = listOf(
-                                    "No rush today — grab a cozy drink and breathe.",
-                                    "Free days are made for recharging your battery.",
-                                    "Pet me for good vibes or tap for encouragement!"
-                                )
-                                emptyOutsideSemester = false
-                                emptyModifier = Modifier
-                            }
+                    if (selectedDayExams.isNotEmpty()) {
+                        items(
+                            items = selectedDayExams,
+                            key = { exam -> "exam_day_banner_${exam.id}" },
+                            contentType = { "exam_day_banner" }
+                        ) { exam ->
+                            ExamDayBannerCard(
+                                exam = exam,
+                                isReadOnly = isReadOnly,
+                                onEdit = {
+                                    editingExamDate = exam
+                                    showExamSheet = true
+                                },
+                                onRemove = {
+                                    onDeleteExamDate(exam)
+                                },
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
                         }
+                    }
 
-                        item(key = emptyKey, contentType = "empty_schedule") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                NoClassesEmptyState(
-                                    titleText = emptyTitle,
-                                    subtitleText = emptySubtitle,
-                                    isOutsideSemester = emptyOutsideSemester,
-                                    companionEnabled = preferences.companionEnabled,
-                                    selectedCompanion = preferences.selectedCompanion,
-                                    supportLines = emptySupportLines,
-                                    hapticsEnabled = preferences.hapticsEnabled,
-                                    modifier = emptyModifier
-                                )
+                    if (isWeekendDay && (selectedWeekendSwap != null || (selectedHoliday == null && selectedDayExams.isEmpty()))) {
+                        item(key = "weekend_day_swap_card", contentType = "weekend_day_swap") {
+                            WeekendDaySwapCard(
+                                selectedDate = selectedDate,
+                                selectedSwap = selectedWeekendSwap,
+                                isReadOnly = isReadOnly,
+                                hasTimelineItems = timelineItems.isNotEmpty(),
+                                onSelectSwap = { dow ->
+                                    onSetWeekendDaySwap(selectedEpochDay, dow)
+                                },
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
+                    }
+
+                    if (timelineItems.isEmpty()) {
+                        if (selectedWeekendSwap == null) {
+                            val primaryExam = selectedDayExams.firstOrNull() ?: selectedDayExam
+                            val emptyKey: String
+                            val emptyTitle: String
+                            val emptySubtitle: String
+                            val emptySupportLines: List<String>
+                            val emptyOutsideSemester: Boolean
+                            val emptyModifier: Modifier
+                            when {
+                                primaryExam != null -> {
+                                    emptyKey = "exam_day_empty_${primaryExam.id}"
+                                    emptyTitle = primaryExam.label.ifBlank { "Exam Day" }
+                                    emptySubtitle = "Regular classes are paused — breathe easy, you've got this!"
+                                    emptySupportLines = listOf(
+                                        "You've prepared for this — trust yourself!",
+                                        "Stay hydrated and take it one question at a time.",
+                                        "Rooting for you all the way today!"
+                                    )
+                                    emptyOutsideSemester = false
+                                    emptyModifier = Modifier
+                                }
+                                selectedHoliday != null -> {
+                                    val holidayTitle = selectedHoliday.name.ifBlank { "Holiday" }
+                                    emptyKey = "holiday_empty_${selectedHoliday.id}"
+                                    emptyTitle = holidayTitle
+                                    emptySubtitle = "Happy Holiday! Enjoy your break."
+                                    emptySupportLines = listOf(
+                                        "Unplug, unwind, and soak up the holiday!",
+                                        "Zero lectures today — enjoy every minute.",
+                                        "Tap or pet me anytime you need a smile!"
+                                    )
+                                    emptyOutsideSemester = false
+                                    emptyModifier = Modifier
+                                }
+                                !isWithinSemester || isReadOnly -> {
+                                    emptyKey = "outside_semester_empty"
+                                    emptyTitle = if (isReadOnly) "Semester complete" else "Semester break"
+                                    emptySubtitle = if (activeSemester != null) {
+                                        "You earned this breather — rest up and recharge!"
+                                    } else {
+                                        "Peaceful day ahead — enjoy the calm!"
+                                    }
+                                    emptySupportLines = listOf(
+                                        "Proud of how far you've come — enjoy the break!",
+                                        "Good rest is part of great progress.",
+                                        "Tap, pet, or drag me around while you relax!"
+                                    )
+                                    emptyOutsideSemester = true
+                                    emptyModifier = Modifier.testTag("outside_semester_banner")
+                                }
+                                else -> {
+                                    emptyKey = "no_classes_today"
+                                    emptyTitle = if (selectedDate == today) {
+                                        "No classes today"
+                                    } else {
+                                        "No classes on ${selectedDate.format(DAY_LABEL_FORMATTER)}"
+                                    }
+                                    emptySubtitle = if (selectedDate == today) {
+                                        "No classes today — rest up and recharge!"
+                                    } else {
+                                        "A wide-open day — take it easy and recharge!"
+                                    }
+                                    emptySupportLines = listOf(
+                                        "No rush today — grab a cozy drink and breathe.",
+                                        "Free days are made for recharging your battery.",
+                                        "Pet me for good vibes or tap for encouragement!"
+                                    )
+                                    emptyOutsideSemester = false
+                                    emptyModifier = Modifier
+                                }
+                            }
+
+                            item(key = emptyKey, contentType = "empty_schedule") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    NoClassesEmptyState(
+                                        titleText = emptyTitle,
+                                        subtitleText = emptySubtitle,
+                                        isOutsideSemester = emptyOutsideSemester,
+                                        companionEnabled = preferences.companionEnabled,
+                                        selectedCompanion = preferences.selectedCompanion,
+                                        supportLines = emptySupportLines,
+                                        hapticsEnabled = preferences.hapticsEnabled,
+                                        modifier = emptyModifier
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -1018,9 +1175,16 @@ fun AttendanceScreen(
                             val onOpenDetail = remember(item.course.id, onOpenCourseDetail) {
                                 { onOpenCourseDetail(item.course.id) }
                             }
-                            val onSelectStatus = remember(item, selectedEpochDay, onMarkScheduledClass) {
+                            val onSelectStatus = remember(item, selectedEpochDay, onMarkTimelineItem) {
                                 { status: String ->
-                                    onMarkScheduledClass(item.course, selectedEpochDay, item.componentType, status)
+                                    onMarkTimelineItem(item, selectedEpochDay, status)
+                                }
+                            }
+                            val onDeleteExtra = remember(item, isReadOnly, onDeleteExtraClass) {
+                                if (item.isExtraClass && !isReadOnly) {
+                                    { onDeleteExtraClass(item) }
+                                } else {
+                                    null
                                 }
                             }
                             val onOpenNote = remember(item) {
@@ -1043,7 +1207,8 @@ fun AttendanceScreen(
                                 isLiveAnimationEnabled = isScreenActive && selectedSubTab == 0,
                                 onOpenCourseDetail = onOpenDetail,
                                 onSelectStatus = onSelectStatus,
-                                onOpenNote = onOpenNote
+                                onOpenNote = onOpenNote,
+                                onDeleteExtraClass = onDeleteExtra
                             )
                         }
                     }
@@ -1087,7 +1252,6 @@ fun AttendanceScreen(
                                         } else {
                                             ""
                                         }
-                                        val extraPrefix = if (log.isExtraClass) "Extra Class • " else ""
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1106,7 +1270,7 @@ fun AttendanceScreen(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = "${course?.code ?: ""} • $extraPrefix$compLabel$timeRangeText",
+                                                    text = "${course?.code ?: ""} • $compLabel$timeRangeText",
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                                     color = cs.onSurfaceVariant
                                                 )
@@ -1134,6 +1298,39 @@ fun AttendanceScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!isReadOnly && courses.isNotEmpty()) {
+                        item(key = "today_add_extra_class_row", contentType = "today_add_extra_class") {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        showExtraClassSheet = true
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    modifier = Modifier.testTag("today_add_extra_class_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Add extra class",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }
@@ -1318,8 +1515,13 @@ fun AttendanceScreen(
                                     thresholdPercent = preferences.minAttendanceThreshold,
                                     semesterStartEpochDay = activeSemester?.startDateEpochDay,
                                     semesterEndEpochDay = activeSemester?.endDateEpochDay,
-                                    holidayEpochDays = remember(holidays) { holidays.mapTo(HashSet()) { it.dateEpochDay } },
+                                    holidayEpochDays = remember(projection.holidayEpochDays, holidays) {
+                                        projection.holidayEpochDays.ifEmpty {
+                                            holidays.mapTo(HashSet()) { it.dateEpochDay }
+                                        }
+                                    },
                                     examDates = projection.examDates,
+                                    weekendDaySwaps = preferences.weekendDaySwaps,
                                     onDismiss = { showLeavePlannerDialog = false }
                                 )
                             }
@@ -1436,9 +1638,11 @@ fun AttendanceScreen(
             }
         }
 
+        val activeSubTab = selectedSubTab.coerceIn(0, 1)
+
         // Floating "Jump to today" Extended Primary Pill whenever viewing a non-today date on Today tab
         AnimatedVisibility(
-            visible = selectedSubTab == 0 && selectedDate != today,
+            visible = activeSubTab == 0 && selectedDate != today,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -1478,50 +1682,51 @@ fun AttendanceScreen(
             }
         }
 
-        // Subtle scrim when Expressive FAB Menu is expanded
+        // Subtle scrim when Expressive FAB Menu is expanded on Today tab
         AnimatedVisibility(
-            visible = !isReadOnly && fabMenuExpanded,
+            visible = !isReadOnly && activeSubTab == 0 && fabMenuExpanded,
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(120)),
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(5f)
         ) {
+            val scrimInteractionSource = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .clickable { fabMenuExpanded = false }
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(
+                        interactionSource = scrimInteractionSource,
+                        indication = null
+                    ) { fabMenuExpanded = false }
             )
         }
 
-        // Expressive Expanding FAB Action Stack (+ morphs to × and opens stacked pill actions)
-        val activeSubTab = selectedSubTab.coerceIn(0, 1)
+        // Today Tab: Expressive Expanding FAB Action Stack | Courses Tab: Direct Squircle Add Course FAB
         if (!isReadOnly) {
-            val fabItems = buildList {
-                if (activeSubTab == 0) {
-                    if (courses.isNotEmpty()) {
-                        add(
-                            ExpressiveFabMenuItem(
-                                key = "fab_extra_class",
-                                label = "Add extra class",
-                                icon = Icons.Filled.Add,
-                                testTag = "fab_action_extra_class",
-                                onClick = { showExtraClassSheet = true }
-                            )
-                        )
-                    }
+            if (activeSubTab == 0) {
+                val fabItems = buildList {
                     if (activeSemester != null) {
                         add(
                             ExpressiveFabMenuItem(
+                                key = "fab_exam",
+                                label = "Schedule exam",
+                                icon = Icons.Filled.EventNote,
+                                testTag = "fab_action_exam",
+                                onClick = {
+                                    editingExamDate = null
+                                    showExamSheet = true
+                                }
+                            )
+                        )
+                        add(
+                            ExpressiveFabMenuItem(
                                 key = "fab_holiday",
-                                label = if (selectedHoliday != null) "Rename holiday" else "Mark holiday",
+                                label = if (selectedHoliday != null) "Edit holiday" else "Mark holiday",
                                 icon = Icons.Filled.EventBusy,
                                 testTag = "fab_action_holiday",
-                                onClick = {
-                                    editingExistingHoliday = selectedHoliday != null
-                                    showHolidayDialog = true
-                                }
+                                onClick = { showHolidayDialog = true }
                             )
                         )
                     }
@@ -1534,47 +1739,43 @@ fun AttendanceScreen(
                             onClick = onOpenTimetable
                         )
                     )
-                } else {
-                    if (activeSemester != null) {
-                        add(
-                            ExpressiveFabMenuItem(
-                                key = "fab_exam",
-                                label = "Schedule exam",
-                                icon = Icons.Filled.EventNote,
-                                testTag = "fab_action_exam",
-                                onClick = {
-                                    editingExamDate = selectedDayExam
-                                    showExamSheet = true
-                                }
-                            )
-                        )
-                    }
-                    add(
-                        ExpressiveFabMenuItem(
-                            key = "fab_add_subject",
-                            label = "Add course",
-                            icon = Icons.Filled.School,
-                            testTag = "add_subject_fab",
-                            onClick = onOpenAddCourse
-                        )
+                }
+                AnimatedVisibility(
+                    visible = fabMenuExpanded || !isScrollingDown || !listState.canScrollBackward || courses.isEmpty(),
+                    enter = fadeIn(tween(150)),
+                    exit = fadeOut(tween(130)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 16.dp)
+                        .zIndex(6f)
+                ) {
+                    ExpressiveFabMenu(
+                        expanded = fabMenuExpanded,
+                        onExpandedChange = { fabMenuExpanded = it },
+                        items = fabItems,
+                        fabTestTag = "attendance_fab_menu"
                     )
                 }
-            }
-            AnimatedVisibility(
-                visible = fabMenuExpanded || !isScrollingDown || !listState.canScrollBackward || activeSubTab == 1 || courses.isEmpty(),
-                enter = fadeIn(tween(150)),
-                exit = fadeOut(tween(130)),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 16.dp)
-                    .zIndex(6f)
-            ) {
-                ExpressiveFabMenu(
-                    expanded = fabMenuExpanded,
-                    onExpandedChange = { fabMenuExpanded = it },
-                    items = fabItems,
-                    fabTestTag = "attendance_fab_menu"
-                )
+            } else {
+                FloatingActionButton(
+                    onClick = {
+                        haptics.tick()
+                        onOpenAddCourse()
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 16.dp)
+                        .zIndex(6f)
+                        .testTag("add_subject_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add course"
+                    )
+                }
             }
         }
 
@@ -1622,6 +1823,7 @@ private fun ExpandableCalendarCard(
     isMonthExpanded: Boolean,
     logsByDate: Map<Long, List<AttendanceLogEntity>>,
     examEpochDays: Set<Long> = emptySet(),
+    holidayEpochDays: Set<Long> = emptySet(),
     onSelectDate: (LocalDate) -> Unit,
     onToggleExpand: () -> Unit
 ) {
@@ -1881,6 +2083,7 @@ private fun ExpandableCalendarCard(
                                 isSelected = d == selectedDate,
                                 isToday = d == today,
                                 isExamDay = epoch in examEpochDays,
+                                isHolidayDay = epoch in holidayEpochDays,
                                 dayLogs = logsByDate[epoch].orEmpty(),
                                 onClick = { onSelectDate(d) },
                                 modifier = Modifier.weight(1f)
@@ -1922,6 +2125,7 @@ private fun ExpandableCalendarCard(
                                             isSelected = d == selectedDate,
                                             isToday = d == today,
                                             isExamDay = epoch in examEpochDays,
+                                            isHolidayDay = epoch in holidayEpochDays,
                                             dayLogs = logsByDate[epoch].orEmpty(),
                                             onClick = { onSelectDate(d) },
                                             modifier = Modifier.weight(1f)
@@ -1945,6 +2149,7 @@ private fun CalendarDayCell(
     isSelected: Boolean,
     isToday: Boolean,
     isExamDay: Boolean,
+    isHolidayDay: Boolean = false,
     dayLogs: List<AttendanceLogEntity>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1956,12 +2161,14 @@ private fun CalendarDayCell(
     val badgeBg = when {
         isSelected -> cs.primary
         isExamDay -> cs.tertiaryContainer.copy(alpha = 0.78f)
+        isHolidayDay -> ext.cancelledFill
         isToday -> cs.secondaryContainer
         else -> cs.surface.copy(alpha = 0f)
     }
     val badgeFg = when {
         isSelected -> cs.onPrimary
         isExamDay -> cs.onTertiaryContainer
+        isHolidayDay -> ext.cancelledContent
         isToday -> cs.onSecondaryContainer
         else -> cs.onSurface
     }
@@ -1983,7 +2190,7 @@ private fun CalendarDayCell(
             Text(
                 text = date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (isSelected || isToday || isExamDay) FontWeight.ExtraBold else FontWeight.Bold,
+                    fontWeight = if (isSelected || isToday || isExamDay || isHolidayDay) FontWeight.ExtraBold else FontWeight.Bold,
                     fontFeatureSettings = TABULAR_NUMS
                 ),
                 color = badgeFg
@@ -2004,7 +2211,17 @@ private fun CalendarDayCell(
                         .background(cs.tertiary)
                 )
             }
-            val statuses = dayLogs.map { AttendanceStatus.normalize(it.status) }.distinct().take(if (isExamDay) 2 else 3)
+            if (isHolidayDay) {
+                Box(
+                    modifier = Modifier
+                        .width(10.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(ext.cancelledSelected)
+                )
+            }
+            val maxDots = (3 - (if (isExamDay) 1 else 0) - (if (isHolidayDay) 1 else 0)).coerceAtLeast(1)
+            val statuses = dayLogs.map { AttendanceStatus.normalize(it.status) }.distinct().take(maxDots)
             statuses.forEach { st ->
                 val dotColor = when (st) {
                     AttendanceStatus.PRESENT -> ext.safe
@@ -3204,6 +3421,174 @@ private fun CourseTonalAttendanceRow(
     }
 }
 
+@Composable
+private fun WeekendDaySwapCard(
+    selectedDate: LocalDate,
+    selectedSwap: DayOfWeek?,
+    isReadOnly: Boolean,
+    hasTimelineItems: Boolean,
+    onSelectSwap: (DayOfWeek?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val haptics = rememberUniDeckHaptics()
+    val weekdayChoices = remember {
+        listOf(
+            DayOfWeek.MONDAY to "Mon",
+            DayOfWeek.TUESDAY to "Tue",
+            DayOfWeek.WEDNESDAY to "Wed",
+            DayOfWeek.THURSDAY to "Thu",
+            DayOfWeek.FRIDAY to "Fri"
+        )
+    }
+    val swappedFullName = remember(selectedSwap) {
+        selectedSwap?.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    }
+    val containerColor = if (selectedSwap != null) {
+        cs.secondaryContainer.copy(alpha = 0.72f)
+    } else {
+        ext.cardSurface
+    }
+    val titleColor = if (selectedSwap != null) cs.onSecondaryContainer else cs.onSurface
+    val subColor = if (selectedSwap != null) {
+        cs.onSecondaryContainer.copy(alpha = 0.8f)
+    } else {
+        cs.onSurfaceVariant
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("weekend_swap_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (selectedSwap != null) cs.primary else cs.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SwapHoriz,
+                        contentDescription = null,
+                        tint = if (selectedSwap != null) cs.onPrimary else cs.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (swappedFullName != null) {
+                            "Following $swappedFullName's schedule"
+                        } else {
+                            "Swap day"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(
+                            if (selectedSwap != null) "weekend_swap_banner" else "weekend_swap_title"
+                        )
+                    )
+                    Text(
+                        text = if (swappedFullName != null) {
+                            "${selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())} follows $swappedFullName's classes"
+                        } else {
+                            "Follow a weekday timetable?"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = subColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (selectedSwap != null) {
+                    TextButton(
+                        enabled = !isReadOnly,
+                        onClick = {
+                            haptics.tick()
+                            onSelectSwap(null)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("weekend_swap_reset")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.RestartAlt,
+                            contentDescription = "Reset swap",
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Reset",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (isReadOnly) 0.5f else 1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                weekdayChoices.forEach { (dow, shortLabel) ->
+                    val isSelected = selectedSwap == dow
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) cs.primary else cs.surfaceContainerHigh,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isReadOnly) {
+                                haptics.tick()
+                                onSelectSwap(if (isSelected) null else dow)
+                            }
+                            .testTag("weekend_swap_${dow.name.lowercase()}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = shortLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold
+                                ),
+                                color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (swappedFullName != null && !hasTimelineItems) {
+                Text(
+                    text = "No classes scheduled on $swappedFullName's timetable.",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = subColor
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddExtraClassBottomSheet(
@@ -3211,25 +3596,35 @@ private fun AddExtraClassBottomSheet(
     selectedDate: LocalDate,
     use24Hour: Boolean,
     onDismiss: () -> Unit,
-    onSave: (CourseEntity, String, String, Int?, Int?, String) -> Unit
+    onSave: (CourseEntity, String, Int, Int, String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedCourseId by remember(courses) { mutableStateOf(courses.first().id) }
     val selectedCourse = courses.firstOrNull { it.id == selectedCourseId } ?: courses.first()
+    var courseMenuExpanded by remember { mutableStateOf(false) }
     var selectedComponent by remember(selectedCourse.id) {
         mutableStateOf(if (selectedCourse.isLab) ComponentType.LAB else ComponentType.LECTURE)
     }
-    var selectedStatus by remember { mutableStateOf(AttendanceStatus.PRESENT) }
-    var includeTime by remember { mutableStateOf(false) }
     var startMinutes by remember { mutableIntStateOf(9 * 60) }
-    var endMinutes by remember { mutableIntStateOf(10 * 60) }
+    var endMinutes by remember { mutableIntStateOf(9 * 60 + 50) }
     var pickingStart by remember { mutableStateOf(false) }
     var pickingEnd by remember { mutableStateOf(false) }
     var noteText by remember { mutableStateOf("") }
+
+    val durationMinutes = (endMinutes - startMinutes).coerceAtLeast(0)
+    val isTimeValid = endMinutes > startMinutes
+    val applyDuration = { targetMinutes: Int ->
+        val maxEnd = 23 * 60 + 59
+        if (startMinutes + targetMinutes <= maxEnd) {
+            endMinutes = startMinutes + targetMinutes
+        } else {
+            endMinutes = maxEnd
+            startMinutes = (maxEnd - targetMinutes).coerceAtLeast(0)
+        }
+    }
 
     if (pickingStart) {
         UniDeckTimePickerDialog(
@@ -3238,10 +3633,10 @@ private fun AddExtraClassBottomSheet(
             is24Hour = use24Hour,
             onDismiss = { pickingStart = false },
             onConfirm = { picked ->
-                startMinutes = picked
-                if (endMinutes <= picked) {
-                    endMinutes = (picked + 60).coerceAtMost(23 * 60 + 55)
-                }
+                val preservedDuration = (endMinutes - startMinutes).takeIf { it > 0 } ?: 50
+                val clampedStart = picked.coerceAtMost(23 * 60 + 58)
+                startMinutes = clampedStart
+                endMinutes = (clampedStart + preservedDuration).coerceIn(clampedStart + 1, 23 * 60 + 59)
                 pickingStart = false
             }
         )
@@ -3254,7 +3649,7 @@ private fun AddExtraClassBottomSheet(
             is24Hour = use24Hour,
             onDismiss = { pickingEnd = false },
             onConfirm = { picked ->
-                endMinutes = if (picked > startMinutes) picked else (startMinutes + 50).coerceAtMost(23 * 60 + 55)
+                endMinutes = if (picked > startMinutes) picked else (startMinutes + 50).coerceAtMost(23 * 60 + 59)
                 pickingEnd = false
             }
         )
@@ -3264,12 +3659,15 @@ private fun AddExtraClassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
+        tonalElevation = 0.dp,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -3294,37 +3692,91 @@ private fun AddExtraClassBottomSheet(
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ExposedDropdownMenuBox(
+                    expanded = courseMenuExpanded,
+                    onExpandedChange = { courseMenuExpanded = it },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    courses.forEach { course ->
-                        FilterChip(
-                            selected = course.id == selectedCourse.id,
-                            onClick = {
-                                haptics.tick()
-                                selectedCourseId = course.id
-                            },
-                            label = {
+                    OutlinedTextField(
+                        value = selectedCourse.name,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        supportingText = if (selectedCourse.code.isNotBlank()) {
+                            {
                                 Text(
-                                    course.code,
-                                    fontWeight = if (course.id == selectedCourse.id) FontWeight.Bold else FontWeight.SemiBold,
-                                    maxLines = 1
+                                    text = selectedCourse.code,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            },
-                            modifier = Modifier.testTag("extra_class_course_${course.id}")
-                        )
+                            }
+                        } else {
+                            null
+                        },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = courseMenuExpanded)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
+                            .testTag("extra_class_course_dropdown")
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = courseMenuExpanded,
+                        onDismissRequest = { courseMenuExpanded = false },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = cs.surfaceContainerHigh,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.heightIn(max = 260.dp)
+                    ) {
+                        courses.forEach { course ->
+                            val isSelected = course.id == selectedCourse.id
+                            DropdownMenuItem(
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = course.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) cs.primary else cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (course.code.isNotBlank()) {
+                                            Text(
+                                                text = course.code,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    haptics.tick()
+                                    selectedCourseId = course.id
+                                    courseMenuExpanded = false
+                                },
+                                contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                                modifier = Modifier
+                                    .background(
+                                        if (isSelected) {
+                                            cs.primaryContainer.copy(alpha = 0.45f)
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .testTag("extra_class_course_${course.id}")
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = selectedCourse.name,
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3356,79 +3808,7 @@ private fun AddExtraClassBottomSheet(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Attendance Status",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = cs.onSurface
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AttendancePillOrder.forEach { (statusKey, label) ->
-                        val isSelected = selectedStatus == statusKey
-                        val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
-                        val shape = RoundedCornerShape(if (isSelected) 18.dp else 14.dp)
-                        Surface(
-                            shape = shape,
-                            color = if (isSelected) activeBg else cs.surfaceContainerHigh,
-                            border = if (!isSelected) {
-                                BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
-                            } else {
-                                null
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .clip(shape)
-                                .clickable {
-                                    haptics.forAttendanceStatus(statusKey)
-                                    selectedStatus = statusKey
-                                }
-                                .testTag("extra_class_status_${label.lowercase()}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold
-                                    ),
-                                    color = if (isSelected) activeFg else cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Include time slot",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSurface
-                    )
-                    Text(
-                        text = "Optional start & end time",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurfaceVariant
-                    )
-                }
-                ExpressiveSwitch(
-                    checked = includeTime,
-                    onCheckedChange = { includeTime = it }
-                )
-            }
-
-            if (includeTime) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3448,6 +3828,15 @@ private fun AddExtraClassBottomSheet(
                         testTagName = "extra_class_end_time"
                     )
                 }
+
+                ExtraClassDurationSliderCard(
+                    durationMinutes = durationMinutes,
+                    onDurationChange = { mins -> applyDuration(mins) },
+                    onQuickSelect = { mins ->
+                        haptics.tick()
+                        applyDuration(mins)
+                    }
+                )
             }
 
             OutlinedTextField(
@@ -3472,14 +3861,14 @@ private fun AddExtraClassBottomSheet(
                     Text("Cancel", fontWeight = FontWeight.SemiBold)
                 }
                 Button(
+                    enabled = isTimeValid,
                     onClick = {
                         haptics.confirm()
                         onSave(
                             selectedCourse,
-                            selectedStatus,
                             selectedComponent,
-                            if (includeTime) startMinutes else null,
-                            if (includeTime) endMinutes else null,
+                            startMinutes,
+                            endMinutes,
                             noteText.trim()
                         )
                     },
@@ -3488,6 +3877,173 @@ private fun AddExtraClassBottomSheet(
                         .testTag("save_extra_class_button")
                 ) {
                     Text("Add Class", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExtraClassDurationSliderCard(
+    durationMinutes: Int,
+    onDurationChange: (Int) -> Unit,
+    onQuickSelect: (Int) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val durationStops = remember { listOf(30, 45, 50, 60, 90, 120, 180) }
+    val nearestIndex = remember(durationMinutes) {
+        durationStops.indices.minByOrNull { idx ->
+            abs(durationStops[idx] - durationMinutes)
+        } ?: 2
+    }
+    val sliderValue = nearestIndex.toFloat()
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Duration",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = cs.onSurface
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primaryContainer
+                ) {
+                    Text(
+                        text = "$durationMinutes min",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = cs.onPrimaryContainer,
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                            .testTag("extra_class_duration_badge")
+                    )
+                }
+            }
+
+            Slider(
+                value = sliderValue,
+                onValueChange = { raw ->
+                    val idx = raw.roundToInt().coerceIn(0, durationStops.lastIndex)
+                    onDurationChange(durationStops[idx])
+                },
+                valueRange = 0f..durationStops.lastIndex.toFloat(),
+                steps = durationStops.size - 2,
+                colors = SliderDefaults.colors(
+                    thumbColor = cs.primary,
+                    activeTrackColor = cs.primary,
+                    inactiveTrackColor = cs.surfaceContainerHighest
+                ),
+                thumb = {
+                    Box(
+                        modifier = Modifier
+                            .width(5.dp)
+                            .height(28.dp)
+                            .clip(CircleShape)
+                            .background(cs.primary)
+                    )
+                },
+                track = { sliderState ->
+                    val fraction = ((sliderState.value - sliderState.valueRange.start) /
+                        (sliderState.valueRange.endInclusive - sliderState.valueRange.start))
+                        .coerceIn(0f, 1f)
+                    val activeColor = cs.primary
+                    val inactiveColor = cs.surfaceContainerHighest
+                    val activeTickColor = cs.onPrimary.copy(alpha = 0.65f)
+                    val inactiveTickColor = cs.onSurfaceVariant.copy(alpha = 0.45f)
+
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp)
+                    ) {
+                        val trackHeight = size.height
+                        val cornerRadius = trackHeight / 2f
+                        val thumbGap = 6.dp.toPx()
+                        val thumbX = size.width * fraction
+
+                        val activeEnd = (thumbX - thumbGap).coerceAtLeast(0f)
+                        if (activeEnd > 2f) {
+                            drawRoundRect(
+                                color = activeColor,
+                                topLeft = Offset.Zero,
+                                size = Size(activeEnd, trackHeight),
+                                cornerRadius = CornerRadius(cornerRadius, cornerRadius)
+                            )
+                        }
+
+                        val inactiveStart = (thumbX + thumbGap).coerceAtMost(size.width)
+                        val inactiveWidth = (size.width - inactiveStart).coerceAtLeast(0f)
+                        if (inactiveWidth > 2f) {
+                            drawRoundRect(
+                                color = inactiveColor,
+                                topLeft = Offset(inactiveStart, 0f),
+                                size = Size(inactiveWidth, trackHeight),
+                                cornerRadius = CornerRadius(cornerRadius, cornerRadius)
+                            )
+                        }
+
+                        val dotRadius = 2.dp.toPx()
+                        val lastIdx = durationStops.lastIndex.toFloat()
+                        for (i in durationStops.indices) {
+                            val stop = i / lastIdx
+                            val x = (size.width * stop).coerceIn(dotRadius + 4f, size.width - dotRadius - 4f)
+                            if (abs(x - thumbX) > thumbGap + dotRadius) {
+                                drawCircle(
+                                    color = if (stop < fraction) activeTickColor else inactiveTickColor,
+                                    radius = dotRadius,
+                                    center = Offset(x, trackHeight / 2f)
+                                )
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("extra_class_duration_slider")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                durationStops.forEach { stop ->
+                    val isSelected = durationMinutes == stop
+                    val label = if (stop >= 120 && stop % 60 == 0) {
+                        "${stop / 60}h"
+                    } else {
+                        "${stop}m"
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onQuickSelect(stop) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .testTag("extra_class_duration_preset_$stop")
+                    )
                 }
             }
         }
@@ -3504,6 +4060,7 @@ private fun LeavePlannerDialog(
     semesterEndEpochDay: Long?,
     holidayEpochDays: Set<Long>,
     examDates: List<ExamDateEntity>,
+    weekendDaySwaps: Map<Long, String> = emptyMap(),
     onDismiss: () -> Unit
 ) {
     var leaveDays by remember { mutableIntStateOf(3) }
@@ -3519,7 +4076,8 @@ private fun LeavePlannerDialog(
         semesterStartEpochDay,
         semesterEndEpochDay,
         holidayEpochDays,
-        examDates
+        examDates,
+        weekendDaySwaps
     ) {
         AcademicCalculator.simulateMultiDayLeave(
             courses = courses,
@@ -3531,7 +4089,8 @@ private fun LeavePlannerDialog(
             semesterStartEpochDay = semesterStartEpochDay,
             semesterEndEpochDay = semesterEndEpochDay,
             holidayEpochDays = holidayEpochDays,
-            examDates = examDates
+            examDates = examDates,
+            weekendDaySwaps = weekendDaySwaps
         )
     }
     val dateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
