@@ -24,13 +24,20 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.HolidayEntity
+import com.unideck.app.data.local.HolidaySpan
+import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
-import com.unideck.app.data.local.examForEpochDay
+import com.unideck.app.data.local.examsForEpochDay
+import com.unideck.app.data.local.holidaySpanForEpochDay
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.local.matchLogsToDayScheduleParts
+import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.data.prefs.effectiveDayOfWeek
+import com.unideck.app.data.prefs.resolvedWeekendSwap
 import com.unideck.app.data.repository.AuditLogUndoSnapshot
 import com.unideck.app.data.repository.BulkAttendanceSnapshot
 import com.unideck.app.domain.AcademicCalculator
@@ -57,6 +64,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -68,6 +76,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -96,7 +105,12 @@ data class AttendanceUiProjection(
     val examEpochDays: Set<Long> = emptySet(),
     val selectedDayExam: ExamDateEntity? = null,
     val upcomingExamCountdown: UpcomingExamCountdown? = null,
-    val finalSemesterClassEpochDay: Long? = null
+    val finalSemesterClassEpochDay: Long? = null,
+    val holidays: List<HolidayEntity> = emptyList(),
+    val holidayEpochDays: Set<Long> = emptySet(),
+    val selectedHolidaySpan: HolidaySpan? = null,
+    val selectedDayExams: List<ExamDateEntity> = emptyList(),
+    val selectedWeekendSwap: DayOfWeek? = null
 )
 
 @Immutable
@@ -216,6 +230,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         initialValue = emptyList()
     )
 
+    val activeOneOffClasses: StateFlow<List<OneOffClassEntity>> = activeSemester.flatMapLatest { sem ->
+        if (sem == null) flowOf(emptyList()) else repository.observeOneOffClassesBySemester(sem.id)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
     val allExamDates: StateFlow<List<ExamDateEntity>> = dbIoReady
         .filter { it }
         .flatMapLatest { repository.allExamDates }
@@ -321,9 +343,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     val attendanceProjection: StateFlow<AttendanceUiProjection> = combine(
         attendanceBaseFlow,
         attendanceExtrasFlow,
+        activeOneOffClasses,
         selectedEpochDay,
-        preferences.map { it.minAttendanceThreshold }
-    ) { base, extras, epochDay, threshold ->
+        preferences.map { it.minAttendanceThreshold to it.weekendDaySwaps }.distinctUntilChanged()
+    ) { base, extras, oneOffClasses, epochDay, (threshold, weekendDaySwaps) ->
         val coursesById = base.courses.associateBy { it.id }
         val activeCourseIds = coursesById.keys
         val semesterLogs = base.logs.filter { it.courseId in activeCourseIds }
@@ -354,7 +377,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
         val selectedDate = LocalDate.ofEpochDay(epochDay)
         val isWithinSemester = base.semester?.isDateWithinSemester(epochDay) ?: true
-        val selectedDayExam = extras.examDates.examForEpochDay(epochDay)
+        val holidayEpochDays = extras.holidays.mapTo(HashSet()) { it.dateEpochDay }
+        val selectedHoliday = extras.holidays.firstOrNull { it.dateEpochDay == epochDay }
+        val selectedHolidaySpan = extras.holidays.holidaySpanForEpochDay(epochDay)
+        val selectedDayExams = extras.examDates.examsForEpochDay(epochDay)
+        val selectedDayExam = selectedDayExams.firstOrNull()
+        val selectedWeekendSwap = weekendDaySwaps.resolvedWeekendSwap(epochDay)
+        val effectiveDow = selectedWeekendSwap?.value ?: selectedDate.dayOfWeek.value
         val examEpochDays = buildSet {
             for (exam in extras.examDates) {
                 val lo = minOf(exam.startDateEpochDay, exam.endDateEpochDay)
@@ -373,7 +402,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         val finalSemesterClassEpochDay = AcademicCalculator.resolveFinalScheduledClassEpochDay(
             semester = base.semester,
             schedules = base.schedules,
-            examDates = extras.examDates
+            examDates = extras.examDates,
+            holidayEpochDays = holidayEpochDays,
+            weekendDaySwaps = weekendDaySwaps
         )
 
         val dayLogs = logsByDate[epochDay].orEmpty()
@@ -381,40 +412,86 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             .filter { it.dateEpochDay == epochDay && it.courseId in activeCourseIds }
             .associateBy { "${it.courseId}|${it.componentType}" }
 
-        // Suppress regular recurring classes on active Mid-Sem / End-Sem exam days
-        val timelineItems = if (isWithinSemester && selectedDayExam == null) {
-            base.schedules
-                .filter { it.dayOfWeek == selectedDate.dayOfWeek.value }
-                .mapNotNull { slot ->
-                    val course = coursesById[slot.courseId] ?: return@mapNotNull null
-                    val existingLog = dayLogs.firstOrNull {
-                        it.courseId == course.id && !it.isManualEntry && it.componentType == slot.componentType
-                    }
-                    val savedNote = dayNotesByKey["${course.id}|${slot.componentType}"]?.note.orEmpty()
-                    val resolvedNote = existingLog?.note?.takeIf { it.isNotBlank() } ?: savedNote
-                    DailyTimelineItem(
-                        key = "sched_${slot.id}",
-                        course = course,
-                        startTime = slot.startTime,
-                        endTime = slot.endTime,
-                        roomNumber = slot.roomNumber,
-                        componentType = slot.componentType,
-                        activeStatus = existingLog?.status?.let(AttendanceStatus::normalize),
-                        note = resolvedNote
-                    )
-                }
-                .sortedWith(
-                    compareBy<DailyTimelineItem> { it.startTime }
-                        .thenBy { it.key }
+        // Suppress regular recurring classes on active Mid-Sem / End-Sem exam days and holidays
+        val regularItems = if (isWithinSemester && selectedDayExams.isEmpty() && selectedHoliday == null) {
+            val parts = base.schedules
+                .filter { it.dayOfWeek == effectiveDow }
+                .flatMap { it.splitByWeight() }
+            val matchedLogs = matchLogsToDayScheduleParts(parts, dayLogs)
+            parts.mapNotNull { part ->
+                val slot = part.schedule
+                val course = coursesById[slot.courseId] ?: return@mapNotNull null
+                val matchedLog = matchedLogs[slot.id to part.partIndex]
+                val savedNote = dayNotesByKey["${course.id}|${slot.componentType}"]?.note.orEmpty()
+                val resolvedNote = matchedLog?.note?.takeIf { it.isNotBlank() } ?: savedNote
+                DailyTimelineItem(
+                    key = "sched_${slot.id}_p${part.partIndex}",
+                    course = course,
+                    startTime = part.startTime,
+                    endTime = part.endTime,
+                    roomNumber = slot.roomNumber,
+                    componentType = slot.componentType,
+                    activeStatus = matchedLog?.status?.let(AttendanceStatus::normalize),
+                    note = resolvedNote,
+                    isExtraClass = false,
+                    hasCustomTime = true,
+                    partIndex = part.partIndex,
+                    partCount = part.partCount,
+                    scheduleId = slot.id
                 )
+            }
         } else {
             emptyList()
         }
 
-        val unlinkedManualLogs = dayLogs.filter { log ->
-            log.isManualEntry || !isWithinSemester || selectedDayExam != null
+        val dayOneOffs = oneOffClasses.filter { it.dateEpochDay == epochDay }
+        val linkedOneOffLogIds = dayOneOffs.mapNotNullTo(HashSet()) { it.attendanceLogId }
+
+        val oneOffExtraItems = dayOneOffs.mapNotNull { extra ->
+            val course = coursesById[extra.courseId] ?: return@mapNotNull null
+            val linkedLog = extra.attendanceLogId?.let { id -> dayLogs.firstOrNull { it.id == id } }
+            DailyTimelineItem(
+                key = "oneoff_${extra.id}",
+                course = course,
+                startTime = extra.startTime,
+                endTime = extra.endTime,
+                roomNumber = extra.roomNumber,
+                componentType = extra.componentType,
+                activeStatus = linkedLog?.status?.let(AttendanceStatus::normalize),
+                note = extra.note.ifBlank { linkedLog?.note.orEmpty() },
+                isExtraClass = true,
+                oneOffClassId = extra.id,
+                hasCustomTime = true
+            )
         }
-        val selectedHoliday = extras.holidays.firstOrNull { it.dateEpochDay == epochDay }
+
+        val legacyExtraItems = dayLogs
+            .filter { it.isExtraClass && it.id !in linkedOneOffLogIds }
+            .mapNotNull { log ->
+                val course = coursesById[log.courseId] ?: return@mapNotNull null
+                val hasTime = log.customStartTime != null && log.customEndTime != null && log.customEndTime > log.customStartTime
+                DailyTimelineItem(
+                    key = "legacy_extra_${log.id}",
+                    course = course,
+                    startTime = if (hasTime) log.customStartTime!! else Int.MAX_VALUE,
+                    endTime = if (hasTime) log.customEndTime!! else Int.MAX_VALUE,
+                    roomNumber = "",
+                    componentType = log.componentType,
+                    activeStatus = AttendanceStatus.normalize(log.status),
+                    note = log.note,
+                    isExtraClass = true,
+                    legacyExtraLogId = log.id,
+                    hasCustomTime = hasTime
+                )
+            }
+
+        val timelineItems = (regularItems + oneOffExtraItems + legacyExtraItems).sortedWith(
+            compareBy<DailyTimelineItem> { it.startTime }
+                .thenBy { it.endTime }
+                .thenBy { it.key }
+        )
+
+        val unlinkedManualLogs = dayLogs.filter { it.isManualEntry && !it.isExtraClass }
 
         AttendanceUiProjection(
             overallStats = overallStats,
@@ -430,7 +507,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             examEpochDays = examEpochDays,
             selectedDayExam = selectedDayExam,
             upcomingExamCountdown = upcomingExamCountdown,
-            finalSemesterClassEpochDay = finalSemesterClassEpochDay
+            finalSemesterClassEpochDay = finalSemesterClassEpochDay,
+            holidays = extras.holidays,
+            holidayEpochDays = holidayEpochDays,
+            selectedHolidaySpan = selectedHolidaySpan,
+            selectedDayExams = selectedDayExams,
+            selectedWeekendSwap = selectedWeekendSwap
         )
     }
         .flowOn(Dispatchers.Default)
@@ -812,6 +894,91 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markTimelineItem(
+        item: DailyTimelineItem,
+        dateEpochDay: Long,
+        status: String
+    ) {
+        viewModelScope.launch {
+            val normalizedStatus = AttendanceStatus.normalize(status)
+            val threshold = preferences.value.minAttendanceThreshold
+            val beforeLogs = allAttendanceLogs.value.filter { it.courseId == item.course.id }
+            val beforeStats = AcademicCalculator.computeAttendanceStats(
+                logs = beforeLogs,
+                thresholdPercent = threshold,
+                initialAttended = item.course.initialAttended,
+                initialTotal = item.course.initialTotal
+            )
+
+            when {
+                item.oneOffClassId != null -> {
+                    repository.markOneOffExtraClass(item.oneOffClassId, normalizedStatus)
+                }
+                item.legacyExtraLogId != null -> {
+                    repository.markLegacyExtraClassLog(item.legacyExtraLogId, normalizedStatus)
+                }
+                else -> {
+                    repository.markScheduledAttendance(
+                        courseId = item.course.id,
+                        dateEpochDay = dateEpochDay,
+                        componentType = item.componentType,
+                        status = normalizedStatus,
+                        partStartTime = item.startTime,
+                        partEndTime = item.endTime,
+                        allowLegacyFallback = item.partIndex == 0
+                    )
+                }
+            }
+
+            UniDeckWidgetUpdater.updateAll(app)
+
+            if (normalizedStatus == AttendanceStatus.ABSENT) {
+                checkAndAlertLowAttendance(item.course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+            }
+            maybeTriggerSemesterCompletionCelebration(item.course.semesterId, dateEpochDay)
+        }
+    }
+
+    fun createExtraClass(
+        course: CourseEntity,
+        componentType: String,
+        startTime: Int,
+        endTime: Int,
+        note: String,
+        dateEpochDay: Long = _selectedEpochDay.value
+    ) {
+        viewModelScope.launch {
+            val semId = if (course.semesterId != 0L) {
+                course.semesterId
+            } else {
+                activeSemester.value?.id ?: repository.ensureInitialSemester().id
+            }
+            repository.addOneOffExtraClass(
+                semesterId = semId,
+                courseId = course.id,
+                dateEpochDay = dateEpochDay,
+                componentType = componentType,
+                startTime = startTime,
+                endTime = endTime,
+                note = note
+            )
+            UniDeckWidgetUpdater.updateAll(app)
+            emitMessage("Extra class added for ${course.code}")
+        }
+    }
+
+    fun deleteExtraClass(item: DailyTimelineItem) {
+        viewModelScope.launch {
+            when {
+                item.oneOffClassId != null -> repository.deleteOneOffExtraClass(item.oneOffClassId)
+                item.legacyExtraLogId != null -> repository.deleteLegacyExtraClassLog(item.legacyExtraLogId)
+                else -> return@launch
+            }
+            UniDeckWidgetUpdater.updateAll(app)
+            emitMessage("Extra class removed for ${item.course.code}")
+        }
+    }
+
     fun logManualAttendance(
         course: CourseEntity,
         status: String,
@@ -920,7 +1087,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 semesterId = semId,
                 dateEpochDay = epochDay,
                 targetStatus = targetStatus,
-                holidayName = holidayName
+                holidayName = holidayName,
+                weekendDaySwaps = preferences.value.weekendDaySwaps
             )
             if (snapshot.affectedCount > 0 || snapshot.holidayModified) {
                 lastBulkSnapshot = snapshot
@@ -989,13 +1157,63 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveClassNote(item: DailyTimelineItem, dateEpochDay: Long, note: String) {
         viewModelScope.launch {
-            repository.saveScheduledClassNote(
-                courseId = item.course.id,
-                dateEpochDay = dateEpochDay,
-                componentType = item.componentType,
-                rawNote = note
-            )
+            when {
+                item.oneOffClassId != null -> {
+                    repository.updateOneOffExtraClassNote(item.oneOffClassId, note)
+                }
+                item.legacyExtraLogId != null -> {
+                    repository.updateLegacyExtraClassNote(item.legacyExtraLogId, note)
+                }
+                else -> {
+                    repository.saveScheduledClassNote(
+                        courseId = item.course.id,
+                        dateEpochDay = dateEpochDay,
+                        componentType = item.componentType,
+                        rawNote = note
+                    )
+                }
+            }
             emitMessage(if (note.isBlank()) "Class note cleared" else "Class note saved")
+        }
+    }
+
+    fun setWeekendDaySwap(epochDay: Long, dayOfWeek: DayOfWeek?) {
+        viewModelScope.launch {
+            prefsRepo.setWeekendDaySwap(epochDay, dayOfWeek)
+            ReminderScheduler.scheduleNextReminder(app)
+            UniDeckWidgetUpdater.updateAll(app)
+        }
+    }
+
+    fun saveHolidayOrVacation(startEpochDay: Long, endEpochDay: Long, name: String) {
+        viewModelScope.launch {
+            val semId = activeSemester.value?.id ?: return@launch
+            val lo = minOf(startEpochDay, endEpochDay)
+            val hi = maxOf(startEpochDay, endEpochDay)
+            repository.upsertHolidayRange(semId, lo, hi, name)
+            ReminderScheduler.scheduleNextReminder(app)
+            UniDeckWidgetUpdater.updateAll(app)
+            val label = name.trim().ifBlank { "Holiday" }
+            val dayCount = (hi - lo + 1L).toInt()
+            val msg = if (dayCount > 1) {
+                "Saved $label ($dayCount days)"
+            } else {
+                "Holiday updated: $label"
+            }
+            emitMessage(msg)
+        }
+    }
+
+    fun clearHolidayRange(startEpochDay: Long, endEpochDay: Long) {
+        viewModelScope.launch {
+            val semId = activeSemester.value?.id ?: return@launch
+            val lo = minOf(startEpochDay, endEpochDay)
+            val hi = maxOf(startEpochDay, endEpochDay)
+            repository.clearHolidayRange(semId, lo, hi)
+            ReminderScheduler.scheduleNextReminder(app)
+            UniDeckWidgetUpdater.updateAll(app)
+            val dayCount = (hi - lo + 1L).toInt()
+            emitMessage(if (dayCount > 1) "Vacation removed ($dayCount days)" else "Holiday removed")
         }
     }
 
@@ -1005,6 +1223,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val epochDay = _selectedEpochDay.value
             repository.upsertHoliday(semId, epochDay, holidayName)
             ReminderScheduler.scheduleNextReminder(app)
+            UniDeckWidgetUpdater.updateAll(app)
             val label = holidayName.trim().ifBlank { "Holiday" }
             emitMessage("Holiday updated: $label")
         }
@@ -1016,6 +1235,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val epochDay = _selectedEpochDay.value
             repository.clearHoliday(semId, epochDay)
             ReminderScheduler.scheduleNextReminder(app)
+            UniDeckWidgetUpdater.updateAll(app)
             emitMessage("Holiday label removed")
         }
     }
@@ -1064,34 +1284,39 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         val dao = app.database.uniDeckDao()
         val schedules = dao.getSchedulesBySemesterSync(sem.id)
         val examDates = dao.getExamDatesBySemesterSync(sem.id)
+        val holidayEpochDays = dao.getAllHolidaysSync()
+            .asSequence()
+            .filter { it.semesterId == sem.id }
+            .mapTo(HashSet()) { it.dateEpochDay }
+        val weekendDaySwaps = currentPrefs.weekendDaySwaps
         val finalClassEpoch = AcademicCalculator.resolveFinalScheduledClassEpochDay(
             semester = sem,
             schedules = schedules,
-            examDates = examDates
+            examDates = examDates,
+            holidayEpochDays = holidayEpochDays,
+            weekendDaySwaps = weekendDaySwaps
         ) ?: endEpoch
 
         if (markedEpochDay != endEpoch && markedEpochDay != finalClassEpoch) return
 
-        val date = LocalDate.ofEpochDay(markedEpochDay)
         val withinSemester = sem.isDateWithinSemester(markedEpochDay)
         val isExamDay = examDates.isExamEpochDay(markedEpochDay)
-        val recurringSlots = if (withinSemester && !isExamDay) {
+        val isHoliday = markedEpochDay in holidayEpochDays
+        val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(markedEpochDay).value
+        val recurringParts = if (withinSemester && !isExamDay && !isHoliday) {
             schedules
-                .filter { it.dayOfWeek == date.dayOfWeek.value }
-                .distinctBy { it.courseId to it.componentType }
+                .filter { it.dayOfWeek == effectiveDow }
+                .flatMap { it.splitByWeight() }
         } else {
             emptyList()
         }
-        if (recurringSlots.isEmpty()) return
+        if (recurringParts.isEmpty()) return
 
         val dayLogs = dao.getAllAttendanceLogsSync().filter { it.dateEpochDay == markedEpochDay }
+        val matched = matchLogsToDayScheduleParts(recurringParts, dayLogs)
 
-        val allRecurringMarked = recurringSlots.all { slot ->
-            dayLogs.any { log ->
-                !log.isManualEntry &&
-                    log.courseId == slot.courseId &&
-                    log.componentType == slot.componentType
-            }
+        val allRecurringMarked = recurringParts.all { part ->
+            (part.schedule.id to part.partIndex) in matched
         }
 
         if (allRecurringMarked) {

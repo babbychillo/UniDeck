@@ -979,16 +979,24 @@ fun UniDeckApp(
                                                 onSelectDate = viewModel::selectDate,
                                                 onJumpToToday = viewModel::jumpToToday,
                                                 onMarkScheduledClass = viewModel::markScheduledClass,
+                                                onMarkTimelineItem = viewModel::markTimelineItem,
                                                 onBulkMarkDay = viewModel::bulkMarkSelectedDay,
                                                 onSaveClassNote = viewModel::saveClassNote,
                                                 onUpdateHolidayName = viewModel::updateSelectedDayHolidayName,
                                                 onClearHoliday = viewModel::clearSelectedDayHoliday,
+                                                onSaveHolidayRange = viewModel::saveHolidayOrVacation,
+                                                onClearHolidayRange = viewModel::clearHolidayRange,
+                                                onSetWeekendDaySwap = viewModel::setWeekendDaySwap,
                                                 onLogManualAttendance = { course, status, comp ->
                                                     viewModel.logManualAttendance(course, status, comp)
                                                 },
                                                 onAddExtraClass = { course, status, comp, startTime, endTime, note ->
                                                     viewModel.logExtraClass(course, status, comp, startTime, endTime, note)
                                                 },
+                                                onCreateExtraClass = { c, comp, start, end, note ->
+                                                    viewModel.createExtraClass(c, comp, start, end, note)
+                                                },
+                                                onDeleteExtraClass = viewModel::deleteExtraClass,
                                                 onOpenCourseDetail = { courseId ->
                                                     navController.navigate(SubjectDetailRoute(courseId)) {
                                                         launchSingleTop = true

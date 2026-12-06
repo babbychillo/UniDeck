@@ -778,8 +778,15 @@ fun SubjectDetailScreen(
                                     log.isManualEntry -> "Manual"
                                     else -> "Timetable"
                                 }
+                                val startMinutes = log.customStartTime
+                                val endMinutes = log.customEndTime
+                                val timeRangeText = if (startMinutes != null && endMinutes != null) {
+                                    "${AcademicCalculator.formatMinutes(startMinutes, preferences.use24HourFormat)} – ${AcademicCalculator.formatMinutes(endMinutes, preferences.use24HourFormat)}"
+                                } else {
+                                    null
+                                }
                                 Text(
-                                    text = "$compText • $originText",
+                                    text = listOfNotNull(compText, originText, timeRangeText).joinToString(" • "),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,

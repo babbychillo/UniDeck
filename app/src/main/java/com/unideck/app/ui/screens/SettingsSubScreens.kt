@@ -1120,7 +1120,7 @@ private fun CutoffStepperRow(
 internal fun ManageSemestersDialog(
     semesters: List<SemesterEntity>,
     completedSemesterIds: Set<Long>,
-    @Suppress("UNUSED_PARAMETER") allExamDates: List<ExamDateEntity> = emptyList(),
+    allExamDates: List<ExamDateEntity> = emptyList(),
     allCourses: List<CourseEntity> = emptyList(),
     onDismiss: () -> Unit,
     onAdd: (String, Long?, Long?) -> Unit,
@@ -1177,6 +1177,7 @@ internal fun ManageSemestersDialog(
             initialDateEpochDay = defaultEpoch,
             existingExam = null,
             courses = allCourses.filter { it.semesterId == targetExamSemId },
+            existingExamDates = allExamDates.filter { it.semesterId == targetExamSemId },
             onDismiss = { examSheetSemesterId = null },
             onSave = { exam -> onSaveExamDate(exam) },
             onDelete = null
