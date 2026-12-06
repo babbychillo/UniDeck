@@ -23,6 +23,7 @@ import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
 import com.unideck.app.data.prefs.UserPreferencesRepository
+import com.unideck.app.data.prefs.effectiveDayOfWeek
 import com.unideck.app.domain.AcademicCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -326,7 +327,8 @@ object ReminderScheduler {
                 nowMillis = nowMillis,
                 excludedOccurrenceKeys = excludedKeys,
                 completedSemesterIds = prefs.completedSemesterIds,
-                holidayEpochDays = holidayEpochDays
+                holidayEpochDays = holidayEpochDays,
+                weekendDaySwaps = prefs.weekendDaySwaps
             ) ?: return@withLock
 
             val schedule = next.schedule
@@ -557,7 +559,8 @@ object ReminderScheduler {
         zone: ZoneId = ZoneId.systemDefault(),
         excludedOccurrenceKeys: Set<String> = emptySet(),
         completedSemesterIds: Set<Long> = emptySet(),
-        holidayEpochDays: Set<Long> = emptySet()
+        holidayEpochDays: Set<Long> = emptySet(),
+        weekendDaySwaps: Map<Long, String> = emptyMap()
     ): ScheduledReminderTarget? {
         if (leadMinutes <= 0 || semester.id in completedSemesterIds || schedules.isEmpty()) {
             return null
@@ -574,7 +577,7 @@ object ReminderScheduler {
         val startOffset = ((semester.startDateEpochDay ?: todayEpoch) - todayEpoch)
             .coerceIn(0L, 90L)
             .toInt()
-        val windowDays = if (examDates.isEmpty() && holidayEpochDays.isEmpty()) 7 else 30
+        val windowDays = if (examDates.isEmpty() && holidayEpochDays.isEmpty() && weekendDaySwaps.isEmpty()) 7 else 30
         var best: ScheduledReminderTarget? = null
 
         for (dayOffset in startOffset..(startOffset + windowDays)) {
@@ -584,7 +587,7 @@ object ReminderScheduler {
             if (epochDay in holidayEpochDays) continue
             if (examDates.isExamEpochDay(epochDay)) continue
 
-            val isoDay = date.dayOfWeek.value
+            val isoDay = weekendDaySwaps.effectiveDayOfWeek(epochDay).value
             for (slot in schedules) {
                 if (slot.dayOfWeek != isoDay) continue
                 if (slot.startTime !in 0 until 1440) continue

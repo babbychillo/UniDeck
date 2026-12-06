@@ -112,6 +112,38 @@ interface UniDeckDao {
         componentType: String
     ): AttendanceLogEntity?
 
+    @Query(
+        """
+        SELECT * FROM attendance_logs
+        WHERE courseId = :courseId AND dateEpochDay = :dateEpochDay
+          AND componentType = :componentType AND isManualEntry = 0
+          AND customStartTime = :customStartTime AND customEndTime = :customEndTime
+        LIMIT 1
+        """
+    )
+    suspend fun findScheduledLogByTime(
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String,
+        customStartTime: Int,
+        customEndTime: Int
+    ): AttendanceLogEntity?
+
+    @Query(
+        """
+        SELECT * FROM attendance_logs
+        WHERE courseId = :courseId AND dateEpochDay = :dateEpochDay
+          AND componentType = :componentType AND isManualEntry = 0
+          AND customStartTime IS NULL
+        ORDER BY id ASC
+        """
+    )
+    suspend fun findLegacyUntimedScheduledLogs(
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String
+    ): List<AttendanceLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAttendanceLog(log: AttendanceLogEntity): Long
 
@@ -148,6 +180,9 @@ interface UniDeckDao {
 
     @Delete
     suspend fun deleteOneOffClass(item: OneOffClassEntity)
+
+    @Query("DELETE FROM one_off_classes WHERE id = :id")
+    suspend fun deleteOneOffClassById(id: Long)
 
     @Query("DELETE FROM one_off_classes")
     suspend fun deleteAllOneOffClasses()
@@ -217,6 +252,45 @@ interface UniDeckDao {
 
     @Query("DELETE FROM holidays WHERE semesterId = :semesterId AND dateEpochDay = :dateEpochDay")
     suspend fun deleteHolidayByDate(semesterId: Long, dateEpochDay: Long)
+
+    @Query("DELETE FROM holidays WHERE semesterId = :semesterId AND dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    suspend fun deleteHolidayRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long)
+
+    @Query("SELECT * FROM holidays WHERE semesterId = :semesterId AND dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    suspend fun getHolidaysInRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long): List<HolidayEntity>
+
+    @Transaction
+    suspend fun upsertHolidays(
+        semesterId: Long,
+        startEpochDay: Long,
+        endEpochDay: Long,
+        name: String
+    ) {
+        val lo = minOf(startEpochDay, endEpochDay)
+        val hi = maxOf(startEpochDay, endEpochDay)
+        val cleaned = name.trim()
+        val existingByDay = getHolidaysInRange(semesterId, lo, hi).associateBy { it.dateEpochDay }
+        val toInsert = mutableListOf<HolidayEntity>()
+        for (day in lo..hi) {
+            val existing = existingByDay[day]
+            if (existing != null) {
+                if (existing.name != cleaned) {
+                    updateHoliday(existing.copy(name = cleaned))
+                }
+            } else {
+                toInsert.add(
+                    HolidayEntity(
+                        semesterId = semesterId,
+                        dateEpochDay = day,
+                        name = cleaned
+                    )
+                )
+            }
+        }
+        if (toInsert.isNotEmpty()) {
+            insertHolidays(toInsert)
+        }
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHolidays(items: List<HolidayEntity>)
@@ -441,7 +515,7 @@ interface UniDeckDao {
         val manualLogPools = HashMap<String, ArrayDeque<AttendanceLogEntity>>()
         for (existingLog in existingLogs) {
             if (!existingLog.isManualEntry) {
-                val key = "${existingLog.courseId}|${existingLog.dateEpochDay}|${existingLog.componentType.uppercase()}"
+                val key = "${existingLog.courseId}|${existingLog.dateEpochDay}|${existingLog.componentType.uppercase()}|${existingLog.customStartTime ?: ""}|${existingLog.customEndTime ?: ""}"
                 scheduledLogMap.putIfAbsent(key, existingLog)
             } else {
                 val key = "${existingLog.courseId}|${existingLog.dateEpochDay}|${existingLog.componentType.uppercase()}|${existingLog.status.uppercase()}"
@@ -455,7 +529,7 @@ interface UniDeckDao {
             val targetCourseId = courseIdMap[inLog.courseId] ?: continue
             val normalizedStatus = AttendanceStatus.normalize(inLog.status)
             if (!inLog.isManualEntry) {
-                val key = "$targetCourseId|${inLog.dateEpochDay}|${inLog.componentType.uppercase()}"
+                val key = "$targetCourseId|${inLog.dateEpochDay}|${inLog.componentType.uppercase()}|${inLog.customStartTime ?: ""}|${inLog.customEndTime ?: ""}"
                 val existing = scheduledLogMap[key]
                 if (existing != null) {
                     logIdMap[inLog.id] = existing.id

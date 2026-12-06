@@ -171,6 +171,110 @@ data class ClassScheduleEntity(
 )
 
 @Immutable
+data class SplitSchedulePart(
+    val schedule: ClassScheduleEntity,
+    val partIndex: Int,
+    val partCount: Int,
+    val startTime: Int,
+    val endTime: Int
+)
+
+fun ClassScheduleEntity.splitByWeight(): List<SplitSchedulePart> {
+    val partCount = weight.coerceAtLeast(1)
+    if (partCount == 1 || endTime <= startTime) {
+        return (0 until partCount).map { idx ->
+            SplitSchedulePart(
+                schedule = this,
+                partIndex = idx,
+                partCount = partCount,
+                startTime = startTime,
+                endTime = endTime
+            )
+        }
+    }
+    val totalMinutes = endTime - startTime
+    val baseMinutes = totalMinutes / partCount
+    return (0 until partCount).map { idx ->
+        val partStart = startTime + idx * baseMinutes
+        val partEnd = if (idx == partCount - 1) endTime else startTime + (idx + 1) * baseMinutes
+        SplitSchedulePart(
+            schedule = this,
+            partIndex = idx,
+            partCount = partCount,
+            startTime = partStart,
+            endTime = partEnd
+        )
+    }
+}
+
+fun matchLogsToDayScheduleParts(
+    parts: List<SplitSchedulePart>,
+    dayLogs: List<AttendanceLogEntity>
+): Map<Pair<Long, Int>, AttendanceLogEntity> {
+    if (parts.isEmpty() || dayLogs.isEmpty()) return emptyMap()
+    val scheduledLogs = dayLogs.filter { !it.isManualEntry }
+    if (scheduledLogs.isEmpty()) return emptyMap()
+
+    val consumedIndices = HashSet<Int>()
+    val result = LinkedHashMap<Pair<Long, Int>, AttendanceLogEntity>()
+
+    // Pass 1: Exact time-window match
+    for (part in parts) {
+        val key = part.schedule.id to part.partIndex
+        if (key in result) continue
+        val matched = scheduledLogs.withIndex().firstOrNull { (idx, log) ->
+            idx !in consumedIndices &&
+                log.courseId == part.schedule.courseId &&
+                log.componentType.equals(part.schedule.componentType, ignoreCase = true) &&
+                log.customStartTime == part.startTime &&
+                log.customEndTime == part.endTime
+        }
+        if (matched != null) {
+            consumedIndices.add(matched.index)
+            result[key] = matched.value
+        }
+    }
+
+    // Pass 2: Legacy untimed logs (and single-slot fallback) mapped to Part 1 ONLY
+    val slotCountByCourseComp = parts
+        .filter { it.partIndex == 0 }
+        .groupingBy { it.schedule.courseId to it.schedule.componentType.uppercase() }
+        .eachCount()
+
+    for (part in parts) {
+        val key = part.schedule.id to part.partIndex
+        if (key in result || part.partIndex != 0) continue
+
+        val untimedMatch = scheduledLogs.withIndex().firstOrNull { (idx, log) ->
+            idx !in consumedIndices &&
+                log.courseId == part.schedule.courseId &&
+                log.componentType.equals(part.schedule.componentType, ignoreCase = true) &&
+                log.customStartTime == null
+        }
+
+        val fallbackMatch = untimedMatch ?: run {
+            val slotCount = slotCountByCourseComp[part.schedule.courseId to part.schedule.componentType.uppercase()] ?: 0
+            if (part.partCount == 1 && slotCount == 1) {
+                scheduledLogs.withIndex().firstOrNull { (idx, log) ->
+                    idx !in consumedIndices &&
+                        log.courseId == part.schedule.courseId &&
+                        log.componentType.equals(part.schedule.componentType, ignoreCase = true)
+                }
+            } else {
+                null
+            }
+        }
+
+        if (fallbackMatch != null) {
+            consumedIndices.add(fallbackMatch.index)
+            result[key] = fallbackMatch.value
+        }
+    }
+
+    return result
+}
+
+@Immutable
 @Serializable
 @Entity(
     tableName = "attendance_logs",
@@ -273,6 +377,55 @@ data class HolidayEntity(
     val name: String = ""
 )
 
+@Immutable
+data class HolidaySpan(
+    val name: String,
+    val startEpochDay: Long,
+    val endEpochDay: Long
+) {
+    val dayCount: Int
+        get() = (maxOf(startEpochDay, endEpochDay) - minOf(startEpochDay, endEpochDay) + 1L).toInt()
+
+    fun formatSpanLabel(): String {
+        val lo = minOf(startEpochDay, endEpochDay)
+        val hi = maxOf(startEpochDay, endEpochDay)
+        val s = LocalDate.ofEpochDay(lo)
+        val e = LocalDate.ofEpochDay(hi)
+        val monthDayFmt = DateTimeFormatter.ofPattern("MMM d")
+        val fullFmt = DateTimeFormatter.ofPattern("MMM d, yyyy")
+        return when {
+            lo == hi -> s.format(monthDayFmt)
+            s.year == e.year -> "${s.format(monthDayFmt)} – ${e.format(monthDayFmt)} • $dayCount days"
+            else -> "${s.format(fullFmt)} – ${e.format(fullFmt)} • $dayCount days"
+        }
+    }
+}
+
+fun List<HolidayEntity>.holidaySpanForEpochDay(epochDay: Long): HolidaySpan? {
+    val anchor = firstOrNull { it.dateEpochDay == epochDay } ?: return null
+    val targetName = anchor.name.trim()
+    val byDay = asSequence()
+        .filter { it.semesterId == anchor.semesterId }
+        .associateBy { it.dateEpochDay }
+    var start = epochDay
+    while (true) {
+        val prev = byDay[start - 1L] ?: break
+        if (!prev.name.trim().equals(targetName, ignoreCase = true)) break
+        start--
+    }
+    var end = epochDay
+    while (true) {
+        val next = byDay[end + 1L] ?: break
+        if (!next.name.trim().equals(targetName, ignoreCase = true)) break
+        end++
+    }
+    return HolidaySpan(
+        name = targetName,
+        startEpochDay = start,
+        endEpochDay = end
+    )
+}
+
 @Serializable
 enum class ExamType(
     val displayLabel: String,
@@ -334,6 +487,9 @@ fun ExamDateEntity.containsEpochDay(epochDay: Long): Boolean {
 
 fun List<ExamDateEntity>.examForEpochDay(epochDay: Long): ExamDateEntity? =
     firstOrNull { it.containsEpochDay(epochDay) }
+
+fun List<ExamDateEntity>.examsForEpochDay(epochDay: Long): List<ExamDateEntity> =
+    filter { it.containsEpochDay(epochDay) }
 
 fun List<ExamDateEntity>.isExamEpochDay(epochDay: Long): Boolean =
     any { it.containsEpochDay(epochDay) }

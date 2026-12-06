@@ -18,6 +18,7 @@ import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.CourseGradingConfig
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.MarkingSchemeDefaults
+import com.unideck.app.data.prefs.effectiveDayOfWeek
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.DayOfWeek
@@ -177,21 +178,24 @@ object AcademicCalculator {
         nowMinutes: Int = LocalTime.now().let { it.hour * 60 + it.minute },
         startDateEpochDay: Long? = null,
         endDateEpochDay: Long? = null,
-        examDates: List<ExamDateEntity> = emptyList()
+        examDates: List<ExamDateEntity> = emptyList(),
+        holidayEpochDays: Set<Long> = emptySet(),
+        weekendDaySwaps: Map<Long, String> = emptyMap()
     ): NextClassInfo? {
         val courseMap = courses.associateBy { it.id }
         if (courseMap.isEmpty()) return null
 
-        val maxOffset = if (examDates.isEmpty()) 6 else 14
+        val maxOffset = if (examDates.isEmpty() && holidayEpochDays.isEmpty() && weekendDaySwaps.isEmpty()) 6 else 30
         for (dayOffset in 0..maxOffset) {
             val targetDate = today.plusDays(dayOffset.toLong())
-            val targetDow = targetDate.dayOfWeek.value
             val targetEpoch = targetDate.toEpochDay()
+            val targetDow = weekendDaySwaps.effectiveDayOfWeek(targetEpoch).value
             val withinSemester = (startDateEpochDay == null || targetEpoch >= startDateEpochDay) &&
                 (endDateEpochDay == null || targetEpoch <= endDateEpochDay)
             val isExamDay = examDates.isExamEpochDay(targetEpoch)
+            val isHoliday = targetEpoch in holidayEpochDays
 
-            val recurring = if (withinSemester && !isExamDay) {
+            val recurring = if (withinSemester && !isExamDay && !isHoliday) {
                 schedules
                     .filter { it.dayOfWeek == targetDow }
                     .mapNotNull { slot ->
@@ -264,7 +268,9 @@ object AcademicCalculator {
         isSemesterCompleted: Boolean = false,
         today: LocalDate = LocalDate.now(),
         limit: Int = 5,
-        examDates: List<ExamDateEntity> = emptyList()
+        examDates: List<ExamDateEntity> = emptyList(),
+        holidayEpochDays: Set<Long> = emptySet(),
+        weekendDaySwaps: Map<Long, String> = emptyMap()
     ): List<Pair<LocalDate, ClassScheduleEntity>> {
         if (isSemesterCompleted || schedules.isEmpty() || limit <= 0) return emptyList()
         val endDate = endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
@@ -273,13 +279,16 @@ object AcademicCalculator {
         val baseDate = if (startDate != null && today.isBefore(startDate)) startDate else today
 
         val results = mutableListOf<Pair<LocalDate, ClassScheduleEntity>>()
-        val maxOffset = if (examDates.isEmpty()) 6 else 20
+        val maxOffset = if (examDates.isEmpty() && holidayEpochDays.isEmpty() && weekendDaySwaps.isEmpty()) 6 else 30
         for (offset in 0..maxOffset) {
             val date = baseDate.plusDays(offset.toLong())
             if (endDate != null && date.isAfter(endDate)) break
-            if (examDates.isExamEpochDay(date.toEpochDay())) continue
+            val epochDay = date.toEpochDay()
+            if (epochDay in holidayEpochDays) continue
+            if (examDates.isExamEpochDay(epochDay)) continue
+            val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(epochDay).value
             val matching = schedules
-                .filter { it.dayOfWeek == date.dayOfWeek.value }
+                .filter { it.dayOfWeek == effectiveDow }
                 .sortedBy { it.startTime }
             for (slot in matching) {
                 results.add(date to slot)
@@ -297,7 +306,9 @@ object AcademicCalculator {
         today: LocalDate = LocalDate.now(),
         startDateEpochDay: Long? = null,
         endDateEpochDay: Long? = null,
-        examDates: List<ExamDateEntity> = emptyList()
+        examDates: List<ExamDateEntity> = emptyList(),
+        holidayEpochDays: Set<Long> = emptySet(),
+        weekendDaySwaps: Map<Long, String> = emptyMap()
     ): DailyAttendanceSnapshot {
         val todayEpoch = today.toEpochDay()
         val courseIds = courses.map { it.id }.toSet()
@@ -310,8 +321,12 @@ object AcademicCalculator {
         val withinSemester = (startDateEpochDay == null || todayEpoch >= startDateEpochDay) &&
             (endDateEpochDay == null || todayEpoch <= endDateEpochDay)
         val isExamDay = examDates.isExamEpochDay(todayEpoch)
-        val recurringToday = if (withinSemester && !isExamDay) {
-            schedules.count { it.dayOfWeek == today.dayOfWeek.value && it.courseId in courseIds }
+        val isHoliday = todayEpoch in holidayEpochDays
+        val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(todayEpoch).value
+        val recurringToday = if (withinSemester && !isExamDay && !isHoliday) {
+            schedules
+                .filter { it.dayOfWeek == effectiveDow && it.courseId in courseIds }
+                .sumOf { it.weight.coerceAtLeast(1) }
         } else 0
         val scheduledToday = recurringToday +
             oneOffClasses.count { it.dateEpochDay == todayEpoch && it.courseId in courseIds }
@@ -369,18 +384,22 @@ object AcademicCalculator {
     fun resolveFinalScheduledClassEpochDay(
         semester: SemesterEntity?,
         schedules: List<ClassScheduleEntity>,
-        examDates: List<ExamDateEntity> = emptyList()
+        examDates: List<ExamDateEntity> = emptyList(),
+        holidayEpochDays: Set<Long> = emptySet(),
+        weekendDaySwaps: Map<Long, String> = emptyMap()
     ): Long? {
         val endEpoch = semester?.endDateEpochDay ?: return null
         val startEpoch = semester.startDateEpochDay
         val scheduledDays = schedules.mapTo(HashSet()) { it.dayOfWeek }
         if (scheduledDays.isEmpty()) return endEpoch
 
-        for (backOffset in 0L..14L) {
+        val maxBackOffset = if (examDates.isEmpty() && holidayEpochDays.isEmpty() && weekendDaySwaps.isEmpty()) 14L else 30L
+        for (backOffset in 0L..maxBackOffset) {
             val candidateEpoch = endEpoch - backOffset
             if (startEpoch != null && candidateEpoch < startEpoch) break
+            if (candidateEpoch in holidayEpochDays) continue
             if (examDates.isExamEpochDay(candidateEpoch)) continue
-            val dow = LocalDate.ofEpochDay(candidateEpoch).dayOfWeek.value
+            val dow = weekendDaySwaps.effectiveDayOfWeek(candidateEpoch).value
             if (dow in scheduledDays) {
                 return candidateEpoch
             }
@@ -869,7 +888,8 @@ object AcademicCalculator {
         semesterStartEpochDay: Long? = null,
         semesterEndEpochDay: Long? = null,
         holidayEpochDays: Set<Long> = emptySet(),
-        examDates: List<ExamDateEntity> = emptyList()
+        examDates: List<ExamDateEntity> = emptyList(),
+        weekendDaySwaps: Map<Long, String> = emptyMap()
     ): List<CourseLeaveImpact> {
         if (courses.isEmpty() || endDate.isBefore(startDate)) return emptyList()
         val logsByCourse = logs.groupBy { it.courseId }
@@ -882,9 +902,9 @@ object AcademicCalculator {
             val withinSem = (semesterStartEpochDay == null || epochDay >= semesterStartEpochDay) &&
                 (semesterEndEpochDay == null || epochDay <= semesterEndEpochDay)
             if (withinSem && epochDay !in holidayEpochDays && !examDates.isExamEpochDay(epochDay)) {
-                val dow = cursor.dayOfWeek.value
+                val dow = weekendDaySwaps.effectiveDayOfWeek(epochDay).value
                 schedules.filter { it.dayOfWeek == dow }.forEach { slot ->
-                    missedByCourse[slot.courseId] = (missedByCourse[slot.courseId] ?: 0) + 1
+                    missedByCourse[slot.courseId] = (missedByCourse[slot.courseId] ?: 0) + slot.weight.coerceAtLeast(1)
                 }
             }
             cursor = cursor.plusDays(1)

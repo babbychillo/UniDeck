@@ -9,6 +9,8 @@ import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.local.matchLogsToDayScheduleParts
+import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.data.repository.UniDeckRepository
@@ -159,29 +161,30 @@ object UniDeckWidgetRepository {
         val exams = dao.getExamDatesBySemesterSync(sem.id)
         val isExamDay = exams.isExamEpochDay(todayEpoch)
 
-        val todayLogsByKey = allLogs
-            .filter { it.dateEpochDay == todayEpoch }
-            .associateBy { it.courseId to it.componentType }
+        val todayLogs = allLogs.filter { it.dateEpochDay == todayEpoch }
+        val effectiveDow = prefs.effectiveDayOfWeek(todayEpoch).value
 
         val recurringToday = if (withinSemester && !isExamDay && holiday == null) {
-            schedules
-                .filter { it.dayOfWeek == today.dayOfWeek.value }
-                .mapNotNull { slot ->
-                    val course = coursesById[slot.courseId] ?: return@mapNotNull null
-                    buildWidgetClass(
-                        scheduleId = slot.id,
-                        oneOffId = null,
-                        course = course,
-                        componentType = slot.componentType,
-                        roomRaw = slot.roomNumber,
-                        startMinutes = slot.startTime,
-                        endMinutes = slot.endTime,
-                        dateEpochDay = todayEpoch,
-                        nowMinutes = nowMinutes,
-                        use24Hour = prefs.use24HourFormat,
-                        log = todayLogsByKey[course.id to slot.componentType]
-                    )
-                }
+            val todayParts = schedules
+                .filter { it.dayOfWeek == effectiveDow }
+                .flatMap { it.splitByWeight() }
+            val matchedPartLogs = matchLogsToDayScheduleParts(todayParts, todayLogs)
+            todayParts.mapNotNull { part ->
+                val course = coursesById[part.schedule.courseId] ?: return@mapNotNull null
+                buildWidgetClass(
+                    scheduleId = part.schedule.id,
+                    oneOffId = null,
+                    course = course,
+                    componentType = part.schedule.componentType,
+                    roomRaw = part.schedule.roomNumber,
+                    startMinutes = part.startTime,
+                    endMinutes = part.endTime,
+                    dateEpochDay = todayEpoch,
+                    nowMinutes = nowMinutes,
+                    use24Hour = prefs.use24HourFormat,
+                    log = matchedPartLogs[part.schedule.id to part.partIndex]
+                )
+            }
         } else {
             emptyList()
         }
@@ -189,6 +192,15 @@ object UniDeckWidgetRepository {
         val oneOffToday = if (!isCompleted && holiday == null) {
             oneOffs.mapNotNull { extra ->
                 val course = coursesById[extra.courseId] ?: return@mapNotNull null
+                val matchedLog = extra.attendanceLogId?.let { logId ->
+                    allLogs.firstOrNull { it.id == logId }
+                } ?: todayLogs.firstOrNull {
+                    it.isManualEntry &&
+                        it.courseId == course.id &&
+                        it.componentType == extra.componentType &&
+                        (it.customStartTime == null ||
+                            (it.customStartTime == extra.startTime && it.customEndTime == extra.endTime))
+                }
                 buildWidgetClass(
                     scheduleId = 0L,
                     oneOffId = extra.id,
@@ -200,7 +212,7 @@ object UniDeckWidgetRepository {
                     dateEpochDay = todayEpoch,
                     nowMinutes = nowMinutes,
                     use24Hour = prefs.use24HourFormat,
-                    log = todayLogsByKey[course.id to extra.componentType]
+                    log = matchedLog
                 )
             }
         } else {
@@ -353,7 +365,10 @@ object UniDeckWidgetRepository {
         courseId: Long,
         dateEpochDay: Long,
         componentType: String,
-        targetStatus: String
+        targetStatus: String,
+        partStartTime: Int? = null,
+        partEndTime: Int? = null,
+        allowLegacyFallback: Boolean = true
     ) = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
@@ -366,7 +381,10 @@ object UniDeckWidgetRepository {
             courseId = courseId,
             dateEpochDay = dateEpochDay,
             componentType = componentType,
-            status = targetStatus
+            status = targetStatus,
+            partStartTime = partStartTime,
+            partEndTime = partEndTime,
+            allowLegacyFallback = allowLegacyFallback
         )
     }
 
@@ -378,39 +396,64 @@ object UniDeckWidgetRepository {
 
         val today = LocalDate.now()
         val todayEpoch = today.toEpochDay()
+        val effectiveDow = prefs.effectiveDayOfWeek(todayEpoch).value
         val withinSemester = sem.isDateWithinSemester(todayEpoch)
         val isExamDay = dao.getExamDatesBySemesterSync(sem.id).isExamEpochDay(todayEpoch)
         val holiday = dao.findHoliday(sem.id, todayEpoch)
         val courses = dao.getCoursesBySemesterSync(sem.id).associateBy { it.id }
 
-        val keys = linkedSetOf<Pair<Long, String>>()
+        var marked = 0
         if (withinSemester && !isExamDay && holiday == null) {
-            dao.getSchedulesBySemesterSync(sem.id)
-                .filter { it.dayOfWeek == today.dayOfWeek.value && it.courseId in courses }
-                .forEach { keys.add(it.courseId to it.componentType) }
+            val todayParts = dao.getSchedulesBySemesterSync(sem.id)
+                .filter { it.dayOfWeek == effectiveDow && it.courseId in courses }
+                .flatMap { it.splitByWeight() }
+            val dayLogs = dao.getAllAttendanceLogsSync().filter { it.dateEpochDay == todayEpoch }
+            val matchedPartLogs = matchLogsToDayScheduleParts(todayParts, dayLogs)
+            for (part in todayParts) {
+                if (matchedPartLogs[part.schedule.id to part.partIndex] == null) {
+                    val savedNote = dao.findClassNote(
+                        part.schedule.courseId,
+                        todayEpoch,
+                        part.schedule.componentType
+                    )?.note.orEmpty()
+                    dao.insertAttendanceLog(
+                        AttendanceLogEntity(
+                            courseId = part.schedule.courseId,
+                            dateEpochDay = todayEpoch,
+                            status = AttendanceStatus.PRESENT,
+                            componentType = part.schedule.componentType,
+                            isManualEntry = false,
+                            note = savedNote,
+                            customStartTime = part.startTime,
+                            customEndTime = part.endTime
+                        )
+                    )
+                    marked++
+                }
+            }
         }
         if (holiday == null) {
-            dao.getAllOneOffClassesSync()
+            val todayOneOffs = dao.getAllOneOffClassesSync()
                 .filter { it.semesterId == sem.id && it.dateEpochDay == todayEpoch && it.courseId in courses }
-                .forEach { keys.add(it.courseId to it.componentType) }
-        }
-
-        var marked = 0
-        for ((courseId, componentType) in keys) {
-            val existing = dao.findScheduledLog(courseId, todayEpoch, componentType)
-            if (existing == null) {
-                val savedNote = dao.findClassNote(courseId, todayEpoch, componentType)?.note.orEmpty()
-                dao.insertAttendanceLog(
-                    AttendanceLogEntity(
-                        courseId = courseId,
-                        dateEpochDay = todayEpoch,
-                        status = AttendanceStatus.PRESENT,
-                        componentType = componentType,
-                        isManualEntry = false,
-                        note = savedNote
+            for (extra in todayOneOffs) {
+                val existingLog = extra.attendanceLogId?.let { dao.getAttendanceLogById(it) }
+                if (existingLog == null) {
+                    val newLogId = dao.insertAttendanceLog(
+                        AttendanceLogEntity(
+                            courseId = extra.courseId,
+                            dateEpochDay = todayEpoch,
+                            status = AttendanceStatus.PRESENT,
+                            componentType = extra.componentType,
+                            isManualEntry = true,
+                            note = extra.note,
+                            isExtraClass = true,
+                            customStartTime = extra.startTime,
+                            customEndTime = extra.endTime
+                        )
                     )
-                )
-                marked++
+                    dao.updateOneOffClass(extra.copy(attendanceLogId = newLogId))
+                    marked++
+                }
             }
         }
         marked

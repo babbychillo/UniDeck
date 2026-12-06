@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.DayOfWeek
+import java.time.LocalDate
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "unideck_prefs")
 
@@ -162,8 +164,26 @@ data class UserPreferences(
     val selectedCompanion: String = "rabbit",
     val courseGradingConfigs: Map<Long, CourseGradingConfig> = emptyMap(),
     val theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
-    val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
-)
+    val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
+    val weekendDaySwaps: Map<Long, String> = emptyMap()
+) {
+    fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
+        weekendDaySwaps.resolvedWeekendSwap(epochDay)
+
+    fun effectiveDayOfWeek(epochDay: Long): DayOfWeek =
+        weekendDaySwaps.effectiveDayOfWeek(epochDay)
+}
+
+fun Map<Long, String>.resolvedWeekendSwap(epochDay: Long): DayOfWeek? {
+    val raw = this[epochDay]?.trim()?.uppercase() ?: return null
+    val actualDow = LocalDate.ofEpochDay(epochDay).dayOfWeek
+    if (actualDow != DayOfWeek.SATURDAY && actualDow != DayOfWeek.SUNDAY) return null
+    val parsed = runCatching { DayOfWeek.valueOf(raw) }.getOrNull() ?: return null
+    return parsed.takeIf { it.value in DayOfWeek.MONDAY.value..DayOfWeek.FRIDAY.value }
+}
+
+fun Map<Long, String>.effectiveDayOfWeek(epochDay: Long): DayOfWeek =
+    resolvedWeekendSwap(epochDay) ?: LocalDate.ofEpochDay(epochDay).dayOfWeek
 
 class UserPreferencesRepository(private val context: Context) {
 
@@ -208,6 +228,7 @@ class UserPreferencesRepository(private val context: Context) {
         val COURSE_GRADING_CONFIGS_JSON = stringPreferencesKey("course_grading_configs_json")
         val THEORY_COMPONENTS_JSON = stringPreferencesKey("theory_components_json")
         val LAB_COMPONENTS_JSON = stringPreferencesKey("lab_components_json")
+        val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
     }
 
     private val startupBootPrefs by lazy {
@@ -355,7 +376,11 @@ class UserPreferencesRepository(private val context: Context) {
                 runCatching { hubJson.decodeFromString<List<AssessmentComponent>>(raw) }
                     .getOrNull()
                     ?.takeIf { it.isNotEmpty() }
-            } ?: MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
+            } ?: MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
+            weekendDaySwaps = prefs[Keys.WEEKEND_DAY_SWAPS_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<Map<Long, String>>(raw) }
+                    .getOrDefault(emptyMap())
+            } ?: emptyMap()
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -508,11 +533,45 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setWeekendDaySwap(epochDay: Long, dayOfWeek: DayOfWeek?) {
+        if (dayOfWeek != null && dayOfWeek.value !in DayOfWeek.MONDAY.value..DayOfWeek.FRIDAY.value) {
+            return
+        }
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.WEEKEND_DAY_SWAPS_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<Map<Long, String>>(raw) }
+                    .getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            if (dayOfWeek == null) {
+                current.remove(epochDay)
+            } else {
+                current[epochDay] = dayOfWeek.name
+            }
+            if (current.isEmpty()) {
+                prefs.remove(Keys.WEEKEND_DAY_SWAPS_JSON)
+            } else {
+                prefs[Keys.WEEKEND_DAY_SWAPS_JSON] = hubJson.encodeToString(current)
+            }
+        }
+    }
+
     private companion object {
         val VALID_COMPANION_SPECIES = setOf("rabbit", "bee", "penguin", "cat")
 
         fun normalizeCompanionSpecies(species: String?): String =
             species?.trim()?.lowercase()?.takeIf { it in VALID_COMPANION_SPECIES } ?: "rabbit"
+
+        fun sanitizeWeekendDaySwaps(rawSwaps: Map<Long, String>): Map<Long, String> {
+            if (rawSwaps.isEmpty()) return emptyMap()
+            val out = LinkedHashMap<Long, String>()
+            for ((epochDay, rawDow) in rawSwaps) {
+                val parsed = runCatching { DayOfWeek.valueOf(rawDow.trim().uppercase()) }.getOrNull()
+                if (parsed != null && parsed.value in DayOfWeek.MONDAY.value..DayOfWeek.FRIDAY.value) {
+                    out[epochDay] = parsed.name
+                }
+            }
+            return out
+        }
     }
 
     suspend fun setLastCelebratedSemesterId(semesterId: Long?) {
@@ -674,6 +733,12 @@ class UserPreferencesRepository(private val context: Context) {
                 it.remove(Keys.BIRTH_MONTH)
                 it.remove(Keys.BIRTH_DAY)
             }
+            val sanitizedSwaps = sanitizeWeekendDaySwaps(prefs.weekendDaySwaps)
+            if (sanitizedSwaps.isEmpty()) {
+                it.remove(Keys.WEEKEND_DAY_SWAPS_JSON)
+            } else {
+                it[Keys.WEEKEND_DAY_SWAPS_JSON] = hubJson.encodeToString(sanitizedSwaps)
+            }
         }
     }
 
@@ -760,6 +825,22 @@ class UserPreferencesRepository(private val context: Context) {
             if (prefs[Keys.BIRTH_MONTH] == null && incoming.birthMonth != null && incoming.birthDay != null) {
                 prefs[Keys.BIRTH_MONTH] = incoming.birthMonth.coerceIn(1, 12)
                 prefs[Keys.BIRTH_DAY] = incoming.birthDay.coerceIn(1, 31)
+            }
+            if (incoming.weekendDaySwaps.isNotEmpty()) {
+                val existingSwaps = prefs[Keys.WEEKEND_DAY_SWAPS_JSON]?.let { raw ->
+                    runCatching { hubJson.decodeFromString<Map<Long, String>>(raw) }
+                        .getOrDefault(emptyMap())
+                }.orEmpty().toMutableMap()
+                var changed = false
+                for ((epochDay, dowName) in sanitizeWeekendDaySwaps(incoming.weekendDaySwaps)) {
+                    if (epochDay !in existingSwaps) {
+                        existingSwaps[epochDay] = dowName
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    prefs[Keys.WEEKEND_DAY_SWAPS_JSON] = hubJson.encodeToString(existingSwaps)
+                }
             }
         }
     }

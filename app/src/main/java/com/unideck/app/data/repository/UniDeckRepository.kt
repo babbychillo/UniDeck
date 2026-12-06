@@ -11,16 +11,18 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.HolidayEntity
+import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.UniDeckDao
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.prefs.UserPreferencesRepository
+import com.unideck.app.data.prefs.effectiveDayOfWeek
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.LocalDate
 
 data class ScheduledLogUndoEntry(
     val courseId: Long,
@@ -62,6 +64,9 @@ class UniDeckRepository(
 
     fun observeSchedulesBySemester(semesterId: Long): Flow<List<ClassScheduleEntity>> =
         dao.observeSchedulesBySemester(semesterId)
+
+    fun observeOneOffClassesBySemester(semesterId: Long): Flow<List<OneOffClassEntity>> =
+        dao.observeOneOffClassesBySemester(semesterId)
 
     fun observeHolidaysBySemester(semesterId: Long): Flow<List<HolidayEntity>> =
         dao.observeHolidaysBySemester(semesterId)
@@ -167,10 +172,28 @@ class UniDeckRepository(
         courseId: Long,
         dateEpochDay: Long,
         componentType: String,
-        status: String
+        status: String,
+        partStartTime: Int? = null,
+        partEndTime: Int? = null,
+        allowLegacyFallback: Boolean = true
     ) {
         val normalizedStatus = AttendanceStatus.normalize(status)
-        val existing = dao.findScheduledLog(courseId, dateEpochDay, componentType)
+        val hasPartWindow = partStartTime != null && partEndTime != null
+        val existing = if (hasPartWindow) {
+            dao.findScheduledLogByTime(
+                courseId = courseId,
+                dateEpochDay = dateEpochDay,
+                componentType = componentType,
+                customStartTime = partStartTime!!,
+                customEndTime = partEndTime!!
+            ) ?: if (allowLegacyFallback) {
+                dao.findLegacyUntimedScheduledLogs(courseId, dateEpochDay, componentType).firstOrNull()
+            } else {
+                null
+            }
+        } else {
+            dao.findScheduledLog(courseId, dateEpochDay, componentType)
+        }
         val savedNote = dao.findClassNote(courseId, dateEpochDay, componentType)?.note.orEmpty()
         if (existing != null) {
             if (AttendanceStatus.normalize(existing.status) == normalizedStatus) {
@@ -190,7 +213,9 @@ class UniDeckRepository(
                 dao.updateAttendanceLog(
                     existing.copy(
                         status = normalizedStatus,
-                        note = existing.note.ifBlank { savedNote }
+                        note = existing.note.ifBlank { savedNote },
+                        customStartTime = if (hasPartWindow) partStartTime else existing.customStartTime,
+                        customEndTime = if (hasPartWindow) partEndTime else existing.customEndTime
                     )
                 )
             }
@@ -202,10 +227,109 @@ class UniDeckRepository(
                     status = normalizedStatus,
                     componentType = componentType,
                     isManualEntry = false,
-                    note = savedNote
+                    note = savedNote,
+                    customStartTime = if (hasPartWindow) partStartTime else null,
+                    customEndTime = if (hasPartWindow) partEndTime else null
                 )
             )
         }
+    }
+
+    suspend fun addOneOffExtraClass(
+        semesterId: Long,
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String,
+        startTime: Int,
+        endTime: Int,
+        note: String
+    ): Long {
+        val safeStart = startTime.coerceIn(0, 1439)
+        val safeEnd = endTime.coerceIn(0, 1440).let {
+            if (it <= safeStart) (safeStart + 60).coerceAtMost(1440) else it
+        }
+        return dao.insertOneOffClass(
+            OneOffClassEntity(
+                courseId = courseId,
+                semesterId = semesterId,
+                dateEpochDay = dateEpochDay,
+                startTime = safeStart,
+                endTime = safeEnd,
+                componentType = componentType,
+                attendanceLogId = null,
+                note = note.trim()
+            )
+        )
+    }
+
+    suspend fun markOneOffExtraClass(oneOffId: Long, status: String) {
+        val oneOff = dao.getOneOffClassById(oneOffId) ?: return
+        val normalized = AttendanceStatus.normalize(status)
+        val existingLog = oneOff.attendanceLogId?.let { dao.getAttendanceLogById(it) }
+        if (existingLog != null) {
+            if (AttendanceStatus.normalize(existingLog.status) == normalized) {
+                dao.deleteAttendanceLogById(existingLog.id)
+                dao.updateOneOffClass(oneOff.copy(attendanceLogId = null))
+            } else {
+                dao.updateAttendanceLog(
+                    existingLog.copy(
+                        status = normalized,
+                        note = existingLog.note.ifBlank { oneOff.note }
+                    )
+                )
+            }
+        } else {
+            val newLogId = dao.insertAttendanceLog(
+                AttendanceLogEntity(
+                    courseId = oneOff.courseId,
+                    dateEpochDay = oneOff.dateEpochDay,
+                    status = normalized,
+                    componentType = oneOff.componentType,
+                    isManualEntry = true,
+                    note = oneOff.note,
+                    isExtraClass = true,
+                    customStartTime = oneOff.startTime,
+                    customEndTime = oneOff.endTime
+                )
+            )
+            dao.updateOneOffClass(oneOff.copy(attendanceLogId = newLogId))
+        }
+    }
+
+    suspend fun updateOneOffExtraClassNote(oneOffId: Long, rawNote: String) {
+        val oneOff = dao.getOneOffClassById(oneOffId) ?: return
+        val cleaned = rawNote.trim()
+        dao.updateOneOffClass(oneOff.copy(note = cleaned))
+        val linkedLog = oneOff.attendanceLogId?.let { dao.getAttendanceLogById(it) }
+        if (linkedLog != null && linkedLog.note != cleaned) {
+            dao.updateAttendanceLog(linkedLog.copy(note = cleaned))
+        }
+    }
+
+    suspend fun deleteOneOffExtraClass(oneOffId: Long) {
+        val oneOff = dao.getOneOffClassById(oneOffId) ?: return
+        oneOff.attendanceLogId?.let { dao.deleteAttendanceLogById(it) }
+        dao.deleteOneOffClassById(oneOffId)
+    }
+
+    suspend fun markLegacyExtraClassLog(logId: Long, status: String) {
+        val existing = dao.getAttendanceLogById(logId) ?: return
+        val normalized = AttendanceStatus.normalize(status)
+        if (AttendanceStatus.normalize(existing.status) != normalized) {
+            dao.updateAttendanceLog(existing.copy(status = normalized))
+        }
+    }
+
+    suspend fun updateLegacyExtraClassNote(logId: Long, rawNote: String) {
+        val existing = dao.getAttendanceLogById(logId) ?: return
+        val cleaned = rawNote.trim()
+        if (existing.note != cleaned) {
+            dao.updateAttendanceLog(existing.copy(note = cleaned))
+        }
+    }
+
+    suspend fun deleteLegacyExtraClassLog(logId: Long) {
+        dao.deleteAttendanceLogById(logId)
     }
 
     suspend fun saveScheduledClassNote(
@@ -256,6 +380,30 @@ class UniDeckRepository(
 
     suspend fun clearHoliday(semesterId: Long, dateEpochDay: Long) {
         dao.deleteHolidayByDate(semesterId, dateEpochDay)
+    }
+
+    suspend fun upsertHolidayRange(
+        semesterId: Long,
+        startEpochDay: Long,
+        endEpochDay: Long,
+        name: String
+    ) {
+        dao.upsertHolidays(
+            semesterId = semesterId,
+            startEpochDay = startEpochDay,
+            endEpochDay = endEpochDay,
+            name = name
+        )
+    }
+
+    suspend fun clearHolidayRange(
+        semesterId: Long,
+        startEpochDay: Long,
+        endEpochDay: Long
+    ) {
+        val lo = minOf(startEpochDay, endEpochDay)
+        val hi = maxOf(startEpochDay, endEpochDay)
+        dao.deleteHolidayRange(semesterId, lo, hi)
     }
 
     suspend fun saveExamDate(exam: ExamDateEntity): Long {
@@ -330,19 +478,12 @@ class UniDeckRepository(
         semesterId: Long,
         dateEpochDay: Long,
         targetStatus: String,
-        holidayName: String? = null
+        holidayName: String? = null,
+        weekendDaySwaps: Map<Long, String> = emptyMap()
     ): BulkAttendanceSnapshot {
-        val date = LocalDate.ofEpochDay(dateEpochDay)
         val semester = dao.getAllSemestersSync().firstOrNull { it.id == semesterId }
         val withinSemester = semester?.isDateWithinSemester(dateEpochDay) ?: true
         val isExamDay = dao.getExamDatesBySemesterSync(semesterId).isExamEpochDay(dateEpochDay)
-        val daySchedules = if (withinSemester && !isExamDay) {
-            dao.getSchedulesBySemesterSync(semesterId)
-                .filter { it.dayOfWeek == date.dayOfWeek.value }
-                .distinctBy { Triple(it.courseId, it.componentType, dateEpochDay) }
-        } else {
-            emptyList()
-        }
         val normalizedTarget = AttendanceStatus.normalize(targetStatus)
         val previousHoliday = dao.findHoliday(semesterId, dateEpochDay)
         var holidayModified = false
@@ -354,39 +495,76 @@ class UniDeckRepository(
             holidayModified = true
         }
 
+        val hasHoliday = dao.findHoliday(semesterId, dateEpochDay) != null
+        val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(dateEpochDay).value
+        val dayParts = if (withinSemester && !isExamDay && !hasHoliday) {
+            dao.getSchedulesBySemesterSync(semesterId)
+                .filter { it.dayOfWeek == effectiveDow }
+                .flatMap { it.splitByWeight() }
+        } else {
+            emptyList()
+        }
+
         val scheduledUndo = mutableListOf<ScheduledLogUndoEntry>()
-        for (slot in daySchedules) {
-            val existing = dao.findScheduledLog(slot.courseId, dateEpochDay, slot.componentType)
-            val savedNote = dao.findClassNote(slot.courseId, dateEpochDay, slot.componentType)?.note.orEmpty()
+        val consumedLegacyIds = HashSet<Long>()
+        for (part in dayParts) {
+            val courseId = part.schedule.courseId
+            val componentType = part.schedule.componentType
+            val existing = dao.findScheduledLogByTime(
+                courseId = courseId,
+                dateEpochDay = dateEpochDay,
+                componentType = componentType,
+                customStartTime = part.startTime,
+                customEndTime = part.endTime
+            ) ?: if (part.partIndex == 0) {
+                dao.findLegacyUntimedScheduledLogs(courseId, dateEpochDay, componentType)
+                    .firstOrNull { it.id !in consumedLegacyIds }
+                    ?.also { consumedLegacyIds.add(it.id) }
+            } else {
+                null
+            }
+            val savedNote = dao.findClassNote(courseId, dateEpochDay, componentType)?.note.orEmpty()
             if (existing != null) {
                 scheduledUndo.add(
                     ScheduledLogUndoEntry(
-                        courseId = slot.courseId,
+                        courseId = courseId,
                         dateEpochDay = dateEpochDay,
-                        componentType = slot.componentType,
+                        componentType = componentType,
                         previousLog = existing,
                         createdLogId = null
                     )
                 )
-                if (AttendanceStatus.normalize(existing.status) != normalizedTarget) {
-                    dao.updateAttendanceLog(existing.copy(status = normalizedTarget, note = existing.note.ifBlank { savedNote }))
+                if (AttendanceStatus.normalize(existing.status) != normalizedTarget ||
+                    existing.customStartTime != part.startTime ||
+                    existing.customEndTime != part.endTime
+                ) {
+                    dao.updateAttendanceLog(
+                        existing.copy(
+                            status = normalizedTarget,
+                            note = existing.note.ifBlank { savedNote },
+                            customStartTime = part.startTime,
+                            customEndTime = part.endTime
+                        )
+                    )
                 }
             } else {
                 val createdId = dao.insertAttendanceLog(
                     AttendanceLogEntity(
-                        courseId = slot.courseId,
+                        courseId = courseId,
                         dateEpochDay = dateEpochDay,
                         status = normalizedTarget,
-                        componentType = slot.componentType,
+                        componentType = componentType,
                         isManualEntry = false,
-                        note = savedNote
+                        note = savedNote,
+                        customStartTime = part.startTime,
+                        customEndTime = part.endTime
                     )
                 )
                 scheduledUndo.add(
                     ScheduledLogUndoEntry(
-                        courseId = slot.courseId,
+                        courseId = courseId,
                         dateEpochDay = dateEpochDay,
-                        componentType = slot.componentType,
+                        componentType = componentType,
                         previousLog = null,
                         createdLogId = createdId
                     )
