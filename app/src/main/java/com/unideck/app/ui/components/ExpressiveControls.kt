@@ -1,7 +1,9 @@
 package com.unideck.app.ui.components
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -49,6 +51,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,7 +80,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.ui.theme.TABULAR_NUMS
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -664,7 +670,13 @@ fun ExpressiveNavigationRail(
                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .expressiveIconTap(
+                                        type = item.iconAnimationType,
+                                        interactionSource = interactionSource,
+                                        tapTrigger = selected.takeIf { it }
+                                    )
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
@@ -898,14 +910,36 @@ fun ExpressiveBentoMetricTile(
     }
 }
 
+enum class IconAnimationType {
+    GEAR_SPIN,
+    BELL_RING,
+    VIBRATE_SHAKE,
+    CLOCK_TICK,
+    STAR_TWINKLE,
+    BOLT_ZAP,
+    CAP_TOSS,
+    PALETTE_TILT,
+    SUN_MOON_FLIP,
+    SLIDERS_NUDGE,
+    SHIELD_PULSE,
+    CHECK_POP,
+    NOTE_SCRIBBLE,
+    PERSON_NOD,
+    FOLDER_OPEN,
+    BARS_RISE,
+    BACK_NUDGE
+}
+
 /**
- * Expressive spring tap/press animation for Settings & sub-screen leading icons.
- * Reacts immediately on press via [interactionSource] and bounces cleanly on release
- * (or when [tapTrigger] changes) using the same spring physics as the top-bar icons.
+ * Expressive semantic spring tap/press animation for icons across navigation, Settings, and sub-screens.
+ * Reacts immediately on press via [interactionSource] and triggers the semantic [type] physics
+ * via `graphicsLayer` ONLY (zero layout recomposition, zero navigation/toggle delay, no idle loops)
+ * on release or when [tapTrigger] changes.
  */
 @Composable
 fun Modifier.expressiveIconTap(
-    interactionSource: MutableInteractionSource,
+    type: IconAnimationType = IconAnimationType.CHECK_POP,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     enabled: Boolean = true,
     tapTrigger: Any? = null,
     tiltDegrees: Float = -12f,
@@ -913,19 +947,31 @@ fun Modifier.expressiveIconTap(
 ): Modifier {
     if (!enabled) return this
     val isPressed by interactionSource.collectIsPressedAsState()
-    var hopActive by remember { mutableStateOf(false) }
+    val scaleXAnim = remember { Animatable(1f) }
+    val scaleYAnim = remember { Animatable(1f) }
+    val rotationZAnim = remember { Animatable(0f) }
+    val rotationYAnim = remember { Animatable(0f) }
+    val translationXDpAnim = remember { Animatable(0f) }
+    val translationYDpAnim = remember { Animatable(0f) }
+
+    var gearTargetDegrees by remember(type) { mutableFloatStateOf(0f) }
+    var burstToken by remember { mutableIntStateOf(0) }
+    var lastReleaseBurstMs by remember { mutableLongStateOf(0L) }
     var wasPressed by remember { mutableStateOf(false) }
     var hasInitializedTrigger by remember { mutableStateOf(false) }
 
     LaunchedEffect(isPressed) {
         if (isPressed) {
             wasPressed = true
-            hopActive = false
+            val pressScale = if (type == IconAnimationType.CHECK_POP) 0.85f else 0.90f
+            coroutineScope {
+                launch { scaleXAnim.animateTo(pressScale, spring(stiffness = Spring.StiffnessHigh)) }
+                launch { scaleYAnim.animateTo(pressScale, spring(stiffness = Spring.StiffnessHigh)) }
+            }
         } else if (wasPressed) {
             wasPressed = false
-            hopActive = true
-            delay(120L)
-            hopActive = false
+            lastReleaseBurstMs = SystemClock.uptimeMillis()
+            burstToken++
         }
     }
 
@@ -935,48 +981,354 @@ fun Modifier.expressiveIconTap(
             return@LaunchedEffect
         }
         if (tapTrigger != null) {
-            hopActive = true
-            delay(120L)
-            hopActive = false
+            val now = SystemClock.uptimeMillis()
+            if (now - lastReleaseBurstMs > 120L) {
+                burstToken++
+            }
         }
     }
 
-    val springSpec = remember {
-        spring<Float>(
+    LaunchedEffect(burstToken) {
+        if (burstToken == 0) return@LaunchedEffect
+        val settleSpring = spring<Float>(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        )
+        val crispSpring = spring<Float>(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessHigh
         )
+
+        when (type) {
+            IconAnimationType.GEAR_SPIN -> {
+                gearTargetDegrees += 105f
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.08f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.08f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        rotationZAnim.animateTo(gearTargetDegrees, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.BELL_RING -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.08f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.08f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        rotationZAnim.animateTo(18f, tween(55, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(-14f, tween(65, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(8f, tween(65, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.VIBRATE_SHAKE -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.06f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.06f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationXDpAnim.animateTo(-4f, tween(40))
+                        translationXDpAnim.animateTo(4f, tween(45))
+                        translationXDpAnim.animateTo(-3f, tween(45))
+                        translationXDpAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.CLOCK_TICK -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.08f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.08f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        rotationZAnim.animateTo(22f, tween(65, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.STAR_TWINKLE -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.22f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.22f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        rotationZAnim.animateTo(40f, tween(85, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.BOLT_ZAP -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.16f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.16f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationXDpAnim.animateTo(2f, tween(55, easing = FastOutSlowInEasing))
+                        translationXDpAnim.animateTo(0f, settleSpring)
+                    }
+                    launch {
+                        translationYDpAnim.animateTo(-3f, tween(55, easing = FastOutSlowInEasing))
+                        translationYDpAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.CAP_TOSS -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.10f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.10f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationYDpAnim.animateTo(-5f, tween(80, easing = FastOutSlowInEasing))
+                        translationYDpAnim.animateTo(0f, settleSpring)
+                    }
+                    launch {
+                        rotationZAnim.animateTo(-12f, tween(80, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.PALETTE_TILT -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.12f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.12f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        rotationZAnim.animateTo(-18f, tween(80, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.SUN_MOON_FLIP -> {
+                if (rotationYAnim.value > 180f) {
+                    rotationYAnim.snapTo(0f)
+                }
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.10f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.10f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        rotationYAnim.animateTo(180f, tween(110, easing = FastOutSlowInEasing))
+                        rotationYAnim.animateTo(360f, settleSpring)
+                        rotationYAnim.snapTo(0f)
+                    }
+                }
+            }
+
+            IconAnimationType.SLIDERS_NUDGE -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.06f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.06f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationXDpAnim.animateTo(3f, tween(70, easing = FastOutSlowInEasing))
+                        translationXDpAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.SHIELD_PULSE -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.15f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.15f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        rotationYAnim.animateTo(14f, tween(80, easing = FastOutSlowInEasing))
+                        rotationYAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.CHECK_POP -> {
+                coroutineScope {
+                    launch {
+                        if (scaleXAnim.value > 0.90f) {
+                            scaleXAnim.animateTo(0.85f, tween(45))
+                        }
+                        scaleXAnim.animateTo(bounceScale, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        if (scaleYAnim.value > 0.90f) {
+                            scaleYAnim.animateTo(0.85f, tween(45))
+                        }
+                        scaleYAnim.animateTo(bounceScale, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    if (tiltDegrees != -12f) {
+                        launch {
+                            rotationZAnim.animateTo(tiltDegrees, crispSpring)
+                            rotationZAnim.animateTo(0f, settleSpring)
+                        }
+                    }
+                }
+            }
+
+            IconAnimationType.NOTE_SCRIBBLE -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.06f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.06f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationXDpAnim.animateTo(2f, tween(70))
+                        translationXDpAnim.animateTo(0f, settleSpring)
+                    }
+                    launch {
+                        rotationZAnim.animateTo(-14f, tween(55, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(8f, tween(65, easing = FastOutSlowInEasing))
+                        rotationZAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.PERSON_NOD -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.05f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.05f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationYDpAnim.animateTo(3f, tween(65, easing = FastOutSlowInEasing))
+                        translationYDpAnim.animateTo(-1f, tween(65, easing = FastOutSlowInEasing))
+                        translationYDpAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.FOLDER_OPEN -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1.04f, crispSpring)
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.12f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationYDpAnim.animateTo(-2f, tween(75, easing = FastOutSlowInEasing))
+                        translationYDpAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.BARS_RISE -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1.2f, crispSpring)
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                }
+            }
+
+            IconAnimationType.BACK_NUDGE -> {
+                coroutineScope {
+                    launch {
+                        scaleXAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        scaleYAnim.animateTo(1f, settleSpring)
+                    }
+                    launch {
+                        translationXDpAnim.animateTo(-4f, tween(65, easing = FastOutSlowInEasing))
+                        translationXDpAnim.animateTo(0f, settleSpring)
+                    }
+                }
+            }
+        }
     }
 
-    val scale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.86f
-            hopActive -> bounceScale
-            else -> 1f
-        },
-        animationSpec = springSpec,
-        label = "expressiveIconScale"
-    )
-    val rotation by animateFloatAsState(
-        targetValue = when {
-            isPressed -> -tiltDegrees * 0.5f
-            hopActive -> tiltDegrees
-            else -> 0f
-        },
-        animationSpec = springSpec,
-        label = "expressiveIconRotation"
-    )
-    val liftFraction by animateFloatAsState(
-        targetValue = if (hopActive) 1f else 0f,
-        animationSpec = springSpec,
-        label = "expressiveIconLift"
-    )
-
     return this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-        rotationZ = rotation
-        translationY = liftFraction * (-3.dp.toPx())
+        scaleX = scaleXAnim.value
+        scaleY = scaleYAnim.value
+        rotationZ = rotationZAnim.value
+        rotationY = rotationYAnim.value
+        translationX = translationXDpAnim.value.dp.toPx()
+        translationY = translationYDpAnim.value.dp.toPx()
+        if (rotationYAnim.value != 0f) {
+            cameraDistance = 12f * density
+        }
+        when (type) {
+            IconAnimationType.BELL_RING -> transformOrigin = TransformOrigin(0.5f, 0.15f)
+            IconAnimationType.BARS_RISE -> transformOrigin = TransformOrigin(0.5f, 1f)
+            else -> Unit
+        }
     }
 }
 

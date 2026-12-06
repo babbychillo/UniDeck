@@ -56,11 +56,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.AssessmentCategory
 import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.MarkingSchemeDefaults
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import kotlin.math.abs
 
 @Composable
 fun AssessmentCategory.swatchColor(): Color {
@@ -100,21 +102,34 @@ fun formatSchemeBadgeLabel(
     }
 }
 
+private fun List<AssessmentComponent>.isValidScheme(): Boolean {
+    if (isEmpty()) return false
+    if (!all { it.label.isNotBlank() && it.maxMarks > 0.0 }) return false
+    val total = sumOf { it.maxMarks.coerceAtLeast(0.0) }
+    return abs(total - 100.0) < 0.001
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MarkingSchemeBottomSheet(
-    initialTheoryComponents: List<AssessmentComponent>,
-    initialLabComponents: List<AssessmentComponent>,
+    initialTheoryComponents: List<AssessmentComponent> = emptyList(),
+    initialLabComponents: List<AssessmentComponent> = emptyList(),
     initialTabIsLab: Boolean = false,
     onDismiss: () -> Unit,
-    onSaveTheory: (List<AssessmentComponent>) -> Unit,
-    onSaveLab: (List<AssessmentComponent>) -> Unit
+    onSaveTheory: (List<AssessmentComponent>) -> Unit = {},
+    onSaveLab: (List<AssessmentComponent>) -> Unit = {},
+    targetCourse: CourseEntity? = null,
+    initialCourseComponents: List<AssessmentComponent> = emptyList(),
+    onSaveCourseScheme: ((List<AssessmentComponent>) -> Unit)? = null,
+    onResetCourseScheme: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = rememberUniDeckHaptics()
     val cs = MaterialTheme.colorScheme
+    val isPerCourse = targetCourse != null
 
     var selectedTab by remember(initialTabIsLab) { mutableIntStateOf(if (initialTabIsLab) 1 else 0) }
+    var resetVersion by remember { mutableIntStateOf(0) }
     var theoryDraft by remember(initialTheoryComponents) {
         mutableStateOf(
             initialTheoryComponents.ifEmpty { MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS }
@@ -125,10 +140,26 @@ fun MarkingSchemeBottomSheet(
             initialLabComponents.ifEmpty { MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS }
         )
     }
+    var courseDraft by remember(targetCourse?.id, initialCourseComponents) {
+        val fallbackDefaults = if (targetCourse?.isLab == true) {
+            MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
+        } else {
+            MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS
+        }
+        mutableStateOf(initialCourseComponents.ifEmpty { fallbackDefaults })
+    }
 
-    val activeList = if (selectedTab == 0) theoryDraft else labDraft
+    val activeList = when {
+        isPerCourse -> courseDraft
+        selectedTab == 0 -> theoryDraft
+        else -> labDraft
+    }
     fun updateActiveList(updated: List<AssessmentComponent>) {
-        if (selectedTab == 0) theoryDraft = updated else labDraft = updated
+        when {
+            isPerCourse -> courseDraft = updated
+            selectedTab == 0 -> theoryDraft = updated
+            else -> labDraft = updated
+        }
     }
 
     val internalMaxSum = activeList
@@ -138,10 +169,21 @@ fun MarkingSchemeBottomSheet(
         .filter { it.category == AssessmentCategory.END_SEM }
         .sumOf { it.maxMarks.coerceAtLeast(0.0) }
     val totalMaxSum = internalMaxSum + endSemMaxSum
-    val isValid = theoryDraft.isNotEmpty() &&
-        labDraft.isNotEmpty() &&
-        theoryDraft.all { it.label.isNotBlank() && it.maxMarks > 0.0 } &&
-        labDraft.all { it.label.isNotBlank() && it.maxMarks > 0.0 }
+    val activeTotalValid = abs(totalMaxSum - 100.0) < 0.001
+
+    val otherTabName = if (selectedTab == 0) "Lab" else "Theory"
+    val otherTabSum = if (selectedTab == 0) {
+        labDraft.sumOf { it.maxMarks.coerceAtLeast(0.0) }
+    } else {
+        theoryDraft.sumOf { it.maxMarks.coerceAtLeast(0.0) }
+    }
+    val otherTabTotalValid = abs(otherTabSum - 100.0) < 0.001
+
+    val isValid = if (isPerCourse) {
+        courseDraft.isValidScheme()
+    } else {
+        theoryDraft.isValidScheme() && labDraft.isValidScheme()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -162,67 +204,79 @@ fun MarkingSchemeBottomSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Customize Marking Scheme",
+                    text = if (isPerCourse) "Course Marking Scheme" else "Customize Marking Scheme",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
                 Text(
-                    text = "Edit assessment names, max marks, and categories for Theory or Lab courses.",
+                    text = if (targetCourse != null) {
+                        "${targetCourse.code} • ${targetCourse.name}"
+                    } else {
+                        "Edit assessment names, max marks, and categories for Theory or Lab courses."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant
                 )
             }
 
-            // Theory | Lab toggle
-            val tabs = listOf("Theory", "Lab")
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("marking_scheme_type_toggle")
-            ) {
-                tabs.forEachIndexed { idx, title ->
-                    SegmentedButton(
-                        selected = selectedTab == idx,
-                        onClick = {
-                            haptics.tick()
-                            selectedTab = idx
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
-                        label = {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selectedTab == idx) FontWeight.ExtraBold else FontWeight.SemiBold
+            // Theory | Lab toggle (global template mode only)
+            if (!isPerCourse) {
+                val tabs = listOf("Theory", "Lab")
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("marking_scheme_type_toggle")
+                ) {
+                    tabs.forEachIndexed { idx, title ->
+                        SegmentedButton(
+                            selected = selectedTab == idx,
+                            onClick = {
+                                haptics.tick()
+                                selectedTab = idx
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
+                            label = {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selectedTab == idx) FontWeight.ExtraBold else FontWeight.SemiBold
+                                    )
                                 )
-                            )
-                        },
-                        modifier = Modifier.testTag("marking_scheme_tab_${title.lowercase()}")
-                    )
+                            },
+                            modifier = Modifier.testTag("marking_scheme_tab_${title.lowercase()}")
+                        )
+                    }
                 }
             }
 
-            // Live Total Max Marks summary badge
+            // Live Total Max Marks summary & strict 100-mark validation banner
+            val bannerBg = if (activeTotalValid) cs.primaryContainer.copy(alpha = 0.72f) else cs.errorContainer
+            val bannerFg = if (activeTotalValid) cs.onPrimaryContainer else cs.onErrorContainer
+            val totalHeadline = when {
+                activeTotalValid -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks"
+                totalMaxSum < 100.0 -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks — add ${AcademicCalculator.formatMark((100.0 - totalMaxSum).toFloat())} more"
+                else -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks — remove ${AcademicCalculator.formatMark((totalMaxSum - 100.0).toFloat())}"
+            }
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = cs.primaryContainer.copy(alpha = 0.72f),
+                color = bannerBg,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("marking_scheme_total_badge")
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} marks",
+                        text = totalHeadline,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
-                        color = cs.onPrimaryContainer
+                        color = bannerFg
                     )
                     Text(
                         text = "${AcademicCalculator.formatMark(internalMaxSum.toFloat())} Internal / ${AcademicCalculator.formatMark(endSemMaxSum.toFloat())} End-Sem",
@@ -230,14 +284,24 @@ fun MarkingSchemeBottomSheet(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
-                        color = cs.onPrimaryContainer.copy(alpha = 0.85f)
+                        color = if (activeTotalValid) bannerFg.copy(alpha = 0.85f) else cs.error
                     )
+                    if (!isPerCourse && activeTotalValid && !otherTabTotalValid) {
+                        Text(
+                            text = "$otherTabName tab must also total 100 marks",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = cs.error,
+                            modifier = Modifier.testTag("marking_scheme_other_tab_hint")
+                        )
+                    }
                 }
             }
 
             // Component editor cards
             activeList.forEachIndexed { idx, comp ->
-                var maxText by remember(comp.id, selectedTab, activeList.size) {
+                var maxText by remember(comp.id, selectedTab, activeList.size, targetCourse?.id, resetVersion) {
                     mutableStateOf(AcademicCalculator.formatMark(comp.maxMarks.toFloat()))
                 }
                 Surface(
@@ -345,6 +409,7 @@ fun MarkingSchemeBottomSheet(
             }
 
             // Add + Reset actions
+            val isLabContext = if (isPerCourse) targetCourse?.isLab == true else selectedTab == 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -355,7 +420,7 @@ fun MarkingSchemeBottomSheet(
                         haptics.tick()
                         val newComp = AssessmentComponent(
                             id = "custom_${System.currentTimeMillis()}_${activeList.size}",
-                            label = if (selectedTab == 0) "Quiz ${activeList.size + 1}" else "Viva",
+                            label = if (!isLabContext) "Quiz ${activeList.size + 1}" else "Viva",
                             maxMarks = 10.0,
                             category = AssessmentCategory.QUIZ
                         )
@@ -373,26 +438,36 @@ fun MarkingSchemeBottomSheet(
                 TextButton(
                     onClick = {
                         haptics.tick()
-                        val defaults = if (selectedTab == 0) {
-                            MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS
+                        if (isPerCourse) {
+                            onResetCourseScheme?.invoke()
+                            onDismiss()
                         } else {
-                            MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
+                            val defaults = if (selectedTab == 0) {
+                                MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS
+                            } else {
+                                MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
+                            }
+                            updateActiveList(defaults)
+                            resetVersion++
                         }
-                        updateActiveList(defaults)
                     },
                     modifier = Modifier.testTag("marking_scheme_reset_button")
                 ) {
                     Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Reset Default")
+                    Text(if (isPerCourse) "Reset to Default" else "Reset Default")
                 }
             }
 
             Button(
                 onClick = {
                     haptics.confirm()
-                    onSaveTheory(theoryDraft)
-                    onSaveLab(labDraft)
+                    if (isPerCourse) {
+                        onSaveCourseScheme?.invoke(courseDraft)
+                    } else {
+                        onSaveTheory(theoryDraft)
+                        onSaveLab(labDraft)
+                    }
                     onDismiss()
                 },
                 enabled = isValid,

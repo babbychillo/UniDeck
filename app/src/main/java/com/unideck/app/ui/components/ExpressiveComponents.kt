@@ -5,7 +5,6 @@ import android.os.PowerManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -811,7 +810,8 @@ data class ExpressiveNavTab(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val testTag: String
+    val testTag: String,
+    val iconAnimationType: IconAnimationType = IconAnimationType.CHECK_POP
 )
 
 /**
@@ -869,27 +869,6 @@ fun ExpressiveFloatingNavBar(
                         label = "navTabPressScale"
                     )
 
-                    val iconPopScale = remember { Animatable(1f) }
-                    LaunchedEffect(selected) {
-                        if (selected) {
-                            iconPopScale.snapTo(1f)
-                            iconPopScale.animateTo(
-                                targetValue = 1.12f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            )
-                            iconPopScale.animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
-                        }
-                    }
-
                     val pillBg by animateColorAsState(
                         targetValue = if (selected) cs.primaryContainer else Color.Transparent,
                         animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
@@ -945,10 +924,11 @@ fun ExpressiveFloatingNavBar(
                                 tint = iconTint,
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconPopScale.value
-                                        scaleY = iconPopScale.value
-                                    }
+                                    .expressiveIconTap(
+                                        type = tab.iconAnimationType,
+                                        interactionSource = interactionSource,
+                                        tapTrigger = selected.takeIf { it }
+                                    )
                             )
                             AnimatedVisibility(
                                 visible = selected,
