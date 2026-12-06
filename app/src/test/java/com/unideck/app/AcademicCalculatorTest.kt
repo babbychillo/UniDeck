@@ -16,7 +16,10 @@ import com.unideck.app.data.local.holidaySpanForEpochDay
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.matchLogsToDayScheduleParts
 import com.unideck.app.data.local.splitByWeight
+import com.unideck.app.data.local.withCustomScheme
 import com.unideck.app.data.local.withUpdatedComponentScore
+import com.unideck.app.data.prefs.AssessmentCategory
+import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
@@ -2060,6 +2063,74 @@ class AcademicCalculatorTest {
         )
         assertEquals(1, leaveImpacts.size)
         assertEquals(2, leaveImpacts.single().missedClasses)
+    }
+
+    @Test
+    fun perCourseCustomSchemesComputeIndependentPercentagesAndCombinedSgpa() {
+        val cutoffs = GradeCutoffs() // A+ >= 90 (10), A >= 80 (9), B >= 70 (8)
+        val lab100Only = CourseEntity(
+            id = 101L,
+            semesterId = 1L,
+            code = "CS201L",
+            name = "Systems Lab",
+            credits = 2.0,
+            isLab = true
+        )
+            .withCustomScheme(
+                listOf(
+                    AssessmentComponent(
+                        id = "lab_internal",
+                        label = "Continuous Eval",
+                        maxMarks = 100.0,
+                        category = AssessmentCategory.MID_INT
+                    )
+                )
+            )
+            .withUpdatedComponentScore("lab_internal", 92f)
+
+        val lab7030 = CourseEntity(
+            id = 102L,
+            semesterId = 1L,
+            code = "CS202L",
+            name = "Networks Lab",
+            credits = 1.0,
+            isLab = true
+        )
+            .withCustomScheme(
+                listOf(
+                    AssessmentComponent(
+                        id = "lab_internal",
+                        label = "Internal",
+                        maxMarks = 70.0,
+                        category = AssessmentCategory.MID_INT
+                    ),
+                    AssessmentComponent(
+                        id = "lab_end_sem",
+                        label = "End-Sem",
+                        maxMarks = 30.0,
+                        category = AssessmentCategory.END_SEM
+                    )
+                )
+            )
+            .withUpdatedComponentScore("lab_internal", 56f)
+            .withUpdatedComponentScore("lab_end_sem", 24f)
+
+        val summary100 = AcademicCalculator.summarizeCourseScore(lab100Only, cutoffs)
+        val summary7030 = AcademicCalculator.summarizeCourseScore(lab7030, cutoffs)
+
+        assertEquals(92f, summary100.totalPercentage, 0.01f)
+        assertEquals(GradeLetter.A_PLUS, summary100.resolvedGrade)
+        assertTrue(summary100.isFinalized)
+
+        assertEquals(80f, summary7030.totalPercentage, 0.01f)
+        assertEquals(GradeLetter.A, summary7030.resolvedGrade)
+        assertTrue(summary7030.isFinalized)
+
+        val combinedSgpa = AcademicCalculator.computeSgpa(
+            courses = listOf(lab100Only, lab7030),
+            cutoffs = cutoffs
+        )
+        assertEquals((10.0 * 2.0 + 9.0 * 1.0) / 3.0, combinedSgpa, 0.0001)
     }
 }
 

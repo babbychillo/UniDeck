@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.resolvedComponents
 import com.unideck.app.data.local.scoreForComponent
 import com.unideck.app.data.local.withUpdatedComponentScore
 import com.unideck.app.data.prefs.AssessmentComponent
@@ -80,10 +83,12 @@ import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.HeroTintCard
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.ScallopedGradeBadge
 import com.unideck.app.ui.components.SubjectComparisonBarChart
+import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.components.swatchColor
@@ -110,6 +115,8 @@ fun ScoresScreen(
     onSetCourseGradingConfig: (Long, CourseGradingConfig?) -> Unit = { _, _ -> },
     onSetTheoryComponents: (List<AssessmentComponent>) -> Unit = {},
     onSetLabComponents: (List<AssessmentComponent>) -> Unit = {},
+    onSaveCourseScheme: (CourseEntity, List<AssessmentComponent>) -> Unit = { _, _ -> },
+    onResetCourseScheme: (CourseEntity) -> Unit = {},
     activeSemesterName: String? = null,
     isReadOnly: Boolean = false,
     modifier: Modifier = Modifier
@@ -117,6 +124,7 @@ fun ScoresScreen(
     var activeFilter by remember { mutableStateOf(ScoreFilter.ALL) }
     var showInsightsSheet by remember { mutableStateOf(false) }
     var showMarkingSchemeSheet by remember { mutableStateOf(false) }
+    var editingSchemeCourse by remember { mutableStateOf<CourseEntity?>(null) }
     val expandedIds = remember { mutableStateMapOf<Long, Boolean>() }
     val haptics = rememberUniDeckHaptics()
     val theoryBadge = remember(preferences.theoryComponents) {
@@ -157,6 +165,25 @@ fun ScoresScreen(
         )
     }
 
+    editingSchemeCourse?.let { target ->
+        val resolved = remember(target, preferences.theoryComponents, preferences.labComponents) {
+            target.resolvedComponents(preferences.theoryComponents, preferences.labComponents)
+        }
+        MarkingSchemeBottomSheet(
+            targetCourse = target,
+            initialCourseComponents = resolved,
+            onDismiss = { editingSchemeCourse = null },
+            onSaveCourseScheme = { updated ->
+                onSaveCourseScheme(target, updated)
+                editingSchemeCourse = null
+            },
+            onResetCourseScheme = {
+                onResetCourseScheme(target)
+                editingSchemeCourse = null
+            }
+        )
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
@@ -176,17 +203,23 @@ fun ScoresScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     if (!isReadOnly) {
+                        val tuneInteraction = remember { MutableInteractionSource() }
                         IconButton(
                             onClick = {
                                 haptics.tick()
                                 showMarkingSchemeSheet = true
                             },
+                            interactionSource = tuneInteraction,
                             modifier = Modifier.testTag("scores_customize_scheme_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Tune,
                                 contentDescription = "Customize Marking Scheme",
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.expressiveIconTap(
+                                    type = IconAnimationType.SLIDERS_NUDGE,
+                                    interactionSource = tuneInteraction
+                                )
                             )
                         }
                     }
@@ -212,8 +245,20 @@ fun ScoresScreen(
                     courses.filter { preferences.courseGradingConfigs[it.id]?.isAuditOrPassFail != true }
                         .sumOf { it.credits.coerceAtLeast(0.0) }
                 }
-                val estimatedSgpa = remember(courses, cutoffs, preferences.courseGradingConfigs) {
-                    AcademicCalculator.computeSgpa(courses, cutoffs, courseConfigs = preferences.courseGradingConfigs)
+                val estimatedSgpa = remember(
+                    courses,
+                    cutoffs,
+                    preferences.courseGradingConfigs,
+                    preferences.theoryComponents,
+                    preferences.labComponents
+                ) {
+                    AcademicCalculator.computeSgpa(
+                        courses = courses,
+                        cutoffs = cutoffs,
+                        courseConfigs = preferences.courseGradingConfigs,
+                        theoryComponents = preferences.theoryComponents,
+                        labComponents = preferences.labComponents
+                    )
                 }
                 val sgpaText = if (totalCredits > 0.0) "%.2f".format(estimatedSgpa) else "--"
                 val bestSummary = remember(allSummaries) {
@@ -458,6 +503,16 @@ fun ScoresScreen(
             ) { idx, summary ->
                 val course = summary.course
                 val expanded = expandedIds[course.id] ?: false
+                val courseComponents = remember(
+                    course,
+                    preferences.theoryComponents,
+                    preferences.labComponents
+                ) {
+                    course.resolvedComponents(preferences.theoryComponents, preferences.labComponents)
+                }
+                val courseBadge = remember(course.isLab, courseComponents) {
+                    formatSchemeBadgeLabel(if (course.isLab) "Lab" else "Theory", courseComponents)
+                }
                 ExpressiveGroupedCard(
                     index = idx,
                     count = filteredSummaries.size,
@@ -481,14 +536,47 @@ fun ScoresScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.secondaryContainer
+                                            color = if (course.customSchemeJson.isNotBlank()) {
+                                                MaterialTheme.colorScheme.tertiaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            }
                                         ) {
                                             Text(
-                                                text = if (course.isLab) labBadge else theoryBadge,
+                                                text = courseBadge,
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                color = if (course.customSchemeJson.isNotBlank()) {
+                                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                },
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
+                                        }
+                                        if (!isReadOnly) {
+                                            val editSchemeInteraction = remember { MutableInteractionSource() }
+                                            IconButton(
+                                                onClick = {
+                                                    haptics.tick()
+                                                    editingSchemeCourse = course
+                                                },
+                                                interactionSource = editSchemeInteraction,
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .testTag("score_edit_scheme_${course.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Edit,
+                                                    contentDescription = "Customize ${course.code} marking scheme",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .size(15.dp)
+                                                        .expressiveIconTap(
+                                                            type = IconAnimationType.NOTE_SCRIBBLE,
+                                                            interactionSource = editSchemeInteraction
+                                                        )
+                                                )
+                                            }
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -530,11 +618,6 @@ fun ScoresScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             // Full-Width Material You Segmented Score Bar with Target Tick
-                            val courseComponents = if (course.isLab) {
-                                preferences.labComponents
-                            } else {
-                                preferences.theoryComponents
-                            }
                             SegmentedScoreProgressBar(
                                 course = course,
                                 components = courseComponents,

@@ -179,7 +179,8 @@ fun ExpressiveSegmentedPillGroup(
     modifier: Modifier = Modifier,
     testTags: List<String> = emptyList(),
     showCheckmarkOnSelected: Boolean = true,
-    icons: List<ImageVector>? = null
+    icons: List<ImageVector>? = null,
+    iconAnimationTypes: List<IconAnimationType>? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -261,11 +262,23 @@ fun ExpressiveSegmentedPillGroup(
                 ) {
                     val itemIcon = icons?.getOrNull(idx)
                     if (itemIcon != null) {
+                        val animType = iconAnimationTypes?.getOrNull(idx)
                         Icon(
                             imageVector = itemIcon,
                             contentDescription = null,
                             tint = fgColor,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier
+                                .size(16.dp)
+                                .then(
+                                    if (animType != null) {
+                                        Modifier.expressiveIconTap(
+                                            type = animType,
+                                            tapTrigger = selected.takeIf { it }
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                     } else if (selected && showCheckmarkOnSelected) {

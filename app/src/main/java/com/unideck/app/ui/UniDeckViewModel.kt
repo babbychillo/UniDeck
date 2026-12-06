@@ -33,6 +33,7 @@ import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
 import com.unideck.app.data.local.matchLogsToDayScheduleParts
 import com.unideck.app.data.local.splitByWeight
+import com.unideck.app.data.local.withCustomScheme
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
@@ -1682,6 +1683,23 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.resetLabComponents()
         UniDeckWidgetUpdater.updateAll(app)
         emitMessage("Lab scheme reset to 60/40 default")
+    }
+
+    fun saveCourseCustomScheme(
+        course: CourseEntity,
+        components: List<com.unideck.app.data.prefs.AssessmentComponent>
+    ) = viewModelScope.launch {
+        val updated = course.withCustomScheme(components)
+        repository.saveCourse(updated)
+        UniDeckWidgetUpdater.updateAll(app)
+        emitMessage("${course.code.ifBlank { course.name }} marking scheme updated")
+    }
+
+    fun resetCourseCustomScheme(course: CourseEntity) = viewModelScope.launch {
+        val updated = course.withCustomScheme(null)
+        repository.saveCourse(updated)
+        UniDeckWidgetUpdater.updateAll(app)
+        emitMessage("${course.code.ifBlank { course.name }} reset to default scheme")
     }
     fun setReminderLeadMinutes(minutes: Int) = viewModelScope.launch {
         val safeMinutes = minutes.coerceAtLeast(0)

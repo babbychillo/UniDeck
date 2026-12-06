@@ -109,6 +109,7 @@ import com.unideck.app.ui.components.AnimalCompanionSpecies
 import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MorphingOrganicBadgeShape
 import com.unideck.app.ui.components.expressiveConnectedCardShape
 import com.unideck.app.ui.components.expressiveIconTap
@@ -144,6 +145,7 @@ internal fun FlatSettingsRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    iconAnimationType: IconAnimationType = IconAnimationType.CHECK_POP,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val haptics = rememberUniDeckHaptics()
@@ -169,7 +171,11 @@ internal fun FlatSettingsRow(
             tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             modifier = Modifier
                 .size(24.dp)
-                .expressiveIconTap(interactionSource = interactionSource, enabled = enabled)
+                .expressiveIconTap(
+                    type = iconAnimationType,
+                    interactionSource = interactionSource,
+                    enabled = enabled
+                )
         )
         Spacer(modifier = Modifier.width(20.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -204,7 +210,8 @@ internal fun FlatSettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     switchTestTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconAnimationType: IconAnimationType = IconAnimationType.CHECK_POP
 ) {
     val haptics = rememberUniDeckHaptics()
     val interactionSource = remember { MutableInteractionSource() }
@@ -229,6 +236,7 @@ internal fun FlatSettingsSwitchRow(
             modifier = Modifier
                 .size(24.dp)
                 .expressiveIconTap(
+                    type = iconAnimationType,
                     interactionSource = interactionSource,
                     tapTrigger = checked
                 )
@@ -354,8 +362,20 @@ fun AppearanceScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("appearance_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    val backInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onBack,
+                        interactionSource = backInteraction,
+                        modifier = Modifier.testTag("appearance_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.expressiveIconTap(
+                                type = IconAnimationType.BACK_NUDGE,
+                                interactionSource = backInteraction
+                            )
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -478,7 +498,8 @@ fun AppearanceScreen(
                         },
                         checked = preferences.dynamicMonetEnabled,
                         onCheckedChange = onSetDynamicMonet,
-                        switchTestTag = "dynamic_monet_switch"
+                        switchTestTag = "dynamic_monet_switch",
+                        iconAnimationType = IconAnimationType.PALETTE_TILT
                     )
                 }
             }
@@ -517,7 +538,12 @@ fun AppearanceScreen(
                                         imageVector = Icons.Filled.DarkMode,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .expressiveIconTap(
+                                                type = IconAnimationType.SUN_MOON_FLIP,
+                                                tapTrigger = preferences.themeMode
+                                            )
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
@@ -553,14 +579,20 @@ fun AppearanceScreen(
                                     Icons.Filled.BrightnessAuto,
                                     Icons.Filled.LightMode,
                                     Icons.Filled.DarkMode
+                                ),
+                                iconAnimationTypes = listOf(
+                                    IconAnimationType.GEAR_SPIN,
+                                    IconAnimationType.SUN_MOON_FLIP,
+                                    IconAnimationType.SUN_MOON_FLIP
                                 )
                             )
                             Spacer(modifier = Modifier.height(8.dp))
+                            val pitchBlackInteraction = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
+                                    .clickable(interactionSource = pitchBlackInteraction, indication = LocalIndication.current) {
                                         haptics.tick()
                                         onSetPitchBlack(!preferences.pitchBlackEnabled)
                                     }
@@ -571,7 +603,13 @@ fun AppearanceScreen(
                                     imageVector = Icons.Filled.Contrast,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .expressiveIconTap(
+                                            type = IconAnimationType.SUN_MOON_FLIP,
+                                            interactionSource = pitchBlackInteraction,
+                                            tapTrigger = preferences.pitchBlackEnabled
+                                        )
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -626,6 +664,7 @@ fun AppearanceScreen(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .expressiveIconTap(
+                                            type = IconAnimationType.SLIDERS_NUDGE,
                                             interactionSource = remember { MutableInteractionSource() },
                                             tapTrigger = preferences.paletteStyle
                                         )
@@ -655,6 +694,11 @@ fun AppearanceScreen(
                                     Icons.Filled.Palette,
                                     Icons.Filled.AutoAwesome,
                                     Icons.Filled.Bolt
+                                ),
+                                iconAnimationTypes = listOf(
+                                    IconAnimationType.PALETTE_TILT,
+                                    IconAnimationType.STAR_TWINKLE,
+                                    IconAnimationType.BOLT_ZAP
                                 )
                             )
                         }
@@ -672,7 +716,8 @@ fun AppearanceScreen(
                             subtitle = "Tactile feedback on taps, pills, and toggles",
                             checked = preferences.hapticsEnabled,
                             onCheckedChange = onSetHapticsEnabled,
-                            switchTestTag = "haptics_enabled_switch"
+                            switchTestTag = "haptics_enabled_switch",
+                            iconAnimationType = IconAnimationType.VIBRATE_SHAKE
                         )
                     }
 
@@ -804,6 +849,7 @@ fun AppearanceScreen(
                             title = "App Icon",
                             subtitle = "${activeIcon.label} • ${AppIconManager.allIcons.size} adaptive icons",
                             onClick = { showIconSheet = true },
+                            iconAnimationType = IconAnimationType.PALETTE_TILT,
                             modifier = Modifier.testTag("open_icon_switcher"),
                             trailing = {
                                 AdaptiveIconPreview(
@@ -836,6 +882,7 @@ fun AppearanceScreen(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .expressiveIconTap(
+                                            type = IconAnimationType.SLIDERS_NUDGE,
                                             interactionSource = remember { MutableInteractionSource() },
                                             tapTrigger = preferences.defaultAttendanceTab
                                         )

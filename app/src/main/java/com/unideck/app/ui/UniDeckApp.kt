@@ -1009,6 +1009,8 @@ fun UniDeckApp(
                                                     onSetCourseGradingConfig = viewModel::setCourseGradingConfig,
                                                     onSetTheoryComponents = viewModel::setTheoryComponents,
                                                     onSetLabComponents = viewModel::setLabComponents,
+                                                    onSaveCourseScheme = viewModel::saveCourseCustomScheme,
+                                                    onResetCourseScheme = viewModel::resetCourseCustomScheme,
                                                     onOpenAddCourse = { showAddCourseDialog = true },
                                                     onOpenGrades = {
                                                         navController.navigate(GradesRoute) {

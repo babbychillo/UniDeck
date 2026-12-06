@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import java.text.DateFormat
@@ -56,6 +57,7 @@ import java.util.Date
 private data class SettingsHubItem(
     val key: String,
     val icon: ImageVector,
+    val iconAnimationType: IconAnimationType = IconAnimationType.CHECK_POP,
     val title: String,
     val subtitle: String,
     val statusText: String,
@@ -119,6 +121,7 @@ fun SettingsScreen(
             SettingsHubItem(
                 key = "settings_row_appearance",
                 icon = Icons.Filled.Palette,
+                iconAnimationType = IconAnimationType.PALETTE_TILT,
                 title = "Look & Feel",
                 subtitle = "Theme colors, dark mode, font & app icon",
                 statusText = themeSummary,
@@ -132,6 +135,7 @@ fun SettingsScreen(
             SettingsHubItem(
                 key = "settings_row_replay_tutorial",
                 icon = Icons.Filled.AutoAwesome,
+                iconAnimationType = IconAnimationType.STAR_TWINKLE,
                 title = "Setup Wizard",
                 subtitle = "Revisit the interactive companion setup",
                 statusText = if (preferences.hasCompletedOnboarding) "Completed" else "Ready",
@@ -157,6 +161,7 @@ fun SettingsScreen(
             SettingsHubItem(
                 key = "settings_row_academic",
                 icon = Icons.Filled.School,
+                iconAnimationType = IconAnimationType.CAP_TOSS,
                 title = "Academic & Semesters",
                 subtitle = "Attendance target, semesters & profile",
                 statusText = academicSummary,
@@ -170,6 +175,7 @@ fun SettingsScreen(
             SettingsHubItem(
                 key = "settings_row_reminders",
                 icon = Icons.Filled.NotificationsActive,
+                iconAnimationType = IconAnimationType.BELL_RING,
                 title = "Reminders & Time",
                 subtitle = "Class alerts, lead time & 24-hour clock",
                 statusText = reminderStatus,
@@ -193,6 +199,7 @@ fun SettingsScreen(
             SettingsHubItem(
                 key = "settings_row_backup",
                 icon = Icons.Filled.Backup,
+                iconAnimationType = IconAnimationType.SHIELD_PULSE,
                 title = "Backup & Restore",
                 subtitle = "Local .unideck backups & auto-save",
                 statusText = backupStatus,
@@ -247,16 +254,25 @@ fun SettingsScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
+                val backInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = {
                         haptics.tick()
                         onBack()
                     },
+                    interactionSource = backInteraction,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .testTag("settings_back_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        modifier = Modifier.expressiveIconTap(
+                            type = IconAnimationType.BACK_NUDGE,
+                            interactionSource = backInteraction
+                        )
+                    )
                 }
             }
         }
@@ -436,7 +452,10 @@ private fun SettingsGroupCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .size(24.dp)
-                                .expressiveIconTap(interactionSource = rowInteraction)
+                                .expressiveIconTap(
+                                    type = item.iconAnimationType,
+                                    interactionSource = rowInteraction
+                                )
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {

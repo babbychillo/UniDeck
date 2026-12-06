@@ -304,7 +304,13 @@ fun GradesScreen(
                                 appendLine()
                                 activeCourses.forEach { c ->
                                     val g = whatIfGrades[c.id]
-                                        ?: AcademicCalculator.summarizeCourseScore(c, preferences.gradeCutoffs).resolvedGrade
+                                        ?: AcademicCalculator.summarizeCourseScore(
+                                            course = c,
+                                            cutoffs = preferences.gradeCutoffs,
+                                            gradingConfig = preferences.courseGradingConfigs[c.id],
+                                            theoryComponents = preferences.theoryComponents,
+                                            labComponents = preferences.labComponents
+                                        ).resolvedGrade
                                     appendLine("• ${c.code} (${AcademicCalculator.formatCredits(c.credits)} cr): ${g.label}")
                                 }
                             }
@@ -837,7 +843,13 @@ fun GradesScreen(
             item(key = "what_if_list") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     activeCourses.forEachIndexed { idx, course ->
-                        val actualGrade = AcademicCalculator.summarizeCourseScore(course, preferences.gradeCutoffs).resolvedGrade
+                        val actualGrade = AcademicCalculator.summarizeCourseScore(
+                            course = course,
+                            cutoffs = preferences.gradeCutoffs,
+                            gradingConfig = preferences.courseGradingConfigs[course.id],
+                            theoryComponents = preferences.theoryComponents,
+                            labComponents = preferences.labComponents
+                        ).resolvedGrade
                         val activeGrade = whatIfGrades[course.id] ?: actualGrade
                         val isSimulated = whatIfGrades.containsKey(course.id)
 

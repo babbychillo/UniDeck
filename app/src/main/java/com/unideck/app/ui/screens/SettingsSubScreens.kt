@@ -12,6 +12,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,8 +116,10 @@ import com.unideck.app.ui.components.ExamDateBottomSheet
 import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveTimeBlockTile
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.SemesterEditorDialog
+import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -242,8 +245,20 @@ fun AcademicSettingsScreen(
             TopAppBar(
                 title = { Text("Academic & Semesters", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("academic_settings_back")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    val backInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onBack,
+                        interactionSource = backInteraction,
+                        modifier = Modifier.testTag("academic_settings_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.expressiveIconTap(
+                                type = IconAnimationType.BACK_NUDGE,
+                                interactionSource = backInteraction
+                            )
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -312,6 +327,7 @@ fun AcademicSettingsScreen(
                     title = "10-point grade cutoffs",
                     subtitle = "A+:${c.aPlusMin}+ • A:${c.aMin}+ • B:${c.bMin}+ • C:${c.cMin}+ • D:${c.dMin}+ • E:${c.eMin}+",
                     onClick = { showCutoffsDialog = true },
+                    iconAnimationType = IconAnimationType.STAR_TWINKLE,
                     modifier = Modifier.testTag("open_grade_cutoffs_dialog")
                 )
             }
@@ -324,6 +340,7 @@ fun AcademicSettingsScreen(
                     title = "Customize Marking Scheme",
                     subtitle = "$theorySummary • $labSummary",
                     onClick = { showMarkingSchemeSheet = true },
+                    iconAnimationType = IconAnimationType.SLIDERS_NUDGE,
                     modifier = Modifier.testTag("open_marking_scheme_sheet")
                 )
             }
@@ -338,6 +355,7 @@ fun AcademicSettingsScreen(
                     title = "Manage semesters",
                     subtitle = "${semesters.size} ${if (semesters.size == 1) "semester" else "semesters"} • Start new, edit dates, or archive",
                     onClick = { showSemestersDialog = true },
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("open_manage_semesters")
                 )
             }
@@ -355,6 +373,7 @@ fun AcademicSettingsScreen(
                         haptics.tick()
                         showProfileDialog = true
                     },
+                    iconAnimationType = IconAnimationType.PERSON_NOD,
                     modifier = Modifier.testTag("settings_row_profile"),
                     trailing = {
                         Text(
@@ -499,8 +518,20 @@ fun RemindersSettingsScreen(
             TopAppBar(
                 title = { Text("Reminders & Time", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("reminders_settings_back")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    val backInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onBack,
+                        interactionSource = backInteraction,
+                        modifier = Modifier.testTag("reminders_settings_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.expressiveIconTap(
+                                type = IconAnimationType.BACK_NUDGE,
+                                interactionSource = backInteraction
+                            )
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -590,6 +621,7 @@ fun RemindersSettingsScreen(
                     title = "Class reminder lead time",
                     subtitle = leadText,
                     onClick = { showReminderDialog = true },
+                    iconAnimationType = IconAnimationType.BELL_RING,
                     modifier = Modifier.testTag("open_reminder_lead_dialog")
                 )
             }
@@ -635,6 +667,7 @@ fun RemindersSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val testReminderInteraction = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -648,6 +681,7 @@ fun RemindersSettingsScreen(
                                 }
                             }
                         },
+                        interactionSource = testReminderInteraction,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -656,7 +690,12 @@ fun RemindersSettingsScreen(
                         Icon(
                             imageVector = Icons.Filled.NotificationsActive,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(18.dp)
+                                .expressiveIconTap(
+                                    type = IconAnimationType.BELL_RING,
+                                    interactionSource = testReminderInteraction
+                                )
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -678,7 +717,8 @@ fun RemindersSettingsScreen(
                     subtitle = if (preferences.use24HourFormat) "Showing 14:30 format" else "Showing 2:30 PM format",
                     checked = preferences.use24HourFormat,
                     onCheckedChange = onSetUse24Hour,
-                    switchTestTag = "time_format_switch"
+                    switchTestTag = "time_format_switch",
+                    iconAnimationType = IconAnimationType.CLOCK_TICK
                 )
             }
         }
@@ -826,8 +866,20 @@ fun BackupSettingsScreen(
             TopAppBar(
                 title = { Text("Backup & Restore", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("backup_settings_back")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    val backInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onBack,
+                        interactionSource = backInteraction,
+                        modifier = Modifier.testTag("backup_settings_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.expressiveIconTap(
+                                type = IconAnimationType.BACK_NUDGE,
+                                interactionSource = backInteraction
+                            )
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -880,7 +932,8 @@ fun BackupSettingsScreen(
                             onSetAutoBackupEnabled(enabled)
                         }
                     },
-                    switchTestTag = "auto_backup_switch"
+                    switchTestTag = "auto_backup_switch",
+                    iconAnimationType = IconAnimationType.CLOCK_TICK
                 )
             }
 
@@ -890,6 +943,7 @@ fun BackupSettingsScreen(
                     title = "Backup folder",
                     subtitle = preferences.autoBackupFolderName ?: "Tap to choose a local folder",
                     onClick = { backupFolderLauncher.launch(null) },
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("auto_backup_folder_row"),
                     trailing = {
                         Text(
@@ -908,6 +962,7 @@ fun BackupSettingsScreen(
                     subtitle = "Last backed up: $lastBackupText",
                     enabled = hasFolder && !isBackingUpNow,
                     onClick = onRunAutoBackupNow,
+                    iconAnimationType = IconAnimationType.SHIELD_PULSE,
                     modifier = Modifier.testTag("backup_now_button")
                 )
             }
@@ -928,6 +983,7 @@ fun BackupSettingsScreen(
                     },
                     enabled = semLabel != null && !isSharingSemester,
                     onClick = onShareCurrentSemester,
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("share_semester_timetable_button")
                 )
             }
@@ -942,6 +998,7 @@ fun BackupSettingsScreen(
                     title = "Export Backup (.unideck)",
                     subtitle = "Recommended — tap or share from any messenger or file manager to open in UniDeck",
                     onClick = onExportUniDeck,
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("export_unideck_button"),
                     trailing = {
                         Surface(
@@ -965,6 +1022,7 @@ fun BackupSettingsScreen(
                     title = "Export JSON (.json)",
                     subtitle = "Save as standard JSON for inspection or compatibility",
                     onClick = onExportJson,
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("export_json_button")
                 )
             }
@@ -975,6 +1033,7 @@ fun BackupSettingsScreen(
                     title = "Import Backup (.unideck / .json)",
                     subtitle = "Merge or restore semesters, courses, timetable, and logs",
                     onClick = onImportBackup,
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("import_json_button")
                 )
             }
