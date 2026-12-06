@@ -2120,11 +2120,16 @@ class AcademicCalculatorTest {
 
         assertEquals(92f, summary100.totalPercentage, 0.01f)
         assertEquals(GradeLetter.A_PLUS, summary100.resolvedGrade)
-        assertTrue(summary100.isFinalized)
+        assertEquals(100f, summary100.internalMax, 0.01f)
+        assertEquals(0f, summary100.endSemMax, 0.01f)
+        assertEquals(92f, summary100.internalEarned, 0.01f)
 
         assertEquals(80f, summary7030.totalPercentage, 0.01f)
         assertEquals(GradeLetter.A, summary7030.resolvedGrade)
-        assertTrue(summary7030.isFinalized)
+        assertEquals(70f, summary7030.internalMax, 0.01f)
+        assertEquals(30f, summary7030.endSemMax, 0.01f)
+        assertEquals(56f, summary7030.internalEarned, 0.01f)
+        assertEquals(24f, summary7030.endSemEarned, 0.01f)
 
         val combinedSgpa = AcademicCalculator.computeSgpa(
             courses = listOf(lab100Only, lab7030),
