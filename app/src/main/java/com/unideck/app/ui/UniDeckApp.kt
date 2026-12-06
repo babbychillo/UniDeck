@@ -14,7 +14,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -22,8 +21,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,11 +83,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -117,9 +116,11 @@ import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.ExpressiveFloatingNavBar
 import com.unideck.app.ui.components.ExpressiveNavTab
 import com.unideck.app.ui.components.ExpressiveNavigationRail
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.SemesterEditorDialog
 import com.unideck.app.ui.components.UniDeckWordmark
+import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.screens.AcademicSettingsScreen
 import com.unideck.app.ui.screens.AppearanceScreen
 import com.unideck.app.ui.screens.AttendanceAnalyticsScreen
@@ -557,9 +558,27 @@ fun UniDeckApp(
 
     val tabs = remember {
         listOf(
-            ExpressiveNavTab("Attendance", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle, "tab_attendance"),
-            ExpressiveNavTab("Scores", Icons.Filled.Assessment, Icons.Outlined.Assessment, "tab_scores"),
-            ExpressiveNavTab("Timetable", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "tab_timetable")
+            ExpressiveNavTab(
+                label = "Attendance",
+                selectedIcon = Icons.Filled.CheckCircle,
+                unselectedIcon = Icons.Outlined.CheckCircle,
+                testTag = "tab_attendance",
+                iconAnimationType = IconAnimationType.CHECK_POP
+            ),
+            ExpressiveNavTab(
+                label = "Scores",
+                selectedIcon = Icons.Filled.Assessment,
+                unselectedIcon = Icons.Outlined.Assessment,
+                testTag = "tab_scores",
+                iconAnimationType = IconAnimationType.BARS_RISE
+            ),
+            ExpressiveNavTab(
+                label = "Timetable",
+                selectedIcon = Icons.Filled.CalendarMonth,
+                unselectedIcon = Icons.Outlined.CalendarMonth,
+                testTag = "tab_timetable",
+                iconAnimationType = IconAnimationType.CLOCK_TICK
+            )
         )
     }
 
@@ -707,7 +726,6 @@ fun UniDeckApp(
                     ) {
             composable<HomeRoute> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
-                val topBarScope = rememberCoroutineScope()
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideScreen = maxWidth >= 600.dp
 
@@ -726,13 +744,17 @@ fun UniDeckApp(
                                 actions = {
                                     // Right-aligned borderless tonal Semester Switcher Pill
                                     var menuExpanded by remember { mutableStateOf(false) }
+                                    val semesterSwitcherInteraction = remember { MutableInteractionSource() }
                                     Box {
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
                                             color = MaterialTheme.colorScheme.secondaryContainer,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .clickable {
+                                                .clickable(
+                                                    interactionSource = semesterSwitcherInteraction,
+                                                    indication = LocalIndication.current
+                                                ) {
                                                     haptics.tick()
                                                     menuExpanded = true
                                                 }
@@ -751,7 +773,12 @@ fun UniDeckApp(
                                                 Icon(
                                                     imageVector = Icons.Filled.ExpandMore,
                                                     contentDescription = "Switch Semester",
-                                                    modifier = Modifier.size(16.dp),
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .expressiveIconTap(
+                                                            type = IconAnimationType.FOLDER_OPEN,
+                                                            interactionSource = semesterSwitcherInteraction
+                                                        ),
                                                     tint = MaterialTheme.colorScheme.primary
                                                 )
                                             }
@@ -799,108 +826,52 @@ fun UniDeckApp(
                                     }
 
                                     var gradesTapCount by remember { mutableIntStateOf(0) }
-                                    var gradesHopActive by remember { mutableStateOf(false) }
-                                    LaunchedEffect(gradesTapCount) {
-                                        if (gradesTapCount == 0) return@LaunchedEffect
-                                        gradesHopActive = true
-                                        delay(130L)
-                                        gradesHopActive = false
-                                    }
-                                    val gradesSpringSpec = remember {
-                                        spring<Float>(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessHigh
-                                        )
-                                    }
-                                    val gradesLiftFraction by animateFloatAsState(
-                                        targetValue = if (gradesHopActive) 1f else 0f,
-                                        animationSpec = gradesSpringSpec,
-                                        label = "gradesHopLift"
-                                    )
-                                    val gradesTilt by animateFloatAsState(
-                                        targetValue = if (gradesHopActive) -14f else 0f,
-                                        animationSpec = gradesSpringSpec,
-                                        label = "gradesHopTilt"
-                                    )
-                                    val gradesScale by animateFloatAsState(
-                                        targetValue = if (gradesHopActive) 1.20f else 1f,
-                                        animationSpec = gradesSpringSpec,
-                                        label = "gradesHopScale"
-                                    )
+                                    val gradesInteractionSource = remember { MutableInteractionSource() }
 
                                     IconButton(
                                         onClick = {
                                             haptics.tick()
                                             gradesTapCount += 1
-                                            topBarScope.launch {
-                                                delay(40L)
-                                                navController.navigate(GradesRoute) {
-                                                    launchSingleTop = true
-                                                }
+                                            navController.navigate(GradesRoute) {
+                                                launchSingleTop = true
                                             }
                                         },
+                                        interactionSource = gradesInteractionSource,
                                         modifier = Modifier.testTag("top_bar_grades_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.School,
                                             contentDescription = "Grades & SGPA",
-                                            modifier = Modifier.graphicsLayer {
-                                                translationY = gradesLiftFraction * (-8.dp.toPx())
-                                                rotationZ = gradesTilt
-                                                scaleX = gradesScale
-                                                scaleY = gradesScale
-                                            }
+                                            modifier = Modifier.expressiveIconTap(
+                                                type = IconAnimationType.CAP_TOSS,
+                                                interactionSource = gradesInteractionSource,
+                                                tapTrigger = gradesTapCount
+                                            )
                                         )
                                     }
 
                                     var settingsTapCount by remember { mutableIntStateOf(0) }
-                                    var settingsScaleTarget by remember { mutableFloatStateOf(1f) }
-                                    LaunchedEffect(settingsTapCount) {
-                                        if (settingsTapCount == 0) return@LaunchedEffect
-                                        settingsScaleTarget = 0.85f
-                                        delay(45L)
-                                        settingsScaleTarget = 1.12f
-                                        delay(70L)
-                                        settingsScaleTarget = 1.0f
-                                    }
-                                    val settingsRotation by animateFloatAsState(
-                                        targetValue = settingsTapCount * 120f,
-                                        animationSpec = tween(
-                                            durationMillis = 160,
-                                            easing = FastOutSlowInEasing
-                                        ),
-                                        label = "settingsGearRotation"
-                                    )
-                                    val settingsScale by animateFloatAsState(
-                                        targetValue = settingsScaleTarget,
-                                        animationSpec = tween(
-                                            durationMillis = 55,
-                                            easing = FastOutSlowInEasing
-                                        ),
-                                        label = "settingsGearScale"
-                                    )
+                                    val settingsInteractionSource = remember { MutableInteractionSource() }
 
                                     IconButton(
                                         onClick = {
                                             haptics.tick()
                                             settingsTapCount += 1
-                                            topBarScope.launch {
-                                                delay(40L)
-                                                navController.navigate(SettingsRoute) {
-                                                    launchSingleTop = true
-                                                }
+                                            navController.navigate(SettingsRoute) {
+                                                launchSingleTop = true
                                             }
                                         },
+                                        interactionSource = settingsInteractionSource,
                                         modifier = Modifier.testTag("top_bar_settings_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Settings,
                                             contentDescription = "Settings",
-                                            modifier = Modifier.graphicsLayer {
-                                                rotationZ = settingsRotation
-                                                scaleX = settingsScale
-                                                scaleY = settingsScale
-                                            }
+                                            modifier = Modifier.expressiveIconTap(
+                                                type = IconAnimationType.GEAR_SPIN,
+                                                interactionSource = settingsInteractionSource,
+                                                tapTrigger = settingsTapCount
+                                            )
                                         )
                                     }
                                 },

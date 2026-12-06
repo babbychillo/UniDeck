@@ -676,11 +676,13 @@ fun DailyClassTimelineRow(
 
                     if (onOpenNote != null && !isReadOnly) {
                         val hasNote = item.note.isNotBlank()
+                        val noteInteractionSource = remember { MutableInteractionSource() }
                         IconButton(
                             onClick = {
                                 haptics.tick()
                                 onOpenNote()
                             },
+                            interactionSource = noteInteractionSource,
                             modifier = Modifier
                                 .size(36.dp)
                                 .testTag("timeline_note_button_${item.key}")
@@ -697,7 +699,13 @@ fun DailyClassTimelineRow(
                                         hasNote -> cs.primary
                                         else -> cardSubColor
                                     },
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .expressiveIconTap(
+                                            type = IconAnimationType.NOTE_SCRIBBLE,
+                                            interactionSource = noteInteractionSource,
+                                            tapTrigger = item.note
+                                        )
                                 )
                                 if (hasNote) {
                                     Box(

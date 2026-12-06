@@ -24,6 +24,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -175,6 +176,7 @@ import com.unideck.app.ui.components.ExpressiveFabMenuItem
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.HolidayVacationBottomSheet
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.NoClassesEmptyState
 import com.unideck.app.ui.components.ProfessorAutocompleteField
@@ -184,6 +186,7 @@ import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
+import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
@@ -1109,6 +1112,7 @@ fun AttendanceScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(end = 8.dp)
                                 )
+                                val allPreInteraction = remember { MutableInteractionSource() }
                                 Surface(
                                     shape = CircleShape,
                                     color = when {
@@ -1119,7 +1123,11 @@ fun AttendanceScreen(
                                     modifier = Modifier
                                         .height(34.dp)
                                         .clip(CircleShape)
-                                        .clickable(enabled = !isReadOnly) {
+                                        .clickable(
+                                            enabled = !isReadOnly,
+                                            interactionSource = allPreInteraction,
+                                            indication = LocalIndication.current
+                                        ) {
                                             haptics.confirm()
                                             onBulkMarkDay(AttendanceStatus.PRESENT, null)
                                         }
@@ -1139,7 +1147,14 @@ fun AttendanceScreen(
                                             imageVector = Icons.Filled.DoneAll,
                                             contentDescription = "Mark all present",
                                             tint = pillFg,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier
+                                                .size(15.dp)
+                                                .expressiveIconTap(
+                                                    type = IconAnimationType.CHECK_POP,
+                                                    interactionSource = allPreInteraction,
+                                                    enabled = !isReadOnly,
+                                                    tapTrigger = allPresent.takeIf { it }
+                                                )
                                         )
                                         Text(
                                             text = "All Pre",
@@ -1300,11 +1315,13 @@ fun AttendanceScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val addExtraInteraction = remember { MutableInteractionSource() }
                                 FilledTonalButton(
                                     onClick = {
                                         haptics.tick()
                                         showExtraClassSheet = true
                                     },
+                                    interactionSource = addExtraInteraction,
                                     shape = RoundedCornerShape(14.dp),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                     modifier = Modifier.testTag("today_add_extra_class_button")
@@ -1312,7 +1329,12 @@ fun AttendanceScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Add,
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .expressiveIconTap(
+                                                type = IconAnimationType.CLOCK_TICK,
+                                                interactionSource = addExtraInteraction
+                                            )
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -1363,14 +1385,26 @@ fun AttendanceScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    val addCourseInteraction = remember { MutableInteractionSource() }
                                     Button(
                                         onClick = onOpenAddCourse,
                                         enabled = !isReadOnly,
+                                        interactionSource = addCourseInteraction,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("empty_add_course_button")
                                     ) {
-                                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(
+                                            Icons.Filled.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .expressiveIconTap(
+                                                    type = IconAnimationType.CAP_TOSS,
+                                                    interactionSource = addCourseInteraction,
+                                                    enabled = !isReadOnly
+                                                )
+                                        )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Add Course", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                     }
@@ -1640,13 +1674,17 @@ fun AttendanceScreen(
                 .padding(start = 16.dp, bottom = 16.dp)
                 .zIndex(4f)
         ) {
+            val jumpTodayInteraction = remember { MutableInteractionSource() }
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable {
+                    .clickable(
+                        interactionSource = jumpTodayInteraction,
+                        indication = LocalIndication.current
+                    ) {
                         haptics.confirm()
                         onJumpToToday()
                     }
@@ -1660,7 +1698,12 @@ fun AttendanceScreen(
                         imageVector = Icons.AutoMirrored.Filled.CallMade,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier
+                            .size(16.dp)
+                            .expressiveIconTap(
+                                type = IconAnimationType.BACK_NUDGE,
+                                interactionSource = jumpTodayInteraction
+                            )
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -1977,13 +2020,17 @@ private fun ExpandableCalendarCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val prevInteraction = remember { MutableInteractionSource() }
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .clickable {
+                            .clickable(
+                                interactionSource = prevInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 coroutineScope.launch {
                                     if (isMonthExpanded) {
                                         val target = (monthPagerState.currentPage - 1).coerceAtLeast(0)
@@ -2001,18 +2048,27 @@ private fun ExpandableCalendarCard(
                                 imageVector = Icons.Filled.ChevronLeft,
                                 contentDescription = "Previous",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .expressiveIconTap(
+                                        type = IconAnimationType.BACK_NUDGE,
+                                        interactionSource = prevInteraction
+                                    )
                             )
                         }
                     }
 
+                    val nextInteraction = remember { MutableInteractionSource() }
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .clickable {
+                            .clickable(
+                                interactionSource = nextInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 coroutineScope.launch {
                                     if (isMonthExpanded) {
                                         val target = (monthPagerState.currentPage + 1).coerceAtMost(CALENDAR_PAGE_COUNT - 1)
@@ -2030,7 +2086,12 @@ private fun ExpandableCalendarCard(
                                 imageVector = Icons.Filled.ChevronRight,
                                 contentDescription = "Next",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .expressiveIconTap(
+                                        type = IconAnimationType.BACK_NUDGE,
+                                        interactionSource = nextInteraction
+                                    )
                             )
                         }
                     }
@@ -3476,7 +3537,12 @@ private fun WeekendDaySwapCard(
                         imageVector = Icons.Filled.SwapHoriz,
                         contentDescription = null,
                         tint = if (selectedSwap != null) cs.onPrimary else cs.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .expressiveIconTap(
+                                type = IconAnimationType.CLOCK_TICK,
+                                tapTrigger = selectedSwap
+                            )
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -3507,12 +3573,14 @@ private fun WeekendDaySwapCard(
                     )
                 }
                 if (selectedSwap != null) {
+                    val resetInteraction = remember { MutableInteractionSource() }
                     TextButton(
                         enabled = !isReadOnly,
                         onClick = {
                             haptics.tick()
                             onSelectSwap(null)
                         },
+                        interactionSource = resetInteraction,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier
                             .height(32.dp)
@@ -3521,7 +3589,13 @@ private fun WeekendDaySwapCard(
                         Icon(
                             imageVector = Icons.Filled.RestartAlt,
                             contentDescription = "Reset swap",
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier
+                                .size(15.dp)
+                                .expressiveIconTap(
+                                    type = IconAnimationType.CLOCK_TICK,
+                                    interactionSource = resetInteraction,
+                                    enabled = !isReadOnly
+                                )
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(

@@ -1,7 +1,9 @@
 package com.unideck.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -243,6 +245,7 @@ fun TimePickerPill(
 ) {
     val ext = LocalUniDeckColors.current
     val shape = RoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
         shape = shape,
@@ -251,7 +254,11 @@ fun TimePickerPill(
         modifier = modifier
             .heightIn(min = 52.dp)
             .clip(shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .then(if (testTagName.isNotEmpty()) Modifier.testTag(testTagName) else Modifier)
     ) {
         Row(
@@ -286,7 +293,12 @@ fun TimePickerPill(
                 imageVector = Icons.Filled.Schedule,
                 contentDescription = "Pick $label",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier
+                    .size(18.dp)
+                    .expressiveIconTap(
+                        type = IconAnimationType.CLOCK_TICK,
+                        interactionSource = interactionSource
+                    )
             )
         }
     }
@@ -312,6 +324,7 @@ fun OptionalDatePickerRow(
     }
     val shape = RoundedCornerShape(14.dp)
     val borderColor = if (isError) MaterialTheme.colorScheme.error else ext.cardBorder
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
         shape = shape,
@@ -321,7 +334,11 @@ fun OptionalDatePickerRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
-            .clickable(onClick = onPickClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onPickClick
+            )
             .testTag("${testTagPrefix}_button")
     ) {
         Row(
@@ -339,7 +356,12 @@ fun OptionalDatePickerRow(
                     imageVector = Icons.Filled.CalendarMonth,
                     contentDescription = null,
                     tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .size(18.dp)
+                        .expressiveIconTap(
+                            type = IconAnimationType.CLOCK_TICK,
+                            interactionSource = interactionSource
+                        )
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {

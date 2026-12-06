@@ -25,6 +25,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,10 +116,12 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.UniformCardShape
+import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -226,8 +229,20 @@ fun TimetableScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack, modifier = Modifier.testTag("timetable_back_button")) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        val backInteractionSource = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = onBack,
+                            interactionSource = backInteractionSource,
+                            modifier = Modifier.testTag("timetable_back_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                modifier = Modifier.expressiveIconTap(
+                                    type = IconAnimationType.BACK_NUDGE,
+                                    interactionSource = backInteractionSource
+                                )
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -236,13 +251,24 @@ fun TimetableScreen(
         },
         floatingActionButton = {
             if (!isReadOnly && selectedTab == 0 && courses.isNotEmpty()) {
+                val fabInteractionSource = remember { MutableInteractionSource() }
                 ExtendedFloatingActionButton(
                     onClick = {
                         haptics.tick()
                         showAddDialog = true
                     },
                     expanded = fabExpanded,
-                    icon = { Icon(Icons.Filled.Add, contentDescription = "Add class") },
+                    interactionSource = fabInteractionSource,
+                    icon = {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = "Add class",
+                            modifier = Modifier.expressiveIconTap(
+                                type = IconAnimationType.CLOCK_TICK,
+                                interactionSource = fabInteractionSource
+                            )
+                        )
+                    },
                     text = { Text("Add class") },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -281,6 +307,7 @@ fun TimetableScreen(
                     modifier = Modifier.weight(1f)
                 )
                 if (schedules.isNotEmpty()) {
+                    val exportInteractionSource = remember { MutableInteractionSource() }
                     FilledTonalIconButton(
                         onClick = {
                             haptics.confirm()
@@ -298,12 +325,18 @@ fun TimetableScreen(
                                 subTextColor = cs.onSurfaceVariant.toArgb()
                             )
                         },
+                        interactionSource = exportInteractionSource,
                         modifier = Modifier.testTag("export_timetable_image_button")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Share,
                             contentDescription = "Export Timetable Image",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(18.dp)
+                                .expressiveIconTap(
+                                    type = IconAnimationType.FOLDER_OPEN,
+                                    interactionSource = exportInteractionSource
+                                )
                         )
                     }
                 }
