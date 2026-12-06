@@ -15,13 +15,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -42,7 +41,11 @@ import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -167,7 +171,7 @@ fun ExamDayBannerCard(
     exam: ExamDateEntity,
     isReadOnly: Boolean,
     onEdit: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -189,10 +193,13 @@ fun ExamDayBannerCard(
     val badgeColor = if (isOther) cs.secondary else cs.tertiary
     val onBadgeColor = if (isOther) cs.onSecondary else cs.onTertiary
     val onBannerColor = if (isOther) cs.onSecondaryContainer else cs.onTertiaryContainer
-    val bannerTitle = if (isOther) {
-        exam.label.ifBlank { "Upcoming Event" }
-    } else {
-        exam.examType.displayLabel
+    val typeBadgeLabel = when (exam.examType) {
+        ExamType.MID_SEM -> "Mid-Sem Exam"
+        ExamType.END_SEM -> "End-Sem Exam"
+        ExamType.OTHER -> "Exam / Event"
+    }
+    val subjectTitle = exam.label.trim().ifBlank {
+        if (isOther) exam.examType.displayLabel else "No subject specified"
     }
 
     Surface(
@@ -221,7 +228,7 @@ fun ExamDayBannerCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.EventNote,
-                            contentDescription = exam.examType.displayLabel,
+                            contentDescription = typeBadgeLabel,
                             tint = onBadgeColor,
                             modifier = Modifier.size(24.dp)
                         )
@@ -229,46 +236,54 @@ fun ExamDayBannerCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = badgeColor
+                        color = badgeColor,
+                        modifier = Modifier.testTag("exam_banner_type_badge")
                     ) {
                         Text(
-                            text = exam.examType.shortLabel.uppercase(),
+                            text = typeBadgeLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 10.sp,
-                                letterSpacing = 0.6.sp
+                                fontSize = 10.5.sp,
+                                letterSpacing = 0.3.sp
                             ),
                             color = onBadgeColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
                     Text(
-                        text = bannerTitle,
+                        text = subjectTitle,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = onBannerColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!isOther && exam.label.isNotBlank()) {
-                        Text(
-                            text = exam.label,
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = onBannerColor.copy(alpha = 0.92f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        text = "${exam.formatDateRange()} • $cheerMessage",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                        color = onBannerColor.copy(alpha = 0.80f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = exam.formatDateRange(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = onBannerColor.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = onBannerColor.copy(alpha = 0.10f)
+                    ) {
+                        Text(
+                            text = cheerMessage,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = onBannerColor.copy(alpha = 0.90f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -292,33 +307,11 @@ fun ExamDayBannerCard(
                             tint = onBannerColor,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "Edit",
+                            text = "Edit / Manage",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = onBannerColor
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    TextButton(
-                        onClick = {
-                            haptics.reject()
-                            onRemove()
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.testTag("exam_banner_remove_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = null,
-                            tint = onBannerColor.copy(alpha = 0.85f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Remove Exam Day",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = onBannerColor.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -405,16 +398,29 @@ fun SemesterCompleteBanner(
     }
 }
 
+private fun courseExamLabel(course: CourseEntity): String =
+    if (course.code.isNotBlank()) "${course.code} • ${course.name}" else course.name
+
+private fun courseMatchesExamLabel(course: CourseEntity, rawLabel: String): Boolean {
+    val trimmed = rawLabel.trim()
+    if (trimmed.isEmpty()) return false
+    val chipLabel = courseExamLabel(course)
+    return trimmed.equals(chipLabel, ignoreCase = true) ||
+        trimmed.equals(course.name.trim(), ignoreCase = true) ||
+        (course.code.isNotBlank() && trimmed.equals(course.code.trim(), ignoreCase = true))
+}
+
 /**
  * Material 3 ModalBottomSheet for adding or editing a Mid-Sem / End-Sem / Others exam date or date range.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExamDateBottomSheet(
     semesterId: Long,
     initialDateEpochDay: Long,
     existingExam: ExamDateEntity? = null,
     courses: List<CourseEntity> = emptyList(),
+    existingExamDates: List<ExamDateEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (ExamDateEntity) -> Unit,
     onDelete: ((ExamDateEntity) -> Unit)? = null
@@ -443,11 +449,33 @@ fun ExamDateBottomSheet(
     var labelText by remember(existingExam) {
         mutableStateOf(existingExam?.label.orEmpty())
     }
+    var subjectMenuExpanded by remember { mutableStateOf(false) }
     var pickingStartDate by remember { mutableStateOf(false) }
     var pickingEndDate by remember { mutableStateOf(false) }
     val semesterCourses = remember(courses, semesterId) {
         courses.filter { it.semesterId == semesterId }
     }
+    val excludedCourseIdsByType = remember(existingExamDates, semesterCourses, semesterId, existingExam) {
+        listOf(ExamType.MID_SEM, ExamType.END_SEM).associateWith { examType ->
+            val scheduledExamsForType = existingExamDates.filter { exam ->
+                exam.semesterId == semesterId &&
+                    exam.examType == examType &&
+                    (existingExam == null || exam.id != existingExam.id) &&
+                    exam.label.isNotBlank()
+            }
+            semesterCourses
+                .filter { course ->
+                    scheduledExamsForType.any { exam -> courseMatchesExamLabel(course, exam.label) }
+                }
+                .map { it.id }
+                .toSet()
+        }
+    }
+    val currentExcludedIds = excludedCourseIdsByType[selectedType].orEmpty()
+    val availableCourses = remember(semesterCourses, currentExcludedIds) {
+        semesterCourses.filter { it.id !in currentExcludedIds }
+    }
+    val allSubjectsScheduled = semesterCourses.isNotEmpty() && availableCourses.isEmpty()
 
     if (pickingStartDate) {
         UniDeckDatePickerDialog(
@@ -493,8 +521,8 @@ fun ExamDateBottomSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = if (existingExam == null) "Schedule Exam Dates" else "Edit Exam Dates",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    text = if (existingExam == null) "Schedule Exam" else "Edit Exam",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -516,8 +544,17 @@ fun ExamDateBottomSheet(
                         selected = selectedType == examType,
                         onClick = {
                             haptics.tick()
+                            subjectMenuExpanded = false
                             if ((selectedType == ExamType.OTHER) != (examType == ExamType.OTHER)) {
                                 labelText = ""
+                            } else if (examType != ExamType.OTHER) {
+                                val nextExcluded = excludedCourseIdsByType[examType].orEmpty()
+                                val matchedCourse = semesterCourses.firstOrNull {
+                                    courseMatchesExamLabel(it, labelText)
+                                }
+                                if (matchedCourse != null && matchedCourse.id in nextExcluded) {
+                                    labelText = ""
+                                }
                             }
                             selectedType = examType
                         },
@@ -600,7 +637,7 @@ fun ExamDateBottomSheet(
                 }
             }
 
-            // 4. Dynamic subject picker (Mid-Sem / End-Sem) or custom label input (Others)
+            // 4. Dynamic subject dropdown (Mid-Sem / End-Sem) or custom label input (Others)
             AnimatedContent(
                 targetState = selectedType == ExamType.OTHER,
                 transitionSpec = {
@@ -650,35 +687,138 @@ fun ExamDateBottomSheet(
                                 )
                             }
                         } else {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                semesterCourses.forEach { course ->
-                                    val chipLabel = if (course.code.isNotBlank()) {
-                                        "${course.code} • ${course.name}"
-                                    } else {
-                                        course.name
+                            val selectedCourse = availableCourses.firstOrNull {
+                                courseMatchesExamLabel(it, labelText)
+                            }
+                            val dropdownEnabled = !allSubjectsScheduled
+                            val fieldDisplayValue = when {
+                                allSubjectsScheduled -> "All subjects scheduled for ${selectedType.shortLabel}"
+                                selectedCourse != null -> selectedCourse.name
+                                else -> labelText
+                            }
+
+                            ExposedDropdownMenuBox(
+                                expanded = subjectMenuExpanded && dropdownEnabled,
+                                onExpandedChange = { shouldExpand ->
+                                    if (dropdownEnabled) {
+                                        subjectMenuExpanded = shouldExpand
                                     }
-                                    val isSelected = labelText == chipLabel ||
-                                        labelText == course.name ||
-                                        (course.code.isNotBlank() && labelText == course.code)
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            haptics.tick()
-                                            labelText = if (isSelected) "" else chipLabel.take(80)
-                                        },
-                                        label = {
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = fieldDisplayValue,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    enabled = dropdownEnabled,
+                                    singleLine = true,
+                                    placeholder = { Text("Select a subject") },
+                                    shape = RoundedCornerShape(14.dp),
+                                    supportingText = if (
+                                        dropdownEnabled &&
+                                        selectedCourse != null &&
+                                        selectedCourse.code.isNotBlank()
+                                    ) {
+                                        {
                                             Text(
-                                                text = chipLabel,
+                                                text = selectedCourse.code,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                        },
-                                        modifier = Modifier.testTag("exam_subject_chip_${course.id}")
-                                    )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(
+                                            expanded = subjectMenuExpanded && dropdownEnabled
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(
+                                            ExposedDropdownMenuAnchorType.PrimaryNotEditable,
+                                            enabled = dropdownEnabled
+                                        )
+                                        .testTag("exam_subject_dropdown")
+                                )
+
+                                ExposedDropdownMenu(
+                                    expanded = subjectMenuExpanded && dropdownEnabled,
+                                    onDismissRequest = { subjectMenuExpanded = false },
+                                    shape = RoundedCornerShape(16.dp),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 4.dp,
+                                    modifier = Modifier.heightIn(max = 260.dp)
+                                ) {
+                                    if (labelText.isNotBlank()) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "No specific subject (General)",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            onClick = {
+                                                haptics.tick()
+                                                labelText = ""
+                                                subjectMenuExpanded = false
+                                            },
+                                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                                            modifier = Modifier.testTag("exam_subject_option_clear")
+                                        )
+                                    }
+                                    availableCourses.forEach { course ->
+                                        val isSelected = selectedCourse?.id == course.id
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(
+                                                        text = course.name,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (isSelected) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        },
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    if (course.code.isNotBlank()) {
+                                                        Text(
+                                                            text = course.code,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = {
+                                                haptics.tick()
+                                                labelText = courseExamLabel(course).take(80)
+                                                subjectMenuExpanded = false
+                                            },
+                                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                                            modifier = Modifier
+                                                .background(
+                                                    if (isSelected) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                                    } else {
+                                                        Color.Transparent
+                                                    }
+                                                )
+                                                .testTag("exam_subject_option_${course.id}")
+                                        )
+                                    }
                                 }
                             }
                         }

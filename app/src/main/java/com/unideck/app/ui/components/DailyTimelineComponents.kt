@@ -24,18 +24,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Person
@@ -45,12 +50,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +72,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -114,7 +124,14 @@ data class DailyTimelineItem(
     val roomNumber: String,
     val componentType: String,
     val activeStatus: String?,
-    val note: String = ""
+    val note: String = "",
+    val isExtraClass: Boolean = false,
+    val oneOffClassId: Long? = null,
+    val legacyExtraLogId: Long? = null,
+    val hasCustomTime: Boolean = true,
+    val partIndex: Int = 0,
+    val partCount: Int = 1,
+    val scheduleId: Long = 0L
 )
 
 fun componentBadgeLetter(componentType: String): String = when (componentType) {
@@ -216,6 +233,7 @@ private fun rememberLiveClassMotionState(isActive: Boolean): LiveClassMotionStat
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DailyClassTimelineRow(
     item: DailyTimelineItem,
@@ -235,6 +253,7 @@ fun DailyClassTimelineRow(
     currentToday: LocalDate? = null,
     currentMinutes: Int? = null,
     isLiveAnimationEnabled: Boolean = true,
+    onDeleteExtraClass: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalUniDeckColors.current
@@ -248,18 +267,33 @@ fun DailyClassTimelineRow(
     val fallbackMinutes = remember { LocalTime.now().let { it.hour * 60 + it.minute } }
     val today = currentToday ?: fallbackToday
     val nowMinutes = currentMinutes ?: fallbackMinutes
-    val temporalState = remember(selectedDate, today, nowMinutes, item.startTime, item.endTime, normalizedActiveStatus) {
-        val isLiveWindow = if (item.endTime > item.startTime) {
-            nowMinutes in item.startTime until item.endTime
+    val temporalState = remember(
+        selectedDate,
+        today,
+        nowMinutes,
+        item.startTime,
+        item.endTime,
+        item.hasCustomTime,
+        normalizedActiveStatus
+    ) {
+        if (!item.hasCustomTime) {
+            when {
+                selectedDate.isBefore(today) || normalizedActiveStatus != null -> TimelineSlotTemporalState.COMPLETED
+                else -> TimelineSlotTemporalState.UPCOMING
+            }
         } else {
-            nowMinutes == item.startTime
-        }
-        when {
-            selectedDate.isBefore(today) -> TimelineSlotTemporalState.COMPLETED
-            selectedDate.isAfter(today) -> TimelineSlotTemporalState.UPCOMING
-            isLiveWindow -> TimelineSlotTemporalState.LIVE
-            nowMinutes >= item.endTime || normalizedActiveStatus != null -> TimelineSlotTemporalState.COMPLETED
-            else -> TimelineSlotTemporalState.UPCOMING
+            val isLiveWindow = if (item.endTime > item.startTime) {
+                nowMinutes in item.startTime until item.endTime
+            } else {
+                nowMinutes == item.startTime
+            }
+            when {
+                selectedDate.isBefore(today) -> TimelineSlotTemporalState.COMPLETED
+                selectedDate.isAfter(today) -> TimelineSlotTemporalState.UPCOMING
+                isLiveWindow -> TimelineSlotTemporalState.LIVE
+                nowMinutes >= item.endTime || normalizedActiveStatus != null -> TimelineSlotTemporalState.COMPLETED
+                else -> TimelineSlotTemporalState.UPCOMING
+            }
         }
     }
     val isLive = temporalState == TimelineSlotTemporalState.LIVE
@@ -313,12 +347,26 @@ fun DailyClassTimelineRow(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            TimelineRailTimestamp(
-                timeMinutes = item.startTime,
-                use24Hour = use24Hour,
-                emphasized = true,
-                color = if (isLive) primary else cs.onSurface
-            )
+            if (item.hasCustomTime) {
+                TimelineRailTimestamp(
+                    timeMinutes = item.startTime,
+                    use24Hour = use24Hour,
+                    emphasized = true,
+                    color = if (isLive) primary else cs.onSurface
+                )
+            } else {
+                Text(
+                    text = "Extra",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp
+                    ),
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
 
             val upcomingRailColor = cs.outlineVariant.copy(alpha = 0.4f)
             Canvas(
@@ -447,12 +495,27 @@ fun DailyClassTimelineRow(
                 }
             }
 
-            TimelineRailTimestamp(
-                timeMinutes = item.endTime,
-                use24Hour = use24Hour,
-                emphasized = false,
-                color = cs.onSurfaceVariant
-            )
+            if (item.hasCustomTime) {
+                TimelineRailTimestamp(
+                    timeMinutes = item.endTime,
+                    use24Hour = use24Hour,
+                    emphasized = false,
+                    color = cs.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = "--",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(6.dp))
@@ -593,6 +656,25 @@ fun DailyClassTimelineRow(
                         )
                     }
 
+                    if (item.isExtraClass && onDeleteExtraClass != null && !isReadOnly) {
+                        IconButton(
+                            onClick = {
+                                haptics.reject()
+                                onDeleteExtraClass()
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("timeline_delete_extra_${item.key}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "Remove extra class",
+                                tint = if (isLive) cs.onPrimaryContainer.copy(alpha = 0.85f) else cs.error.copy(alpha = 0.85f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
                     if (onOpenNote != null && !isReadOnly) {
                         val hasNote = item.note.isNotBlank()
                         IconButton(
@@ -601,21 +683,35 @@ fun DailyClassTimelineRow(
                                 onOpenNote()
                             },
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(36.dp)
                                 .testTag("timeline_note_button_${item.key}")
                         ) {
-                            Icon(
-                                imageVector = if (hasNote) Icons.Filled.StickyNote2 else Icons.Outlined.EditNote,
-                                contentDescription = if (hasNote) "Edit class note" else "Add class note",
-                                tint = when {
-                                    hasNote && isLive -> cs.onPrimaryContainer
-                                    hasNote -> cs.primary
-                                    else -> cardSubColor
-                                },
-                                modifier = Modifier.size(19.dp)
-                            )
+                            Box(
+                                modifier = Modifier.size(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.EditNote,
+                                    contentDescription = if (hasNote) "Edit class note" else "Add class note",
+                                    tint = when {
+                                        hasNote && isLive -> cs.onPrimaryContainer
+                                        hasNote -> cs.primary
+                                        else -> cardSubColor
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                if (hasNote) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isLive) cs.onPrimaryContainer else cs.primary)
+                                    )
+                                }
+                            }
                         }
-                    } else {
+                    } else if (!(item.isExtraClass && onDeleteExtraClass != null && !isReadOnly)) {
                         Spacer(modifier = Modifier.width(6.dp))
                     }
 
@@ -664,16 +760,55 @@ fun DailyClassTimelineRow(
                     )
                 }
 
-                // Optional compact metadata pills (Lab/Tutorial or Room) when present
+                // Optional compact metadata pills (Extra, Part X of Y, Lab/Tutorial, or Room) when present
                 val typeLabel = componentTypeDisplayLabel(item.componentType, item.course.isLab)
+                val showExtraBadge = item.isExtraClass
+                val showPartBadge = item.partCount > 1
                 val showTypeBadge = typeLabel != "Theory"
                 val showRoomBadge = item.roomNumber.isNotBlank()
-                if (showTypeBadge || showRoomBadge) {
+                if (showExtraBadge || showPartBadge || showTypeBadge || showRoomBadge) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (showExtraBadge) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isLive) cs.surface.copy(alpha = 0.32f) else cs.tertiaryContainer,
+                                modifier = Modifier.testTag("timeline_extra_badge_${item.key}")
+                            ) {
+                                Text(
+                                    text = "Extra",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.5.sp
+                                    ),
+                                    color = if (isLive) cs.onPrimaryContainer else cs.onTertiaryContainer,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (showPartBadge) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isLive) cs.surface.copy(alpha = 0.30f) else cs.primaryContainer,
+                                modifier = Modifier.testTag("timeline_part_badge_${item.key}")
+                            ) {
+                                Text(
+                                    text = "Part ${item.partIndex + 1} of ${item.partCount}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.5.sp,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onPrimaryContainer,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                         if (showTypeBadge) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -1309,7 +1444,9 @@ fun ClassNoteBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column {
@@ -1510,4 +1647,348 @@ fun HolidayNameDialog(
             }
         }
     )
+}
+
+private val HOLIDAY_PRESET_CHIPS = listOf("Navratri", "Diwali", "Holi", "Winter Break")
+private val HOLIDAY_SHORT_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
+private val HOLIDAY_FULL_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy")
+private val HOLIDAY_TILE_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun HolidayVacationBottomSheet(
+    selectedDate: LocalDate,
+    initialName: String = "",
+    initialStartEpochDay: Long = selectedDate.toEpochDay(),
+    initialEndEpochDay: Long = selectedDate.toEpochDay(),
+    isEditingExisting: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: (startEpochDay: Long, endEpochDay: Long, name: String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptics = rememberUniDeckHaptics()
+    val cs = MaterialTheme.colorScheme
+
+    var startEpochDay by remember(selectedDate, initialStartEpochDay) {
+        mutableLongStateOf(initialStartEpochDay)
+    }
+    var endEpochDay by remember(selectedDate, initialStartEpochDay, initialEndEpochDay) {
+        mutableLongStateOf(maxOf(initialStartEpochDay, initialEndEpochDay))
+    }
+    var isDateRange by remember(initialStartEpochDay, initialEndEpochDay) {
+        mutableStateOf(initialEndEpochDay > initialStartEpochDay)
+    }
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var pickingStartDate by remember { mutableStateOf(false) }
+    var pickingEndDate by remember { mutableStateOf(false) }
+
+    if (pickingStartDate) {
+        UniDeckDatePickerDialog(
+            initialEpochDay = startEpochDay,
+            onDismiss = { pickingStartDate = false },
+            onDateSelected = { picked ->
+                startEpochDay = picked
+                endEpochDay = maxOf(picked, endEpochDay)
+                pickingStartDate = false
+            }
+        )
+    }
+
+    if (pickingEndDate) {
+        UniDeckDatePickerDialog(
+            initialEpochDay = maxOf(startEpochDay, endEpochDay),
+            onDismiss = { pickingEndDate = false },
+            onDateSelected = { picked ->
+                endEpochDay = maxOf(startEpochDay, picked)
+                pickingEndDate = false
+            }
+        )
+    }
+
+    val startLocal = remember(startEpochDay) { LocalDate.ofEpochDay(startEpochDay) }
+    val clampedEndEpochDay = maxOf(startEpochDay, endEpochDay)
+    val endLocal = remember(clampedEndEpochDay) { LocalDate.ofEpochDay(clampedEndEpochDay) }
+    val dayCount = (clampedEndEpochDay - startEpochDay + 1L).toInt()
+    val spanPillText = remember(startEpochDay, clampedEndEpochDay) {
+        val rangeText = when {
+            startEpochDay == clampedEndEpochDay -> startLocal.format(HOLIDAY_SHORT_DATE_FMT)
+            startLocal.year == endLocal.year -> {
+                "${startLocal.format(HOLIDAY_SHORT_DATE_FMT)} – ${endLocal.format(HOLIDAY_SHORT_DATE_FMT)}"
+            }
+            else -> {
+                "${startLocal.format(HOLIDAY_FULL_DATE_FMT)} – ${endLocal.format(HOLIDAY_FULL_DATE_FMT)}"
+            }
+        }
+        val dayUnit = if (dayCount == 1) "day" else "days"
+        "$dayCount $dayUnit • $rangeText"
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+        tonalElevation = 0.dp,
+        containerColor = cs.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .testTag("holiday_vacation_bottom_sheet"),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (isEditingExisting) "Edit Holiday / Vacation" else "Mark Holiday / Vacation",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                val singleDateLabel = remember(startEpochDay) { startLocal.format(CLASS_DATE_FORMATTER) }
+                Text(
+                    text = when {
+                        isEditingExisting -> "Update the holiday dates or label."
+                        isDateRange -> "All classes across the selected dates will be marked Cancelled."
+                        else -> "All classes on $singleDateLabel will be marked Cancelled."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+
+            // Single Day | Date Range segmented toggle
+            val modeLabels = listOf("Single Day", "Date Range")
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("holiday_mode_segmented_row")
+            ) {
+                modeLabels.forEachIndexed { idx, label ->
+                    val selected = if (idx == 0) !isDateRange else isDateRange
+                    SegmentedButton(
+                        selected = selected,
+                        onClick = {
+                            haptics.tick()
+                            if (idx == 0) {
+                                isDateRange = false
+                                endEpochDay = startEpochDay
+                            } else {
+                                isDateRange = true
+                                endEpochDay = maxOf(startEpochDay, endEpochDay)
+                            }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(idx, modeLabels.size),
+                        label = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                ),
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.testTag(if (idx == 0) "holiday_mode_single" else "holiday_mode_range")
+                    )
+                }
+            }
+
+            // Date Picker Tiles
+            if (isDateRange) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HolidayDatePickerTile(
+                            title = "Start Date",
+                            epochDay = startEpochDay,
+                            onClick = {
+                                haptics.tick()
+                                pickingStartDate = true
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("holiday_start_date_picker")
+                        )
+                        HolidayDatePickerTile(
+                            title = "End Date",
+                            epochDay = clampedEndEpochDay,
+                            onClick = {
+                                haptics.tick()
+                                pickingEndDate = true
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("holiday_end_date_picker")
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.primaryContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.testTag("holiday_span_pill")
+                    ) {
+                        Text(
+                            text = spanPillText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = cs.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            } else {
+                HolidayDatePickerTile(
+                    title = "Holiday Date",
+                    epochDay = startEpochDay,
+                    onClick = {
+                        haptics.tick()
+                        pickingStartDate = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("holiday_single_date_picker")
+                )
+            }
+
+            // Holiday / Vacation Name input + 1-tap preset chips
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 60) name = it },
+                    label = { Text("Holiday / Vacation Name") },
+                    placeholder = { Text("e.g. Navratri, Diwali Break, Winter Vacation") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("holiday_name_input")
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    HOLIDAY_PRESET_CHIPS.forEach { preset ->
+                        val isSelected = name.trim().equals(preset, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                haptics.tick()
+                                name = if (isSelected) "" else preset
+                            },
+                            label = { Text(preset, maxLines = 1) },
+                            modifier = Modifier.testTag("holiday_preset_${preset.lowercase().replace(' ', '_')}")
+                        )
+                    }
+                }
+            }
+
+            // Action row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("holiday_sheet_cancel")
+                ) {
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        val resolvedEnd = if (isDateRange) maxOf(startEpochDay, endEpochDay) else startEpochDay
+                        onConfirm(startEpochDay, resolvedEnd, name.trim())
+                    },
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(48.dp)
+                        .testTag("holiday_sheet_confirm")
+                ) {
+                    Text(
+                        text = when {
+                            isEditingExisting -> "Save"
+                            isDateRange -> "Save Vacation"
+                            else -> "Mark Holiday"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HolidayDatePickerTile(
+    title: String,
+    epochDay: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val formatted = remember(epochDay) {
+        LocalDate.ofEpochDay(epochDay).format(HOLIDAY_TILE_DATE_FMT)
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        shape = shape,
+        color = cs.surfaceContainerHigh,
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(cs.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CalendarMonth,
+                    contentDescription = null,
+                    tint = cs.onPrimaryContainer,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text(
+                    text = formatted,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
