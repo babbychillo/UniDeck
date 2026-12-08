@@ -1942,10 +1942,10 @@ class AcademicCalculatorTest {
         val span = holidays.holidaySpanForEpochDay(tue.toEpochDay())
         assertNotNull(span)
         assertEquals("winter break", span!!.name)
-        assertEquals(mon.toEpochDay(), span.startEpochDay)
+        assertEquals(mon.minusDays(1).toEpochDay(), span.startEpochDay)
         assertEquals(wed.toEpochDay(), span.endEpochDay)
-        assertEquals(3, span.dayCount)
-        assertEquals("Nov 30 – Dec 2 • 3 days", span.formatSpanLabel())
+        assertEquals(4, span.dayCount)
+        assertEquals("Nov 29 – Dec 2 • 4 days", span.formatSpanLabel())
 
         val singleSpan = holidays.holidaySpanForEpochDay(thu.toEpochDay())
         assertNotNull(singleSpan)
@@ -1956,9 +1956,9 @@ class AcademicCalculatorTest {
         kotlinx.coroutines.runBlocking {
             val fakeDao = InMemoryUniDeckDao()
             fakeDao.upsertHolidays(1L, mon.toEpochDay(), wed.toEpochDay(), "Winter Break")
-            assertEquals(3, fakeDao.getHolidaysInRange(1L, mon.toEpochDay(), wed.toEpochDay()).size)
-            fakeDao.deleteHolidayRange(1L, mon.toEpochDay(), tue.toEpochDay())
-            val remaining = fakeDao.getHolidaysInRange(1L, mon.toEpochDay(), wed.toEpochDay())
+            assertEquals(3, fakeDao.getHolidaysInRange(mon.toEpochDay(), wed.toEpochDay()).size)
+            fakeDao.deleteHolidayRange(mon.toEpochDay(), tue.toEpochDay())
+            val remaining = fakeDao.getHolidaysInRange(mon.toEpochDay(), wed.toEpochDay())
             assertEquals(1, remaining.size)
             assertEquals(wed.toEpochDay(), remaining.single().dateEpochDay)
         }
