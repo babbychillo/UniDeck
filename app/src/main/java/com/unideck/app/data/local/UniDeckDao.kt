@@ -245,16 +245,6 @@ interface UniDeckDao {
     )
     suspend fun findHolidayByDate(dateEpochDay: Long): HolidayEntity?
 
-    @Query(
-        """
-        SELECT * FROM holidays
-        WHERE dateEpochDay = :dateEpochDay
-        ORDER BY id ASC
-        LIMIT 1
-        """
-    )
-    suspend fun findHoliday(semesterId: Long, dateEpochDay: Long): HolidayEntity?
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHoliday(item: HolidayEntity): Long
 
@@ -267,20 +257,11 @@ interface UniDeckDao {
     @Query("DELETE FROM holidays WHERE dateEpochDay = :dateEpochDay")
     suspend fun deleteHolidayByDate(dateEpochDay: Long)
 
-    @Query("DELETE FROM holidays WHERE dateEpochDay = :dateEpochDay")
-    suspend fun deleteHolidayByDate(semesterId: Long, dateEpochDay: Long)
-
     @Query("DELETE FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
     suspend fun deleteHolidayRange(startEpochDay: Long, endEpochDay: Long)
 
-    @Query("DELETE FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
-    suspend fun deleteHolidayRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long)
-
     @Query("SELECT * FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY id ASC")
     suspend fun getHolidaysInRange(startEpochDay: Long, endEpochDay: Long): List<HolidayEntity>
-
-    @Query("SELECT * FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY id ASC")
-    suspend fun getHolidaysInRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long): List<HolidayEntity>
 
     @Query("UPDATE holidays SET semesterId = :newSemesterId WHERE semesterId = :oldSemesterId")
     suspend fun reassignHolidaysSemester(oldSemesterId: Long, newSemesterId: Long)

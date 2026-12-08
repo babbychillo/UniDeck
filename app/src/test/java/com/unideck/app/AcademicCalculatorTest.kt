@@ -2290,11 +2290,13 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     override suspend fun insertClassNotes(items: List<ClassNoteEntity>) { items.forEach { insertClassNote(it) } }
     override suspend fun deleteAllClassNotes() { classNotes.clear() }
 
+    override fun observeAllHolidays() =
+        kotlinx.coroutines.flow.flowOf(holidays.sortedBy { it.dateEpochDay })
     override fun observeHolidaysBySemester(semesterId: Long) =
         kotlinx.coroutines.flow.flowOf(holidays.filter { it.semesterId == semesterId })
     override suspend fun getAllHolidaysSync() = holidays.toList()
-    override suspend fun findHoliday(semesterId: Long, dateEpochDay: Long) =
-        holidays.firstOrNull { it.semesterId == semesterId && it.dateEpochDay == dateEpochDay }
+    override suspend fun findHolidayByDate(dateEpochDay: Long) =
+        holidays.firstOrNull { it.dateEpochDay == dateEpochDay }
     override suspend fun insertHoliday(item: HolidayEntity): Long {
         val id = if (item.id == 0L) nextHolidayId++ else item.id
         holidays.removeAll { it.id == id }
@@ -2306,18 +2308,21 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
         if (idx >= 0) holidays[idx] = item
     }
     override suspend fun deleteHoliday(item: HolidayEntity) { holidays.removeAll { it.id == item.id } }
-    override suspend fun deleteHolidayByDate(semesterId: Long, dateEpochDay: Long) {
-        holidays.removeAll { it.semesterId == semesterId && it.dateEpochDay == dateEpochDay }
+    override suspend fun deleteHolidayByDate(dateEpochDay: Long) {
+        holidays.removeAll { it.dateEpochDay == dateEpochDay }
     }
-    override suspend fun deleteHolidayRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long) {
+    override suspend fun deleteHolidayRange(startEpochDay: Long, endEpochDay: Long) {
         val lo = minOf(startEpochDay, endEpochDay)
         val hi = maxOf(startEpochDay, endEpochDay)
-        holidays.removeAll { it.semesterId == semesterId && it.dateEpochDay in lo..hi }
+        holidays.removeAll { it.dateEpochDay in lo..hi }
     }
-    override suspend fun getHolidaysInRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long): List<HolidayEntity> {
+    override suspend fun getHolidaysInRange(startEpochDay: Long, endEpochDay: Long): List<HolidayEntity> {
         val lo = minOf(startEpochDay, endEpochDay)
         val hi = maxOf(startEpochDay, endEpochDay)
-        return holidays.filter { it.semesterId == semesterId && it.dateEpochDay in lo..hi }
+        return holidays.filter { it.dateEpochDay in lo..hi }
+    }
+    override suspend fun reassignHolidaysSemester(oldSemesterId: Long, newSemesterId: Long) {
+        holidays.replaceAll { if (it.semesterId == oldSemesterId) it.copy(semesterId = newSemesterId) else it }
     }
     override suspend fun insertHolidays(items: List<HolidayEntity>) { items.forEach { insertHoliday(it) } }
     override suspend fun deleteAllHolidays() { holidays.clear() }
