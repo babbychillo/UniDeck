@@ -27,6 +27,48 @@ Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGP
 
 </div>
 
+<!-- Attendance -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/attendance_dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/icons/attendance_light.svg">
+  <img alt="Attendance" src="assets/icons/attendance_light.svg" width="28" align="absmiddle">
+</picture>
+
+<!-- Bloom Widgets -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/widgets_dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/icons/widgets_light.svg">
+  <img alt="Bloom Widgets" src="assets/icons/widgets_light.svg" width="28" align="absmiddle">
+</picture>
+
+<!-- Timetable -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/timetable_dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/icons/timetable_light.svg">
+  <img alt="Timetable" src="assets/icons/timetable_light.svg" width="28" align="absmiddle">
+</picture>
+
+<!-- Scores & CGPA -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/scores_dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/icons/scores_light.svg">
+  <img alt="Scores & CGPA" src="assets/icons/scores_light.svg" width="28" align="absmiddle">
+</picture>
+
+<!-- Offline & Private -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/offline_dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/icons/offline_light.svg">
+  <img alt="Offline & Private" src="assets/icons/offline_light.svg" width="28" align="absmiddle">
+</picture>
+
+<!-- Portable Backups -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/backup_dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/icons/backup_light.svg">
+  <img alt="Portable Backups" src="assets/icons/backup_light.svg" width="28" align="absmiddle">
+</picture>
+
 ---
 
 ## <img src="https://api.iconify.design/material-symbols/photo-library-rounded.svg?color=%237F52FF" width="22" height="22" align="absmiddle" /> Screenshots
