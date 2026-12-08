@@ -106,6 +106,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
+import com.unideck.app.data.local.resolveLiveSemester
 import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.UserPreferences
@@ -268,8 +269,9 @@ fun AcademicSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 32.dp)
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 56.dp)
         ) {
             item(key = "academic_bento_summary") {
                 Row(
@@ -610,22 +612,6 @@ fun RemindersSettingsScreen(
                 }
             }
 
-            item(key = "row_class_reminders") {
-                val leadText = if (preferences.reminderLeadMinutes <= 0) {
-                    "Off • Tap to enable offline class alerts"
-                } else {
-                    "${preferences.reminderLeadMinutes} min before class • Local AlarmManager alerts"
-                }
-                FlatSettingsRow(
-                    icon = Icons.Filled.NotificationsActive,
-                    title = "Class reminder lead time",
-                    subtitle = leadText,
-                    onClick = { showReminderDialog = true },
-                    iconAnimationType = IconAnimationType.BELL_RING,
-                    modifier = Modifier.testTag("open_reminder_lead_dialog")
-                )
-            }
-
             if (!hasNotifications || !hasExactAlarms || !isBatteryUnrestricted) {
                 item(key = "reminder_permission_diagnostics") {
                     ReminderPermissionDiagnosticsCard(
@@ -706,21 +692,6 @@ fun RemindersSettingsScreen(
                 }
             }
 
-            item(key = "time_header") {
-                FlatSettingsSectionHeader("Time")
-            }
-
-            item(key = "row_24h") {
-                FlatSettingsSwitchRow(
-                    icon = Icons.Filled.AccessTime,
-                    title = "24-hour time format",
-                    subtitle = if (preferences.use24HourFormat) "Showing 14:30 format" else "Showing 2:30 PM format",
-                    checked = preferences.use24HourFormat,
-                    onCheckedChange = onSetUse24Hour,
-                    switchTestTag = "time_format_switch",
-                    iconAnimationType = IconAnimationType.CLOCK_TICK
-                )
-            }
         }
     }
 }
@@ -889,8 +860,9 @@ fun BackupSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 32.dp)
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 56.dp)
         ) {
             item(key = "backup_bento_summary") {
                 Row(
@@ -996,7 +968,7 @@ fun BackupSettingsScreen(
                 FlatSettingsRow(
                     icon = Icons.Rounded.Upload,
                     title = "Export Backup (.unideck)",
-                    subtitle = "Recommended — tap or share from any messenger or file manager to open in UniDeck",
+                    subtitle = "Recommended — tap or share anywhere to restore",
                     onClick = onExportUniDeck,
                     iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("export_unideck_button"),
@@ -1299,15 +1271,17 @@ internal fun ManageSemestersDialog(
                 )
             }
 
+            val liveSemId = remember(semesters) { semesters.resolveLiveSemester()?.id }
             semesters.forEach { sem ->
+                val isLive = sem.id == liveSemId
                 val isManuallyCompleted = sem.id in completedSemesterIds
                 val isArchived = UniDeckViewModel.isSemesterArchived(sem, completedSemesterIds)
                 val cardShape = RoundedCornerShape(20.dp)
 
                 Surface(
                     shape = cardShape,
-                    color = if (sem.isCurrent) cs.surfaceContainerHigh else cs.surfaceContainer,
-                    border = if (sem.isCurrent) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null,
+                    color = if (isLive) cs.surfaceContainerHigh else cs.surfaceContainer,
+                    border = if (isLive) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1332,12 +1306,12 @@ internal fun ManageSemestersDialog(
                                 Text(
                                     text = sem.name,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (sem.isCurrent) cs.primary else cs.onSurface,
+                                    color = if (isLive) cs.primary else cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                if (isArchived || sem.isCurrent) {
+                                if (isArchived || isLive) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
                                         color = if (isArchived) cs.surfaceContainerHighest else cs.primaryContainer
@@ -1661,7 +1635,8 @@ private fun BirthdateMonthDayPickerRow(
         Box(modifier = Modifier.weight(1.35f)) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = cs.surfaceContainerHigh,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -1714,7 +1689,8 @@ private fun BirthdateMonthDayPickerRow(
         Box(modifier = Modifier.weight(0.85f)) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = cs.surfaceContainerHigh,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))

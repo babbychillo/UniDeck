@@ -69,6 +69,9 @@ class MainActivity : ComponentActivity() {
             SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        window.setBackgroundDrawable(
+            ColorDrawable(if (systemDark) 0xFF101218.toInt() else 0xFFFAF9FD.toInt())
+        )
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !systemDark
             isAppearanceLightNavigationBars = !systemDark

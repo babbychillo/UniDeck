@@ -12,10 +12,6 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.unideck.app.MainActivity
-import com.unideck.app.widget.AttendanceCapsuleWidget
-import com.unideck.app.widget.BufferBadgeWidget
-import com.unideck.app.widget.ExamCompanionWidget
-import com.unideck.app.widget.SgpaScoreGaugeWidget
 import com.unideck.app.widget.UniDeckWidgetUpdater
 
 const val EXTRA_WIDGET_DESTINATION = "extra_widget_destination"
@@ -24,7 +20,8 @@ enum class WidgetDestination(val routeKey: String) {
     TODAY("today"),
     COURSES("courses"),
     SCORES("scores"),
-    TIMETABLE("timetable");
+    TIMETABLE("timetable"),
+    ADD_EXTRA_CLASS("add_extra_class");
 
     companion object {
         fun fromKey(raw: String?): WidgetDestination? =
@@ -44,6 +41,8 @@ object WidgetActionParams {
     val DATE_EPOCH_DAY = ActionParameters.Key<Long>("date_epoch_day")
     val COMPONENT_TYPE = ActionParameters.Key<String>("component_type")
     val STATUS = ActionParameters.Key<String>("status")
+    val START_MINUTES = ActionParameters.Key<Int>("start_minutes")
+    val END_MINUTES = ActionParameters.Key<Int>("end_minutes")
     val STATE_KEY = ActionParameters.Key<String>("state_key")
     val DELTA = ActionParameters.Key<Int>("delta")
     val MODULO = ActionParameters.Key<Int>("modulo")
@@ -69,12 +68,16 @@ class LogClassAttendanceAction : ActionCallback {
         val epochDay = parameters[WidgetActionParams.DATE_EPOCH_DAY] ?: return
         val componentType = parameters[WidgetActionParams.COMPONENT_TYPE] ?: return
         val status = parameters[WidgetActionParams.STATUS] ?: return
+        val startMinutes = parameters[WidgetActionParams.START_MINUTES]
+        val endMinutes = parameters[WidgetActionParams.END_MINUTES]
         UniDeckWidgetRepository.markClassAttendance(
             context = context,
             courseId = courseId,
             dateEpochDay = epochDay,
             componentType = componentType,
-            targetStatus = status
+            targetStatus = status,
+            partStartTime = startMinutes,
+            partEndTime = endMinutes
         )
         UniDeckWidgetUpdater.updateAllNow(context)
     }
@@ -114,29 +117,6 @@ class CycleWidgetItemAction : ActionCallback {
             }
         }
 
-        val manager = GlanceAppWidgetManager(context)
-        when (keyName) {
-            WidgetStateKeys.CAPSULE_MODE_INDEX.name -> {
-                if (glanceId in manager.getGlanceIds(AttendanceCapsuleWidget::class.java)) {
-                    AttendanceCapsuleWidget().update(context, glanceId)
-                }
-            }
-            WidgetStateKeys.BUFFER_COURSE_INDEX.name -> {
-                if (glanceId in manager.getGlanceIds(BufferBadgeWidget::class.java)) {
-                    BufferBadgeWidget().update(context, glanceId)
-                }
-            }
-            WidgetStateKeys.SGPA_MODE_INDEX.name -> {
-                if (glanceId in manager.getGlanceIds(SgpaScoreGaugeWidget::class.java)) {
-                    SgpaScoreGaugeWidget().update(context, glanceId)
-                }
-            }
-            WidgetStateKeys.EXAM_INDEX.name -> {
-                if (glanceId in manager.getGlanceIds(ExamCompanionWidget::class.java)) {
-                    ExamCompanionWidget().update(context, glanceId)
-                }
-            }
-            else -> UniDeckWidgetUpdater.updateAllNow(context)
-        }
+        UniDeckWidgetUpdater.updateAllNow(context)
     }
 }

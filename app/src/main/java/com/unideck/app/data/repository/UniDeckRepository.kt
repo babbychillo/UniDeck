@@ -68,8 +68,10 @@ class UniDeckRepository(
     fun observeOneOffClassesBySemester(semesterId: Long): Flow<List<OneOffClassEntity>> =
         dao.observeOneOffClassesBySemester(semesterId)
 
+    val allHolidays: Flow<List<HolidayEntity>> = dao.observeAllHolidays()
+
     fun observeHolidaysBySemester(semesterId: Long): Flow<List<HolidayEntity>> =
-        dao.observeHolidaysBySemester(semesterId)
+        dao.observeAllHolidays()
 
     fun observeExamDatesBySemester(semesterId: Long): Flow<List<ExamDateEntity>> =
         dao.observeExamDatesBySemester(semesterId)
@@ -134,6 +136,10 @@ class UniDeckRepository(
     suspend fun deleteSemester(semester: SemesterEntity) {
         val all = dao.getAllSemestersSync()
         if (all.size <= 1) return // Keep at least one semester
+        val fallbackSemId = all.firstOrNull { it.id != semester.id }?.id
+        if (fallbackSemId != null) {
+            dao.reassignHolidaysSemester(semester.id, fallbackSemId)
+        }
         dao.deleteSemester(semester)
         getTimetablePdfFile(semester.id).delete()
         val remaining = dao.getAllSemestersSync()
@@ -371,13 +377,18 @@ class UniDeckRepository(
 
     suspend fun upsertHoliday(semesterId: Long, dateEpochDay: Long, name: String) {
         val cleaned = name.trim()
-        val existing = dao.findHoliday(semesterId, dateEpochDay)
+        val existing = dao.findHolidayByDate(dateEpochDay)
         if (existing != null) {
             dao.updateHoliday(existing.copy(name = cleaned))
         } else {
+            val resolvedSemId = if (semesterId > 0L) {
+                semesterId
+            } else {
+                dao.getAllSemestersSync().firstOrNull()?.id ?: return
+            }
             dao.insertHoliday(
                 HolidayEntity(
-                    semesterId = semesterId,
+                    semesterId = resolvedSemId,
                     dateEpochDay = dateEpochDay,
                     name = cleaned
                 )
@@ -386,7 +397,7 @@ class UniDeckRepository(
     }
 
     suspend fun clearHoliday(semesterId: Long, dateEpochDay: Long) {
-        dao.deleteHolidayByDate(semesterId, dateEpochDay)
+        dao.deleteHolidayByDate(dateEpochDay)
     }
 
     suspend fun upsertHolidayRange(
@@ -410,7 +421,7 @@ class UniDeckRepository(
     ) {
         val lo = minOf(startEpochDay, endEpochDay)
         val hi = maxOf(startEpochDay, endEpochDay)
-        dao.deleteHolidayRange(semesterId, lo, hi)
+        dao.deleteHolidayRange(lo, hi)
     }
 
     suspend fun saveExamDate(exam: ExamDateEntity): Long {
@@ -492,7 +503,7 @@ class UniDeckRepository(
         val withinSemester = semester?.isDateWithinSemester(dateEpochDay) ?: true
         val isExamDay = dao.getExamDatesBySemesterSync(semesterId).isExamEpochDay(dateEpochDay)
         val normalizedTarget = AttendanceStatus.normalize(targetStatus)
-        val previousHoliday = dao.findHoliday(semesterId, dateEpochDay)
+        val previousHoliday = dao.findHolidayByDate(dateEpochDay)
         var holidayModified = false
         if (normalizedTarget == AttendanceStatus.CANCELLED) {
             upsertHoliday(semesterId, dateEpochDay, holidayName.orEmpty())
@@ -502,7 +513,7 @@ class UniDeckRepository(
             holidayModified = true
         }
 
-        val hasHoliday = dao.findHoliday(semesterId, dateEpochDay) != null
+        val hasHoliday = dao.findHolidayByDate(dateEpochDay) != null
         val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(dateEpochDay).value
         val dayParts = if (withinSemester && !isExamDay && !hasHoliday) {
             dao.getSchedulesBySemesterSync(semesterId)
@@ -590,11 +601,11 @@ class UniDeckRepository(
     }
 
     suspend fun restoreBulkAttendanceSnapshot(snapshot: BulkAttendanceSnapshot) {
-        if (snapshot.holidayModified && snapshot.semesterId != 0L) {
+        if (snapshot.holidayModified) {
             if (snapshot.previousHoliday != null) {
                 dao.insertHoliday(snapshot.previousHoliday)
             } else {
-                dao.deleteHolidayByDate(snapshot.semesterId, snapshot.dateEpochDay)
+                dao.deleteHolidayByDate(snapshot.dateEpochDay)
             }
         }
         for (entry in snapshot.scheduledEntries) {

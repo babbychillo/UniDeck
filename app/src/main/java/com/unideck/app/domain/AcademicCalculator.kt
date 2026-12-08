@@ -505,7 +505,9 @@ object AcademicCalculator {
     ): Double? {
         val monthLogs = logs.filter {
             val d = LocalDate.ofEpochDay(it.dateEpochDay)
-            d.year == month.year && d.month == month.month && it.status != AttendanceStatus.CANCELLED
+            d.year == month.year &&
+                d.month == month.month &&
+                AttendanceStatus.normalize(it.status) != AttendanceStatus.CANCELLED
         }
         if (monthLogs.isEmpty()) return null
         val present = monthLogs.count { AttendanceStatus.isAttended(it.status) }
@@ -821,21 +823,30 @@ object AcademicCalculator {
             val gradedCourses = semCourses.filter { courseConfigs[it.id]?.isAuditOrPassFail != true }
             val overrides = if (semester.id == activeSemesterId) whatIfOverrides else emptyMap()
             val semCredits = gradedCourses.sumOf { it.credits.coerceAtLeast(0.0) }
-            val semWeighted = gradedCourses.sumOf { course ->
-                val safeCredits = course.credits.coerceAtLeast(0.0)
-                val cfg = courseConfigs[course.id]
-                val grade = overrides[course.id] ?: summarizeCourseScore(
+            val summaries = gradedCourses.map { course ->
+                course to summarizeCourseScore(
                     course = course,
                     cutoffs = cutoffs,
-                    gradingConfig = cfg,
+                    gradingConfig = courseConfigs[course.id],
                     theoryComponents = theoryComponents,
                     labComponents = labComponents
-                ).resolvedGrade
+                )
+            }
+            val semWeighted = summaries.sumOf { (course, summary) ->
+                val safeCredits = course.credits.coerceAtLeast(0.0)
+                val grade = overrides[course.id] ?: summary.resolvedGrade
                 grade.points.toDouble() * safeCredits
             }
-            val sgpa = if (semCredits <= 0.0) 0.0 else semWeighted / semCredits
-            cumulativeWeighted += semWeighted
-            cumulativeCredits += semCredits
+            val hasEnteredMarks = summaries.any { (course, summary) ->
+                overrides[course.id] != null ||
+                    !course.customGradeOverride.isNullOrBlank() ||
+                    summary.totalScore > 0f
+            }
+            val sgpa = if (semCredits <= 0.0 || !hasEnteredMarks) 0.0 else semWeighted / semCredits
+            if (hasEnteredMarks && semCredits > 0.0) {
+                cumulativeWeighted += semWeighted
+                cumulativeCredits += semCredits
+            }
             val cgpa = if (cumulativeCredits <= 0.0) 0.0 else cumulativeWeighted / cumulativeCredits
             SemesterGpaPoint(
                 semester = semester,

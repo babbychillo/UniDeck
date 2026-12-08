@@ -225,7 +225,10 @@ interface UniDeckDao {
     @Query("DELETE FROM class_notes")
     suspend fun deleteAllClassNotes()
 
-    // --- Holidays ---
+    // --- Holidays (Global by dateEpochDay; semesterId column retained for schema compatibility) ---
+    @Query("SELECT * FROM holidays ORDER BY dateEpochDay ASC, id ASC")
+    fun observeAllHolidays(): Flow<List<HolidayEntity>>
+
     @Query("SELECT * FROM holidays WHERE semesterId = :semesterId ORDER BY dateEpochDay ASC")
     fun observeHolidaysBySemester(semesterId: Long): Flow<List<HolidayEntity>>
 
@@ -235,7 +238,18 @@ interface UniDeckDao {
     @Query(
         """
         SELECT * FROM holidays
-        WHERE semesterId = :semesterId AND dateEpochDay = :dateEpochDay
+        WHERE dateEpochDay = :dateEpochDay
+        ORDER BY id ASC
+        LIMIT 1
+        """
+    )
+    suspend fun findHolidayByDate(dateEpochDay: Long): HolidayEntity?
+
+    @Query(
+        """
+        SELECT * FROM holidays
+        WHERE dateEpochDay = :dateEpochDay
+        ORDER BY id ASC
         LIMIT 1
         """
     )
@@ -250,14 +264,26 @@ interface UniDeckDao {
     @Delete
     suspend fun deleteHoliday(item: HolidayEntity)
 
-    @Query("DELETE FROM holidays WHERE semesterId = :semesterId AND dateEpochDay = :dateEpochDay")
+    @Query("DELETE FROM holidays WHERE dateEpochDay = :dateEpochDay")
+    suspend fun deleteHolidayByDate(dateEpochDay: Long)
+
+    @Query("DELETE FROM holidays WHERE dateEpochDay = :dateEpochDay")
     suspend fun deleteHolidayByDate(semesterId: Long, dateEpochDay: Long)
 
-    @Query("DELETE FROM holidays WHERE semesterId = :semesterId AND dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    @Query("DELETE FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    suspend fun deleteHolidayRange(startEpochDay: Long, endEpochDay: Long)
+
+    @Query("DELETE FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
     suspend fun deleteHolidayRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long)
 
-    @Query("SELECT * FROM holidays WHERE semesterId = :semesterId AND dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    @Query("SELECT * FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY id ASC")
+    suspend fun getHolidaysInRange(startEpochDay: Long, endEpochDay: Long): List<HolidayEntity>
+
+    @Query("SELECT * FROM holidays WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY id ASC")
     suspend fun getHolidaysInRange(semesterId: Long, startEpochDay: Long, endEpochDay: Long): List<HolidayEntity>
+
+    @Query("UPDATE holidays SET semesterId = :newSemesterId WHERE semesterId = :oldSemesterId")
+    suspend fun reassignHolidaysSemester(oldSemesterId: Long, newSemesterId: Long)
 
     @Transaction
     suspend fun upsertHolidays(
@@ -269,7 +295,12 @@ interface UniDeckDao {
         val lo = minOf(startEpochDay, endEpochDay)
         val hi = maxOf(startEpochDay, endEpochDay)
         val cleaned = name.trim()
-        val existingByDay = getHolidaysInRange(semesterId, lo, hi).associateBy { it.dateEpochDay }
+        val resolvedSemId = if (semesterId > 0L) {
+            semesterId
+        } else {
+            getAllSemestersSync().firstOrNull()?.id ?: 0L
+        }
+        val existingByDay = getHolidaysInRange(lo, hi).associateBy { it.dateEpochDay }
         val toInsert = mutableListOf<HolidayEntity>()
         for (day in lo..hi) {
             val existing = existingByDay[day]
@@ -277,10 +308,10 @@ interface UniDeckDao {
                 if (existing.name != cleaned) {
                     updateHoliday(existing.copy(name = cleaned))
                 }
-            } else {
+            } else if (resolvedSemId > 0L) {
                 toInsert.add(
                     HolidayEntity(
-                        semesterId = semesterId,
+                        semesterId = resolvedSemId,
                         dateEpochDay = day,
                         name = cleaned
                     )
@@ -633,23 +664,25 @@ interface UniDeckDao {
             }
         }
 
-        val existingHolidaysByKey = getAllHolidaysSync()
-            .associateByTo(HashMap()) { h -> "${h.semesterId}|${h.dateEpochDay}" }
+        val existingHolidaysByDay = getAllHolidaysSync()
+            .associateByTo(HashMap()) { h -> h.dateEpochDay }
         var holidaysAdded = 0
         for (inHoliday in incomingHolidays) {
-            val targetSemId = semesterIdMap[inHoliday.semesterId] ?: continue
-            val key = "$targetSemId|${inHoliday.dateEpochDay}"
-            val existing = existingHolidaysByKey[key]
+            val targetSemId = semesterIdMap[inHoliday.semesterId]
+                ?: semesterIdMap.values.firstOrNull()
+                ?: existingSemesters.firstOrNull()?.id
+                ?: continue
+            val existing = existingHolidaysByDay[inHoliday.dateEpochDay]
             val cleanedName = inHoliday.name.trim()
             if (existing == null) {
                 val inserted = inHoliday.copy(id = 0, semesterId = targetSemId, name = cleanedName)
                 val newId = insertHoliday(inserted)
-                existingHolidaysByKey[key] = inserted.copy(id = newId)
+                existingHolidaysByDay[inHoliday.dateEpochDay] = inserted.copy(id = newId)
                 holidaysAdded++
             } else if (existing.name.isBlank() && cleanedName.isNotBlank()) {
                 val updated = existing.copy(name = cleanedName)
                 updateHoliday(updated)
-                existingHolidaysByKey[key] = updated
+                existingHolidaysByDay[inHoliday.dateEpochDay] = updated
             }
         }
 

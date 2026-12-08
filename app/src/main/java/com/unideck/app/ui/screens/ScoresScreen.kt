@@ -15,20 +15,25 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
@@ -148,7 +153,9 @@ fun ScoresScreen(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+            contentWindowInsets = { WindowInsets.navigationBars },
+            dragHandle = { BottomSheetDefaults.DragHandle() },
+            modifier = Modifier.statusBarsPadding()
         ) {
             ScoresInsightsSheetContent(summaries = allSummaries)
         }
@@ -387,19 +394,29 @@ fun ScoresScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = bestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = if (bestSummary != null) ext.safe else cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "▲",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (bestSummary != null) ext.safe else cs.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = bestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = if (bestSummary != null) ext.safe else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = bestSummary?.course?.code ?: "--",
+                                    text = bestSummary?.course?.code ?: "Highest",
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
@@ -413,19 +430,29 @@ fun ScoresScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = lowestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = if (lowestSummary != null) ext.danger else cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "▼",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (lowestSummary != null) ext.danger else cs.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = lowestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = if (lowestSummary != null) ext.danger else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = lowestSummary?.course?.code ?: if (bestSummary != null) "1 course" else "--",
+                                    text = lowestSummary?.course?.code ?: if (bestSummary != null) "1 course" else "Lowest",
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
@@ -927,165 +954,160 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
         else summaries.map { (it.endSemEarned / it.endSemMax) * 100.0 }.average()
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Analytics, contentDescription = null, tint = cs.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Exam Insights",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = cs.onSurface
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Analytics, contentDescription = null, tint = cs.primary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Exam Insights",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = cs.onSurface
+            )
         }
 
         // Compact 2-Column Internal vs End-Sem Split
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = ext.cardSurface,
+                modifier = Modifier.weight(1f)
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = ext.cardSurface,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = "INTERNAL AVG",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "${"%.1f".format(avgInternalPct)}%",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFeatureSettings = TABULAR_NUMS
-                            ),
-                            color = cs.primary
-                        )
-                    }
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "INTERNAL AVG",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${"%.1f".format(avgInternalPct)}%",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = cs.primary
+                    )
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = ext.cardSurface,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = "END-SEM AVG",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "${"%.1f".format(avgEndSemPct)}%",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFeatureSettings = TABULAR_NUMS
-                            ),
-                            color = cs.tertiary
-                        )
-                    }
+            }
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = ext.cardSurface,
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "END-SEM AVG",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${"%.1f".format(avgEndSemPct)}%",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = cs.tertiary
+                    )
                 }
             }
         }
 
         // Subject Performance Comparison Bar Chart
-        item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = ext.cardSurface,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Subject Comparison",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = cs.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SubjectComparisonBarChart(summaries = summaries)
-                }
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = ext.cardSurface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "Subject Comparison",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                SubjectComparisonBarChart(summaries = summaries)
             }
         }
 
         // Clean Grade Target Matrix
-        item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = ext.cardSurface,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = ext.cardSurface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Overall Grade Targets",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                val matrixGrades = listOf(
+                    GradeLetter.A_PLUS,
+                    GradeLetter.A,
+                    GradeLetter.B,
+                    GradeLetter.C,
+                    GradeLetter.D
+                )
+                Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Overall Grade Targets",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = cs.onSurface
+                        text = "Course",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(1.25f)
                     )
-                    val matrixGrades = listOf(
-                        GradeLetter.A_PLUS,
-                        GradeLetter.A,
-                        GradeLetter.B,
-                        GradeLetter.C,
-                        GradeLetter.D
-                    )
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    matrixGrades.forEach { g ->
                         Text(
-                            text = "Course",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            text = g.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.primary,
                             maxLines = 1,
                             softWrap = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
+                summaries.forEach { s ->
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = s.course.code,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1.25f)
                         )
                         matrixGrades.forEach { g ->
+                            val txt = s.targetMatrix[g] ?: "--"
+                            val col = when (txt) {
+                                "Secured" -> ext.safe
+                                "Maxed", "Missed" -> ext.danger
+                                else -> cs.onSurface
+                            }
                             Text(
-                                text = g.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = cs.primary,
+                                text = txt,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = col,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.weight(1f)
                             )
-                        }
-                    }
-                    HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
-                    summaries.forEach { s ->
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = s.course.code,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1.25f)
-                            )
-                            matrixGrades.forEach { g ->
-                                val txt = s.targetMatrix[g] ?: "--"
-                                val col = when (txt) {
-                                    "Secured" -> ext.safe
-                                    "Maxed", "Missed" -> ext.danger
-                                    else -> cs.onSurface
-                                }
-                                Text(
-                                    text = txt,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.5.sp,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = col,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
                         }
                     }
                 }

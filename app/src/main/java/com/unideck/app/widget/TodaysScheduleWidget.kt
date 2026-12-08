@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
-import androidx.glance.LocalSize
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -16,6 +15,8 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -37,21 +38,23 @@ import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetActionParams
 import com.unideck.app.widget.core.WidgetDestination
 import com.unideck.app.widget.core.WidgetScheduleClass
-import com.unideck.app.widget.core.attendanceButtonColors
-import com.unideck.app.widget.core.attendanceRowBackground
-import com.unideck.app.widget.core.attendanceRowForeground
+import com.unideck.app.widget.core.bloomAttendancePillColors
+import com.unideck.app.widget.core.bloomAttendancePillLabel
 import com.unideck.app.widget.core.openAppDestinationAction
 import com.unideck.app.widget.core.widgetBoldStyle
 import com.unideck.app.widget.core.widgetMediumStyle
+import java.time.LocalDate
+import java.time.format.TextStyle as DateTextStyle
+import java.util.Locale
 
 class TodaysScheduleWidget : GlanceAppWidget() {
 
     companion object {
         private val COMPACT_4X2 = DpSize(250.dp, 110.dp)
-        private val TALL_4X3 = DpSize(250.dp, 210.dp)
+        private val TALL_4X4 = DpSize(250.dp, 260.dp)
     }
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_4X2, TALL_4X3))
+    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_4X2, TALL_4X4))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = UniDeckWidgetRepository.loadSnapshot(context)
@@ -68,9 +71,10 @@ private fun TodaysScheduleContent(
     context: Context,
     snapshot: UniDeckWidgetSnapshot
 ) {
-    val size = LocalSize.current
-    val maxRows = if (size.height >= 190.dp) 4 else 2
-    val classes = snapshot.todayClasses.take(maxRows)
+    val today = LocalDate.ofEpochDay(snapshot.todayEpochDay)
+    val dayNumber = today.dayOfMonth.toString()
+    val weekdayName = today.dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.getDefault())
+    val classes = snapshot.todayClasses
 
     Column(
         modifier = GlanceModifier
@@ -85,18 +89,23 @@ private fun TodaysScheduleContent(
                 .clickable(openAppDestinationAction(context, WidgetDestination.TODAY)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
+            Row(
+                modifier = GlanceModifier.defaultWeight(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "Today's Schedule",
-                    style = widgetBoldStyle(GlanceTheme.colors.onSurface, 14.sp),
+                    text = dayNumber,
+                    style = widgetBoldStyle(GlanceTheme.colors.primary, 20.sp),
                     maxLines = 1
                 )
+                Spacer(modifier = GlanceModifier.width(6.dp))
                 Text(
-                    text = "${snapshot.dayLabel} • ${snapshot.semesterName}",
-                    style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 11.sp),
+                    text = "$weekdayName • ${snapshot.semesterName}",
+                    style = widgetBoldStyle(GlanceTheme.colors.onSurface, 13.sp),
                     maxLines = 1
                 )
             }
+            Spacer(modifier = GlanceModifier.width(6.dp))
             Box(
                 modifier = GlanceModifier
                     .cornerRadius(12.dp)
@@ -104,10 +113,10 @@ private fun TodaysScheduleContent(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val countText = if (snapshot.todayClasses.isEmpty()) {
+                val countText = if (classes.isEmpty()) {
                     "Free"
                 } else {
-                    "${snapshot.todayClasses.size} ${if (snapshot.todayClasses.size == 1) "class" else "classes"}"
+                    "${classes.size} ${if (classes.size == 1) "class" else "classes"}"
                 }
                 Text(
                     text = countText,
@@ -121,7 +130,7 @@ private fun TodaysScheduleContent(
 
         if (classes.isEmpty()) {
             val emptyTitle = when {
-                snapshot.isHoliday -> snapshot.holidayName ?: "Holiday Today"
+                snapshot.isHoliday -> snapshot.holidayName?.ifBlank { "Holiday Today" } ?: "Holiday Today"
                 snapshot.isExamDay -> "Exam Day"
                 snapshot.isOutsideSemester -> "Outside Semester Dates"
                 else -> "No Classes Scheduled Today"
@@ -150,11 +159,13 @@ private fun TodaysScheduleContent(
                 }
             }
         } else {
-            Column(modifier = GlanceModifier.fillMaxWidth()) {
-                classes.forEachIndexed { index, item ->
-                    ScheduleRowPill(context = context, item = item)
-                    if (index < classes.lastIndex) {
-                        Spacer(modifier = GlanceModifier.height(6.dp))
+            LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+                itemsIndexed(classes) { index, item ->
+                    Column(modifier = GlanceModifier.fillMaxWidth()) {
+                        ScheduleRowPill(context = context, item = item)
+                        if (index < classes.lastIndex) {
+                            Spacer(modifier = GlanceModifier.height(6.dp))
+                        }
                     }
                 }
             }
@@ -167,54 +178,78 @@ private fun ScheduleRowPill(
     context: Context,
     item: WidgetScheduleClass
 ) {
-    val rowBg = attendanceRowBackground(item.attendanceStatus)
-    val rowFg = attendanceRowForeground(item.attendanceStatus)
+    val timePillBg = if (item.isLive) {
+        GlanceTheme.colors.primary
+    } else {
+        GlanceTheme.colors.secondaryContainer
+    }
+    val timePillFg = if (item.isLive) {
+        GlanceTheme.colors.onPrimary
+    } else {
+        GlanceTheme.colors.onSecondaryContainer
+    }
 
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
             .cornerRadius(18.dp)
-            .background(rowBg)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .background(GlanceTheme.colors.surfaceVariant)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
+        Row(
             modifier = GlanceModifier
                 .defaultWeight()
-                .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
+                .clickable(openAppDestinationAction(context, WidgetDestination.TODAY)),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "${item.startLabel} • ${item.code}",
-                style = widgetBoldStyle(rowFg, 12.sp),
-                maxLines = 1
-            )
+            Box(
+                modifier = GlanceModifier
+                    .cornerRadius(10.dp)
+                    .background(timePillBg)
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = item.startLabel,
+                    style = widgetBoldStyle(timePillFg, 11.sp),
+                    maxLines = 1
+                )
+            }
+            Spacer(modifier = GlanceModifier.width(7.dp))
             Text(
                 text = item.name,
-                style = widgetMediumStyle(rowFg, 11.sp),
+                style = widgetBoldStyle(GlanceTheme.colors.onSurface, 12.sp),
                 maxLines = 1
             )
         }
         Spacer(modifier = GlanceModifier.width(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            QuickStatusChip(label = "Can", targetStatus = AttendanceStatus.CANCELLED, item = item)
+            QuickStatusChip(targetStatus = AttendanceStatus.CANCELLED, item = item)
             Spacer(modifier = GlanceModifier.width(4.dp))
-            QuickStatusChip(label = "Abs", targetStatus = AttendanceStatus.ABSENT, item = item)
+            QuickStatusChip(targetStatus = AttendanceStatus.ABSENT, item = item)
             Spacer(modifier = GlanceModifier.width(4.dp))
-            QuickStatusChip(label = "Pre", targetStatus = AttendanceStatus.PRESENT, item = item)
+            QuickStatusChip(targetStatus = AttendanceStatus.PRESENT, item = item)
         }
     }
 }
 
 @Composable
 private fun QuickStatusChip(
-    label: String,
     targetStatus: String,
     item: WidgetScheduleClass
 ) {
-    val (bg, fg) = attendanceButtonColors(buttonStatus = targetStatus, activeStatus = item.attendanceStatus)
+    val (bg, fg) = bloomAttendancePillColors(
+        buttonStatus = targetStatus,
+        activeStatus = item.attendanceStatus
+    )
+    val label = bloomAttendancePillLabel(
+        buttonStatus = targetStatus,
+        activeStatus = item.attendanceStatus
+    )
     Box(
         modifier = GlanceModifier
-            .cornerRadius(12.dp)
+            .cornerRadius(14.dp)
             .background(bg)
             .clickable(
                 actionRunCallback<LogClassAttendanceAction>(
@@ -222,16 +257,18 @@ private fun QuickStatusChip(
                         WidgetActionParams.COURSE_ID to item.courseId,
                         WidgetActionParams.DATE_EPOCH_DAY to item.dateEpochDay,
                         WidgetActionParams.COMPONENT_TYPE to item.componentType,
-                        WidgetActionParams.STATUS to targetStatus
+                        WidgetActionParams.STATUS to targetStatus,
+                        WidgetActionParams.START_MINUTES to item.startMinutes,
+                        WidgetActionParams.END_MINUTES to item.endMinutes
                     )
                 )
             )
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 9.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = widgetBoldStyle(fg, 10.sp),
+            style = widgetBoldStyle(fg, 11.sp),
             maxLines = 1
         )
     }

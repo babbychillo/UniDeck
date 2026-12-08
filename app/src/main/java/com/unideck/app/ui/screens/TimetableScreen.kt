@@ -157,9 +157,14 @@ fun TimetableScreen(
     onRemovePdf: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    val hasSundaySwap = remember(preferences.weekendDaySwaps, schedules) {
+        preferences.weekendDaySwaps.keys.any { epoch ->
+            LocalDate.ofEpochDay(epoch).dayOfWeek == java.time.DayOfWeek.SUNDAY
+        } || schedules.any { it.dayOfWeek == 7 }
+    }
     var selectedDay by remember {
         val todayIso = LocalDate.now().dayOfWeek.value
-        mutableIntStateOf(if (todayIso in 1..6) todayIso else 1)
+        mutableIntStateOf(if (todayIso in 1..6 || (todayIso == 7 && hasSundaySwap)) todayIso else 1)
     }
     var editingSchedule by remember { mutableStateOf<ClassScheduleEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -175,8 +180,19 @@ fun TimetableScreen(
     }
 
     val coursesById = remember(courses) { courses.associateBy { it.id } }
-    val daySlots = remember(schedules, selectedDay) {
-        schedules.filter { it.dayOfWeek == selectedDay }.sortedBy { it.startTime }
+    val activeSundaySwapDow = remember(preferences.weekendDaySwaps) {
+        preferences.weekendDaySwaps.entries
+            .filter { (epoch, _) -> LocalDate.ofEpochDay(epoch).dayOfWeek == java.time.DayOfWeek.SUNDAY }
+            .maxByOrNull { it.key }
+            ?.let { (epoch, raw) -> runCatching { java.time.DayOfWeek.valueOf(raw).value }.getOrNull() }
+    }
+    val daySlots = remember(schedules, selectedDay, activeSundaySwapDow) {
+        val targetDow = if (selectedDay == 7 && schedules.none { it.dayOfWeek == 7 }) {
+            activeSundaySwapDow ?: 7
+        } else {
+            selectedDay
+        }
+        schedules.filter { it.dayOfWeek == targetDow }.sortedBy { it.startTime }
     }
 
     if (!isReadOnly && (showAddDialog || editingSchedule != null)) {
@@ -350,6 +366,7 @@ fun TimetableScreen(
                     courses = courses,
                     coursesById = coursesById,
                     daySlots = daySlots,
+                    includeSunday = hasSundaySwap,
                     use24Hour = preferences.use24HourFormat,
                     isReadOnly = isReadOnly,
                     onEditSlot = { if (!isReadOnly) editingSchedule = it }
@@ -375,11 +392,15 @@ private fun InAppTimetableTab(
     courses: List<CourseEntity>,
     coursesById: Map<Long, CourseEntity>,
     daySlots: List<ClassScheduleEntity>,
+    includeSunday: Boolean,
     use24Hour: Boolean,
     isReadOnly: Boolean,
     onEditSlot: (ClassScheduleEntity) -> Unit
 ) {
     val ext = LocalUniDeckColors.current
+    val visibleDays = remember(includeSunday) {
+        if (includeSunday) TIMETABLE_DAYS + (7 to "Sun") else TIMETABLE_DAYS
+    }
 
     LazyColumn(
         state = listState,
@@ -392,7 +413,7 @@ private fun InAppTimetableTab(
             val cs = MaterialTheme.colorScheme
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(
-                    items = TIMETABLE_DAYS,
+                    items = visibleDays,
                     key = { it.first },
                     contentType = { "day_chip" }
                 ) { (dayInt, label) ->
@@ -499,11 +520,11 @@ private fun InAppTimetableTab(
                         (split.firstOrNull().orEmpty()) to (split.getOrNull(1).orEmpty())
                     }
                 }
-                val meta = remember(slot.roomNumber, course?.professorName) {
-                    listOfNotNull(
-                        slot.roomNumber.takeIf { it.isNotBlank() }?.let { "Room $it" },
-                        course?.professorName?.takeIf { it.isNotBlank() }
-                    ).joinToString(" • ")
+                val roomText = remember(slot.roomNumber) {
+                    slot.roomNumber.takeIf { it.isNotBlank() }?.let { "Room $it" }
+                }
+                val professorText = remember(course?.professorName) {
+                    course?.professorName?.takeIf { it.isNotBlank() }
                 }
                 ExpressiveGroupedCard(
                     index = idx,
@@ -628,9 +649,18 @@ private fun InAppTimetableTab(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (meta.isNotEmpty()) {
+                            if (roomText != null) {
                                 Text(
-                                    text = meta,
+                                    text = roomText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (professorText != null) {
+                                Text(
+                                    text = professorText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,

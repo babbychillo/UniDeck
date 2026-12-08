@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_today"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetClass="com.unideck.app.MainActivity">
+            <extra
+                android:name="extra_widget_destination"
+                android:value="today" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_scores"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_scores"
+        android:shortcutShortLabel="@string/shortcut_scores_short"
+        android:shortcutLongLabel="@string/shortcut_scores_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetClass="com.unideck.app.MainActivity">
+            <extra
+                android:name="extra_widget_destination"
+                android:value="scores" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_timetable"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_timetable"
+        android:shortcutShortLabel="@string/shortcut_timetable_short"
+        android:shortcutLongLabel="@string/shortcut_timetable_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetClass="com.unideck.app.MainActivity">
+            <extra
+                android:name="extra_widget_destination"
+                android:value="timetable" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_add_extra_class"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add_class"
+        android:shortcutShortLabel="@string/shortcut_add_extra_short"
+        android:shortcutLongLabel="@string/shortcut_add_extra_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetClass="com.unideck.app.MainActivity">
+            <extra
+                android:name="extra_widget_destination"
+                android:value="add_extra_class" />
+        </intent>
+    </shortcut>
+</shortcuts>

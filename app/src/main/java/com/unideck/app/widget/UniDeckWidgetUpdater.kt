@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates refreshes for all 7 Material You Glance widgets.
+ * Coordinates refreshes for the 4 Material 3 Expressive ("Bloom") Glance widgets.
  * Debounces burst updates from the app ViewModel and supports immediate updates
  * for interactive widget ActionCallbacks.
  */
@@ -36,12 +36,9 @@ object UniDeckWidgetUpdater {
         val manager = GlanceAppWidgetManager(appContext)
         val widgets: List<GlanceAppWidget> = listOf(
             TodaysScheduleWidget(),
-            LiveNextClassWidget(),
-            QuickActionDockWidget(),
-            AttendanceCapsuleWidget(),
-            BufferBadgeWidget(),
-            SgpaScoreGaugeWidget(),
-            ExamCompanionWidget()
+            AttendanceRingWidget(),
+            AcademicBentoWidget(),
+            TwoWeekCalendarWidget()
         )
         for (widget in widgets) {
             runCatching {

@@ -24,9 +24,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -85,10 +87,14 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -314,6 +320,7 @@ fun AttendanceScreen(
     onSetWeekendDaySwap: (Long, DayOfWeek?) -> Unit = { _, _ -> },
     onSaveHolidayRange: (Long, Long, String) -> Unit = { _, _, _ -> },
     onClearHolidayRange: (Long, Long) -> Unit = { _, _ -> },
+    openExtraClassTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val selectedDate = remember(selectedEpochDay) { LocalDate.ofEpochDay(selectedEpochDay) }
@@ -330,6 +337,11 @@ fun AttendanceScreen(
     var showExamSheet by remember { mutableStateOf(false) }
     var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
     var showExtraClassSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(openExtraClassTrigger) {
+        if (openExtraClassTrigger > 0 && !isReadOnly && courses.isNotEmpty()) {
+            showExtraClassSheet = true
+        }
+    }
     var showLeavePlannerDialog by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
@@ -1113,58 +1125,117 @@ fun AttendanceScreen(
                                     modifier = Modifier.padding(end = 8.dp)
                                 )
                                 val allPreInteraction = remember { MutableInteractionSource() }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = when {
-                                        isReadOnly -> cs.surfaceContainerHigh
-                                        allPresent -> ext.presentContent
-                                        else -> cs.surfaceContainerHigh
-                                    },
-                                    modifier = Modifier
-                                        .height(34.dp)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            enabled = !isReadOnly,
-                                            interactionSource = allPreInteraction,
-                                            indication = LocalIndication.current
-                                        ) {
-                                            haptics.confirm()
-                                            onBulkMarkDay(AttendanceStatus.PRESENT, null)
-                                        }
-                                        .testTag("bulk_mark_all_present")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                var showBulkMenu by remember { mutableStateOf(false) }
+                                Box {
+                                    @OptIn(ExperimentalFoundationApi::class)
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = when {
+                                            isReadOnly -> cs.surfaceContainerHigh
+                                            allPresent -> ext.presentContent
+                                            else -> cs.surfaceContainerHigh
+                                        },
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .clip(CircleShape)
+                                            .combinedClickable(
+                                                enabled = !isReadOnly,
+                                                interactionSource = allPreInteraction,
+                                                indication = LocalIndication.current,
+                                                onClick = {
+                                                    haptics.confirm()
+                                                    onBulkMarkDay(AttendanceStatus.PRESENT, null)
+                                                },
+                                                onLongClick = {
+                                                    haptics.tick()
+                                                    showBulkMenu = true
+                                                }
+                                            )
+                                            .testTag("bulk_mark_all_present")
                                     ) {
-                                        val pillFg = when {
-                                            isReadOnly -> cs.onSurfaceVariant.copy(alpha = 0.42f)
-                                            allPresent -> if (ext.isDark) Color(0xFF032112) else Color.White
-                                            else -> cs.onSurfaceVariant
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            val pillFg = when {
+                                                isReadOnly -> cs.onSurfaceVariant.copy(alpha = 0.42f)
+                                                allPresent -> if (ext.isDark) Color(0xFF032112) else Color.White
+                                                else -> cs.onSurfaceVariant
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Rounded.DoneAll,
+                                                contentDescription = "Mark all classes",
+                                                tint = pillFg,
+                                                modifier = Modifier
+                                                    .size(15.dp)
+                                                    .expressiveIconTap(
+                                                        type = IconAnimationType.CHECK_POP,
+                                                        interactionSource = allPreInteraction,
+                                                        enabled = !isReadOnly,
+                                                        tapTrigger = allPresent.takeIf { it }
+                                                    )
+                                            )
+                                            Text(
+                                                text = "Mark All",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (allPresent) FontWeight.ExtraBold else FontWeight.Bold,
+                                                    fontSize = 12.sp
+                                                ),
+                                                color = pillFg,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
                                         }
-                                        Icon(
-                                            imageVector = Icons.Filled.DoneAll,
-                                            contentDescription = "Mark all present",
-                                            tint = pillFg,
-                                            modifier = Modifier
-                                                .size(15.dp)
-                                                .expressiveIconTap(
-                                                    type = IconAnimationType.CHECK_POP,
-                                                    interactionSource = allPreInteraction,
-                                                    enabled = !isReadOnly,
-                                                    tapTrigger = allPresent.takeIf { it }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showBulkMenu,
+                                        onDismissRequest = { showBulkMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("All Present", fontWeight = FontWeight.SemiBold) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DoneAll,
+                                                    contentDescription = null,
+                                                    tint = ext.presentContent
                                                 )
+                                            },
+                                            onClick = {
+                                                showBulkMenu = false
+                                                haptics.confirm()
+                                                onBulkMarkDay(AttendanceStatus.PRESENT, null)
+                                            }
                                         )
-                                        Text(
-                                            text = "All Pre",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (allPresent) FontWeight.ExtraBold else FontWeight.Bold,
-                                                fontSize = 12.sp
-                                            ),
-                                            color = pillFg,
-                                            maxLines = 1,
-                                            softWrap = false
+                                        DropdownMenuItem(
+                                            text = { Text("All Absent", fontWeight = FontWeight.SemiBold) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Cancel,
+                                                    contentDescription = null,
+                                                    tint = ext.absentContent
+                                                )
+                                            },
+                                            onClick = {
+                                                showBulkMenu = false
+                                                haptics.confirm()
+                                                onBulkMarkDay(AttendanceStatus.ABSENT, null)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("All Cancelled", fontWeight = FontWeight.SemiBold) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Block,
+                                                    contentDescription = null,
+                                                    tint = ext.cancelledContent
+                                                )
+                                            },
+                                            onClick = {
+                                                showBulkMenu = false
+                                                haptics.confirm()
+                                                onBulkMarkDay(AttendanceStatus.CANCELLED, null)
+                                            }
                                         )
                                     }
                                 }

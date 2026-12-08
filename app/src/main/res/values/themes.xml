@@ -9,7 +9,7 @@
 
     <style name="Theme.UniDeck.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#FAF9FD</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_splash_loader</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
         <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
         <item name="postSplashScreenTheme">@style/Theme.UniDeck</item>
     </style>

@@ -48,7 +48,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ColorLens
@@ -60,10 +59,10 @@ import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,8 +104,6 @@ import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.system.AppIconOption
-import com.unideck.app.ui.components.AnimalCompanionSpecies
-import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.IconAnimationType
@@ -481,12 +478,14 @@ fun AppearanceScreen(
             }
 
             item(key = "dynamic_colors_card") {
+                val dynamicShape = expressiveConnectedCardShape(0, 1)
                 Surface(
-                    shape = expressiveConnectedCardShape(0, 1),
+                    shape = dynamicShape,
                     color = ext.cardSurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
+                        .clip(dynamicShape)
                 ) {
                     FlatSettingsSwitchRow(
                         icon = Icons.Filled.ColorLens,
@@ -516,11 +515,14 @@ fun AppearanceScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Card 0: Dark theme (System / Light / Dark + opt-in Pure AMOLED black)
+                    // Card 0: Theme (System / Light / Dark + opt-in Pure AMOLED black)
+                    val themeCardShape = expressiveConnectedCardShape(0, 6)
                     Surface(
-                        shape = expressiveConnectedCardShape(0, 7),
+                        shape = themeCardShape,
                         color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(themeCardShape)
                     ) {
                         Column(
                             modifier = Modifier
@@ -541,13 +543,13 @@ fun AppearanceScreen(
                                         modifier = Modifier
                                             .size(20.dp)
                                             .expressiveIconTap(
-                                                type = IconAnimationType.SUN_MOON_FLIP,
+                                                type = IconAnimationType.PALETTE_TILT,
                                                 tapTrigger = preferences.themeMode
                                             )
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
-                                        text = "Dark theme",
+                                        text = "Theme",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -576,14 +578,14 @@ fun AppearanceScreen(
                                 testTags = modes.map { "theme_segment_${it.first.name.lowercase()}" },
                                 showCheckmarkOnSelected = false,
                                 icons = listOf(
-                                    Icons.Filled.BrightnessAuto,
+                                    Icons.Outlined.Contrast,
                                     Icons.Filled.LightMode,
                                     Icons.Filled.DarkMode
                                 ),
                                 iconAnimationTypes = listOf(
-                                    IconAnimationType.GEAR_SPIN,
-                                    IconAnimationType.SUN_MOON_FLIP,
-                                    IconAnimationType.SUN_MOON_FLIP
+                                    IconAnimationType.CHECK_POP,
+                                    IconAnimationType.CHECK_POP,
+                                    IconAnimationType.CHECK_POP
                                 )
                             )
                             Spacer(modifier = Modifier.height(8.dp))
@@ -606,7 +608,7 @@ fun AppearanceScreen(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .expressiveIconTap(
-                                            type = IconAnimationType.SUN_MOON_FLIP,
+                                            type = IconAnimationType.CHECK_POP,
                                             interactionSource = pitchBlackInteraction,
                                             tapTrigger = preferences.pitchBlackEnabled
                                         )
@@ -639,7 +641,7 @@ fun AppearanceScreen(
 
                     // Card 1: Palette style (TonalSpot / Expressive / Vibrant)
                     Surface(
-                        shape = expressiveConnectedCardShape(1, 7),
+                        shape = expressiveConnectedCardShape(1, 6),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -706,7 +708,7 @@ fun AppearanceScreen(
 
                     // Card 2: Haptics & Vibration
                     Surface(
-                        shape = expressiveConnectedCardShape(2, 7),
+                        shape = expressiveConnectedCardShape(2, 6),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -721,111 +723,9 @@ fun AppearanceScreen(
                         )
                     }
 
-                    // Card 3: Animal Companion
+                    // Card 3: Font family (opens interactive ModalBottomSheet)
                     Surface(
-                        shape = expressiveConnectedCardShape(3, 7),
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            FlatSettingsSwitchRow(
-                                icon = Icons.Filled.Pets,
-                                title = "Animal Companion",
-                                subtitle = "Warm moral-support buddy on free days, holidays & breaks",
-                                checked = preferences.companionEnabled,
-                                onCheckedChange = onSetCompanionEnabled,
-                                switchTestTag = "companion_enabled_switch"
-                            )
-                            AnimatedVisibility(visible = preferences.companionEnabled) {
-                                val companions = AnimalCompanionSpecies.entries
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    companions.forEach { companion ->
-                                        val isSelected = preferences.selectedCompanion == companion.key
-                                        val cs = MaterialTheme.colorScheme
-                                        val tileBg by animateColorAsState(
-                                            targetValue = if (isSelected) {
-                                                cs.primaryContainer.copy(alpha = 0.42f)
-                                            } else {
-                                                cs.surfaceContainerHighest.copy(alpha = 0.72f)
-                                            },
-                                            animationSpec = tween(durationMillis = 160),
-                                            label = "companionTileBg_${companion.key}"
-                                        )
-                                        val tileBorder by animateColorAsState(
-                                            targetValue = if (isSelected) {
-                                                cs.primary
-                                            } else {
-                                                cs.outlineVariant.copy(alpha = 0.50f)
-                                            },
-                                            animationSpec = tween(durationMillis = 160),
-                                            label = "companionTileBorder_${companion.key}"
-                                        )
-                                        val tileBorderWidth by animateDpAsState(
-                                            targetValue = if (isSelected) 2.dp else 1.dp,
-                                            animationSpec = tween(durationMillis = 160),
-                                            label = "companionTileBorderWidth_${companion.key}"
-                                        )
-                                        val tileShape = RoundedCornerShape(18.dp)
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(tileShape)
-                                                .clickable {
-                                                    haptics.tick()
-                                                    onSetSelectedCompanion(companion.key)
-                                                }
-                                                .padding(vertical = 4.dp, horizontal = 2.dp)
-                                                .testTag("companion_tile_${companion.key}")
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .widthIn(max = 80.dp)
-                                                    .fillMaxWidth()
-                                                    .aspectRatio(1f)
-                                                    .clip(tileShape)
-                                                    .background(tileBg)
-                                                    .border(
-                                                        width = tileBorderWidth,
-                                                        color = tileBorder,
-                                                        shape = tileShape
-                                                    )
-                                                    .padding(4.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                AnimalCompanionView(
-                                                    species = companion.key,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    interactive = false,
-                                                    showBackdrop = true
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = companion.label,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
-                                                ),
-                                                color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Card 4: Font family (opens interactive ModalBottomSheet)
-                    Surface(
-                        shape = expressiveConnectedCardShape(4, 7),
+                        shape = expressiveConnectedCardShape(3, 6),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -838,9 +738,9 @@ fun AppearanceScreen(
                         )
                     }
 
-                    // Card 5: App icon
+                    // Card 4: App icon
                     Surface(
-                        shape = expressiveConnectedCardShape(5, 7),
+                        shape = expressiveConnectedCardShape(4, 6),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -860,9 +760,9 @@ fun AppearanceScreen(
                         )
                     }
 
-                    // Card 6: Attendance default view
+                    // Card 5: Attendance default view
                     Surface(
-                        shape = expressiveConnectedCardShape(6, 7),
+                        shape = expressiveConnectedCardShape(5, 6),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {

@@ -52,6 +52,26 @@ fun SemesterEntity.isDateWithinSemester(epochDay: Long): Boolean {
     return afterStart && beforeEnd
 }
 
+/**
+ * Resolves the live (active-right-now) semester based on today's date:
+ * 1. A semester with explicit date bounds covering [todayEpochDay] (preferring isCurrent, else latest).
+ * 2. Fallback to the semester marked isCurrent == true.
+ * 3. Fallback to the latest semester.
+ */
+fun List<SemesterEntity>.resolveLiveSemester(
+    todayEpochDay: Long = LocalDate.now().toEpochDay()
+): SemesterEntity? {
+    if (isEmpty()) return null
+    val datedMatches = filter { sem ->
+        (sem.startDateEpochDay != null || sem.endDateEpochDay != null) &&
+            sem.isDateWithinSemester(todayEpochDay)
+    }
+    if (datedMatches.isNotEmpty()) {
+        return datedMatches.firstOrNull { it.isCurrent } ?: datedMatches.last()
+    }
+    return firstOrNull { it.isCurrent } ?: last()
+}
+
 fun SemesterEntity.formatDateRange(): String {
     val s = startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
     val e = endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
@@ -409,7 +429,7 @@ data class ClassNoteEntity(
 )
 data class HolidayEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val semesterId: Long,
+    val semesterId: Long = 0L,
     val dateEpochDay: Long,
     val name: String = ""
 )
@@ -441,9 +461,7 @@ data class HolidaySpan(
 fun List<HolidayEntity>.holidaySpanForEpochDay(epochDay: Long): HolidaySpan? {
     val anchor = firstOrNull { it.dateEpochDay == epochDay } ?: return null
     val targetName = anchor.name.trim()
-    val byDay = asSequence()
-        .filter { it.semesterId == anchor.semesterId }
-        .associateBy { it.dateEpochDay }
+    val byDay = associateBy { it.dateEpochDay }
     var start = epochDay
     while (true) {
         val prev = byDay[start - 1L] ?: break

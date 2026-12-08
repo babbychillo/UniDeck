@@ -22,6 +22,7 @@ import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
+import com.unideck.app.data.local.resolveLiveSemester
 import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.data.prefs.effectiveDayOfWeek
 import com.unideck.app.domain.AcademicCalculator
@@ -292,7 +293,7 @@ object ReminderScheduler {
             if (leadMinutes <= 0) return@withLock
 
             val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
-            val currentSem = dao.getCurrentSemesterSync() ?: return@withLock
+            val currentSem = dao.getAllSemestersSync().resolveLiveSemester() ?: return@withLock
             if (currentSem.id in prefs.completedSemesterIds) return@withLock
 
             val schedules = dao.getSchedulesBySemesterSync(currentSem.id)
@@ -302,7 +303,6 @@ object ReminderScheduler {
             val examDates = dao.getExamDatesBySemesterSync(currentSem.id)
             val holidayEpochDays = dao.getAllHolidaysSync()
                 .asSequence()
-                .filter { it.semesterId == currentSem.id }
                 .mapTo(HashSet()) { it.dateEpochDay }
             val nowMillis = System.currentTimeMillis()
 

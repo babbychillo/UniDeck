@@ -594,7 +594,8 @@ fun SgpaCgpaTrendChart(
 @Composable
 fun GradeDistributionBar(
     gradeCounts: Map<GradeLetter, Int>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasCourses: Boolean = false
 ) {
     val cs = MaterialTheme.colorScheme
     val buckets = listOf(
@@ -610,7 +611,11 @@ fun GradeDistributionBar(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (total == 0) {
             Text(
-                text = "Add courses to see grade distribution",
+                text = if (hasCourses) {
+                    "Enter marks to see grade distribution"
+                } else {
+                    "Add courses to see grade distribution"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

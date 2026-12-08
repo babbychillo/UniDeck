@@ -346,6 +346,7 @@ fun UniDeckApp(
     }
 
     val pendingWidgetDestination by viewModel.widgetDestinationEvents.collectAsStateWithLifecycle()
+    var openExtraClassTrigger by remember { mutableIntStateOf(0) }
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
@@ -629,6 +630,11 @@ fun UniDeckApp(
             WidgetDestination.TIMETABLE -> {
                 selectedTabIndex = 2
             }
+            WidgetDestination.ADD_EXTRA_CLASS -> {
+                selectedTabIndex = 0
+                attendanceSubTab = 0
+                openExtraClassTrigger++
+            }
         }
         viewModel.consumeWidgetDestination()
     }
@@ -792,12 +798,13 @@ fun UniDeckApp(
                                                     sem,
                                                     preferences.completedSemesterIds
                                                 )
+                                                val isSelected = sem.id == activeSemester?.id
                                                 DropdownMenuItem(
                                                     text = {
                                                         Text(
                                                             text = if (isArchived) "${sem.name} (Archived)" else sem.name,
-                                                            fontWeight = if (sem.isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                            color = if (sem.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                         )
                                                     },
                                                     onClick = {
@@ -947,6 +954,7 @@ fun UniDeckApp(
                                                 preferences = preferences,
                                                 isReadOnly = isActiveSemesterLocked,
                                                 onSelectSubTab = { attendanceSubTab = it },
+                                                openExtraClassTrigger = openExtraClassTrigger,
                                                 onSelectDate = viewModel::selectDate,
                                                 onJumpToToday = viewModel::jumpToToday,
                                                 onMarkScheduledClass = viewModel::markScheduledClass,

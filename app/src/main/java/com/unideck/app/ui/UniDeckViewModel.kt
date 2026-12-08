@@ -32,6 +32,7 @@ import com.unideck.app.data.local.holidaySpanForEpochDay
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
 import com.unideck.app.data.local.matchLogsToDayScheduleParts
+import com.unideck.app.data.local.resolveLiveSemester
 import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.local.withCustomScheme
 import com.unideck.app.data.prefs.GradeCutoffs
@@ -51,7 +52,7 @@ import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.components.DailyTimelineItem
 import androidx.glance.appwidget.updateAll
-import com.unideck.app.widget.ExamCompanionWidget
+import com.unideck.app.widget.TwoWeekCalendarWidget
 import com.unideck.app.widget.UniDeckWidgetUpdater
 import com.unideck.app.widget.core.WidgetDestination
 import androidx.compose.runtime.Immutable
@@ -164,8 +165,26 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList()
         )
 
-    val activeSemester: StateFlow<SemesterEntity?> = semesters.map { list ->
-        list.firstOrNull { it.isCurrent } ?: list.firstOrNull()
+    private val _browsingSemesterId = MutableStateFlow<Long?>(null)
+
+    val liveSemester: StateFlow<SemesterEntity?> = semesters.map { list ->
+        list.resolveLiveSemester()
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
+    )
+
+    val activeSemester: StateFlow<SemesterEntity?> = combine(
+        semesters,
+        liveSemester,
+        _browsingSemesterId
+    ) { list, live, browsingId ->
+        if (browsingId != null) {
+            list.firstOrNull { it.id == browsingId } ?: live
+        } else {
+            live
+        }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -215,13 +234,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList()
         )
 
-    val activeHolidays: StateFlow<List<HolidayEntity>> = activeSemester.flatMapLatest { sem ->
-        if (sem == null) flowOf(emptyList()) else repository.observeHolidaysBySemester(sem.id)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = emptyList()
-    )
+    val activeHolidays: StateFlow<List<HolidayEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.allHolidays }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
 
     val activeExamDates: StateFlow<List<ExamDateEntity>> = activeSemester.flatMapLatest { sem ->
         if (sem == null) flowOf(emptyList()) else repository.observeExamDatesBySemester(sem.id)
@@ -733,17 +753,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Semester Operations ---
     fun switchSemester(semesterId: Long) {
-        viewModelScope.launch {
-            _isSwitchingSemester.value = true
-            try {
-                repository.switchSemester(semesterId)
-                _whatIfGrades.value = emptyMap()
-                ReminderScheduler.scheduleNextReminder(app)
-                UniDeckWidgetUpdater.updateAll(app)
-            } finally {
-                _isSwitchingSemester.value = false
-            }
-        }
+        _browsingSemesterId.value = semesterId
+        _whatIfGrades.value = emptyMap()
+    }
+
+    fun resetToLiveSemester() {
+        _browsingSemesterId.value = null
+        _whatIfGrades.value = emptyMap()
     }
 
     fun addSemester(
@@ -752,12 +768,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         endDateEpochDay: Long? = null
     ) {
         viewModelScope.launch {
-            repository.addSemester(
+            val newId = repository.addSemester(
                 name = name,
                 makeCurrent = true,
                 startDateEpochDay = startDateEpochDay,
                 endDateEpochDay = endDateEpochDay
             )
+            _browsingSemesterId.value = newId
             _whatIfGrades.value = emptyMap()
             ReminderScheduler.scheduleNextReminder(app)
             UniDeckWidgetUpdater.updateAll(app)
@@ -786,6 +803,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             if (semesters.value.size <= 1) {
                 emitMessage("At least one semester is required")
                 return@launch
+            }
+            if (_browsingSemesterId.value == semester.id) {
+                _browsingSemesterId.value = null
             }
             repository.deleteSemester(semester)
             _whatIfGrades.value = emptyMap()
@@ -1130,7 +1150,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
             repository.saveExamDate(exam.copy(semesterId = semId))
             ReminderScheduler.scheduleNextReminder(app)
-            runCatching { ExamCompanionWidget().updateAll(app) }
+            runCatching { TwoWeekCalendarWidget().updateAll(app) }
             UniDeckWidgetUpdater.updateAll(app)
             val savedMsg = if (exam.examType == ExamType.OTHER && exam.label.isNotBlank()) {
                 "${exam.label.trim()} saved"
@@ -1145,7 +1165,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteExamDate(exam)
             ReminderScheduler.scheduleNextReminder(app)
-            runCatching { ExamCompanionWidget().updateAll(app) }
+            runCatching { TwoWeekCalendarWidget().updateAll(app) }
             UniDeckWidgetUpdater.updateAll(app)
             val removedMsg = if (exam.examType == ExamType.OTHER && exam.label.isNotBlank()) {
                 "${exam.label.trim()} removed"
@@ -1287,7 +1307,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         val examDates = dao.getExamDatesBySemesterSync(sem.id)
         val holidayEpochDays = dao.getAllHolidaysSync()
             .asSequence()
-            .filter { it.semesterId == sem.id }
             .mapTo(HashSet()) { it.dateEpochDay }
         val weekendDaySwaps = currentPrefs.weekendDaySwaps
         val finalClassEpoch = AcademicCalculator.resolveFinalScheduledClassEpochDay(

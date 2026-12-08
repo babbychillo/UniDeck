@@ -5,11 +5,13 @@ import android.os.Build
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextStyle
@@ -93,6 +95,63 @@ fun widgetMediumStyle(
     fontSize = fontSize,
     fontWeight = FontWeight.Medium
 )
+
+@Composable
+fun bloomAttendancePillColors(
+    buttonStatus: String,
+    activeStatus: String?
+): Pair<ColorProvider, ColorProvider> {
+    val normalizedButton = AttendanceStatus.normalize(buttonStatus)
+    val normalizedActive = activeStatus?.let(AttendanceStatus::normalize)
+    val isSelected = normalizedActive == normalizedButton
+    if (isSelected) {
+        return when (normalizedButton) {
+            AttendanceStatus.PRESENT -> DayNightColorProvider(
+                day = Color(0xFF15803D),
+                night = Color(0xFF22C55E)
+            ) to DayNightColorProvider(
+                day = Color(0xFFFFFFFF),
+                night = Color(0xFF052E16)
+            )
+            AttendanceStatus.ABSENT -> DayNightColorProvider(
+                day = Color(0xFFB91C1C),
+                night = Color(0xFFEF4444)
+            ) to DayNightColorProvider(
+                day = Color(0xFFFFFFFF),
+                night = Color(0xFF450A0A)
+            )
+            AttendanceStatus.CANCELLED -> DayNightColorProvider(
+                day = Color(0xFFB45309),
+                night = Color(0xFFF59E0B)
+            ) to DayNightColorProvider(
+                day = Color(0xFFFFFFFF),
+                night = Color(0xFF451A03)
+            )
+            else -> GlanceTheme.colors.primaryContainer to GlanceTheme.colors.onPrimaryContainer
+        }
+    }
+    // Dim inactive buttons when another status is already selected
+    return if (normalizedActive != null) {
+        GlanceTheme.colors.surface to GlanceTheme.colors.outline
+    } else {
+        GlanceTheme.colors.surface to GlanceTheme.colors.onSurfaceVariant
+    }
+}
+
+fun bloomAttendancePillLabel(
+    buttonStatus: String,
+    activeStatus: String?
+): String {
+    val normalizedButton = AttendanceStatus.normalize(buttonStatus)
+    val isSelected = activeStatus != null &&
+        AttendanceStatus.normalize(activeStatus) == normalizedButton
+    return when (normalizedButton) {
+        AttendanceStatus.PRESENT -> if (isSelected) "✓ Pre" else "Pre"
+        AttendanceStatus.ABSENT -> if (isSelected) "✕ Abs" else "Abs"
+        AttendanceStatus.CANCELLED -> if (isSelected) "— Can" else "Can"
+        else -> buttonStatus
+    }
+}
 
 @Composable
 fun attendanceButtonColors(

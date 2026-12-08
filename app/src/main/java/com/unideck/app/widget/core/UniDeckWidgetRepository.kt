@@ -10,6 +10,7 @@ import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.isExamEpochDay
 import com.unideck.app.data.local.matchLogsToDayScheduleParts
+import com.unideck.app.data.local.resolveLiveSemester
 import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.data.prefs.UserPreferencesRepository
@@ -78,6 +79,17 @@ data class WidgetExamItem(
     val formattedDate: String
 )
 
+data class WidgetCalendarDay(
+    val epochDay: Long,
+    val dayOfMonth: Int,
+    val dayOfWeekShort: String,
+    val isToday: Boolean,
+    val hasExam: Boolean,
+    val isHoliday: Boolean,
+    val hasLoggedClass: Boolean,
+    val isOutsideSemester: Boolean
+)
+
 data class UniDeckWidgetSnapshot(
     val semesterId: Long?,
     val semesterName: String,
@@ -103,6 +115,7 @@ data class UniDeckWidgetSnapshot(
     val bestScoreCourse: WidgetCourseScore?,
     val lowestScoreCourse: WidgetCourseScore?,
     val upcomingExams: List<WidgetExamItem>,
+    val twoWeekDays: List<WidgetCalendarDay> = emptyList(),
     val preferences: UserPreferences
 )
 
@@ -111,7 +124,7 @@ object UniDeckWidgetRepository {
     suspend fun loadSnapshot(context: Context): UniDeckWidgetSnapshot = withContext(Dispatchers.IO) {
         val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
         val prefs = UserPreferencesRepository(context).getPreferencesSync()
-        val sem = dao.getCurrentSemesterSync()
+        val sem = dao.getAllSemestersSync().resolveLiveSemester()
         val today = LocalDate.now()
         val todayEpoch = today.toEpochDay()
         val nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute }
@@ -157,7 +170,8 @@ object UniDeckWidgetRepository {
         val schedules = dao.getSchedulesBySemesterSync(sem.id)
         val allLogs = dao.getAllAttendanceLogsSync()
         val oneOffs = dao.getAllOneOffClassesSync().filter { it.semesterId == sem.id && it.dateEpochDay == todayEpoch }
-        val holiday = dao.findHoliday(sem.id, todayEpoch)
+        val holiday = dao.findHolidayByDate(todayEpoch)
+        val allHolidaysEpochDays = dao.getAllHolidaysSync().mapTo(HashSet()) { it.dateEpochDay }
         val exams = dao.getExamDatesBySemesterSync(sem.id)
         val isExamDay = exams.isExamEpochDay(todayEpoch)
 
@@ -331,6 +345,27 @@ object UniDeckWidgetRepository {
             }
             .sortedBy { it.dateEpochDay }
 
+        val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        val semesterCourseIds = coursesById.keys
+        val loggedEpochDays = allLogs
+            .asSequence()
+            .filter { it.courseId in semesterCourseIds }
+            .mapTo(HashSet()) { it.dateEpochDay }
+        val twoWeekDays = (0 until 14).map { offset ->
+            val d = weekStart.plusDays(offset.toLong())
+            val ep = d.toEpochDay()
+            WidgetCalendarDay(
+                epochDay = ep,
+                dayOfMonth = d.dayOfMonth,
+                dayOfWeekShort = d.dayOfWeek.getDisplayName(DateTextStyle.NARROW, Locale.getDefault()),
+                isToday = ep == todayEpoch,
+                hasExam = exams.isExamEpochDay(ep),
+                isHoliday = ep in allHolidaysEpochDays,
+                hasLoggedClass = ep in loggedEpochDays,
+                isOutsideSemester = !sem.isDateWithinSemester(ep)
+            )
+        }
+
         UniDeckWidgetSnapshot(
             semesterId = sem.id,
             semesterName = sem.name,
@@ -356,6 +391,7 @@ object UniDeckWidgetRepository {
             bestScoreCourse = bestScoreCourse,
             lowestScoreCourse = lowestScoreCourse,
             upcomingExams = upcomingExams,
+            twoWeekDays = twoWeekDays,
             preferences = prefs
         )
     }
@@ -391,7 +427,7 @@ object UniDeckWidgetRepository {
     suspend fun markAllUnmarkedPresentToday(context: Context): Int = withContext(Dispatchers.IO) {
         val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
         val prefs = UserPreferencesRepository(context).getPreferencesSync()
-        val sem = dao.getCurrentSemesterSync() ?: return@withContext 0
+        val sem = dao.getAllSemestersSync().resolveLiveSemester() ?: return@withContext 0
         if (sem.id in prefs.completedSemesterIds) return@withContext 0
 
         val today = LocalDate.now()
@@ -399,7 +435,7 @@ object UniDeckWidgetRepository {
         val effectiveDow = prefs.effectiveDayOfWeek(todayEpoch).value
         val withinSemester = sem.isDateWithinSemester(todayEpoch)
         val isExamDay = dao.getExamDatesBySemesterSync(sem.id).isExamEpochDay(todayEpoch)
-        val holiday = dao.findHoliday(sem.id, todayEpoch)
+        val holiday = dao.findHolidayByDate(todayEpoch)
         val courses = dao.getCoursesBySemesterSync(sem.id).associateBy { it.id }
 
         var marked = 0

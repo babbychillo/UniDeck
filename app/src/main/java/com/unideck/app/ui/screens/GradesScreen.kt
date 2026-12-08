@@ -401,7 +401,9 @@ fun GradesScreen(
         // 1b. Cumulative CGPA Target Planner
         if (allCourses.isNotEmpty()) {
             item(key = "cgpa_target_planner") {
-                val totalCredits = remember(trajectory) { trajectory.sumOf { it.credits } }
+                val totalCredits = remember(trajectory) {
+                    trajectory.filter { it.sgpa > 0.0 }.sumOf { it.credits }
+                }
                 var targetCgpa by remember(cumulativeCgpa) {
                     mutableFloatStateOf(((cumulativeCgpa + 0.3).coerceIn(6.0, 9.8)).toFloat())
                 }
@@ -590,7 +592,10 @@ fun GradesScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        GradeDistributionBar(gradeCounts = gradeCounts)
+                        GradeDistributionBar(
+                            gradeCounts = gradeCounts,
+                            hasCourses = activeCourses.isNotEmpty()
+                        )
 
                         if (highCreditCourses.isNotEmpty()) {
                             Surface(
@@ -618,7 +623,7 @@ fun GradesScreen(
                                         Text(
                                             text = highCreditCourses.joinToString(", ") {
                                                 "${it.code} (${AcademicCalculator.formatCredits(it.credits)} cr)"
-                                            } + " carry the highest weight on this semester's SGPA.",
+                                            } + " ${if (highCreditCourses.size == 1) "carries" else "carry"} the highest weight on this semester's SGPA.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

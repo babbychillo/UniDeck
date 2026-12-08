@@ -65,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
@@ -156,7 +157,23 @@ fun SubjectDetailScreen(
         )
     }
     val monthlyPct = remember(courseLogs) {
-        AcademicCalculator.computeMonthlyPercentage(courseLogs)
+        val currentMonthPct = AcademicCalculator.computeMonthlyPercentage(courseLogs)
+        if (currentMonthPct != null) {
+            currentMonthPct
+        } else {
+            val latestEpoch = courseLogs
+                .filter { AttendanceStatus.normalize(it.status) != AttendanceStatus.CANCELLED }
+                .maxOfOrNull { it.dateEpochDay }
+            if (latestEpoch != null) {
+                val latestDate = LocalDate.ofEpochDay(latestEpoch)
+                AcademicCalculator.computeMonthlyPercentage(
+                    logs = courseLogs,
+                    month = java.time.YearMonth.of(latestDate.year, latestDate.month)
+                )
+            } else {
+                null
+            }
+        }
     }
     var expandedLogId by remember { mutableStateOf<Long?>(null) }
     var selectedFilter by remember { mutableStateOf(AuditLogFilter.ALL) }
@@ -272,7 +289,8 @@ fun SubjectDetailScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .clipToBounds(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -505,7 +523,10 @@ fun SubjectDetailScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                                     contentDescription = null,
@@ -517,7 +538,9 @@ fun SubjectDetailScreen(
                                     Text(
                                         text = "Attendance Trend",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = if (monthlyPct != null) {
@@ -526,10 +549,13 @@ fun SubjectDetailScreen(
                                             "This month: --"
                                         },
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_NUMS),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "Analytics",

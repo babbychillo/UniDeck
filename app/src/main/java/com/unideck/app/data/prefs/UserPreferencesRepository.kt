@@ -763,6 +763,16 @@ class UserPreferencesRepository(private val context: Context) {
                 prefs[Keys.COMPLETED_SEMESTER_IDS] = existingCompleted.map { it.toString() }.toSet()
             }
 
+            if (prefs[Keys.USER_NAME].isNullOrBlank() && incoming.userName.isNotBlank()) {
+                prefs[Keys.USER_NAME] = incoming.userName.trim().take(40)
+            }
+            if ((prefs[Keys.BIRTH_MONTH] == null || prefs[Keys.BIRTH_DAY] == null) &&
+                incoming.birthMonth != null && incoming.birthDay != null
+            ) {
+                prefs[Keys.BIRTH_MONTH] = incoming.birthMonth.coerceIn(1, 12)
+                prefs[Keys.BIRTH_DAY] = incoming.birthDay.coerceIn(1, 31)
+            }
+
             if (incoming.academicNotes.isNotEmpty()) {
                 val existingNotes = prefs[Keys.ACADEMIC_NOTES_JSON]?.let { raw ->
                     runCatching { hubJson.decodeFromString<List<AcademicNoteItem>>(raw) }.getOrNull()
