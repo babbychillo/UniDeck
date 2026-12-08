@@ -238,7 +238,7 @@ private fun AcademicBentoContent(
                 .background(GlanceTheme.colors.surface)
                 .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Up next",
