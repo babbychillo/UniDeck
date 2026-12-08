@@ -608,8 +608,8 @@ fun SubjectDetailScreen(
                                     SmartInsightBadge(
                                         icon = Icons.Filled.EventBusy,
                                         text = worstMissedDayLabel,
-                                        containerColor = ext.marginAmber.copy(alpha = 0.16f),
-                                        contentColor = ext.marginAmber
+                                        containerColor = ext.margin.copy(alpha = 0.16f),
+                                        contentColor = ext.margin
                                     )
                                 }
                                 if (currentStreak < 2 && worstMissedDayLabel == null && stats.cancelled > 0) {
