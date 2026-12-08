@@ -51,8 +51,6 @@ import com.unideck.app.domain.UpcomingExamCountdown
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.components.DailyTimelineItem
-import androidx.glance.appwidget.updateAll
-import com.unideck.app.widget.TwoWeekCalendarWidget
 import com.unideck.app.widget.UniDeckWidgetUpdater
 import com.unideck.app.widget.core.WidgetDestination
 import androidx.compose.runtime.Immutable
@@ -1205,7 +1203,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
             repository.saveExamDate(exam.copy(semesterId = semId))
             ReminderScheduler.scheduleNextReminder(app)
-            runCatching { TwoWeekCalendarWidget().updateAll(app) }
             UniDeckWidgetUpdater.updateAll(app)
             val savedMsg = if (exam.examType == ExamType.OTHER && exam.label.isNotBlank()) {
                 "${exam.label.trim()} saved"
@@ -1220,7 +1217,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteExamDate(exam)
             ReminderScheduler.scheduleNextReminder(app)
-            runCatching { TwoWeekCalendarWidget().updateAll(app) }
             UniDeckWidgetUpdater.updateAll(app)
             val removedMsg = if (exam.examType == ExamType.OTHER && exam.label.isNotBlank()) {
                 "${exam.label.trim()} removed"

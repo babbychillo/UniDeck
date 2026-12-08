@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
@@ -95,13 +97,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -226,6 +231,7 @@ fun TimetableScreen(
     }
 
     Scaffold(
+        contentWindowInsets = if (isEmbeddedInHome) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = {
             if (!isEmbeddedInHome && snackbarHostState != null) {
                 SnackbarHost(
@@ -298,71 +304,16 @@ fun TimetableScreen(
             }
         }
     ) { innerPadding ->
-        Column(
+        val context = LocalContext.current
+        val cs = MaterialTheme.colorScheme
+        val density = LocalDensity.current
+        var topOverlayHeightDp by remember { mutableStateOf(64.dp) }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (isReadOnly && !isEmbeddedInHome) {
-                ArchivedSemesterBanner(
-                    onUnlock = onUnlockArchived,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
-            }
-
-            val context = LocalContext.current
-            val cs = MaterialTheme.colorScheme
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExpressiveSegmentedPillGroup(
-                    items = listOf("In-App Timetable", "Timetable PDF"),
-                    selectedIndex = selectedTab,
-                    onSelect = { selectedTab = it },
-                    testTags = listOf("timetable_tab_grid", "timetable_tab_pdf"),
-                    showCheckmarkOnSelected = false,
-                    modifier = Modifier.weight(1f)
-                )
-                if (schedules.isNotEmpty()) {
-                    val exportInteractionSource = remember { MutableInteractionSource() }
-                    FilledTonalIconButton(
-                        onClick = {
-                            haptics.confirm()
-                            shareTimetableImage(
-                                context = context,
-                                semesterName = semesterName,
-                                schedules = schedules,
-                                coursesById = coursesById,
-                                use24Hour = preferences.use24HourFormat,
-                                bgColor = cs.surface.toArgb(),
-                                cardColor = cs.surfaceContainerHigh.toArgb(),
-                                accentColor = cs.primaryContainer.toArgb(),
-                                onAccentColor = cs.onPrimaryContainer.toArgb(),
-                                textColor = cs.onSurface.toArgb(),
-                                subTextColor = cs.onSurfaceVariant.toArgb()
-                            )
-                        },
-                        interactionSource = exportInteractionSource,
-                        modifier = Modifier.testTag("export_timetable_image_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Share,
-                            contentDescription = "Export Timetable Image",
-                            modifier = Modifier
-                                .size(18.dp)
-                                .expressiveIconTap(
-                                    type = IconAnimationType.FOLDER_OPEN,
-                                    interactionSource = exportInteractionSource
-                                )
-                        )
-                    }
-                }
-            }
-
             if (selectedTab == 0) {
                 InAppTimetableTab(
                     listState = listState,
@@ -374,17 +325,102 @@ fun TimetableScreen(
                     includeSunday = hasSundaySwap,
                     use24Hour = preferences.use24HourFormat,
                     isReadOnly = isReadOnly,
+                    topContentPadding = topOverlayHeightDp + 8.dp,
                     bottomBarInset = bottomBarInset,
                     onEditSlot = { if (!isReadOnly) editingSchedule = it }
                 )
             } else {
-                OfflinePdfViewerTab(
-                    pdfFile = pdfFile,
-                    pdfVersion = pdfVersion,
-                    isReadOnly = isReadOnly,
-                    onPickPdf = { pdfLauncher.launch(arrayOf("application/pdf")) },
-                    onRemovePdf = onRemovePdf
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topOverlayHeightDp)
+                ) {
+                    OfflinePdfViewerTab(
+                        pdfFile = pdfFile,
+                        pdfVersion = pdfVersion,
+                        isReadOnly = isReadOnly,
+                        onPickPdf = { pdfLauncher.launch(arrayOf("application/pdf")) },
+                        onRemovePdf = onRemovePdf
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                cs.background,
+                                cs.background.copy(alpha = 0.90f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                    .onSizeChanged { size ->
+                        val measured = with(density) { size.height.toDp() }
+                        if (measured > 0.dp) topOverlayHeightDp = measured
+                    }
+                    .padding(top = 8.dp, bottom = 10.dp)
+            ) {
+                if (isReadOnly && !isEmbeddedInHome) {
+                    ArchivedSemesterBanner(
+                        onUnlock = onUnlockArchived,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ExpressiveSegmentedPillGroup(
+                        items = listOf("In-App Timetable", "Timetable PDF"),
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it },
+                        testTags = listOf("timetable_tab_grid", "timetable_tab_pdf"),
+                        showCheckmarkOnSelected = false,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (schedules.isNotEmpty()) {
+                        val exportInteractionSource = remember { MutableInteractionSource() }
+                        FilledTonalIconButton(
+                            onClick = {
+                                haptics.confirm()
+                                shareTimetableImage(
+                                    context = context,
+                                    semesterName = semesterName,
+                                    schedules = schedules,
+                                    coursesById = coursesById,
+                                    use24Hour = preferences.use24HourFormat,
+                                    bgColor = cs.surface.toArgb(),
+                                    cardColor = cs.surfaceContainerHigh.toArgb(),
+                                    accentColor = cs.primaryContainer.toArgb(),
+                                    onAccentColor = cs.onPrimaryContainer.toArgb(),
+                                    textColor = cs.onSurface.toArgb(),
+                                    subTextColor = cs.onSurfaceVariant.toArgb()
+                                )
+                            },
+                            interactionSource = exportInteractionSource,
+                            modifier = Modifier.testTag("export_timetable_image_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "Export Timetable Image",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .expressiveIconTap(
+                                        type = IconAnimationType.FOLDER_OPEN,
+                                        interactionSource = exportInteractionSource
+                                    )
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -401,6 +437,7 @@ private fun InAppTimetableTab(
     includeSunday: Boolean,
     use24Hour: Boolean,
     isReadOnly: Boolean,
+    topContentPadding: Dp = 12.dp,
     bottomBarInset: Dp = 0.dp,
     onEditSlot: (ClassScheduleEntity) -> Unit
 ) {
@@ -412,7 +449,12 @@ private fun InAppTimetableTab(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp + bottomBarInset),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topContentPadding,
+            bottom = 96.dp + bottomBarInset
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "day_pills", contentType = "day_pills") {
