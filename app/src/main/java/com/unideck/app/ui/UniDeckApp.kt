@@ -173,18 +173,32 @@ private data object BackupSettingsRoute
 
 
 
+private val ExpressiveEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    slideInHorizontally(
+        initialOffsetX = { fullWidth -> fullWidth / 3 },
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+    ) + fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
+}
+
+private val ExpressiveExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    slideOutHorizontally(
+        targetOffsetX = { fullWidth -> -fullWidth / 6 },
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+    ) + fadeOut(animationSpec = tween(durationMillis = 180, easing = LinearEasing))
+}
+
 private val SettingsPopEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     slideInHorizontally(
         initialOffsetX = { fullWidth -> -fullWidth / 6 },
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
-    ) + fadeIn(animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing))
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+    ) + fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
 }
 
 private val SettingsPopExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     slideOutHorizontally(
         targetOffsetX = { fullWidth -> fullWidth / 3 },
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
-    ) + fadeOut(animationSpec = tween(durationMillis = 100, easing = LinearEasing))
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+    ) + fadeOut(animationSpec = tween(durationMillis = 200, easing = LinearEasing))
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -718,15 +732,8 @@ fun UniDeckApp(
                     NavHost(
                         navController = navController,
                         startDestination = HomeRoute,
-                        enterTransition = {
-                            slideInHorizontally(
-                                initialOffsetX = { fullWidth -> fullWidth / 3 },
-                                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing))
-                        },
-                        exitTransition = {
-                            fadeOut(animationSpec = tween(durationMillis = 100, easing = LinearEasing))
-                        },
+                        enterTransition = ExpressiveEnterTransition,
+                        exitTransition = ExpressiveExitTransition,
                         popEnterTransition = SettingsPopEnterTransition,
                         popExitTransition = SettingsPopExitTransition
                     ) {
@@ -1063,7 +1070,12 @@ fun UniDeckApp(
                 }
             }
 
-            composable<GradesRoute> {
+            composable<GradesRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -1170,6 +1182,8 @@ fun UniDeckApp(
             }
 
             composable<SettingsRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
                 popEnterTransition = SettingsPopEnterTransition,
                 popExitTransition = SettingsPopExitTransition
             ) {
@@ -1208,6 +1222,8 @@ fun UniDeckApp(
             }
 
             composable<AppearanceRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
                 popEnterTransition = SettingsPopEnterTransition,
                 popExitTransition = SettingsPopExitTransition
             ) {
@@ -1233,6 +1249,8 @@ fun UniDeckApp(
             }
 
             composable<AcademicSettingsRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
                 popEnterTransition = SettingsPopEnterTransition,
                 popExitTransition = SettingsPopExitTransition
             ) {
@@ -1262,6 +1280,8 @@ fun UniDeckApp(
             }
 
             composable<RemindersSettingsRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
                 popEnterTransition = SettingsPopEnterTransition,
                 popExitTransition = SettingsPopExitTransition
             ) {
@@ -1277,6 +1297,8 @@ fun UniDeckApp(
             }
 
             composable<BackupSettingsRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
                 popEnterTransition = SettingsPopEnterTransition,
                 popExitTransition = SettingsPopExitTransition
             ) {

@@ -200,6 +200,74 @@ object WidgetExpressiveGraphics {
         return bitmap
     }
 
+    /**
+     * Renders a Material 3 Expressive ("Bloom") scalloped/wavy progress ring using a
+     * sine-modulated polar curve: r(theta) = baseRadius + amplitude * sin(waveCount * theta).
+     */
+    fun renderWavyScallopedRingBitmap(
+        sizePx: Int,
+        progress: Float,
+        activeColor: Int,
+        trackColor: Int = androidx.core.graphics.ColorUtils.setAlphaComponent(activeColor, 64),
+        strokeWidthPx: Float,
+        waveCount: Int = 12
+    ): Bitmap {
+        val size = sizePx.coerceIn(96, 512)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val stroke = strokeWidthPx.coerceIn(6f, size * 0.14f)
+        val cx = size / 2f
+        val cy = size / 2f
+        val outerPad = stroke / 2f + size * 0.03f
+        // Account for wave amplitude (5.5% of baseRadius) so outer peaks never clip
+        val baseRadius = ((size / 2f - outerPad) / 1.055f).coerceAtLeast(12f)
+        val amplitude = baseRadius * 0.055f
+        val waves = waveCount.coerceAtLeast(1)
+
+        fun buildWavyPath(startDeg: Float, sweepDeg: Float, closeLoop: Boolean): Path {
+            val path = Path()
+            val totalSteps = sweepDeg.toInt().coerceAtLeast(1)
+            for (step in 0..totalSteps) {
+                val deg = startDeg + (sweepDeg * step / totalSteps.toFloat())
+                val theta = Math.toRadians(deg.toDouble())
+                val r = baseRadius + amplitude * sin(waves * theta).toFloat()
+                val x = cx + r * cos(theta).toFloat()
+                val y = cy + r * sin(theta).toFloat()
+                if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            if (closeLoop) path.close()
+            return path
+        }
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = trackColor
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = activeColor
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        canvas.drawPath(buildWavyPath(startDeg = -90f, sweepDeg = 360f, closeLoop = true), trackPaint)
+
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped > 0.005f) {
+            val sweep = 360f * clamped
+            canvas.drawPath(
+                buildWavyPath(startDeg = -90f, sweepDeg = sweep, closeLoop = clamped >= 0.999f),
+                activePaint
+            )
+        }
+        return bitmap
+    }
+
     fun renderCapsuleProgressBitmap(
         widthPx: Int,
         heightPx: Int,

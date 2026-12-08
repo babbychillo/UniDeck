@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +41,8 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -104,7 +108,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.examsForEpochDay
 import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.data.local.resolveLiveSemester
 import com.unideck.app.data.prefs.AssessmentComponent
@@ -1160,7 +1166,7 @@ internal fun ManageSemestersDialog(
     onToggleCompleted: (Long) -> Unit,
     onDelete: (SemesterEntity) -> Unit,
     onSaveExamDate: (ExamDateEntity) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onDeleteExamDate: (ExamDateEntity) -> Unit = {}
+    onDeleteExamDate: (ExamDateEntity) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
@@ -1201,18 +1207,16 @@ internal fun ManageSemestersDialog(
     val targetExamSemId = examSheetSemesterId
     if (targetExamSemId != null) {
         val targetSem = semesters.firstOrNull { it.id == targetExamSemId }
-        val defaultEpoch = targetSem?.startDateEpochDay?.coerceAtLeast(LocalDate.now().toEpochDay())
-            ?: LocalDate.now().toEpochDay()
-        ExamDateBottomSheet(
-            semesterId = targetExamSemId,
-            initialDateEpochDay = defaultEpoch,
-            existingExam = null,
-            courses = allCourses.filter { it.semesterId == targetExamSemId },
-            existingExamDates = allExamDates.filter { it.semesterId == targetExamSemId },
-            onDismiss = { examSheetSemesterId = null },
-            onSave = { exam -> onSaveExamDate(exam) },
-            onDelete = null
-        )
+        if (targetSem != null) {
+            SemesterExamCalendarSheet(
+                semester = targetSem,
+                courses = allCourses.filter { it.semesterId == targetExamSemId },
+                examDates = allExamDates.filter { it.semesterId == targetExamSemId },
+                onDismiss = { examSheetSemesterId = null },
+                onSaveExamDate = onSaveExamDate,
+                onDeleteExamDate = onDeleteExamDate
+            )
+        }
     }
 
     ModalBottomSheet(
@@ -1287,15 +1291,13 @@ internal fun ManageSemestersDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSwitch(sem.id) }
-                                .padding(vertical = 2.dp),
+                                .clickable { onSwitch(sem.id) },
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
@@ -1345,7 +1347,9 @@ internal fun ManageSemestersDialog(
                             )
                         }
 
+                        Spacer(modifier = Modifier.height(12.dp))
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1405,6 +1409,406 @@ internal fun ManageSemestersDialog(
                                         modifier = Modifier.testTag("delete_semester_${sem.id}")
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SemesterExamCalendarSheet(
+    semester: SemesterEntity,
+    courses: List<CourseEntity>,
+    examDates: List<ExamDateEntity>,
+    onDismiss: () -> Unit,
+    onSaveExamDate: (ExamDateEntity) -> Unit,
+    onDeleteExamDate: (ExamDateEntity) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val sortedExams = remember(examDates) {
+        examDates.sortedBy { minOf(it.startDateEpochDay, it.endDateEpochDay) }
+    }
+    val midSemExams = remember(sortedExams) {
+        sortedExams.filter { it.examType == ExamType.MID_SEM }
+    }
+    val endSemExams = remember(sortedExams) {
+        sortedExams.filter { it.examType == ExamType.END_SEM }
+    }
+
+    var selectedFilter by remember(semester.id) {
+        mutableStateOf(
+            if (midSemExams.isNotEmpty() || endSemExams.isEmpty()) ExamType.MID_SEM else ExamType.END_SEM
+        )
+    }
+    var displayedMonth by remember(semester.id) {
+        val seedEpoch = (if (selectedFilter == ExamType.MID_SEM) midSemExams else endSemExams)
+            .firstOrNull()?.startDateEpochDay
+            ?: sortedExams.firstOrNull()?.startDateEpochDay
+            ?: semester.startDateEpochDay
+        val seedDate = seedEpoch?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
+        mutableStateOf(YearMonth.from(seedDate))
+    }
+    var selectedEpochDay by remember(semester.id) {
+        mutableStateOf(
+            (if (selectedFilter == ExamType.MID_SEM) midSemExams else endSemExams)
+                .firstOrNull()?.startDateEpochDay
+                ?: sortedExams.firstOrNull()?.startDateEpochDay
+        )
+    }
+
+    var showAddEditSheet by remember { mutableStateOf(false) }
+    var editingExam by remember { mutableStateOf<ExamDateEntity?>(null) }
+
+    if (showAddEditSheet || editingExam != null) {
+        val defaultEpoch = selectedEpochDay
+            ?: semester.startDateEpochDay?.coerceAtLeast(LocalDate.now().toEpochDay())
+            ?: LocalDate.now().toEpochDay()
+        ExamDateBottomSheet(
+            semesterId = semester.id,
+            initialDateEpochDay = editingExam?.startDateEpochDay ?: defaultEpoch,
+            existingExam = editingExam,
+            courses = courses,
+            existingExamDates = examDates,
+            onDismiss = {
+                showAddEditSheet = false
+                editingExam = null
+            },
+            onSave = { exam ->
+                onSaveExamDate(exam)
+                showAddEditSheet = false
+                editingExam = null
+            },
+            onDelete = editingExam?.let { target ->
+                {
+                    onDeleteExamDate(target)
+                    showAddEditSheet = false
+                    editingExam = null
+                }
+            }
+        )
+    }
+
+    val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
+    val dayHeaderLabels = remember { listOf("M", "T", "W", "T", "F", "S", "S") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header with + Add Exam button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${semester.name} Exams",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${sortedExams.size} scheduled ${if (sortedExams.size == 1) "entry" else "entries"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        editingExam = null
+                        showAddEditSheet = true
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add Exam", maxLines = 1, softWrap = false)
+                }
+            }
+
+            // Two Material You Quick-Jump Filter Pills: Mid-Sem & End-Sem
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(
+                    ExamType.MID_SEM to midSemExams,
+                    ExamType.END_SEM to endSemExams
+                ).forEach { (type, typeExams) ->
+                    val isSelected = selectedFilter == type
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            selectedFilter = type
+                            val firstMatch = typeExams.firstOrNull()
+                            if (firstMatch != null) {
+                                val firstDay = minOf(firstMatch.startDateEpochDay, firstMatch.endDateEpochDay)
+                                displayedMonth = YearMonth.from(LocalDate.ofEpochDay(firstDay))
+                                selectedEpochDay = firstDay
+                            } else {
+                                selectedEpochDay = null
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = "${type.shortLabel} (${typeExams.size})",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Interactive Month Calendar Card
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cs.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { displayedMonth = displayedMonth.minusMonths(1) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
+                        }
+                        Text(
+                            text = displayedMonth.format(monthFormatter),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface
+                        )
+                        IconButton(
+                            onClick = { displayedMonth = displayedMonth.plusMonths(1) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        dayHeaderLabels.forEach { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    val firstOfMonth = displayedMonth.atDay(1)
+                    val leadingEmpty = (firstOfMonth.dayOfWeek.value - 1 + 7) % 7
+                    val daysInMonth = displayedMonth.lengthOfMonth()
+                    val totalCells = leadingEmpty + daysInMonth
+                    val rows = (totalCells + 6) / 7
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (row in 0 until rows) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                for (col in 0 until 7) {
+                                    val cellIndex = row * 7 + col
+                                    val dayNum = cellIndex - leadingEmpty + 1
+                                    if (dayNum in 1..daysInMonth) {
+                                        val date = displayedMonth.atDay(dayNum)
+                                        val epochDay = date.toEpochDay()
+                                        val dayExams = sortedExams.examsForEpochDay(epochDay)
+                                        val matchesActiveFilter = dayExams.any { it.examType == selectedFilter }
+                                        val isSelected = selectedEpochDay == epochDay
+                                        val hasAnyExam = dayExams.isNotEmpty()
+
+                                        val cellBg = when {
+                                            isSelected -> cs.primary
+                                            matchesActiveFilter -> cs.tertiaryContainer
+                                            hasAnyExam -> cs.secondaryContainer
+                                            else -> cs.surfaceContainerLow
+                                        }
+                                        val cellFg = when {
+                                            isSelected -> cs.onPrimary
+                                            matchesActiveFilter -> cs.onTertiaryContainer
+                                            hasAnyExam -> cs.onSecondaryContainer
+                                            else -> cs.onSurface
+                                        }
+
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(cellBg)
+                                                .clickable { selectedEpochDay = epochDay }
+                                                .padding(vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = dayNum.toString(),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (isSelected || hasAnyExam) FontWeight.ExtraBold else FontWeight.Medium,
+                                                    fontFeatureSettings = TABULAR_NUMS
+                                                ),
+                                                color = cellFg,
+                                                maxLines = 1
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        when {
+                                                            !hasAnyExam -> androidx.compose.ui.graphics.Color.Transparent
+                                                            isSelected -> cs.onPrimary
+                                                            matchesActiveFilter -> cs.tertiary
+                                                            else -> cs.primary
+                                                        }
+                                                    )
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Scheduled Exams / Subject Names for Selected Day or Active Filter
+            val selectedDayExams = remember(selectedEpochDay, sortedExams) {
+                selectedEpochDay?.let { sortedExams.examsForEpochDay(it) }.orEmpty()
+            }
+            val filterExams = remember(selectedFilter, midSemExams, endSemExams) {
+                if (selectedFilter == ExamType.MID_SEM) midSemExams else endSemExams
+            }
+            val displayedList = if (selectedDayExams.isNotEmpty()) selectedDayExams else filterExams
+            val sectionTitle = if (selectedDayExams.isNotEmpty() && selectedEpochDay != null) {
+                val dateText = LocalDate.ofEpochDay(selectedEpochDay!!).format(
+                    DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+                )
+                "Exams on $dateText"
+            } else {
+                "${selectedFilter.displayLabel} (${filterExams.size})"
+            }
+
+            Text(
+                text = sectionTitle,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = cs.primary
+            )
+
+            if (displayedList.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "No ${selectedFilter.shortLabel} exams added yet",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Tap + Add Exam above to schedule subjects and dates.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    displayedList.forEach { exam ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = cs.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { editingExam = exam }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (exam.examType == ExamType.MID_SEM) cs.primaryContainer else cs.tertiaryContainer
+                                ) {
+                                    Text(
+                                        text = exam.examType.shortLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (exam.examType == ExamType.MID_SEM) cs.onPrimaryContainer else cs.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = exam.label.ifBlank { exam.examType.displayLabel },
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = exam.formatDateRange(),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Edit exam",
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }

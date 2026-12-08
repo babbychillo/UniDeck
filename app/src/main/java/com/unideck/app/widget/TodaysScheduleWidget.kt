@@ -79,8 +79,8 @@ private fun TodaysScheduleContent(
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
-            .background(GlanceTheme.colors.surface)
+            .cornerRadius(28.dp)
+            .background(GlanceTheme.colors.primaryContainer)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(
@@ -101,7 +101,7 @@ private fun TodaysScheduleContent(
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Text(
                     text = "$weekdayName • ${snapshot.semesterName}",
-                    style = widgetBoldStyle(GlanceTheme.colors.onSurface, 13.sp),
+                    style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 13.sp),
                     maxLines = 1
                 )
             }
@@ -109,7 +109,7 @@ private fun TodaysScheduleContent(
             Box(
                 modifier = GlanceModifier
                     .cornerRadius(12.dp)
-                    .background(GlanceTheme.colors.primaryContainer)
+                    .background(GlanceTheme.colors.surface)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -120,7 +120,7 @@ private fun TodaysScheduleContent(
                 }
                 Text(
                     text = countText,
-                    style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 11.sp),
+                    style = widgetBoldStyle(GlanceTheme.colors.onSurface, 11.sp),
                     maxLines = 1
                 )
             }
@@ -138,8 +138,8 @@ private fun TodaysScheduleContent(
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .cornerRadius(18.dp)
-                    .background(GlanceTheme.colors.surfaceVariant)
+                    .cornerRadius(22.dp)
+                    .background(GlanceTheme.colors.surface)
                     .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
                     .padding(14.dp),
                 contentAlignment = Alignment.Center
@@ -192,8 +192,8 @@ private fun ScheduleRowPill(
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .cornerRadius(18.dp)
-            .background(GlanceTheme.colors.surfaceVariant)
+            .cornerRadius(22.dp)
+            .background(GlanceTheme.colors.surface)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

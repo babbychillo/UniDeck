@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -37,6 +38,9 @@ import com.unideck.app.widget.core.openAppDestinationAction
 import com.unideck.app.widget.core.resolveColorArgb
 import com.unideck.app.widget.core.widgetBoldStyle
 import com.unideck.app.widget.core.widgetMediumStyle
+import java.time.LocalDate
+import java.time.format.TextStyle as DateTextStyle
+import java.util.Locale
 
 class AttendanceRingWidget : GlanceAppWidget() {
 
@@ -61,6 +65,11 @@ private fun AttendanceRingContent(
     context: Context,
     snapshot: UniDeckWidgetSnapshot
 ) {
+    val today = LocalDate.ofEpochDay(snapshot.todayEpochDay)
+    val weekdayShort = today.dayOfWeek
+        .getDisplayName(DateTextStyle.SHORT, Locale.getDefault())
+        .uppercase(Locale.getDefault())
+
     val hasData = snapshot.overallTotal > 0
     val percentInt = snapshot.overallPercentageRounded
     val percentText = if (hasData) "$percentInt%" else "--%"
@@ -82,89 +91,77 @@ private fun AttendanceRingContent(
     val activeColor = resolveColorArgb(
         if (isBelow) GlanceTheme.colors.error else GlanceTheme.colors.primary
     )
-    val trackColor = resolveColorArgb(GlanceTheme.colors.surfaceVariant)
-    val badgeBgColor = resolveColorArgb(
-        if (isBelow) GlanceTheme.colors.errorContainer else GlanceTheme.colors.primaryContainer
-    )
+    val trackColor = ColorUtils.setAlphaComponent(activeColor, 64)
     val density = LocalContext.current.resources.displayMetrics.density
-    val ringSizePx = (92f * density).toInt()
+    val ringSizePx = (104f * density).toInt()
 
-    val badgeBitmap = WidgetExpressiveGraphics.renderScallopedBadgeBitmap(
-        sizePx = ringSizePx,
-        fillColor = badgeBgColor,
-        lobes = 10,
-        depthFraction = 0.06f
-    )
-    val ringBitmap = WidgetExpressiveGraphics.renderRadialArcGaugeBitmap(
+    val wavyRingBitmap = WidgetExpressiveGraphics.renderWavyScallopedRingBitmap(
         sizePx = ringSizePx,
         progress = if (hasData) (percentInt / 100f).coerceIn(0f, 1f) else 0f,
         activeColor = activeColor,
         trackColor = trackColor,
-        strokeWidthPx = 8f * density,
-        startAngle = -90f,
-        sweepMax = 360f
+        strokeWidthPx = 7.5f * density,
+        waveCount = 12
     )
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
-            .background(GlanceTheme.colors.surface)
+            .cornerRadius(28.dp)
+            .background(if (isBelow) GlanceTheme.colors.errorContainer else GlanceTheme.colors.primaryContainer)
             .clickable(openAppDestinationAction(context, WidgetDestination.COURSES))
-            .padding(12.dp),
+            .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Text(
+            text = weekdayShort,
+            style = widgetMediumStyle(
+                if (isBelow) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onPrimaryContainer,
+                10.sp
+            ),
+            maxLines = 1
+        )
+
+        Spacer(modifier = GlanceModifier.height(2.dp))
+
         Box(
-            modifier = GlanceModifier.size(86.dp),
+            modifier = GlanceModifier.size(88.dp),
             contentAlignment = Alignment.Center
         ) {
             Image(
-                provider = ImageProvider(badgeBitmap),
-                contentDescription = null,
-                modifier = GlanceModifier.size(86.dp)
-            )
-            Image(
-                provider = ImageProvider(ringBitmap),
+                provider = ImageProvider(wavyRingBitmap),
                 contentDescription = "Overall attendance $percentText",
-                modifier = GlanceModifier.size(86.dp)
+                modifier = GlanceModifier.size(88.dp)
             )
             Text(
                 text = percentText,
                 style = widgetBoldStyle(
                     if (isBelow) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onPrimaryContainer,
-                    20.sp
+                    28.sp
                 ),
                 maxLines = 1
             )
         }
 
-        Spacer(modifier = GlanceModifier.height(6.dp))
+        Spacer(modifier = GlanceModifier.height(2.dp))
 
         Box(
             modifier = GlanceModifier
-                .cornerRadius(10.dp)
-                .background(if (isBelow) GlanceTheme.colors.errorContainer else GlanceTheme.colors.secondaryContainer)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .cornerRadius(12.dp)
+                .background(GlanceTheme.colors.surface)
+                .padding(horizontal = 9.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = statusText,
                 style = widgetBoldStyle(
-                    if (isBelow) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSecondaryContainer,
+                    if (isBelow) GlanceTheme.colors.error else GlanceTheme.colors.primary,
                     11.sp
                 ),
                 maxLines = 1
             )
         }
-
-        Spacer(modifier = GlanceModifier.height(3.dp))
-
-        Text(
-            text = snapshot.semesterName,
-            style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 10.sp),
-            maxLines = 1
-        )
     }
 }
 

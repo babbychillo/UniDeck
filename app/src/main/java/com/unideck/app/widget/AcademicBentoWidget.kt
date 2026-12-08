@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -86,47 +87,57 @@ private fun AcademicBentoContent(
         else -> "+${stats.safeBunks} safe"
     }
 
+    val activeColor = resolveColorArgb(
+        if (isBelow) GlanceTheme.colors.error else GlanceTheme.colors.primary
+    )
+    val trackColor = ColorUtils.setAlphaComponent(activeColor, 64)
     val density = LocalContext.current.resources.displayMetrics.density
-    val ringSizePx = (72f * density).toInt()
-    val ringBitmap = WidgetExpressiveGraphics.renderRadialArcGaugeBitmap(
+    val ringSizePx = (74f * density).toInt()
+    val wavyRingBitmap = WidgetExpressiveGraphics.renderWavyScallopedRingBitmap(
         sizePx = ringSizePx,
         progress = if (hasAttendance) (pctInt / 100f).coerceIn(0f, 1f) else 0f,
-        activeColor = resolveColorArgb(if (isBelow) GlanceTheme.colors.error else GlanceTheme.colors.primary),
-        trackColor = resolveColorArgb(GlanceTheme.colors.surface),
-        strokeWidthPx = 7f * density,
-        startAngle = -90f,
-        sweepMax = 360f
+        activeColor = activeColor,
+        trackColor = trackColor,
+        strokeWidthPx = 6f * density,
+        waveCount = 12
     )
 
-    val sgpaText = snapshot.estimatedSgpa?.let { String.format(Locale.US, "%.2f", it) } ?: "--"
-    val avgText = snapshot.avgScorePercent?.let { "${it.toInt()}% avg" } ?: "No scores yet"
+    val hasMarks = snapshot.estimatedSgpa != null && snapshot.estimatedSgpa > 0.0
+    val sgpaText = if (hasMarks) String.format(Locale.US, "%.2f", snapshot.estimatedSgpa) else "No marks yet"
+    val avgText = if (hasMarks) {
+        snapshot.avgScorePercent?.let { "${it.toInt()}% avg" } ?: "Tap for scores"
+    } else {
+        "Add exam scores"
+    }
+
     val upNextClasses = snapshot.todayClasses
         .filter { it.isLive || it.isUpcoming }
-        .take(2)
+        .take(3)
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
-            .background(GlanceTheme.colors.surface)
+            .cornerRadius(28.dp)
+            .background(GlanceTheme.colors.primaryContainer)
             .padding(14.dp)
     ) {
-        // Header
+        // Top row: Oversized bold date/day
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .clickable(openAppDestinationAction(context, WidgetDestination.TODAY)),
+                .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
+                .padding(horizontal = 2.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "${today.dayOfMonth}",
-                style = widgetBoldStyle(GlanceTheme.colors.primary, 18.sp),
+                style = widgetBoldStyle(GlanceTheme.colors.primary, 22.sp),
                 maxLines = 1
             )
-            Spacer(modifier = GlanceModifier.width(6.dp))
+            Spacer(modifier = GlanceModifier.width(8.dp))
             Text(
                 text = "$weekdayName • ${snapshot.semesterName}",
-                style = widgetBoldStyle(GlanceTheme.colors.onSurface, 13.sp),
+                style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 14.sp),
                 modifier = GlanceModifier.defaultWeight(),
                 maxLines = 1
             )
@@ -134,30 +145,30 @@ private fun AcademicBentoContent(
 
         Spacer(modifier = GlanceModifier.height(10.dp))
 
-        // Two squircle stat cards
+        // Middle row: Two equal rounded squircle cards
         Row(modifier = GlanceModifier.fillMaxWidth()) {
-            // Left: Overall Attendance Ring
+            // Left: Wavy scalloped Attendance ring + %
             Column(
                 modifier = GlanceModifier
                     .defaultWeight()
-                    .cornerRadius(20.dp)
-                    .background(GlanceTheme.colors.surfaceVariant)
+                    .cornerRadius(22.dp)
+                    .background(GlanceTheme.colors.surface)
                     .clickable(openAppDestinationAction(context, WidgetDestination.COURSES))
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
-                    modifier = GlanceModifier.size(62.dp),
+                    modifier = GlanceModifier.size(64.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
-                        provider = ImageProvider(ringBitmap),
+                        provider = ImageProvider(wavyRingBitmap),
                         contentDescription = "Attendance $pctText",
-                        modifier = GlanceModifier.size(62.dp)
+                        modifier = GlanceModifier.size(64.dp)
                     )
                     Text(
                         text = pctText,
-                        style = widgetBoldStyle(GlanceTheme.colors.onSurface, 14.sp),
+                        style = widgetBoldStyle(GlanceTheme.colors.onSurface, 15.sp),
                         maxLines = 1
                     )
                 }
@@ -179,35 +190,38 @@ private fun AcademicBentoContent(
 
             Spacer(modifier = GlanceModifier.width(10.dp))
 
-            // Right: Est. SGPA
+            // Right: Oversized Est. SGPA
             Column(
                 modifier = GlanceModifier
                     .defaultWeight()
-                    .cornerRadius(20.dp)
-                    .background(GlanceTheme.colors.primaryContainer)
+                    .cornerRadius(22.dp)
+                    .background(GlanceTheme.colors.surface)
                     .clickable(openAppDestinationAction(context, WidgetDestination.SCORES))
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
-                    modifier = GlanceModifier.size(62.dp),
+                    modifier = GlanceModifier.size(64.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = sgpaText,
-                        style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 24.sp),
-                        maxLines = 1
+                        style = widgetBoldStyle(
+                            if (hasMarks) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant,
+                            if (hasMarks) 26.sp else 13.sp
+                        ),
+                        maxLines = 2
                     )
                 }
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 Text(
                     text = "Est. SGPA",
-                    style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 12.sp),
+                    style = widgetBoldStyle(GlanceTheme.colors.onSurface, 12.sp),
                     maxLines = 1
                 )
                 Text(
                     text = avgText,
-                    style = widgetMediumStyle(GlanceTheme.colors.onPrimaryContainer, 11.sp),
+                    style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 11.sp),
                     maxLines = 1
                 )
             }
@@ -215,39 +229,36 @@ private fun AcademicBentoContent(
 
         Spacer(modifier = GlanceModifier.height(10.dp))
 
-        // Bottom "Up next" card
+        // Bottom "Up next" compact rounded card
         Column(
             modifier = GlanceModifier
-                .fillMaxSize()
-                .cornerRadius(20.dp)
-                .background(GlanceTheme.colors.surfaceVariant)
+                .fillMaxWidth()
+                .defaultWeight()
+                .cornerRadius(22.dp)
+                .background(GlanceTheme.colors.surface)
                 .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
-                .padding(12.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Alignment.CenterVertically
         ) {
             Text(
                 text = "Up next",
                 style = widgetBoldStyle(GlanceTheme.colors.primary, 12.sp),
                 maxLines = 1
             )
-            Spacer(modifier = GlanceModifier.height(6.dp))
+            Spacer(modifier = GlanceModifier.height(4.dp))
             if (upNextClasses.isEmpty()) {
                 val emptyMsg = when {
                     snapshot.isHoliday -> snapshot.holidayName?.ifBlank { "Holiday Today" } ?: "Holiday Today"
                     snapshot.isExamDay -> "Exam Day"
                     snapshot.isOutsideSemester -> "Outside Semester Dates"
                     snapshot.todayClasses.isEmpty() -> "No classes today"
-                    else -> "All classes completed"
+                    else -> "All done for today"
                 }
-                Box(
-                    modifier = GlanceModifier.fillMaxSize(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Text(
-                        text = emptyMsg,
-                        style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 12.sp),
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = emptyMsg,
+                    style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 12.sp),
+                    maxLines = 1
+                )
             } else {
                 upNextClasses.forEachIndexed { idx, cls ->
                     Row(
@@ -260,7 +271,7 @@ private fun AcademicBentoContent(
                                 .background(
                                     if (cls.isLive) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer
                                 )
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -289,7 +300,7 @@ private fun AcademicBentoContent(
                         }
                     }
                     if (idx < upNextClasses.lastIndex) {
-                        Spacer(modifier = GlanceModifier.height(6.dp))
+                        Spacer(modifier = GlanceModifier.height(4.dp))
                     }
                 }
             }

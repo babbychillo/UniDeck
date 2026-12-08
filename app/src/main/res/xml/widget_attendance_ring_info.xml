@@ -3,6 +3,8 @@
     android:description="@string/widget_attendance_ring_desc"
     android:minWidth="110dp"
     android:minHeight="110dp"
+    android:previewImage="@drawable/widget_preview_img_attendance_ring"
+    android:previewLayout="@layout/widget_preview_attendance_ring"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

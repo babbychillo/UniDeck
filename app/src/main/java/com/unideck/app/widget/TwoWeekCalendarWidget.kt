@@ -73,8 +73,8 @@ private fun TwoWeekCalendarContent(
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
-            .background(GlanceTheme.colors.surface)
+            .cornerRadius(28.dp)
+            .background(GlanceTheme.colors.primaryContainer)
             .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
@@ -84,20 +84,20 @@ private fun TwoWeekCalendarContent(
         ) {
             Text(
                 text = monthTitle,
-                style = widgetBoldStyle(GlanceTheme.colors.onSurface, 13.sp),
+                style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 13.sp),
                 modifier = GlanceModifier.defaultWeight(),
                 maxLines = 1
             )
             Box(
                 modifier = GlanceModifier
                     .cornerRadius(10.dp)
-                    .background(GlanceTheme.colors.secondaryContainer)
+                    .background(GlanceTheme.colors.surface)
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = snapshot.semesterName,
-                    style = widgetBoldStyle(GlanceTheme.colors.onSecondaryContainer, 10.sp),
+                    style = widgetBoldStyle(GlanceTheme.colors.onSurface, 10.sp),
                     maxLines = 1
                 )
             }
@@ -115,7 +115,7 @@ private fun TwoWeekCalendarContent(
                     Text(
                         text = day.dayOfWeekShort,
                         style = widgetMediumStyle(
-                            if (day.isToday) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant,
+                            if (day.isToday) GlanceTheme.colors.primary else GlanceTheme.colors.onPrimaryContainer,
                             10.sp
                         ),
                         maxLines = 1
@@ -139,7 +139,10 @@ private fun CalendarWeekRow(days: List<WidgetCalendarDay>) {
     val loggedDotColor = DayNightColorProvider(day = Color(0xFF16A34A), night = Color(0xFF4ADE80))
 
     Row(modifier = GlanceModifier.fillMaxWidth()) {
-        days.forEach { day ->
+        days.forEachIndexed { idx, day ->
+            if (idx > 0) {
+                Spacer(modifier = GlanceModifier.width(3.dp))
+            }
             Column(
                 modifier = GlanceModifier
                     .defaultWeight()
@@ -178,7 +181,9 @@ private fun CalendarWeekRow(days: List<WidgetCalendarDay>) {
                             modifier = GlanceModifier
                                 .size(4.dp)
                                 .cornerRadius(2.dp)
-                                .background(examDotColor)
+                                .background(
+                                    if (day.isToday) GlanceTheme.colors.onPrimary else examDotColor
+                                )
                         ) {}
                     }
                     if (day.isHoliday) {
@@ -187,7 +192,9 @@ private fun CalendarWeekRow(days: List<WidgetCalendarDay>) {
                             modifier = GlanceModifier
                                 .size(4.dp)
                                 .cornerRadius(2.dp)
-                                .background(holidayDotColor)
+                                .background(
+                                    if (day.isToday) GlanceTheme.colors.onPrimary else holidayDotColor
+                                )
                         ) {}
                     }
                     if (day.hasLoggedClass) {
