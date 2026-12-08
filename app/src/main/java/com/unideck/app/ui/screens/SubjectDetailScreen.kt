@@ -600,8 +600,8 @@ fun SubjectDetailScreen(
                                     SmartInsightBadge(
                                         icon = Icons.Filled.LocalFireDepartment,
                                         text = "$currentStreak-class streak",
-                                        containerColor = ext.safeGreen.copy(alpha = 0.14f),
-                                        contentColor = ext.safeGreen
+                                        containerColor = ext.safe.copy(alpha = 0.14f),
+                                        contentColor = ext.safe
                                     )
                                 }
                                 if (worstMissedDayLabel != null) {

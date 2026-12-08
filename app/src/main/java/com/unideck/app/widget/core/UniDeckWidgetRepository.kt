@@ -308,7 +308,7 @@ object UniDeckWidgetRepository {
             theoryComponents = prefs.theoryComponents,
             labComponents = prefs.labComponents
         )
-        val cumulativeCgpa = trajectory.lastOrNull()?.cgpa?.takeIf { it > 0.0 }
+        val cumulativeCgpa = trajectory.lastOrNull()?.cumulativeCgpa?.takeIf { it > 0.0 }
         val avgScorePercent = if (scoreSummaries.isNotEmpty() && hasEnteredScores) {
             scoreSummaries.map { it.totalPercentage.toDouble() }.average()
         } else {
