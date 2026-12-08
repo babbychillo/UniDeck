@@ -1,3 +1,4 @@
+
 <div align="center">
 
 <img src="https://api.iconify.design/material-symbols/school-rounded.svg?color=%237F52FF" width="76" height="76" alt="UniDeck Icon" />
@@ -19,55 +20,12 @@ Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGP
 <br />
 
 <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="https://img.shields.io/badge/Download_Latest_APK-6750A4?style=for-the-badge&logo=android&logoColor=white" height="40" alt="Download Latest APK" /></a>
-&nbsp;
 
 <br /><br />
 
 [Screenshots](#-screenshots) • [Highlights](#-highlights) • [Widgets](#-interactive-widgets) • [Install](#-install) • [Architecture](#-architecture) • [Built with AI](#-built-with-ai)
 
 </div>
-
-<!-- Attendance -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/attendance_dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/icons/attendance_light.svg">
-  <img alt="Attendance" src="assets/icons/attendance_light.svg" width="28" align="absmiddle">
-</picture>
-
-<!-- Bloom Widgets -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/widgets_dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/icons/widgets_light.svg">
-  <img alt="Bloom Widgets" src="assets/icons/widgets_light.svg" width="28" align="absmiddle">
-</picture>
-
-<!-- Timetable -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/timetable_dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/icons/timetable_light.svg">
-  <img alt="Timetable" src="assets/icons/timetable_light.svg" width="28" align="absmiddle">
-</picture>
-
-<!-- Scores & CGPA -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/scores_dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/icons/scores_light.svg">
-  <img alt="Scores & CGPA" src="assets/icons/scores_light.svg" width="28" align="absmiddle">
-</picture>
-
-<!-- Offline & Private -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/offline_dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/icons/offline_light.svg">
-  <img alt="Offline & Private" src="assets/icons/offline_light.svg" width="28" align="absmiddle">
-</picture>
-
-<!-- Portable Backups -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/backup_dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/icons/backup_light.svg">
-  <img alt="Portable Backups" src="assets/icons/backup_light.svg" width="28" align="absmiddle">
-</picture>
 
 ---
 
@@ -101,8 +59,8 @@ Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGP
         <sub><b>Weekly Timetable</b></sub>
       </td>
       <td align="center" width="33%">
-        <img src="screenshots/widgets.png" alt="Interactive Glance Widgets" width="100%" /><br />
-        <sub><b>Interactive Glance Widgets</b></sub>
+        <img src="screenshots/widgets.png" alt="Bloom Interactive Glance Widgets" width="100%" /><br />
+        <sub><b>Bloom Glance Widgets</b></sub>
       </td>
       <td align="center" width="33%">
         <img src="screenshots/look-n-feel.png" alt="Material 3 Theme Studio" width="100%" /><br />
@@ -119,49 +77,76 @@ Track multi-semester attendance, recurring timetables, exam scores, and SGPA/CGP
 <table>
   <tr>
     <td width="50%">
-      <img src="https://api.iconify.design/material-symbols/event-available-rounded.svg?color=%237F52FF" width="20" height="20" align="absmiddle" /> <strong>Live Timeline &amp; Attendance Math</strong><br />
-      Wavy live-class progress bar, spring-animated <code>Can / Abs / Pre</code> logging, <strong>Leave Planner</strong>, safe-bunk buffer calculations, and per-subject attendance trend graphs.
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/attendance_dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="assets/icons/attendance_light.svg">
+        <img alt="Attendance" src="assets/icons/attendance_light.svg" width="24" align="absmiddle">
+      </picture>
+      &nbsp;<strong>Smart Attendance &amp; Split Classes</strong><br />
+      Automatic <code>2×/3×</code> lab splitting, smart <strong>Mark All</strong> (tap for All Present, long-press for Absent/Cancelled), <strong>Leave Planner</strong>, safe-bunk math, and global calendar holidays across all semesters.
     </td>
     <td width="50%">
-      <img src="https://api.iconify.design/material-symbols/trending-up-rounded.svg?color=%2338BDF8" width="20" height="20" align="absmiddle" /> <strong>Scores &amp; Smart CGPA Planner</strong><br />
-      Number-first <strong>SGPA</strong> &amp; <strong>Standing</strong> bento cards, Theory (<code>50/50</code>) &amp; Lab (<code>60/40</code>) mark splits, interactive What-If grade simulator, and Target CGPA sliders.
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/widgets_dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="assets/icons/widgets_light.svg">
+        <img alt="Bloom Widgets" src="assets/icons/widgets_light.svg" width="24" align="absmiddle">
+      </picture>
+      &nbsp;<strong>4 Bloom Interactive Glance Widgets</strong><br />
+      Material 3 Expressive home-screen widgets locked to your live semester—log <code>Pre / Abs / Can</code> with instant color feedback, view wavy attendance rings, and check upcoming classes.
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="https://api.iconify.design/material-symbols/palette-rounded.svg?color=%23F472B6" width="20" height="20" align="absmiddle" /> <strong>Material 3 Expressive &amp; Material You</strong><br />
-      Android 12+ wallpaper theming, <code>Tonal Spot / Expressive / Vibrant</code> palettes, curated 4-quadrant accent wheels, Pure AMOLED toggle, 7 bundled fonts, and adaptive icons.
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/timetable_dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="assets/icons/timetable_light.svg">
+        <img alt="Timetable" src="assets/icons/timetable_light.svg" width="24" align="absmiddle">
+      </picture>
+      &nbsp;<strong>Timetable, Day-Swaps &amp; App Shortcuts</strong><br />
+      1-tap Saturday/Sunday weekday swaps, hardened exact <code>AlarmManager</code> class reminders with a 10s tester, and long-press launcher shortcuts for <strong>Today</strong>, <strong>Scores</strong>, <strong>Timetable</strong>, and <strong>Add Extra Class</strong>.
     </td>
     <td width="50%">
-      <img src="https://api.iconify.design/material-symbols/widgets-rounded.svg?color=%233DDC84" width="20" height="20" align="absmiddle" /> <strong>7 Interactive Glance Widgets</strong><br />
-      Log attendance, mark all classes present, cycle courses, and monitor live classes, SGPA, or exam countdowns straight from your home screen.
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/scores_dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="assets/icons/scores_light.svg">
+        <img alt="Scores & CGPA" src="assets/icons/scores_light.svg" width="24" align="absmiddle">
+      </picture>
+      &nbsp;<strong>Exam Scores &amp; Smart CGPA Planner</strong><br />
+      Per-course customizable 100-mark schemes (<code>50/50</code>, <code>60/40</code>, <code>70/30</code>, or internal-only), What-If grade simulator, Target CGPA sliders, and accurate Cumulative CGPA excluding blank in-progress semesters.
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="https://api.iconify.design/material-symbols/notifications-active-rounded.svg?color=%23FFB74D" width="20" height="20" align="absmiddle" /> <strong>Hardened Exact Reminders</strong><br />
-      Reliable <code>AlarmManager</code> class alerts with boot rescheduling, OEM permission diagnostics, and a built-in <strong>10-second Test Reminder</strong>.
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/offline_dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="assets/icons/offline_light.svg">
+        <img alt="Offline & Private" src="assets/icons/offline_light.svg" width="24" align="absmiddle">
+      </picture>
+      &nbsp;<strong>100% Offline &amp; Material You</strong><br />
+      Stored locally in <strong>Room (SQLite)</strong> + <strong>DataStore</strong> with zero <code>INTERNET</code> permission. Full Android 12+ wallpaper theming, <code>Tonal Spot / Expressive / Vibrant</code> palettes, and curated accent wheels.
     </td>
     <td width="50%">
-      <img src="https://api.iconify.design/material-symbols/shield-lock-rounded.svg?color=%2300BFA5" width="20" height="20" align="absmiddle" /> <strong>100% Offline &amp; Portable Backups</strong><br />
-      Stored locally in <strong>Room (SQLite)</strong> + <strong>DataStore</strong> with no <code>INTERNET</code> permission. Export, share, or schedule daily rolling <code>.unideck</code> / <code>.json</code> backups via SAF.
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/backup_dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="assets/icons/backup_light.svg">
+        <img alt="Portable Backups" src="assets/icons/backup_light.svg" width="24" align="absmiddle">
+      </picture>
+      &nbsp;<strong>Portable Backups &amp; Timetable Share</strong><br />
+      Export or schedule rolling daily <code>.unideck</code> / <code>.json</code> backups via SAF, or share just your semester's timetable and courses so classmates can import it in one tap.
     </td>
   </tr>
 </table>
 
 ---
 
-## <img src="https://api.iconify.design/material-symbols/widgets-rounded.svg?color=%237F52FF" width="22" height="22" align="absmiddle" /> Interactive Widgets
+## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/widgets_dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/icons/widgets_light.svg"><img alt="Interactive Widgets" src="assets/icons/widgets_light.svg" width="22" align="absmiddle"></picture> Interactive Widgets
 
 | Widget | Size | What You Can Do on the Home Screen |
 | :--- | :---: | :--- |
-| **Today's Schedule** | `4×2` / `4×3` | Stacked tonal class pills with inline `Can / Abs / Pre` logging |
-| **Live & Next Class** | `4×2` | Wavy progress bar, time remaining, and one-tap attendance buttons |
-| **Attendance Capsule** | `2×1` | Tap to cycle Overall `%` vs. Lowest / At-Risk course |
-| **75% Buffer Badge** | `2×2` | Scalloped skip/attend badge with `<` / `>` course cycling |
-| **SGPA & Score Gauge** | `2×2` | Radial arc ring cycling Est. SGPA, Avg `%`, and Best/Lowest |
-| **Quick Action Dock** | `4×1` | 4 deep-link shortcuts (`Today`, `Courses`, `Scores`, `Timetable`) + `All Pre` |
-| **Exam Countdown / Free Day** | `2×2` | Upcoming exam countdown, or your active Study Buddy on breaks |
+| **Today's Schedule** | `4×2` / `4×4` | Scrollable class list with compact time pills and interactive `Can / Abs / Pre` buttons (`✓ Pre`, `✕ Abs`, `— Can`) |
+| **Attendance Ring** | `2×2` | Material 3 Expressive wavy progress ring showing live semester `%` and safe-bunk / recovery buffer |
+| **Academic Bento** | `4×4` | Date header, wavy Attendance ring + Est. SGPA squircles, and an **"Up next"** card for upcoming classes |
+| **Two-Week Calendar** | `4×2` | 14-day tonal strip highlighting today with indicator dots for exams, holidays, and logged classes |
 
 ---
 
@@ -185,7 +170,7 @@ flowchart LR
     Repo --> Room["UniDeckDatabase — Room (SQLite)"]
     Repo --> Backup["BackupManager (.unideck / .json / SAF)"]
     VM --> Sched["Exact AlarmManager & WorkManager"]
-    VM <--> Widget["7 Interactive Jetpack Glance Widgets"]
+    VM <--> Widget["4 Bloom Interactive Glance Widgets"]
 ```
 
 <details>
