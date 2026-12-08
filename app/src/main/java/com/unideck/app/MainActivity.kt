@@ -165,7 +165,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(incomingIntent: Intent?, vm: UniDeckViewModel) {
         if (incomingIntent == null) return
+        val shortcutAction = incomingIntent.getStringExtra("EXTRA_SHORTCUT_ACTION")
         val widgetDest = WidgetDestination.fromKey(incomingIntent.getStringExtra(EXTRA_WIDGET_DESTINATION))
+            ?: if (shortcutAction.equals("ADD_EXTRA_CLASS", ignoreCase = true)) {
+                WidgetDestination.ADD_EXTRA_CLASS
+            } else {
+                null
+            }
         if (widgetDest != null) {
             vm.navigateFromWidget(widgetDest)
             setIntent(Intent())

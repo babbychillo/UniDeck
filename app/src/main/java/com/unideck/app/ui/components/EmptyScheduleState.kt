@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.dp
  * Strictly dedicated to warm moral support and companionship — zero utility buttons
  * or attendance-target calculators.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun NoClassesEmptyState(
     titleText: String,
@@ -61,9 +61,7 @@ fun NoClassesEmptyState(
         UniDeckHaptics(view, enabled = hapticsEnabled && globalHapticsEnabled)
     }
 
-    val species = remember(selectedCompanion) { AnimalCompanionSpecies.fromKey(selectedCompanion) }
     var lineIndex by remember(supportLines, selectedCompanion) { mutableIntStateOf(0) }
-    var activeMood by remember(selectedCompanion) { mutableStateOf(CompanionMood.IDLE) }
 
     val cycleSupportLine = remember(supportLines) {
         {
@@ -73,44 +71,9 @@ fun NoClassesEmptyState(
         }
     }
 
-    val liveReactionLine = remember(activeMood, species) {
-        when (activeMood) {
-            CompanionMood.IDLE -> null
-            CompanionMood.HAPPY -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Hop-hop! Glad you stopped by!"
-                AnimalCompanionSpecies.BEE -> "Bzzz! Sending sweet energy your way!"
-                AnimalCompanionSpecies.PENGUIN -> "Happy waddle! You're doing great!"
-                AnimalCompanionSpecies.CAT -> "Mrrrow~ cozy vibes only today!"
-            }
-            CompanionMood.PETTED -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Hehe, gentle ear rubs are the best!"
-                AnimalCompanionSpecies.BEE -> "Bzzz~ pure honey bliss!"
-                AnimalCompanionSpecies.PENGUIN -> "Warm flipper flaps! Thank you!"
-                AnimalCompanionSpecies.CAT -> "Purrrr~ right behind the ears!"
-            }
-            CompanionMood.ANGRY -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Hmph! Careful, you'll drop my carrot!"
-                AnimalCompanionSpecies.BEE -> "Hey! Easy on the buzz-pokes!"
-                AnimalCompanionSpecies.PENGUIN -> "Brrr! Too many pokes, human!"
-                AnimalCompanionSpecies.CAT -> "Hiss! Personal space, please!"
-            }
-            CompanionMood.PEEKING -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Peeking back... truce? Tap to coax me!"
-                AnimalCompanionSpecies.BEE -> "Still buzzing over here... gentle pats?"
-                AnimalCompanionSpecies.PENGUIN -> "Peeking from the ice... all good now?"
-                AnimalCompanionSpecies.CAT -> "Staring from the corner... pet me nicely!"
-            }
-            CompanionMood.DRAGGING -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Whoa—bunny lift-off!"
-                AnimalCompanionSpecies.BEE -> "Wheee! Flying without my wings!"
-                AnimalCompanionSpecies.PENGUIN -> "Ack! Penguins aren't meant to fly!"
-                AnimalCompanionSpecies.CAT -> "Hey! Put all four paws back down!"
-            }
-        }
-    }
-
-    val activePillText = liveReactionLine
-        ?: supportLines.getOrNull(lineIndex.coerceIn(0, (supportLines.lastIndex).coerceAtLeast(0)))
+    val activePillText = supportLines.getOrNull(
+        lineIndex.coerceIn(0, (supportLines.lastIndex).coerceAtLeast(0))
+    )
 
     val fallbackIcon = if (isOutsideSemester) {
         Icons.Rounded.CalendarToday
@@ -132,14 +95,14 @@ fun NoClassesEmptyState(
             contentAlignment = Alignment.Center
         ) {
             if (companionEnabled) {
-                AnimalCompanionView(
-                    species = selectedCompanion,
-                    modifier = Modifier.size(136.dp),
-                    interactive = true,
-                    showBackdrop = true,
-                    hapticsEnabled = hapticsEnabled,
-                    onTap = cycleSupportLine,
-                    onMoodChange = { activeMood = it }
+                TinkeringSquadCanvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(172.dp)
+                        .clickable {
+                            haptics.tick()
+                            cycleSupportLine()
+                        }
                 )
             } else {
                 Surface(
@@ -178,11 +141,7 @@ fun NoClassesEmptyState(
             Spacer(modifier = Modifier.height(16.dp))
             Surface(
                 shape = CircleShape,
-                color = when (activeMood) {
-                    CompanionMood.ANGRY, CompanionMood.PEEKING -> cs.errorContainer.copy(alpha = 0.85f)
-                    CompanionMood.PETTED, CompanionMood.HAPPY -> cs.primaryContainer.copy(alpha = 0.88f)
-                    else -> cs.secondaryContainer.copy(alpha = 0.78f)
-                },
+                color = cs.secondaryContainer.copy(alpha = 0.78f),
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable {
@@ -199,11 +158,7 @@ fun NoClassesEmptyState(
                     Text(
                         text = text,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = when (activeMood) {
-                            CompanionMood.ANGRY, CompanionMood.PEEKING -> cs.onErrorContainer
-                            CompanionMood.PETTED, CompanionMood.HAPPY -> cs.onPrimaryContainer
-                            else -> cs.onSecondaryContainer
-                        },
+                        color = cs.onSecondaryContainer,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                     )

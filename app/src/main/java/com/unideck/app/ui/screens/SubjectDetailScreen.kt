@@ -1,18 +1,21 @@
 package com.unideck.app.ui.screens
 
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,10 +40,16 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Grade
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +58,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -59,14 +70,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -75,15 +89,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.AttendanceHealth
+import com.unideck.app.domain.CourseScoreSummary
+import com.unideck.app.ui.ScoresUiProjection
+import com.unideck.app.ui.SubjectRemainingProjection
+import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.AttendanceActionRow
 import com.unideck.app.ui.components.AttendancePillOrder
@@ -96,8 +118,13 @@ import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import com.unideck.app.widget.core.WidgetDestination
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private enum class AuditLogFilter(val label: String) {
     ALL("All"),
@@ -106,7 +133,18 @@ private enum class AuditLogFilter(val label: String) {
     CANCELLED("Cancelled")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class SubjectDetailTab(val label: String) {
+    OVERVIEW("Overview"),
+    AUDIT_LOG("Audit Log")
+}
+
+private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> baseContext.findComponentActivity()
+    else -> null
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SubjectDetailScreen(
     course: CourseEntity?,
@@ -123,11 +161,13 @@ fun SubjectDetailScreen(
     onOpenAnalytics: (Long) -> Unit,
     onLogManualAttendance: (CourseEntity, String, String) -> Unit,
     onUpdateLogStatus: (Long, String) -> Unit,
-    onDeleteLog: (Long) -> Unit
+    onDeleteLog: (Long) -> Unit,
+    holidays: List<HolidayEntity> = emptyList(),
+    onOpenScores: (() -> Unit)? = null
 ) {
     if (course == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Course not found")
+            Text("Course not found", style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
@@ -135,6 +175,29 @@ fun SubjectDetailScreen(
     val ext = LocalUniDeckColors.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
+
+    val context = LocalContext.current
+    val activity = remember(context) { context.findComponentActivity() }
+    val sharedViewModel: UniDeckViewModel? = if (activity != null) {
+        viewModel(viewModelStoreOwner = activity)
+    } else {
+        null
+    }
+
+    val vmHolidays by (sharedViewModel?.activeHolidays?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(emptyList()) })
+    val vmProjections by (sharedViewModel?.subjectRemainingProjections?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(emptyMap()) })
+    val vmScores by (sharedViewModel?.scoresProjection?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(ScoresUiProjection()) })
+
+    val effectiveHolidays = remember(holidays, vmHolidays) {
+        if (holidays.isNotEmpty()) holidays else vmHolidays
+    }
+    val holidayEpochDays = remember(effectiveHolidays) {
+        effectiveHolidays.mapTo(HashSet()) { it.dateEpochDay }
+    }
+
     val courseLogs = remember(logs, course.id) { logs.filter { it.courseId == course.id } }
     val courseSchedules = remember(schedules, course.id) { schedules.filter { it.courseId == course.id } }
 
@@ -175,8 +238,11 @@ fun SubjectDetailScreen(
             }
         }
     }
+
+    var selectedTab by rememberSaveable(course.id) { mutableStateOf(SubjectDetailTab.OVERVIEW) }
     var expandedLogId by remember { mutableStateOf<Long?>(null) }
     var selectedFilter by remember { mutableStateOf(AuditLogFilter.ALL) }
+    var whatIfDelta by rememberSaveable(course.id) { mutableIntStateOf(0) }
 
     val sortedHistory = remember(courseLogs) {
         courseLogs.sortedWith(
@@ -201,7 +267,8 @@ fun SubjectDetailScreen(
     }
 
     val pagerState = rememberPagerState(pageCount = { breakdowns.size })
-    val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
+    val upcomingDateFmt = remember { DateTimeFormatter.ofPattern("EEE • MMM d") }
+    val auditDateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
     val endDateFmt = remember { DateTimeFormatter.ofPattern("MMM d, yyyy") }
     val today = remember { LocalDate.now() }
     val semesterEndDate = remember(semester?.endDateEpochDay) {
@@ -214,8 +281,66 @@ fun SubjectDetailScreen(
         semester != null && semester.id in preferences.completedSemesterIds
     }
 
-    // Build upcoming scheduled classes respecting semester start/end dates, exam dates & completed status
-    val upcoming = remember(courseSchedules, semester, isSemesterCompleted, today, examDates) {
+    val remainingProjection = remember(
+        vmProjections,
+        course,
+        semester,
+        courseSchedules,
+        courseLogs,
+        examDates,
+        holidayEpochDays,
+        preferences.weekendDaySwaps,
+        preferences.minAttendanceThreshold,
+        isSemesterCompleted,
+        today
+    ) {
+        vmProjections[course.id] ?: UniDeckViewModel.computeSubjectRemainingProjection(
+            course = course,
+            semester = semester,
+            courseSchedules = courseSchedules,
+            courseLogs = courseLogs,
+            examDates = examDates,
+            holidayEpochDays = holidayEpochDays,
+            weekendDaySwaps = preferences.weekendDaySwaps,
+            thresholdPercent = preferences.minAttendanceThreshold,
+            isSemesterCompleted = isSemesterCompleted,
+            todayEpochDay = today.toEpochDay()
+        )
+    }
+
+    val scoreSummary: CourseScoreSummary = remember(vmScores, course, preferences) {
+        vmScores.allSummaries.firstOrNull { it.course.id == course.id }
+            ?: AcademicCalculator.summarizeCourseScore(
+                course = course,
+                cutoffs = preferences.gradeCutoffs,
+                gradingConfig = preferences.courseGradingConfigs[course.id],
+                theoryComponents = preferences.theoryComponents,
+                labComponents = preferences.labComponents
+            )
+    }
+
+    val currentStreak = remember(courseLogs) {
+        AcademicCalculator.computeCurrentStreak(courseLogs)
+    }
+    val worstMissedDayLabel = remember(courseLogs) {
+        val worst = AcademicCalculator.computeWeekdayBreakdown(courseLogs)
+            .filter { it.total > 0 && (it.total - it.present) >= 2 }
+            .maxByOrNull { it.total - it.present }
+        worst?.let {
+            "Most missed: ${it.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}s"
+        }
+    }
+
+    // Build upcoming scheduled classes respecting semester dates, exam dates, holidays & weekend swaps
+    val upcoming = remember(
+        courseSchedules,
+        semester,
+        isSemesterCompleted,
+        today,
+        examDates,
+        holidayEpochDays,
+        preferences.weekendDaySwaps
+    ) {
         AcademicCalculator.computeUpcomingCourseClasses(
             schedules = courseSchedules,
             startDateEpochDay = semester?.startDateEpochDay,
@@ -223,7 +348,9 @@ fun SubjectDetailScreen(
             isSemesterCompleted = isSemesterCompleted,
             today = today,
             limit = 5,
-            examDates = examDates
+            examDates = examDates,
+            holidayEpochDays = holidayEpochDays,
+            weekendDaySwaps = preferences.weekendDaySwaps
         )
     }
 
@@ -251,12 +378,18 @@ fun SubjectDetailScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(course.code, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            course.name,
+                            text = course.code,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = course.name,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -281,7 +414,7 @@ fun SubjectDetailScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background)
             )
         }
     ) { innerPadding ->
@@ -291,640 +424,869 @@ fun SubjectDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .clipToBounds(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (isReadOnly) {
                 item(key = "detail_archived_banner") {
-                    ArchivedSemesterBanner(onUnlock = onUnlockArchived)
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ArchivedSemesterBanner(onUnlock = onUnlockArchived)
+                    }
                 }
             }
+
             // 1. Hero Header with Split-Decimal 44sp + 20sp Typography
             item(key = "hero_header") {
                 val wholePart = if (stats.totalCounted == 0) "--" else stats.percentage.toInt().toString()
                 val decimalPart = if (stats.totalCounted == 0) "" else {
                     ".%02d%%".format(((stats.percentage - stats.percentage.toInt()) * 100).toInt().coerceIn(0, 99))
                 }
-                val accent = if (stats.totalCounted == 0) MaterialTheme.colorScheme.primary else healthColor(stats.health)
+                val accent = if (stats.totalCounted == 0) cs.primary else healthColor(stats.health)
 
-                HeroTintCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Column {
-                            Text(
-                                text = "ATTENDANCE",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp
-                                ),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = buildAnnotatedString {
-                                    withStyle(
-                                        SpanStyle(
-                                            fontSize = 44.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = (-0.75).sp,
-                                            fontFeatureSettings = TABULAR_NUMS,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    ) {
-                                        append(wholePart)
-                                    }
-                                    withStyle(
-                                        SpanStyle(
-                                            fontSize = 20.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontFeatureSettings = TABULAR_NUMS,
-                                            color = accent
-                                        )
-                                    ) {
-                                        append(decimalPart)
-                                    }
-                                }
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "${stats.present}/${stats.totalCounted} classes",
-                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_NUMS),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Required: ${preferences.minAttendanceThreshold}%",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (course.initialTotal > 0) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = cs.primaryContainer
-                                ) {
-                                    Text(
-                                        text = "Offset: ${course.initialAttended}/${course.initialTotal}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontFeatureSettings = TABULAR_NUMS
-                                        ),
-                                        color = cs.onPrimaryContainer,
-                                        modifier = Modifier
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                            .testTag("detail_offset_badge")
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    LinearProgressIndicator(
-                        progress = { if (stats.totalCounted == 0) 0f else (stats.percentage / 100.0).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(6.dp)),
-                        color = accent,
-                        trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = stats.statusHint,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = accent
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    AttendanceActionRow(
-                        activeStatus = null,
-                        enabled = !isReadOnly,
-                        onSelectStatus = { st ->
-                            val comp = breakdowns.getOrNull(pagerState.currentPage)?.componentType
-                                ?: if (course.isLab) ComponentType.LAB else ComponentType.LECTURE
-                            onLogManualAttendance(course, st, comp)
-                        },
-                        testTagPrefix = "detail_manual"
-                    )
-                }
-            }
-
-            // 2. Swipeable Components Card (LECTURE / LAB / TUTORIAL)
-            item(key = "swipeable_components") {
-                Surface(
-                    shape = UniformCardShape,
-                    color = ext.cardSurface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    HeroTintCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            Text(
-                                text = "Component Breakdown",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                breakdowns.indices.forEach { i ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (pagerState.currentPage == i) 8.dp else 6.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (pagerState.currentPage == i) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outline
-                                                }
+                            Column {
+                                Text(
+                                    text = "ATTENDANCE",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.8.sp
+                                    ),
+                                    color = cs.primary
+                                )
+                                Text(
+                                    text = buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                fontSize = 44.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = (-0.8).sp,
+                                                fontFeatureSettings = TABULAR_NUMS,
+                                                color = cs.onSurface
                                             )
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalPager(state = pagerState) { page ->
-                            val item = breakdowns[page]
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = item.componentType,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = MaterialTheme.colorScheme.primaryContainer
-                                            ) {
-                                                Text(
-                                                    text = "Slot Weight ${item.slotWeight}x",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
+                                        ) {
+                                            append(wholePart)
                                         }
+                                        withStyle(
+                                            SpanStyle(
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFeatureSettings = TABULAR_NUMS,
+                                                color = accent
+                                            )
+                                        ) {
+                                            append(decimalPart)
+                                        }
+                                    }
+                                )
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "${stats.present}/${stats.totalCounted} classes",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_NUMS),
+                                    color = cs.onSurface
+                                )
+                                Text(
+                                    text = "Required: ${preferences.minAttendanceThreshold}%",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                    color = cs.onSurfaceVariant
+                                )
+                                if (course.initialTotal > 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = cs.primaryContainer
+                                    ) {
                                         Text(
-                                            text = if (item.totalCounted == 0) "--" else "%.1f%%".format(item.percentage),
-                                            style = MaterialTheme.typography.titleLarge.copy(
+                                            text = "Offset: ${course.initialAttended}/${course.initialTotal}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontFeatureSettings = TABULAR_NUMS
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = cs.onPrimaryContainer,
+                                            modifier = Modifier
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                .testTag("detail_offset_badge")
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        MetricMiniCol("Timetable", "${item.timetablePresent}/${item.timetableTotal}")
-                                        MetricMiniCol("Manual", "${item.manualPresent}/${item.manualTotal}")
-                                        MetricMiniCol("Total Ratio", "${item.totalPresent}/${item.totalCounted}")
-                                    }
                                 }
                             }
                         }
-                    }
-                }
-            }
 
-            // 3. Attendance Trend Card (Tap to open Full Interactive Analytics)
-            item(key = "trend_card") {
-                Surface(
-                    shape = UniformCardShape,
-                    color = ext.cardSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(UniformCardShape)
-                        .clickable {
-                            snackbarHostState?.currentSnackbarData?.dismiss()
-                            onOpenAnalytics(course.id)
-                        }
-                        .testTag("open_analytics_card")
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = "Attendance Trend",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (monthlyPct != null) {
-                                            "This month: ${"%.1f%%".format(monthlyPct)}"
-                                        } else {
-                                            "This month: --"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_NUMS),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Analytics",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = "Open full analytics",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        LinearProgressIndicator(
+                            progress = {
+                                if (stats.totalCounted == 0) 0f
+                                else (stats.percentage / 100.0).toFloat().coerceIn(0f, 1f)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            color = accent,
+                            trackColor = cs.outline.copy(alpha = 0.35f)
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
-                        AttendanceTrendSparkline(
-                            points = trendPoints,
-                            thresholdPercent = preferences.minAttendanceThreshold
+                        Text(
+                            text = stats.statusHint,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = accent
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        AttendanceActionRow(
+                            activeStatus = null,
+                            enabled = !isReadOnly,
+                            onSelectStatus = { st ->
+                                val comp = breakdowns.getOrNull(pagerState.currentPage)?.componentType
+                                    ?: if (course.isLab) ComponentType.LAB else ComponentType.LECTURE
+                                onLogManualAttendance(course, st, comp)
+                            },
+                            testTagPrefix = "detail_manual"
                         )
                     }
                 }
             }
 
-            // 4. Upcoming Classes
-            item(key = "upcoming_header") {
-                Text(
-                    text = "Upcoming Classes",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+            // 2. Material 3 Expressive Segmented Tab Row (Overview vs Audit Log)
+            item(key = "detail_segmented_tabs") {
+                SubjectDetailSegmentedTabs(
+                    selectedTab = selectedTab,
+                    auditLogCount = courseLogs.size,
+                    onSelectTab = { tab ->
+                        haptics.tick()
+                        snackbarHostState?.currentSnackbarData?.dismiss()
+                        selectedTab = tab
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
 
-            if (upcoming.isEmpty()) {
-                item(key = "no_upcoming") {
-                    val emptyMessage = when {
-                        hasSemesterEnded && semesterEndDate != null ->
-                            "Semester ended on ${semesterEndDate.format(endDateFmt)} • No upcoming classes"
-                        isSemesterCompleted ->
-                            "Semester marked completed • No upcoming classes"
-                        else ->
-                            "No weekly timetable slots configured for ${course.code} yet."
-                    }
-                    Surface(
-                        shape = UniformCardShape,
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
+            if (selectedTab == SubjectDetailTab.OVERVIEW) {
+                // 3. Compact Subject Marks & Grade Pill + Smart Pattern Insight Badges
+                item(key = "marks_and_insights") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = emptyMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-            } else {
-                item(key = "upcoming_list") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        upcoming.forEachIndexed { idx, (date, slot) ->
-                            ExpressiveGroupedCard(index = idx, count = upcoming.size) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Schedule,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = date.format(dateFmt),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "${AcademicCalculator.formatMinutes(slot.startTime, preferences.use24HourFormat)} – ${AcademicCalculator.formatMinutes(slot.endTime, preferences.use24HourFormat)}",
-                                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = slot.componentType,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        if (slot.roomNumber.isNotBlank()) {
-                                            Text(
-                                                text = "Room ${slot.roomNumber}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 5. Complete Per-Subject Attendance Audit Log (Virtualized LazyColumn with Filters & 1-Tap Inline Fix)
-            item(key = "log_history_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Attendance Audit Log (${courseLogs.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        if (courseLogs.isNotEmpty() && !isReadOnly) {
-                            Text(
-                                text = "Tap any entry to fix",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    if (courseLogs.isNotEmpty()) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            contentPadding = PaddingValues(vertical = 2.dp),
-                            modifier = Modifier.testTag("audit_log_filter_row")
-                        ) {
-                            items(
-                                items = AuditLogFilter.entries,
-                                key = { it.name }
-                            ) { filter ->
-                                val count = filterCounts[filter] ?: 0
-                                val isSelected = selectedFilter == filter
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = {
-                                        haptics.tick()
-                                        snackbarHostState?.currentSnackbarData?.dismiss()
-                                        selectedFilter = filter
-                                        expandedLogId = null
-                                    },
-                                    label = {
-                                        Text(
-                                            text = if (filter == AuditLogFilter.ALL) {
-                                                "${filter.label} ($count)"
-                                            } else if (count > 0) {
-                                                "${filter.label} ($count)"
-                                            } else {
-                                                filter.label
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                fontFeatureSettings = TABULAR_NUMS
-                                            )
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("audit_filter_${filter.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (courseLogs.isEmpty()) {
-                item(key = "empty_log_history") {
-                    Surface(
-                        shape = UniformCardShape,
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "No attendance logs recorded for ${course.code} yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-            } else if (filteredHistory.isEmpty()) {
-                item(key = "empty_filtered_audit_log") {
-                    Surface(
-                        shape = UniformCardShape,
-                        color = ext.cardSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "No ${selectedFilter.label} entries found for ${course.code}.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-            } else {
-                itemsIndexed(
-                    items = filteredHistory,
-                    key = { _, log -> "audit_log_${log.id}" },
-                    contentType = { _, _ -> "audit_log_row" }
-                ) { idx, log ->
-                    val isExpanded = !isReadOnly && expandedLogId == log.id
-                    val normalizedStatus = AttendanceStatus.normalize(log.status)
-                    val (pillFill, pillContent, statusLabel) = when (normalizedStatus) {
-                        AttendanceStatus.PRESENT -> Triple(cs.primaryContainer, cs.onPrimaryContainer, "Pre")
-                        AttendanceStatus.ABSENT -> Triple(cs.errorContainer, cs.onErrorContainer, "Abs")
-                        else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Can")
-                    }
-
-                    ExpressiveGroupedCard(
-                        index = idx,
-                        count = filteredHistory.size,
-                        onClick = if (isReadOnly) null else {
-                            {
+                        SubjectMarksAndGradePill(
+                            summary = scoreSummary,
+                            isLab = course.isLab,
+                            onClick = {
                                 haptics.tick()
                                 snackbarHostState?.currentSnackbarData?.dismiss()
-                                expandedLogId = if (isExpanded) null else log.id
+                                if (onOpenScores != null) {
+                                    onOpenScores()
+                                } else {
+                                    sharedViewModel?.navigateFromWidget(WidgetDestination.SCORES)
+                                }
                             }
-                        },
+                        )
+
+                        if (currentStreak >= 2 || worstMissedDayLabel != null || stats.cancelled > 0) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (currentStreak >= 2) {
+                                    SmartInsightBadge(
+                                        icon = Icons.Filled.LocalFireDepartment,
+                                        text = "$currentStreak-class streak",
+                                        containerColor = ext.safeGreen.copy(alpha = 0.14f),
+                                        contentColor = ext.safeGreen
+                                    )
+                                }
+                                if (worstMissedDayLabel != null) {
+                                    SmartInsightBadge(
+                                        icon = Icons.Filled.EventBusy,
+                                        text = worstMissedDayLabel,
+                                        containerColor = ext.marginAmber.copy(alpha = 0.16f),
+                                        contentColor = ext.marginAmber
+                                    )
+                                }
+                                if (currentStreak < 2 && worstMissedDayLabel == null && stats.cancelled > 0) {
+                                    SmartInsightBadge(
+                                        icon = Icons.Outlined.History,
+                                        text = "${stats.cancelled} cancelled",
+                                        containerColor = cs.secondaryContainer,
+                                        contentColor = cs.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Swipeable Components Card (LECTURE / LAB / TUTORIAL)
+                item(key = "swipeable_components") {
+                    Surface(
+                        shape = UniformCardShape,
+                        color = ext.cardSurface,
                         modifier = Modifier
-                            .testTag("log_history_row_${log.id}")
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = LocalDate.ofEpochDay(log.dateEpochDay).format(dateFmt),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
+                                    text = "Component Breakdown",
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = cs.onSurface
                                 )
-                                val compText = log.componentType.lowercase().replaceFirstChar { it.uppercase() }
-                                val originText = when {
-                                    log.isExtraClass -> "Extra Class"
-                                    log.isManualEntry -> "Manual"
-                                    else -> "Timetable"
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    breakdowns.indices.forEach { i ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (pagerState.currentPage == i) 8.dp else 6.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (pagerState.currentPage == i) cs.primary
+                                                    else cs.outline
+                                                )
+                                        )
+                                    }
                                 }
-                                val startMinutes = log.customStartTime
-                                val endMinutes = log.customEndTime
-                                val timeRangeText = if (startMinutes != null && endMinutes != null) {
-                                    "${AcademicCalculator.formatMinutes(startMinutes, preferences.use24HourFormat)} – ${AcademicCalculator.formatMinutes(endMinutes, preferences.use24HourFormat)}"
-                                } else {
-                                    null
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            HorizontalPager(state = pagerState) { page ->
+                                val item = breakdowns[page]
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = cs.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = item.componentType,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = cs.primary
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = cs.primaryContainer
+                                                ) {
+                                                    Text(
+                                                        text = "Slot Weight ${item.slotWeight}x",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontFeatureSettings = TABULAR_NUMS
+                                                        ),
+                                                        color = cs.onPrimaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = if (item.totalCounted == 0) "--" else "%.1f%%".format(item.percentage),
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFeatureSettings = TABULAR_NUMS
+                                                ),
+                                                color = cs.onSurface
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            MetricMiniCol("Timetable", "${item.timetablePresent}/${item.timetableTotal}")
+                                            MetricMiniCol("Manual", "${item.manualPresent}/${item.manualTotal}")
+                                            MetricMiniCol("Total Ratio", "${item.totalPresent}/${item.totalCounted}")
+                                        }
+                                    }
                                 }
-                                Text(
-                                    text = listOfNotNull(compText, originText, timeRangeText).joinToString(" • "),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (log.note.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.StickyNote2,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(12.dp)
+                            }
+                        }
+                    }
+                }
+
+                // 5. Attendance Trend Card + Live "What-If" Attendance Slider
+                item(key = "trend_card") {
+                    Surface(
+                        shape = UniformCardShape,
+                        color = ext.cardSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        snackbarHostState?.currentSnackbarData?.dismiss()
+                                        onOpenAnalytics(course.id)
+                                    }
+                                    .testTag("open_analytics_card")
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "Attendance Trend",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = log.note,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 2,
+                                            text = if (monthlyPct != null) {
+                                                "This month: ${"%.1f%%".format(monthlyPct)}"
+                                            } else {
+                                                "This month: --"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_NUMS),
+                                            color = cs.primary,
+                                            maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = pillFill
-                                ) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = statusLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = pillContent,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        text = "Analytics",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.primary
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = "Open full analytics",
+                                        tint = cs.primary
                                     )
                                 }
-                                if (!isReadOnly) {
-                                    Icon(
-                                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                        contentDescription = if (isExpanded) "Collapse editor" else "Edit log entry",
-                                        tint = cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            AttendanceTrendSparkline(
+                                points = trendPoints,
+                                thresholdPercent = preferences.minAttendanceThreshold
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            WhatIfAttendanceSlider(
+                                present = stats.present,
+                                total = stats.totalCounted,
+                                thresholdPercent = preferences.minAttendanceThreshold,
+                                maxRange = if (remainingProjection.remainingClasses > 0) {
+                                    remainingProjection.remainingClasses.coerceIn(5, 15)
+                                } else {
+                                    10
+                                },
+                                delta = whatIfDelta,
+                                onDeltaChange = { newDelta ->
+                                    if (newDelta != whatIfDelta) {
+                                        haptics.tick()
+                                        whatIfDelta = newDelta
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // 6. Semester-End Projection Strip (above Upcoming Classes)
+                item(key = "semester_projection_strip") {
+                    SemesterEndProjectionStrip(
+                        projection = remainingProjection,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
+                // 7. Upcoming Classes
+                item(key = "upcoming_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Upcoming Classes",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onBackground
+                        )
+                        if (upcoming.isNotEmpty()) {
+                            Text(
+                                text = "Next ${upcoming.size}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_NUMS),
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                if (upcoming.isEmpty()) {
+                    item(key = "no_upcoming") {
+                        val emptyMessage = when {
+                            hasSemesterEnded && semesterEndDate != null ->
+                                "Semester ended on ${semesterEndDate.format(endDateFmt)} • No upcoming classes"
+                            isSemesterCompleted ->
+                                "Semester marked completed • No upcoming classes"
+                            else ->
+                                "No weekly timetable slots configured for ${course.code} yet."
+                        }
+                        Surface(
+                            shape = UniformCardShape,
+                            color = ext.cardSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Text(
+                                text = emptyMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "upcoming_list") {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            upcoming.forEachIndexed { idx, (date, slot) ->
+                                val daysUntil = ChronoUnit.DAYS.between(today, date).toInt().coerceAtLeast(0)
+                                val relativeLabel = when (daysUntil) {
+                                    0 -> "Today"
+                                    1 -> "Tomorrow"
+                                    else -> "In ${daysUntil}d"
+                                }
+                                val (relBg, relFg) = when (daysUntil) {
+                                    0 -> cs.primaryContainer to cs.onPrimaryContainer
+                                    1 -> cs.secondaryContainer to cs.onSecondaryContainer
+                                    else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
+                                }
+                                val (compBg, compFg) = when (slot.componentType.uppercase()) {
+                                    ComponentType.LAB -> cs.tertiaryContainer to cs.onTertiaryContainer
+                                    ComponentType.TUTORIAL -> cs.secondaryContainer to cs.onSecondaryContainer
+                                    else -> cs.primaryContainer.copy(alpha = 0.75f) to cs.onPrimaryContainer
+                                }
+
+                                ExpressiveGroupedCard(index = idx, count = upcoming.size) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = cs.surfaceContainerHigh
+                                                ) {
+                                                    Text(
+                                                        text = date.format(upcomingDateFmt),
+                                                        style = MaterialTheme.typography.labelMedium.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontFeatureSettings = TABULAR_NUMS
+                                                        ),
+                                                        color = cs.onSurface,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                    )
+                                                }
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = relBg
+                                                ) {
+                                                    Text(
+                                                        text = relativeLabel,
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            fontFeatureSettings = TABULAR_NUMS
+                                                        ),
+                                                        color = relFg,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = compBg
+                                            ) {
+                                                Text(
+                                                    text = slot.componentType,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    ),
+                                                    color = compFg,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Schedule,
+                                                    contentDescription = null,
+                                                    tint = cs.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "${AcademicCalculator.formatMinutes(slot.startTime, preferences.use24HourFormat)} – ${AcademicCalculator.formatMinutes(slot.endTime, preferences.use24HourFormat)}",
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontFeatureSettings = TABULAR_NUMS
+                                                    ),
+                                                    color = cs.onSurface
+                                                )
+                                            }
+                                            if (slot.roomNumber.isNotBlank()) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.LocationOn,
+                                                        contentDescription = null,
+                                                        tint = cs.onSurfaceVariant,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(3.dp))
+                                                    Text(
+                                                        text = "Room ${slot.roomNumber}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // AUDIT LOG TAB (Only rendered when user taps Audit Log tab)
+                item(key = "log_history_header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Attendance Audit Log (${courseLogs.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onBackground
+                            )
+                            if (courseLogs.isNotEmpty() && !isReadOnly) {
+                                Text(
+                                    text = "Tap any entry to fix",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (courseLogs.isNotEmpty()) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("audit_log_filter_row")
+                            ) {
+                                items(
+                                    items = AuditLogFilter.entries,
+                                    key = { it.name }
+                                ) { filter ->
+                                    val count = filterCounts[filter] ?: 0
+                                    val isSelected = selectedFilter == filter
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            haptics.tick()
+                                            snackbarHostState?.currentSnackbarData?.dismiss()
+                                            selectedFilter = filter
+                                            expandedLogId = null
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (filter == AuditLogFilter.ALL || count > 0) {
+                                                    "${filter.label} ($count)"
+                                                } else {
+                                                    filter.label
+                                                },
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    fontFeatureSettings = TABULAR_NUMS
+                                                ),
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("audit_filter_${filter.name.lowercase()}")
                                     )
                                 }
                             }
                         }
+                    }
+                }
 
-                        AnimatedVisibility(visible = isExpanded) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                if (courseLogs.isEmpty()) {
+                    item(key = "empty_log_history") {
+                        Surface(
+                            shape = UniformCardShape,
+                            color = ext.cardSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Text(
+                                text = "No attendance logs recorded for ${course.code} yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else if (filteredHistory.isEmpty()) {
+                    item(key = "empty_filtered_audit_log") {
+                        Surface(
+                            shape = UniformCardShape,
+                            color = ext.cardSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Text(
+                                text = "No ${selectedFilter.label} entries found for ${course.code}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(
+                        items = filteredHistory,
+                        key = { _, log -> "audit_log_${log.id}" },
+                        contentType = { _, _ -> "audit_log_row" }
+                    ) { idx, log ->
+                        val isExpanded = !isReadOnly && expandedLogId == log.id
+                        val normalizedStatus = AttendanceStatus.normalize(log.status)
+                        val (pillFill, pillContent, statusLabel) = when (normalizedStatus) {
+                            AttendanceStatus.PRESENT -> Triple(cs.primaryContainer, cs.onPrimaryContainer, "Pre")
+                            AttendanceStatus.ABSENT -> Triple(cs.errorContainer, cs.onErrorContainer, "Abs")
+                            else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Can")
+                        }
+
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            ExpressiveGroupedCard(
+                                index = idx,
+                                count = filteredHistory.size,
+                                onClick = if (isReadOnly) null else {
+                                    {
+                                        haptics.tick()
+                                        snackbarHostState?.currentSnackbarData?.dismiss()
+                                        expandedLogId = if (isExpanded) null else log.id
+                                    }
+                                },
+                                modifier = Modifier.testTag("log_history_row_${log.id}")
                             ) {
-                                HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    AttendancePillOrder.forEach { (statusKey, pillLabel) ->
-                                        val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
-                                        val suffix = when (statusKey) {
-                                            AttendanceStatus.CANCELLED -> "cancelled"
-                                            AttendanceStatus.ABSENT -> "absent"
-                                            else -> "present"
-                                        }
-                                        InlineLogActionChip(
-                                            label = pillLabel,
-                                            selected = normalizedStatus == statusKey,
-                                            fill = cs.surfaceContainerHigh,
-                                            content = cs.onSurfaceVariant,
-                                            selectedBg = activeBg,
-                                            selectedFg = activeFg,
-                                            onClick = {
-                                                haptics.forAttendanceStatus(statusKey)
-                                                onUpdateLogStatus(log.id, statusKey)
-                                                expandedLogId = null
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("edit_log_${suffix}_${log.id}")
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = LocalDate.ofEpochDay(log.dateEpochDay).format(auditDateFmt),
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = cs.onSurface
                                         )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = cs.errorContainer.copy(alpha = 0.65f),
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable {
-                                                haptics.reject()
-                                                onDeleteLog(log.id)
+                                        val compText = log.componentType.lowercase().replaceFirstChar { it.uppercase() }
+                                        val originText = when {
+                                            log.isExtraClass -> "Extra Class"
+                                            log.isManualEntry -> "Manual"
+                                            else -> "Timetable"
+                                        }
+                                        val startMinutes = log.customStartTime
+                                        val endMinutes = log.customEndTime
+                                        val timeRangeText = if (startMinutes != null && endMinutes != null) {
+                                            "${AcademicCalculator.formatMinutes(startMinutes, preferences.use24HourFormat)} – ${AcademicCalculator.formatMinutes(endMinutes, preferences.use24HourFormat)}"
+                                        } else {
+                                            null
+                                        }
+                                        Text(
+                                            text = listOfNotNull(compText, originText, timeRangeText).joinToString(" • "),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (log.note.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.StickyNote2,
+                                                    contentDescription = null,
+                                                    tint = cs.primary,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = log.note,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
-                                            .testTag("delete_log_${log.id}")
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Delete,
-                                                contentDescription = "Delete log entry",
-                                                tint = cs.error,
-                                                modifier = Modifier.size(16.dp)
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = pillFill
+                                        ) {
+                                            Text(
+                                                text = statusLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = pillContent,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
+                                        }
+                                        if (!isReadOnly) {
+                                            Icon(
+                                                imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                                contentDescription = if (isExpanded) "Collapse editor" else "Edit log entry",
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = isExpanded) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AttendancePillOrder.forEach { (statusKey, pillLabel) ->
+                                                val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
+                                                val suffix = when (statusKey) {
+                                                    AttendanceStatus.CANCELLED -> "cancelled"
+                                                    AttendanceStatus.ABSENT -> "absent"
+                                                    else -> "present"
+                                                }
+                                                InlineLogActionChip(
+                                                    label = pillLabel,
+                                                    selected = normalizedStatus == statusKey,
+                                                    fill = cs.surfaceContainerHigh,
+                                                    content = cs.onSurfaceVariant,
+                                                    selectedBg = activeBg,
+                                                    selectedFg = activeFg,
+                                                    onClick = {
+                                                        haptics.forAttendanceStatus(statusKey)
+                                                        onUpdateLogStatus(log.id, statusKey)
+                                                        expandedLogId = null
+                                                    },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("edit_log_${suffix}_${log.id}")
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = cs.errorContainer.copy(alpha = 0.65f),
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        haptics.reject()
+                                                        onDeleteLog(log.id)
+                                                    }
+                                                    .testTag("delete_log_${log.id}")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Delete,
+                                                        contentDescription = "Delete log entry",
+                                                        tint = cs.error,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -933,6 +1295,544 @@ fun SubjectDetailScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SubjectDetailSegmentedTabs(
+    selectedTab: SubjectDetailTab,
+    auditLogCount: Int,
+    onSelectTab: (SubjectDetailTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SubjectDetailTab.entries.forEach { tab ->
+                val isSelected = selectedTab == tab
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) cs.primaryContainer else Color.Transparent,
+                    label = "detailTabBg_${tab.name}"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    label = "detailTabFg_${tab.name}"
+                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = bg,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onSelectTab(tab) }
+                        .testTag("detail_tab_${tab.name.lowercase()}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (tab == SubjectDetailTab.OVERVIEW) {
+                                Icons.Outlined.Dashboard
+                            } else {
+                                Icons.Outlined.History
+                            },
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            ),
+                            color = fg,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (tab == SubjectDetailTab.AUDIT_LOG) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) cs.primary else cs.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "$auditLogCount",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = if (isSelected) cs.onPrimary else cs.onSecondaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                            if (!isSelected) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(cs.primary)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectMarksAndGradePill(
+    summary: CourseScoreSummary,
+    isLab: Boolean,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val internalText = "${AcademicCalculator.formatMark(summary.internalEarned)}/${AcademicCalculator.formatMark(summary.internalMax)}"
+    val endSemText = if (summary.endSemMax > 0f) {
+        "${AcademicCalculator.formatMark(summary.endSemEarned)}/${AcademicCalculator.formatMark(summary.endSemMax)}"
+    } else {
+        null
+    }
+    val hasAnyMarks = summary.internalEarned > 0f || summary.endSemEarned > 0f
+
+    Surface(
+        shape = UniformCardShape,
+        color = ext.cardSurface,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(UniformCardShape)
+            .clickable(onClick = onClick)
+            .testTag("subject_marks_grade_pill")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.primaryContainer
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Grade,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isLab) "Internal & End-Sem Marks" else "Mid-Sem & End-Sem Marks",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val breakdownText = buildString {
+                        append(if (isLab) "Internal $internalText" else "Internals $internalText")
+                        if (endSemText != null) {
+                            append(" • End-Sem $endSemText")
+                        }
+                    }
+                    Text(
+                        text = breakdownText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (hasAnyMarks) cs.secondaryContainer else cs.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = if (hasAnyMarks) {
+                            "${summary.resolvedGrade.label} • ${summary.totalPercentage.roundToInt()}%"
+                        } else {
+                            "Scores"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = if (hasAnyMarks) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = "Open Scores",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartInsightBadge(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun WhatIfAttendanceSlider(
+    present: Int,
+    total: Int,
+    thresholdPercent: Int,
+    maxRange: Int,
+    delta: Int,
+    onDeltaChange: (Int) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val projectedPct = remember(present, total, delta) {
+        AcademicCalculator.projectAttendance(present, total, delta)
+    }
+    val projectedHealth = when {
+        total == 0 && delta == 0 -> AttendanceHealth.NONE
+        projectedPct < thresholdPercent -> AttendanceHealth.DANGER
+        projectedPct < thresholdPercent + 5.0 -> AttendanceHealth.MARGIN
+        else -> AttendanceHealth.SAFE
+    }
+    val statusColor = if (projectedHealth == AttendanceHealth.NONE) {
+        cs.primary
+    } else {
+        healthColor(projectedHealth)
+    }
+    val statusSummary = when {
+        total == 0 && delta == 0 -> "Drag to simulate"
+        delta > 0 -> "Attend next $delta -> ${"%.1f%%".format(projectedPct)}"
+        delta < 0 -> "Miss next ${-delta} -> ${"%.1f%%".format(projectedPct)}"
+        else -> "Current: ${"%.1f%%".format(projectedPct)}"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "What-If Simulator",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = cs.onSurface
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = statusColor.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = statusSummary,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = statusColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+                if (delta != 0) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.surfaceContainerHigh,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onDeltaChange(0) }
+                    ) {
+                        Text(
+                            text = "Reset",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Slider(
+            value = delta.toFloat(),
+            onValueChange = { raw -> onDeltaChange(raw.roundToInt().coerceIn(-maxRange, maxRange)) },
+            valueRange = -maxRange.toFloat()..maxRange.toFloat(),
+            steps = (maxRange * 2) - 1,
+            colors = SliderDefaults.colors(
+                thumbColor = statusColor,
+                activeTrackColor = statusColor,
+                inactiveTrackColor = cs.surfaceContainerHighest
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("what_if_slider")
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "-$maxRange miss",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                color = cs.error
+            )
+            Text(
+                text = "0",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                color = cs.onSurfaceVariant
+            )
+            Text(
+                text = "+$maxRange attend",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                color = healthColor(AttendanceHealth.SAFE)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SemesterEndProjectionStrip(
+    projection: SubjectRemainingProjection,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val safeColor = healthColor(AttendanceHealth.SAFE)
+    val dangerColor = healthColor(AttendanceHealth.DANGER)
+    val marginColor = healthColor(AttendanceHealth.MARGIN)
+
+    Surface(
+        shape = UniformCardShape,
+        color = ext.cardSurface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Semester-End Projection",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.onSurface
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = cs.secondaryContainer
+                ) {
+                    Text(
+                        text = if (!projection.hasSemesterEndDate) {
+                            "No end date"
+                        } else if (projection.isSemesterEndedOrCompleted) {
+                            "Ended"
+                        } else {
+                            "Holiday-adjusted"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSecondaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            val hasTotalOrRemaining = projection.totalCounted + projection.remainingClasses > 0
+            val maxPossibleText = if (!projection.hasSemesterEndDate || !hasTotalOrRemaining) {
+                "--"
+            } else {
+                "%.1f%%".format(projection.maxPossiblePercentage)
+            }
+            val remainingText = if (!projection.hasSemesterEndDate) "--" else "${projection.remainingClasses}"
+            val bunkText = if (!projection.hasSemesterEndDate) "--" else "${projection.bunkBudget}"
+            val mustAttendText = when {
+                !projection.hasSemesterEndDate -> "--"
+                projection.mustAttendToRecover > 0 -> "${projection.mustAttendToRecover}"
+                else -> "0"
+            }
+            val mustAttendSub = when {
+                !projection.hasSemesterEndDate -> "Set sem end date"
+                projection.mustAttendToRecover > 0 && !projection.isRecoveryPossible ->
+                    "Need ${projection.mustAttendToRecover} (${projection.remainingClasses} left)"
+                projection.mustAttendToRecover > 0 -> "To reach ${projection.targetThreshold}%"
+                else -> "On track"
+            }
+            val mustAttendColor = when {
+                !projection.hasSemesterEndDate -> cs.onSurfaceVariant
+                projection.mustAttendToRecover > 0 && !projection.isRecoveryPossible -> dangerColor
+                projection.mustAttendToRecover > 0 -> marginColor
+                else -> safeColor
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProjectionTile(
+                    label = "Remaining",
+                    value = remainingText,
+                    sublabel = "Classes left",
+                    valueColor = cs.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                ProjectionTile(
+                    label = "Max Possible",
+                    value = maxPossibleText,
+                    sublabel = "If all attended",
+                    valueColor = if (projection.maxPossiblePercentage >= projection.targetThreshold || !hasTotalOrRemaining) {
+                        cs.onSurface
+                    } else {
+                        dangerColor
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProjectionTile(
+                    label = "Bunk Budget",
+                    value = bunkText,
+                    sublabel = "Can skip safely",
+                    valueColor = if (projection.bunkBudget > 0) safeColor else cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                ProjectionTile(
+                    label = "Must-Attend",
+                    value = mustAttendText,
+                    sublabel = mustAttendSub,
+                    valueColor = mustAttendColor,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectionTile(
+    label: String,
+    value: String,
+    sublabel: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerHigh,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = valueColor,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = sublabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -977,9 +1877,8 @@ private fun InlineLogActionChip(
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
-                    fontSize = 13.sp
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
                 ),
                 color = fg,
                 maxLines = 1,

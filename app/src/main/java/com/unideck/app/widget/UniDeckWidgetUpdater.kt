@@ -3,7 +3,10 @@ package com.unideck.app.widget
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import com.unideck.app.widget.core.WidgetStateKeys
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,7 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates refreshes for the 4 Material 3 Expressive ("Bloom") Glance widgets.
+ * Coordinates refreshes for the 3 Material 3 Expressive ("Bloom") Glance widgets.
  * Debounces burst updates from the app ViewModel and supports immediate updates
  * for interactive widget ActionCallbacks.
  */
@@ -34,15 +37,29 @@ object UniDeckWidgetUpdater {
     suspend fun updateAllNow(context: Context) {
         val appContext = context.applicationContext
         val manager = GlanceAppWidgetManager(appContext)
+        val now = System.currentTimeMillis()
         val widgets: List<GlanceAppWidget> = listOf(
             TodaysScheduleWidget(),
             AttendanceRingWidget(),
-            AcademicBentoWidget(),
-            TwoWeekCalendarWidget()
+            GpaMarksWidget()
         )
         for (widget in widgets) {
             runCatching {
-                if (manager.getGlanceIds(widget::class.java).isNotEmpty()) {
+                val ids = manager.getGlanceIds(widget::class.java)
+                if (ids.isNotEmpty()) {
+                    for (id in ids) {
+                        runCatching {
+                            updateAppWidgetState(
+                                context = appContext,
+                                definition = PreferencesGlanceStateDefinition,
+                                glanceId = id
+                            ) { prefs ->
+                                prefs.toMutablePreferences().apply {
+                                    this[WidgetStateKeys.LAST_UPDATED_MS] = now
+                                }
+                            }
+                        }
+                    }
                     widget.updateAll(appContext)
                 }
             }

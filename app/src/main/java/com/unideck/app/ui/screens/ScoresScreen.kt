@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.CourseEntity
@@ -93,6 +94,7 @@ import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.ScallopedGradeBadge
 import com.unideck.app.ui.components.SubjectComparisonBarChart
+import com.unideck.app.ui.components.TinkeringSquadCanvas
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -124,6 +126,7 @@ fun ScoresScreen(
     onResetCourseScheme: (CourseEntity) -> Unit = {},
     activeSemesterName: String? = null,
     isReadOnly: Boolean = false,
+    bottomBarInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     var activeFilter by remember { mutableStateOf(ScoreFilter.ALL) }
@@ -193,7 +196,12 @@ fun ScoresScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 6.dp,
+            bottom = maxOf(96.dp, bottomBarInset + 24.dp)
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Header + Filter Chips
@@ -470,6 +478,12 @@ fun ScoresScreen(
         if (courses.isEmpty()) {
             item(key = "scores_empty", contentType = "scores_empty") {
                 HeroTintCard {
+                    TinkeringSquadCanvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = "No courses to record scores yet",
                         style = MaterialTheme.typography.titleLarge,
@@ -500,12 +514,22 @@ fun ScoresScreen(
                     color = ext.cardSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "No ${activeFilter.label} courses in this semester.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(16.dp)
-                    )
+                    ) {
+                        TinkeringSquadCanvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(148.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "No ${activeFilter.label} courses in this semester.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         } else {

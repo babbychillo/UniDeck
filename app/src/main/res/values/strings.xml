@@ -4,10 +4,8 @@
     <string name="widget_todays_schedule_desc">View today\'s classes and log Can, Abs, or Pre attendance directly on your home screen.</string>
     <string name="widget_attendance_ring_label">Attendance Ring</string>
     <string name="widget_attendance_ring_desc">Circular progress ring showing overall live semester attendance and safe skip buffer.</string>
-    <string name="widget_academic_bento_label">Academic Bento</string>
-    <string name="widget_academic_bento_desc">At-a-glance bento card with attendance ring, estimated SGPA, and up-next classes.</string>
-    <string name="widget_two_week_calendar_label">Two-Week Calendar</string>
-    <string name="widget_two_week_calendar_desc">14-day schedule grid highlighting today, exams, holidays, and logged classes.</string>
+    <string name="widget_gpa_marks_label">GPA &amp; Marks</string>
+    <string name="widget_gpa_marks_desc">View live Est. SGPA, Cumulative CGPA, and subject-wise marks &amp; grades.</string>
     <string name="shortcut_today_short">Today</string>
     <string name="shortcut_today_long">Today\'s Attendance</string>
     <string name="shortcut_scores_short">Scores</string>

@@ -106,6 +106,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
@@ -113,6 +114,7 @@ import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.ui.components.TinkeringSquadCanvas
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
@@ -147,6 +149,7 @@ fun TimetableScreen(
     pdfVersion: Int,
     isReadOnly: Boolean = false,
     isEmbeddedInHome: Boolean = false,
+    bottomBarInset: Dp = 0.dp,
     snackbarHostState: SnackbarHostState? = null,
     onUnlockArchived: () -> Unit = {},
     onBack: () -> Unit,
@@ -288,7 +291,9 @@ fun TimetableScreen(
                     text = { Text("Add class") },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("add_schedule_fab")
+                    modifier = Modifier
+                        .padding(bottom = bottomBarInset)
+                        .testTag("add_schedule_fab")
                 )
             }
         }
@@ -369,6 +374,7 @@ fun TimetableScreen(
                     includeSunday = hasSundaySwap,
                     use24Hour = preferences.use24HourFormat,
                     isReadOnly = isReadOnly,
+                    bottomBarInset = bottomBarInset,
                     onEditSlot = { if (!isReadOnly) editingSchedule = it }
                 )
             } else {
@@ -395,6 +401,7 @@ private fun InAppTimetableTab(
     includeSunday: Boolean,
     use24Hour: Boolean,
     isReadOnly: Boolean,
+    bottomBarInset: Dp = 0.dp,
     onEditSlot: (ClassScheduleEntity) -> Unit
 ) {
     val ext = LocalUniDeckColors.current
@@ -405,7 +412,7 @@ private fun InAppTimetableTab(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp + bottomBarInset),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "day_pills", contentType = "day_pills") {
@@ -474,12 +481,23 @@ private fun InAppTimetableTab(
                     color = ext.cardSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Add at least one course in the Attendance tab first, then schedule your Mon–Sat classes here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        TinkeringSquadCanvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(152.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Add at least one course in the Attendance tab first, then schedule your Mon–Sat classes here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         } else if (daySlots.isEmpty()) {
@@ -489,12 +507,23 @@ private fun InAppTimetableTab(
                     color = ext.cardSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "No classes scheduled on this day. Tap + Add class to build your weekly grid.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        TinkeringSquadCanvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(152.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "No classes scheduled on this day. Tap + Add class to build your weekly grid.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         } else {

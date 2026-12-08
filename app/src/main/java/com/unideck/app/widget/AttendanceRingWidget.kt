@@ -2,10 +2,12 @@ package com.unideck.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -19,6 +21,7 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -27,6 +30,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.widget.core.UniDeckGlanceTheme
@@ -34,6 +38,7 @@ import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetDestination
 import com.unideck.app.widget.core.WidgetExpressiveGraphics
+import com.unideck.app.widget.core.WidgetStateKeys
 import com.unideck.app.widget.core.openAppDestinationAction
 import com.unideck.app.widget.core.resolveColorArgb
 import com.unideck.app.widget.core.widgetBoldStyle
@@ -44,6 +49,8 @@ import java.util.Locale
 
 class AttendanceRingWidget : GlanceAppWidget() {
 
+    override val stateDefinition = PreferencesGlanceStateDefinition
+
     companion object {
         private val RING_2X2 = DpSize(120.dp, 120.dp)
     }
@@ -53,8 +60,12 @@ class AttendanceRingWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = UniDeckWidgetRepository.loadSnapshot(context)
         provideContent {
-            UniDeckGlanceTheme(context = context, preferences = snapshot.preferences) {
-                AttendanceRingContent(context = context, snapshot = snapshot)
+            val prefsState = currentState<Preferences>()
+            val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            key(lastUpdatedMs) {
+                UniDeckGlanceTheme(context = context, preferences = snapshot.preferences) {
+                    AttendanceRingContent(context = context, snapshot = snapshot)
+                }
             }
         }
     }

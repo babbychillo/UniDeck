@@ -67,7 +67,8 @@ data class WidgetCourseScore(
     val code: String,
     val name: String,
     val totalScore: Float,
-    val gradeLabel: String
+    val gradeLabel: String,
+    val hasMarks: Boolean = false
 )
 
 data class WidgetExamItem(
@@ -77,17 +78,6 @@ data class WidgetExamItem(
     val dateEpochDay: Long,
     val daysRemaining: Int,
     val formattedDate: String
-)
-
-data class WidgetCalendarDay(
-    val epochDay: Long,
-    val dayOfMonth: Int,
-    val dayOfWeekShort: String,
-    val isToday: Boolean,
-    val hasExam: Boolean,
-    val isHoliday: Boolean,
-    val hasLoggedClass: Boolean,
-    val isOutsideSemester: Boolean
 )
 
 data class UniDeckWidgetSnapshot(
@@ -111,11 +101,13 @@ data class UniDeckWidgetSnapshot(
     val lowestCourse: WidgetCourseAttendance?,
     val courseAttendances: List<WidgetCourseAttendance>,
     val estimatedSgpa: Double?,
+    val cumulativeCgpa: Double? = null,
+    val hasEnteredScores: Boolean = false,
+    val courseScores: List<WidgetCourseScore> = emptyList(),
     val avgScorePercent: Double?,
     val bestScoreCourse: WidgetCourseScore?,
     val lowestScoreCourse: WidgetCourseScore?,
     val upcomingExams: List<WidgetExamItem>,
-    val twoWeekDays: List<WidgetCalendarDay> = emptyList(),
     val preferences: UserPreferences
 )
 
@@ -281,7 +273,20 @@ object UniDeckWidgetRepository {
                 labComponents = prefs.labComponents
             )
         }
-        val estimatedSgpa = if (courses.isNotEmpty()) {
+        val courseScores = scoreSummaries.map { summary ->
+            val hasMarks = !summary.course.customGradeOverride.isNullOrBlank() ||
+                summary.totalPercentage > 0f
+            WidgetCourseScore(
+                courseId = summary.course.id,
+                code = summary.course.code.ifBlank { summary.course.name },
+                name = summary.course.name,
+                totalScore = summary.totalPercentage,
+                gradeLabel = if (hasMarks) summary.resolvedGrade.label else "—",
+                hasMarks = hasMarks
+            )
+        }
+        val hasEnteredScores = courseScores.any { it.hasMarks }
+        val estimatedSgpa = if (courses.isNotEmpty() && hasEnteredScores) {
             AcademicCalculator.computeSgpa(
                 courses = courses,
                 cutoffs = prefs.gradeCutoffs,
@@ -292,33 +297,29 @@ object UniDeckWidgetRepository {
         } else {
             null
         }
-        val avgScorePercent = if (scoreSummaries.isNotEmpty()) {
+        val allSemesters = dao.getAllSemestersSync()
+        val allCourses = dao.getAllCoursesSync()
+        val trajectory = AcademicCalculator.computeSemesterTrajectory(
+            semesters = allSemesters,
+            allCourses = allCourses,
+            cutoffs = prefs.gradeCutoffs,
+            activeSemesterId = sem.id,
+            courseConfigs = prefs.courseGradingConfigs,
+            theoryComponents = prefs.theoryComponents,
+            labComponents = prefs.labComponents
+        )
+        val cumulativeCgpa = trajectory.lastOrNull()?.cgpa?.takeIf { it > 0.0 }
+        val avgScorePercent = if (scoreSummaries.isNotEmpty() && hasEnteredScores) {
             scoreSummaries.map { it.totalPercentage.toDouble() }.average()
         } else {
             null
         }
-        val bestScoreCourse = scoreSummaries
-            .maxByOrNull { it.totalPercentage }
-            ?.let {
-                WidgetCourseScore(
-                    courseId = it.course.id,
-                    code = it.course.code.ifBlank { it.course.name },
-                    name = it.course.name,
-                    totalScore = it.totalPercentage,
-                    gradeLabel = it.resolvedGrade.label
-                )
-            }
-        val lowestScoreCourse = scoreSummaries
-            .minByOrNull { it.totalPercentage }
-            ?.let {
-                WidgetCourseScore(
-                    courseId = it.course.id,
-                    code = it.course.code.ifBlank { it.course.name },
-                    name = it.course.name,
-                    totalScore = it.totalPercentage,
-                    gradeLabel = it.resolvedGrade.label
-                )
-            }
+        val bestScoreCourse = courseScores
+            .filter { it.hasMarks }
+            .maxByOrNull { it.totalScore }
+        val lowestScoreCourse = courseScores
+            .filter { it.hasMarks }
+            .minByOrNull { it.totalScore }
 
         val examDateFmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
         val upcomingExams = exams
@@ -345,27 +346,6 @@ object UniDeckWidgetRepository {
             }
             .sortedBy { it.dateEpochDay }
 
-        val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
-        val semesterCourseIds = coursesById.keys
-        val loggedEpochDays = allLogs
-            .asSequence()
-            .filter { it.courseId in semesterCourseIds }
-            .mapTo(HashSet()) { it.dateEpochDay }
-        val twoWeekDays = (0 until 14).map { offset ->
-            val d = weekStart.plusDays(offset.toLong())
-            val ep = d.toEpochDay()
-            WidgetCalendarDay(
-                epochDay = ep,
-                dayOfMonth = d.dayOfMonth,
-                dayOfWeekShort = d.dayOfWeek.getDisplayName(DateTextStyle.NARROW, Locale.getDefault()),
-                isToday = ep == todayEpoch,
-                hasExam = exams.isExamEpochDay(ep),
-                isHoliday = ep in allHolidaysEpochDays,
-                hasLoggedClass = ep in loggedEpochDays,
-                isOutsideSemester = !sem.isDateWithinSemester(ep)
-            )
-        }
-
         UniDeckWidgetSnapshot(
             semesterId = sem.id,
             semesterName = sem.name,
@@ -387,11 +367,13 @@ object UniDeckWidgetRepository {
             lowestCourse = lowestCourse,
             courseAttendances = courseAttendances,
             estimatedSgpa = estimatedSgpa,
+            cumulativeCgpa = cumulativeCgpa,
+            hasEnteredScores = hasEnteredScores,
+            courseScores = courseScores,
             avgScorePercent = avgScorePercent,
             bestScoreCourse = bestScoreCourse,
             lowestScoreCourse = lowestScoreCourse,
             upcomingExams = upcomingExams,
-            twoWeekDays = twoWeekDays,
             preferences = prefs
         )
     }

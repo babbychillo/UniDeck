@@ -122,6 +122,20 @@ data class ScoresUiProjection(
     val labSummaries: List<CourseScoreSummary> = emptyList()
 )
 
+@Immutable
+data class SubjectRemainingProjection(
+    val remainingClasses: Int = 0,
+    val hasSemesterEndDate: Boolean = false,
+    val isSemesterEndedOrCompleted: Boolean = false,
+    val maxPossiblePercentage: Double = 0.0,
+    val bunkBudget: Int = 0,
+    val mustAttendToRecover: Int = 0,
+    val isRecoveryPossible: Boolean = true,
+    val currentPercentage: Double = 0.0,
+    val totalCounted: Int = 0,
+    val targetThreshold: Int = 75
+)
+
 enum class SnackbarUndoAction {
     NONE,
     BULK_MARK,
@@ -572,6 +586,47 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = ScoresUiProjection()
+        )
+
+    /**
+     * Per-subject holiday-, exam-, and weekend-swap-adjusted remaining classes and semester-end
+     * projection metrics computed off the main thread on Dispatchers.Default.
+     */
+    val subjectRemainingProjections: StateFlow<Map<Long, SubjectRemainingProjection>> = combine(
+        attendanceBaseFlow,
+        attendanceExtrasFlow,
+        activeOneOffClasses,
+        preferences.map {
+            Triple(it.minAttendanceThreshold, it.weekendDaySwaps, it.completedSemesterIds)
+        }.distinctUntilChanged()
+    ) { base, extras, oneOffClasses, (threshold, weekendDaySwaps, completedIds) ->
+        val semester = base.semester
+        val holidayEpochDays = extras.holidays.mapTo(HashSet()) { it.dateEpochDay }
+        val isCompleted = semester != null && semester.id in completedIds
+        val schedulesByCourse = base.schedules.groupBy { it.courseId }
+        val logsByCourse = base.logs.groupBy { it.courseId }
+        val oneOffsByCourse = oneOffClasses.groupBy { it.courseId }
+
+        base.courses.associate { course ->
+            course.id to computeSubjectRemainingProjection(
+                course = course,
+                semester = semester,
+                courseSchedules = schedulesByCourse[course.id].orEmpty(),
+                courseLogs = logsByCourse[course.id].orEmpty(),
+                courseOneOffs = oneOffsByCourse[course.id].orEmpty(),
+                examDates = extras.examDates,
+                holidayEpochDays = holidayEpochDays,
+                weekendDaySwaps = weekendDaySwaps,
+                thresholdPercent = threshold,
+                isSemesterCompleted = isCompleted
+            )
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
         )
 
     private val _whatIfGrades = MutableStateFlow<Map<Long, GradeLetter>>(emptyMap())
@@ -1951,6 +2006,118 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
             if (!isPreviousYearSemester) return false
             return isSemesterArchived(semester, completedSemesterIds, todayEpochDay)
+        }
+
+        /**
+         * Calculates exact remaining classes for [course] from [todayEpochDay] through
+         * [semester]'s end date, excluding holidays and exam ranges while honoring weekend day-swaps.
+         */
+        fun computeSubjectRemainingProjection(
+            course: CourseEntity,
+            semester: SemesterEntity?,
+            courseSchedules: List<ClassScheduleEntity>,
+            courseLogs: List<AttendanceLogEntity>,
+            courseOneOffs: List<OneOffClassEntity> = emptyList(),
+            examDates: List<ExamDateEntity> = emptyList(),
+            holidayEpochDays: Set<Long> = emptySet(),
+            weekendDaySwaps: Map<Long, String> = emptyMap(),
+            thresholdPercent: Int = 75,
+            isSemesterCompleted: Boolean = false,
+            todayEpochDay: Long = LocalDate.now().toEpochDay()
+        ): SubjectRemainingProjection {
+            val stats = AcademicCalculator.computeAttendanceStats(
+                logs = courseLogs,
+                thresholdPercent = thresholdPercent,
+                initialAttended = course.initialAttended,
+                initialTotal = course.initialTotal
+            )
+            val endEpoch = semester?.endDateEpochDay
+            if (endEpoch == null) {
+                return SubjectRemainingProjection(
+                    remainingClasses = 0,
+                    hasSemesterEndDate = false,
+                    isSemesterEndedOrCompleted = isSemesterCompleted,
+                    maxPossiblePercentage = stats.percentage,
+                    bunkBudget = 0,
+                    mustAttendToRecover = if (stats.totalCounted > 0 && stats.percentage < thresholdPercent) stats.classesNeeded else 0,
+                    isRecoveryPossible = stats.totalCounted == 0 || stats.percentage >= thresholdPercent,
+                    currentPercentage = stats.percentage,
+                    totalCounted = stats.totalCounted,
+                    targetThreshold = thresholdPercent
+                )
+            }
+
+            if (isSemesterCompleted || todayEpochDay > endEpoch) {
+                return SubjectRemainingProjection(
+                    remainingClasses = 0,
+                    hasSemesterEndDate = true,
+                    isSemesterEndedOrCompleted = true,
+                    maxPossiblePercentage = stats.percentage,
+                    bunkBudget = 0,
+                    mustAttendToRecover = 0,
+                    isRecoveryPossible = stats.totalCounted == 0 || stats.percentage >= thresholdPercent,
+                    currentPercentage = stats.percentage,
+                    totalCounted = stats.totalCounted,
+                    targetThreshold = thresholdPercent
+                )
+            }
+
+            val startEpoch = maxOf(todayEpochDay, semester.startDateEpochDay ?: todayEpochDay)
+            val safeEndEpoch = minOf(endEpoch, startEpoch + 366L)
+            val todayLoggedTimetableCount = courseLogs.count {
+                it.dateEpochDay == todayEpochDay && !it.isManualEntry
+            }
+            val unloggedOneOffsByDay = courseOneOffs
+                .filter { it.dateEpochDay in startEpoch..safeEndEpoch && it.attendanceLogId == null }
+                .groupingBy { it.dateEpochDay }
+                .eachCount()
+
+            var remaining = 0
+            for (epochDay in startEpoch..safeEndEpoch) {
+                val extraCount = unloggedOneOffsByDay[epochDay] ?: 0
+                if (epochDay in holidayEpochDays || examDates.isExamEpochDay(epochDay)) {
+                    remaining += extraCount
+                    continue
+                }
+                val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(epochDay).value
+                val scheduledWeight = courseSchedules
+                    .filter { it.dayOfWeek == effectiveDow }
+                    .sumOf { it.weight.coerceAtLeast(1) }
+                val adjustedScheduled = if (epochDay == todayEpochDay) {
+                    (scheduledWeight - todayLoggedTimetableCount).coerceAtLeast(0)
+                } else {
+                    scheduledWeight
+                }
+                remaining += adjustedScheduled + extraCount
+            }
+
+            val present = stats.present
+            val total = stats.totalCounted
+            val finalTotal = total + remaining
+            val maxPossiblePct = if (finalTotal == 0) 0.0 else ((present + remaining) * 100.0) / finalTotal
+            val target = (thresholdPercent.coerceIn(0, 100)) / 100.0
+            val bunkBudget = if (finalTotal == 0 || remaining == 0 || target <= 0.0) {
+                0
+            } else {
+                kotlin.math.floor((present + remaining) - target * finalTotal)
+                    .toInt()
+                    .coerceIn(0, remaining)
+            }
+            val mustAttend = if (total > 0 && stats.percentage < thresholdPercent) stats.classesNeeded else 0
+            val isRecoveryPossible = total == 0 || stats.percentage >= thresholdPercent || maxPossiblePct >= thresholdPercent
+
+            return SubjectRemainingProjection(
+                remainingClasses = remaining,
+                hasSemesterEndDate = true,
+                isSemesterEndedOrCompleted = false,
+                maxPossiblePercentage = maxPossiblePct,
+                bunkBudget = bunkBudget,
+                mustAttendToRecover = mustAttend,
+                isRecoveryPossible = isRecoveryPossible,
+                currentPercentage = stats.percentage,
+                totalCounted = total,
+                targetThreshold = thresholdPercent
+            )
         }
     }
 }

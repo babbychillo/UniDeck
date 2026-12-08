@@ -1293,58 +1293,66 @@ internal fun ManageSemestersDialog(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { onSwitch(sem.id) },
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = sem.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.sp
+                                    ),
                                     color = if (isLive) cs.primary else cs.onSurface,
+                                    textAlign = TextAlign.Start,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                if (isArchived || isLive) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = if (isArchived) cs.surfaceContainerHighest else cs.primaryContainer
+                                Text(
+                                    text = sem.formatDateRange().trim(),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        letterSpacing = 0.sp,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Start,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (isArchived || isLive) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isArchived) cs.surfaceContainerHighest else cs.primaryContainer
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                text = if (isArchived) "Archived" else "Active",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = if (isArchived) FontWeight.Bold else FontWeight.ExtraBold
-                                                ),
-                                                color = if (isArchived) cs.onSurfaceVariant else cs.onPrimaryContainer,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
+                                        Text(
+                                            text = if (isArchived) "Archived" else "Active",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (isArchived) FontWeight.Bold else FontWeight.ExtraBold
+                                            ),
+                                            color = if (isArchived) cs.onSurfaceVariant else cs.onPrimaryContainer,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                             }
-
-                            Text(
-                                text = sem.formatDateRange(),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))

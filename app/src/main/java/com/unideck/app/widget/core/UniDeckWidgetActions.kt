@@ -3,6 +3,7 @@ package com.unideck.app.widget.core
 import android.content.Context
 import android.content.Intent
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
@@ -12,6 +13,8 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.unideck.app.MainActivity
+import com.unideck.app.widget.AttendanceRingWidget
+import com.unideck.app.widget.TodaysScheduleWidget
 import com.unideck.app.widget.UniDeckWidgetUpdater
 
 const val EXTRA_WIDGET_DESTINATION = "extra_widget_destination"
@@ -34,6 +37,7 @@ object WidgetStateKeys {
     val BUFFER_COURSE_INDEX = intPreferencesKey("widget_buffer_course_idx")
     val SGPA_MODE_INDEX = intPreferencesKey("widget_sgpa_mode_idx")
     val EXAM_INDEX = intPreferencesKey("widget_exam_idx")
+    val LAST_UPDATED_MS = longPreferencesKey("last_updated_ms")
 }
 
 object WidgetActionParams {
@@ -58,6 +62,32 @@ fun openAppDestinationAction(context: Context, destination: WidgetDestination): 
     return actionStartActivity(intent)
 }
 
+private suspend fun invalidateAttendanceWidgetStates(context: Context) {
+    val appContext = context.applicationContext
+    val manager = GlanceAppWidgetManager(appContext)
+    val now = System.currentTimeMillis()
+    val targets = listOf(
+        TodaysScheduleWidget::class.java,
+        AttendanceRingWidget::class.java
+    )
+    for (widgetClass in targets) {
+        val ids = runCatching { manager.getGlanceIds(widgetClass) }.getOrDefault(emptyList())
+        for (id in ids) {
+            runCatching {
+                updateAppWidgetState(
+                    context = appContext,
+                    definition = PreferencesGlanceStateDefinition,
+                    glanceId = id
+                ) { prefs ->
+                    prefs.toMutablePreferences().apply {
+                        this[WidgetStateKeys.LAST_UPDATED_MS] = now
+                    }
+                }
+            }
+        }
+    }
+}
+
 class LogClassAttendanceAction : ActionCallback {
     override suspend fun onAction(
         context: Context,
@@ -79,6 +109,8 @@ class LogClassAttendanceAction : ActionCallback {
             partStartTime = startMinutes,
             partEndTime = endMinutes
         )
+        invalidateAttendanceWidgetStates(context)
+        runCatching { TodaysScheduleWidget().update(context.applicationContext, glanceId) }
         UniDeckWidgetUpdater.updateAllNow(context)
     }
 }
@@ -90,6 +122,8 @@ class MarkAllPresentTodayAction : ActionCallback {
         parameters: ActionParameters
     ) {
         UniDeckWidgetRepository.markAllUnmarkedPresentToday(context)
+        invalidateAttendanceWidgetStates(context)
+        runCatching { TodaysScheduleWidget().update(context.applicationContext, glanceId) }
         UniDeckWidgetUpdater.updateAllNow(context)
     }
 }

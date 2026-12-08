@@ -142,6 +142,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -189,6 +190,7 @@ import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.SemesterCompleteBanner
 import com.unideck.app.ui.components.SemesterCompleteConfettiOverlay
 import com.unideck.app.ui.components.TimePickerPill
+import com.unideck.app.ui.components.TinkeringSquadCanvas
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
@@ -321,6 +323,7 @@ fun AttendanceScreen(
     onSaveHolidayRange: (Long, Long, String) -> Unit = { _, _, _ -> },
     onClearHolidayRange: (Long, Long) -> Unit = { _, _ -> },
     openExtraClassTrigger: Int = 0,
+    bottomBarInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val selectedDate = remember(selectedEpochDay) { LocalDate.ofEpochDay(selectedEpochDay) }
@@ -337,8 +340,10 @@ fun AttendanceScreen(
     var showExamSheet by remember { mutableStateOf(false) }
     var editingExamDate by remember { mutableStateOf<ExamDateEntity?>(null) }
     var showExtraClassSheet by remember { mutableStateOf(false) }
-    LaunchedEffect(openExtraClassTrigger) {
-        if (openExtraClassTrigger > 0 && !isReadOnly && courses.isNotEmpty()) {
+    var handledExtraClassTrigger by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openExtraClassTrigger, isReadOnly, courses.isNotEmpty()) {
+        if (openExtraClassTrigger > handledExtraClassTrigger && !isReadOnly && courses.isNotEmpty()) {
+            handledExtraClassTrigger = openExtraClassTrigger
             showExtraClassSheet = true
         }
     }
@@ -611,9 +616,9 @@ fun AttendanceScreen(
                 end = 16.dp,
                 top = 4.dp,
                 bottom = when {
-                    selectedSubTab == 0 && selectedDate != today -> 184.dp
-                    selectedSubTab == 0 -> 168.dp
-                    else -> 148.dp
+                    selectedSubTab == 0 && selectedDate != today -> maxOf(184.dp, bottomBarInset + 88.dp)
+                    selectedSubTab == 0 -> maxOf(168.dp, bottomBarInset + 76.dp)
+                    else -> maxOf(148.dp, bottomBarInset + 72.dp)
                 }
             ),
             verticalArrangement = Arrangement.Top
@@ -1425,20 +1430,11 @@ fun AttendanceScreen(
                     if (courses.isEmpty()) {
                         item(key = "welcome_empty_state", contentType = "welcome_empty_state") {
                             HeroTintCard {
-                                Box(
+                                TinkeringSquadCanvas(
                                     modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.School,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
+                                        .fillMaxWidth()
+                                        .height(160.dp)
+                                )
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
                                     text = "Your semester workspace is ready",
@@ -1850,7 +1846,7 @@ fun AttendanceScreen(
                     exit = fadeOut(tween(130)),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 16.dp)
+                        .padding(end = 16.dp, bottom = bottomBarInset + 16.dp)
                         .zIndex(6f)
                 ) {
                     ExpressiveFabMenu(
@@ -1871,7 +1867,7 @@ fun AttendanceScreen(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 16.dp)
+                        .padding(end = 16.dp, bottom = bottomBarInset + 16.dp)
                         .zIndex(6f)
                         .testTag("add_subject_fab")
                 ) {

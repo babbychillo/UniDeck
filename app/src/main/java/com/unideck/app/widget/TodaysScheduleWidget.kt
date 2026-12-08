@@ -2,9 +2,11 @@ package com.unideck.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -19,6 +21,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -29,6 +32,7 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.widget.core.LogClassAttendanceAction
@@ -38,6 +42,7 @@ import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetActionParams
 import com.unideck.app.widget.core.WidgetDestination
 import com.unideck.app.widget.core.WidgetScheduleClass
+import com.unideck.app.widget.core.WidgetStateKeys
 import com.unideck.app.widget.core.bloomAttendancePillColors
 import com.unideck.app.widget.core.bloomAttendancePillLabel
 import com.unideck.app.widget.core.openAppDestinationAction
@@ -49,6 +54,8 @@ import java.util.Locale
 
 class TodaysScheduleWidget : GlanceAppWidget() {
 
+    override val stateDefinition = PreferencesGlanceStateDefinition
+
     companion object {
         private val COMPACT_4X2 = DpSize(250.dp, 110.dp)
         private val TALL_4X4 = DpSize(250.dp, 260.dp)
@@ -59,8 +66,12 @@ class TodaysScheduleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = UniDeckWidgetRepository.loadSnapshot(context)
         provideContent {
-            UniDeckGlanceTheme(context = context, preferences = snapshot.preferences) {
-                TodaysScheduleContent(context = context, snapshot = snapshot)
+            val prefsState = currentState<Preferences>()
+            val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            key(lastUpdatedMs) {
+                UniDeckGlanceTheme(context = context, preferences = snapshot.preferences) {
+                    TodaysScheduleContent(context = context, snapshot = snapshot)
+                }
             }
         }
     }

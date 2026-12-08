@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,6 +98,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -904,10 +907,17 @@ fun UniDeckApp(
                             }
                         }
                     ) { innerPadding ->
+                        val layoutDirection = LocalLayoutDirection.current
+                        val floatingNavBottomInset = if (isWideScreen) 0.dp else innerPadding.calculateBottomPadding()
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(innerPadding)
+                                .padding(
+                                    start = innerPadding.calculateStartPadding(layoutDirection),
+                                    top = innerPadding.calculateTopPadding(),
+                                    end = innerPadding.calculateEndPadding(layoutDirection),
+                                    bottom = if (isWideScreen) innerPadding.calculateBottomPadding() else 0.dp
+                                )
                         ) {
                             if (isWideScreen) {
                                 ExpressiveNavigationRail(
@@ -1006,7 +1016,8 @@ fun UniDeckApp(
                                                 schedules = activeSchedules,
                                                 allLogs = allLogs,
                                                 holidays = activeHolidays,
-                                                isScreenActive = selectedTabIndex == 0
+                                                isScreenActive = selectedTabIndex == 0,
+                                                bottomBarInset = floatingNavBottomInset
                                             )
                                         }
 
@@ -1031,7 +1042,8 @@ fun UniDeckApp(
                                                         navController.navigate(GradesRoute) {
                                                             launchSingleTop = true
                                                         }
-                                                    }
+                                                    },
+                                                    bottomBarInset = floatingNavBottomInset
                                                 )
                                             }
                                         }
@@ -1052,6 +1064,7 @@ fun UniDeckApp(
                                                     pdfVersion = pdfVersion,
                                                     isReadOnly = isActiveSemesterLocked,
                                                     isEmbeddedInHome = true,
+                                                    bottomBarInset = floatingNavBottomInset,
                                                     onUnlockArchived = viewModel::unlockActiveArchivedSemester,
                                                     onBack = { selectedTabIndex = 0 },
                                                     onSaveSchedule = viewModel::saveSchedule,
