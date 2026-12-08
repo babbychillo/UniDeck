@@ -840,7 +840,7 @@ object AcademicCalculator {
             val hasEnteredMarks = summaries.any { (course, summary) ->
                 overrides[course.id] != null ||
                     !course.customGradeOverride.isNullOrBlank() ||
-                    summary.totalScore > 0f
+                    summary.totalPercentage > 0f
             }
             val sgpa = if (semCredits <= 0.0 || !hasEnteredMarks) 0.0 else semWeighted / semCredits
             if (hasEnteredMarks && semCredits > 0.0) {
