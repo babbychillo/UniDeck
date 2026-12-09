@@ -70,9 +70,7 @@ data class SharedCourseItem(
     val name: String,
     val credits: Double = 3.0,
     val professorName: String = "",
-    val isLab: Boolean = false,
-    val midSemExamEpochDay: Long? = null,
-    val endSemExamEpochDay: Long? = null
+    val isLab: Boolean = false
 )
 
 @Serializable
@@ -726,9 +724,7 @@ class BackupManager(
                     name = c.name,
                     professorName = c.professorName,
                     credits = c.credits,
-                    isLab = c.isLab,
-                    midSemExamEpochDay = c.midSemExamEpochDay,
-                    endSemExamEpochDay = c.endSemExamEpochDay
+                    isLab = c.isLab
                 )
             }
             val scheduleEntities = payload.schedules.map { s ->
@@ -892,9 +888,7 @@ class BackupManager(
                         name = c.name,
                         credits = c.credits,
                         professorName = c.professorName,
-                        isLab = c.isLab,
-                        midSemExamEpochDay = c.midSemExamEpochDay,
-                        endSemExamEpochDay = c.endSemExamEpochDay
+                        isLab = c.isLab
                     )
                 },
                 schedules = semesterSchedules.map { s ->
