@@ -2198,6 +2198,7 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     override fun observeSchedulesBySemester(semesterId: Long) = kotlinx.coroutines.flow.flowOf(schedules.filter { it.semesterId == semesterId })
     override suspend fun getSchedulesBySemesterSync(semesterId: Long) = schedules.filter { it.semesterId == semesterId }
     override suspend fun getAllSchedulesSync() = schedules.toList()
+    override fun observeAllSchedules() = kotlinx.coroutines.flow.flowOf(schedules.toList())
     override suspend fun insertSchedule(schedule: ClassScheduleEntity): Long {
         val id = if (schedule.id == 0L) nextScheduleId++ else schedule.id
         schedules.removeAll { it.id == id }
