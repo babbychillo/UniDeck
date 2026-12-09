@@ -14,17 +14,24 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.unideck.app.MainActivity
 import com.unideck.app.widget.AttendanceRingWidget
+import com.unideck.app.widget.CourseBunkWidget
 import com.unideck.app.widget.TodaysScheduleWidget
 import com.unideck.app.widget.UniDeckWidgetUpdater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 
 const val EXTRA_WIDGET_DESTINATION = "extra_widget_destination"
+const val EXTRA_WIDGET_COURSE_ID = "extra_widget_course_id"
 
 enum class WidgetDestination(val routeKey: String) {
     TODAY("today"),
     COURSES("courses"),
     SCORES("scores"),
     TIMETABLE("timetable"),
-    ADD_EXTRA_CLASS("add_extra_class");
+    ADD_EXTRA_CLASS("add_extra_class"),
+    SUBJECT_DETAIL("SUBJECT_DETAIL"),
+    ACADEMIC_SETTINGS("academic_settings");
 
     companion object {
         fun fromKey(raw: String?): WidgetDestination? =
@@ -62,13 +69,25 @@ fun openAppDestinationAction(context: Context, destination: WidgetDestination): 
     return actionStartActivity(intent)
 }
 
+fun openSubjectDetailAction(context: Context, courseId: Long): Action {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        putExtra(EXTRA_WIDGET_DESTINATION, WidgetDestination.SUBJECT_DETAIL.routeKey)
+        putExtra(EXTRA_WIDGET_COURSE_ID, courseId)
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    return actionStartActivity(intent)
+}
+
 private suspend fun invalidateAttendanceWidgetStates(context: Context) {
     val appContext = context.applicationContext
     val manager = GlanceAppWidgetManager(appContext)
     val now = System.currentTimeMillis()
     val targets = listOf(
         TodaysScheduleWidget::class.java,
-        AttendanceRingWidget::class.java
+        AttendanceRingWidget::class.java,
+        CourseBunkWidget::class.java
     )
     for (widgetClass in targets) {
         val ids = runCatching { manager.getGlanceIds(widgetClass) }.getOrDefault(emptyList())
@@ -100,18 +119,22 @@ class LogClassAttendanceAction : ActionCallback {
         val status = parameters[WidgetActionParams.STATUS] ?: return
         val startMinutes = parameters[WidgetActionParams.START_MINUTES]
         val endMinutes = parameters[WidgetActionParams.END_MINUTES]
-        UniDeckWidgetRepository.markClassAttendance(
-            context = context,
-            courseId = courseId,
-            dateEpochDay = epochDay,
-            componentType = componentType,
-            targetStatus = status,
-            partStartTime = startMinutes,
-            partEndTime = endMinutes
-        )
-        invalidateAttendanceWidgetStates(context)
-        runCatching { TodaysScheduleWidget().update(context.applicationContext, glanceId) }
-        UniDeckWidgetUpdater.updateAllNow(context)
+        withContext(Dispatchers.IO) {
+            UniDeckWidgetRepository.markClassAttendance(
+                context = context,
+                courseId = courseId,
+                dateEpochDay = epochDay,
+                componentType = componentType,
+                targetStatus = status,
+                partStartTime = startMinutes,
+                partEndTime = endMinutes
+            )
+        }
+        supervisorScope {
+            invalidateAttendanceWidgetStates(context)
+            runCatching { TodaysScheduleWidget().update(context.applicationContext, glanceId) }
+            UniDeckWidgetUpdater.updateAllNow(context)
+        }
     }
 }
 

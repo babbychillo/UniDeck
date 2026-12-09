@@ -94,7 +94,6 @@ import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.ScallopedGradeBadge
 import com.unideck.app.ui.components.SubjectComparisonBarChart
-import com.unideck.app.ui.components.TinkeringSquadCanvas
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -478,12 +477,6 @@ fun ScoresScreen(
         if (courses.isEmpty()) {
             item(key = "scores_empty", contentType = "scores_empty") {
                 HeroTintCard {
-                    TinkeringSquadCanvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = "No courses to record scores yet",
                         style = MaterialTheme.typography.titleLarge,
@@ -514,22 +507,12 @@ fun ScoresScreen(
                     color = ext.cardSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Text(
+                        text = "No ${activeFilter.label} courses in this semester.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
-                    ) {
-                        TinkeringSquadCanvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(148.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "No ${activeFilter.label} courses in this semester.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    )
                 }
             }
         } else {

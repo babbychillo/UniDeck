@@ -2,7 +2,9 @@ package com.unideck.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +50,8 @@ import com.unideck.app.widget.core.bloomAttendancePillLabel
 import com.unideck.app.widget.core.openAppDestinationAction
 import com.unideck.app.widget.core.widgetBoldStyle
 import com.unideck.app.widget.core.widgetMediumStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
@@ -64,13 +68,24 @@ class TodaysScheduleWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_4X2, TALL_4X4))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = UniDeckWidgetRepository.loadSnapshot(context)
         provideContent {
             val prefsState = currentState<Preferences>()
             val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
-            key(lastUpdatedMs) {
-                UniDeckGlanceTheme(context = context, preferences = snapshot.preferences) {
-                    TodaysScheduleContent(context = context, snapshot = snapshot)
+            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = null, key1 = lastUpdatedMs) {
+                value = withContext(Dispatchers.IO) {
+                    UniDeckWidgetRepository.loadSnapshot(context)
+                }
+            }
+            val currentSnapshot = snapshot
+            if (currentSnapshot != null) {
+                key(lastUpdatedMs) {
+                    UniDeckGlanceTheme(context = context, preferences = currentSnapshot.preferences) {
+                        TodaysScheduleContent(
+                            context = context,
+                            snapshot = currentSnapshot,
+                            lastUpdatedMs = lastUpdatedMs
+                        )
+                    }
                 }
             }
         }
@@ -80,7 +95,8 @@ class TodaysScheduleWidget : GlanceAppWidget() {
 @Composable
 private fun TodaysScheduleContent(
     context: Context,
-    snapshot: UniDeckWidgetSnapshot
+    snapshot: UniDeckWidgetSnapshot,
+    lastUpdatedMs: Long
 ) {
     val today = LocalDate.ofEpochDay(snapshot.todayEpochDay)
     val dayNumber = today.dayOfMonth.toString()
@@ -172,10 +188,18 @@ private fun TodaysScheduleContent(
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                 itemsIndexed(classes) { index, item ->
-                    Column(modifier = GlanceModifier.fillMaxWidth()) {
-                        ScheduleRowPill(context = context, item = item)
-                        if (index < classes.lastIndex) {
-                            Spacer(modifier = GlanceModifier.height(6.dp))
+                    val rowUniqueKey = "${item.scheduleId}_${item.oneOffId ?: -1L}_${item.courseId}_${item.dateEpochDay}_${item.startMinutes}_${item.endMinutes}"
+                    key(rowUniqueKey, item.attendanceStatus, lastUpdatedMs) {
+                        Column(modifier = GlanceModifier.fillMaxWidth()) {
+                            ScheduleRowPill(
+                                context = context,
+                                item = item,
+                                rowUniqueKey = rowUniqueKey,
+                                lastUpdatedMs = lastUpdatedMs
+                            )
+                            if (index < classes.lastIndex) {
+                                Spacer(modifier = GlanceModifier.height(6.dp))
+                            }
                         }
                     }
                 }
@@ -187,7 +211,9 @@ private fun TodaysScheduleContent(
 @Composable
 private fun ScheduleRowPill(
     context: Context,
-    item: WidgetScheduleClass
+    item: WidgetScheduleClass,
+    rowUniqueKey: String,
+    lastUpdatedMs: Long
 ) {
     val timePillBg = if (item.isLive) {
         GlanceTheme.colors.primary
@@ -235,12 +261,14 @@ private fun ScheduleRowPill(
             )
         }
         Spacer(modifier = GlanceModifier.width(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            QuickStatusChip(targetStatus = AttendanceStatus.CANCELLED, item = item)
-            Spacer(modifier = GlanceModifier.width(4.dp))
-            QuickStatusChip(targetStatus = AttendanceStatus.ABSENT, item = item)
-            Spacer(modifier = GlanceModifier.width(4.dp))
-            QuickStatusChip(targetStatus = AttendanceStatus.PRESENT, item = item)
+        key(rowUniqueKey, item.attendanceStatus, lastUpdatedMs) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                QuickStatusChip(targetStatus = AttendanceStatus.CANCELLED, item = item)
+                Spacer(modifier = GlanceModifier.width(4.dp))
+                QuickStatusChip(targetStatus = AttendanceStatus.ABSENT, item = item)
+                Spacer(modifier = GlanceModifier.width(4.dp))
+                QuickStatusChip(targetStatus = AttendanceStatus.PRESENT, item = item)
+            }
         }
     }
 }

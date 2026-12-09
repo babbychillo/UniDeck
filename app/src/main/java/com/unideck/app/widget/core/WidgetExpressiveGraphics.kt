@@ -268,6 +268,91 @@ object WidgetExpressiveGraphics {
         return bitmap
     }
 
+    /**
+     * Renders a true 1:1 circular Exam Radar badge with a tonal circle background,
+     * a concentric wavy progress arc (~70% diameter), and a thinner smooth remaining track.
+     */
+    fun renderExamRadarBitmap(
+        sizePx: Int = 440,
+        progress: Float,
+        backgroundColor: Int,
+        activeColor: Int,
+        trackColor: Int = androidx.core.graphics.ColorUtils.setAlphaComponent(activeColor, 89),
+        waveCount: Int = 14
+    ): Bitmap {
+        val size = sizePx.coerceIn(120, 512)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val cx = size / 2f
+        val cy = size / 2f
+        val outerRadius = size / 2f - size * 0.02f
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = backgroundColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, outerRadius, bgPaint)
+
+        val baseRadius = outerRadius * 0.72f
+        val amplitude = baseRadius * 0.048f
+        val activeStroke = (size * 0.030f).coerceIn(6f, size * 0.055f)
+        val trackStroke = (activeStroke * 0.45f).coerceAtLeast(3f)
+        val waves = waveCount.coerceAtLeast(1)
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = trackColor
+            style = Paint.Style.STROKE
+            strokeWidth = trackStroke
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = activeColor
+            style = Paint.Style.STROKE
+            strokeWidth = activeStroke
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        val trackRect = RectF(
+            cx - baseRadius,
+            cy - baseRadius,
+            cx + baseRadius,
+            cy + baseRadius
+        )
+
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped <= 0.005f) {
+            canvas.drawArc(trackRect, -90f, 360f, false, trackPaint)
+            return bitmap
+        }
+
+        val sweep = 360f * clamped
+        val path = Path()
+        val totalSteps = (sweep * 1.5f).toInt().coerceAtLeast(8)
+        for (step in 0..totalSteps) {
+            val deg = -90f + (sweep * step / totalSteps.toFloat())
+            val theta = Math.toRadians(deg.toDouble())
+            val r = baseRadius + amplitude * sin(waves * theta).toFloat()
+            val x = cx + r * cos(theta).toFloat()
+            val y = cy + r * sin(theta).toFloat()
+            if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        if (clamped >= 0.995f) {
+            path.close()
+        }
+
+        val gapDeg = 7f
+        val remainingSweep = 360f - sweep - gapDeg * 2f
+        if (clamped < 0.995f && remainingSweep > 4f) {
+            canvas.drawArc(trackRect, -90f + sweep + gapDeg, remainingSweep, false, trackPaint)
+        }
+
+        canvas.drawPath(path, activePaint)
+        return bitmap
+    }
+
     fun renderCapsuleProgressBitmap(
         widthPx: Int,
         heightPx: Int,

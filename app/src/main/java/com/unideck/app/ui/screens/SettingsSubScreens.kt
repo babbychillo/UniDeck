@@ -652,6 +652,33 @@ fun RemindersSettingsScreen(
                 }
             }
 
+            if (!hasExactAlarms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                item(key = "live_widget_exact_alarm_helper") {
+                    FlatSettingsRow(
+                        icon = Icons.Filled.Schedule,
+                        title = "Live widget minute updates",
+                        subtitle = "Allow exact alarms so the 4×1 Live Class widget ticks every minute on time",
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                openAppDetailsSettings(context)
+                            }
+                        },
+                        iconAnimationType = IconAnimationType.CLOCK_TICK,
+                        modifier = Modifier.testTag("live_widget_exact_alarm_row"),
+                        trailing = {
+                            Text(
+                                text = "Allow",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    )
+                }
+            }
+
             item(key = "test_reminder_button") {
                 Row(
                     modifier = Modifier
@@ -805,14 +832,14 @@ private fun openAppDetailsSettings(context: android.content.Context) {
 fun BackupSettingsScreen(
     preferences: UserPreferences,
     isBackingUpNow: Boolean,
-    activeSemesterName: String? = null,
-    isSharingSemester: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") activeSemesterName: String? = null,
+    @Suppress("UNUSED_PARAMETER") isSharingSemester: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit,
     onAutoBackupFolderSelected: (Uri) -> Unit,
     onRunAutoBackupNow: () -> Unit,
-    onShareCurrentSemester: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onShareCurrentSemester: () -> Unit = {},
     onExportUniDeck: () -> Unit,
     onExportJson: () -> Unit,
     onImportBackup: () -> Unit
@@ -943,27 +970,6 @@ fun BackupSettingsScreen(
                     onClick = onRunAutoBackupNow,
                     iconAnimationType = IconAnimationType.SHIELD_PULSE,
                     modifier = Modifier.testTag("backup_now_button")
-                )
-            }
-
-            item(key = "share_semester_header") {
-                FlatSettingsSectionHeader("Share Current Semester")
-            }
-
-            item(key = "row_share_semester_timetable") {
-                val semLabel = activeSemesterName?.takeIf { it.isNotBlank() }
-                FlatSettingsRow(
-                    icon = Icons.Filled.Share,
-                    title = if (isSharingSemester) "Preparing timetable share…" else "Share Semester Timetable & Courses",
-                    subtitle = if (semLabel != null) {
-                        "Share only $semLabel's courses & weekly timetable (excludes attendance, marks, and settings)"
-                    } else {
-                        "No active semester available to share"
-                    },
-                    enabled = semLabel != null && !isSharingSemester,
-                    onClick = onShareCurrentSemester,
-                    iconAnimationType = IconAnimationType.FOLDER_OPEN,
-                    modifier = Modifier.testTag("share_semester_timetable_button")
                 )
             }
 

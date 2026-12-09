@@ -29,6 +29,7 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.ui.UniDeckApp
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.theme.UniDeckTheme
+import com.unideck.app.widget.core.EXTRA_WIDGET_COURSE_ID
 import com.unideck.app.widget.core.EXTRA_WIDGET_DESTINATION
 import com.unideck.app.widget.core.WidgetDestination
 import kotlinx.coroutines.Dispatchers
@@ -166,6 +167,12 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(incomingIntent: Intent?, vm: UniDeckViewModel) {
         if (incomingIntent == null) return
         val shortcutAction = incomingIntent.getStringExtra("EXTRA_SHORTCUT_ACTION")
+        val widgetCourseId = incomingIntent.getLongExtra(EXTRA_WIDGET_COURSE_ID, -1L)
+        if (widgetCourseId > 0L) {
+            vm.navigateToSubjectFromWidget(widgetCourseId)
+            setIntent(Intent())
+            return
+        }
         val widgetDest = WidgetDestination.fromKey(incomingIntent.getStringExtra(EXTRA_WIDGET_DESTINATION))
             ?: if (shortcutAction.equals("ADD_EXTRA_CLASS", ignoreCase = true)) {
                 WidgetDestination.ADD_EXTRA_CLASS

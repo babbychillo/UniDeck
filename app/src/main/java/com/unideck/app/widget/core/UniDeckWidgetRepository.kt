@@ -5,6 +5,7 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.local.isDateWithinSemester
@@ -80,6 +81,23 @@ data class WidgetExamItem(
     val formattedDate: String
 )
 
+data class WidgetExamRadarState(
+    val headline: String,
+    val subtext: String,
+    val progress: Float,
+    val hasDates: Boolean
+)
+
+data class WidgetSubjectExamRadarState(
+    val courseId: Long?,
+    val headline: String,
+    val countdownText: String,
+    val subLabel: String,
+    val progress: Float,
+    val hasSubjectExam: Boolean,
+    val hasSemesterExamDates: Boolean
+)
+
 data class UniDeckWidgetSnapshot(
     val semesterId: Long?,
     val semesterName: String,
@@ -108,6 +126,8 @@ data class UniDeckWidgetSnapshot(
     val bestScoreCourse: WidgetCourseScore?,
     val lowestScoreCourse: WidgetCourseScore?,
     val upcomingExams: List<WidgetExamItem>,
+    val examRadar: WidgetExamRadarState? = null,
+    val subjectExamRadar: WidgetSubjectExamRadarState? = null,
     val preferences: UserPreferences
 )
 
@@ -151,6 +171,21 @@ object UniDeckWidgetRepository {
                 bestScoreCourse = null,
                 lowestScoreCourse = null,
                 upcomingExams = emptyList(),
+                examRadar = WidgetExamRadarState(
+                    headline = "EXAMS",
+                    subtext = "Set dates",
+                    progress = 0f,
+                    hasDates = false
+                ),
+                subjectExamRadar = WidgetSubjectExamRadarState(
+                    courseId = null,
+                    headline = "No exams",
+                    countdownText = "Tap to set dates",
+                    subLabel = "",
+                    progress = 0f,
+                    hasSubjectExam = false,
+                    hasSemesterExamDates = false
+                ),
                 preferences = prefs
             )
         }
@@ -346,6 +381,18 @@ object UniDeckWidgetRepository {
             }
             .sortedBy { it.dateEpochDay }
 
+        val examRadar = computeExamRadarState(
+            semesterStartEpochDay = sem.startDateEpochDay,
+            exams = exams,
+            todayEpochDay = todayEpoch
+        )
+        val subjectExamRadar = computeSubjectExamRadarState(
+            semesterStartEpochDay = sem.startDateEpochDay,
+            courses = courses,
+            exams = exams,
+            todayEpochDay = todayEpoch
+        )
+
         UniDeckWidgetSnapshot(
             semesterId = sem.id,
             semesterName = sem.name,
@@ -374,6 +421,8 @@ object UniDeckWidgetRepository {
             bestScoreCourse = bestScoreCourse,
             lowestScoreCourse = lowestScoreCourse,
             upcomingExams = upcomingExams,
+            examRadar = examRadar,
+            subjectExamRadar = subjectExamRadar,
             preferences = prefs
         )
     }
@@ -531,6 +580,175 @@ object UniDeckWidgetRepository {
             progressFraction = progress,
             minutesRemaining = if (isLive) (endMinutes - nowMinutes).coerceAtLeast(0) else 0,
             minutesUntilStart = if (isUpcoming) (startMinutes - nowMinutes).coerceAtLeast(0) else 0
+        )
+    }
+
+    private fun computeExamRadarState(
+        semesterStartEpochDay: Long?,
+        exams: List<ExamDateEntity>,
+        todayEpochDay: Long
+    ): WidgetExamRadarState {
+        val midSems = exams.filter { it.examType == ExamType.MID_SEM }
+        val endSems = exams.filter { it.examType == ExamType.END_SEM }
+
+        val nextMidSem = midSems
+            .filter { todayEpochDay <= maxOf(it.startDateEpochDay, it.endDateEpochDay) }
+            .minByOrNull { minOf(it.startDateEpochDay, it.endDateEpochDay) }
+
+        val nextEndSem = endSems
+            .filter { todayEpochDay <= maxOf(it.startDateEpochDay, it.endDateEpochDay) }
+            .minByOrNull { minOf(it.startDateEpochDay, it.endDateEpochDay) }
+
+        val target = nextMidSem ?: nextEndSem
+            ?: return WidgetExamRadarState(
+                headline = "EXAMS",
+                subtext = "Set dates",
+                progress = 0f,
+                hasDates = false
+            )
+
+        val examStart = minOf(target.startDateEpochDay, target.endDateEpochDay)
+        val examEnd = maxOf(target.startDateEpochDay, target.endDateEpochDay)
+        val headline = if (target.examType == ExamType.MID_SEM) "MIDSEM" else "ENDSEM"
+        val daysLeft = examStart - todayEpochDay
+
+        val subtext = when {
+            todayEpochDay in examStart..examEnd -> {
+                val remaining = examEnd - todayEpochDay
+                if (remaining > 0L) "Ends in ${remaining}d" else "In progress"
+            }
+            daysLeft > 1L -> "$daysLeft days left"
+            daysLeft == 1L -> "1 day left"
+            else -> "Starts today"
+        }
+
+        val latestPastMidSemEnd = midSems
+            .map { maxOf(it.startDateEpochDay, it.endDateEpochDay) }
+            .filter { it < todayEpochDay && it < examStart }
+            .maxOrNull()
+
+        val rawPhaseStart = when (target.examType) {
+            ExamType.MID_SEM -> semesterStartEpochDay ?: (examStart - 45L)
+            else -> latestPastMidSemEnd ?: semesterStartEpochDay ?: (examStart - 60L)
+        }
+        val phaseStart = if (rawPhaseStart < examStart) rawPhaseStart else examStart - 30L
+
+        val progress = when {
+            todayEpochDay >= examStart -> 1f
+            todayEpochDay <= phaseStart -> 0.04f
+            else -> ((todayEpochDay - phaseStart).toFloat() / (examStart - phaseStart).toFloat())
+                .coerceIn(0.04f, 1f)
+        }
+
+        return WidgetExamRadarState(
+            headline = headline,
+            subtext = subtext,
+            progress = progress,
+            hasDates = true
+        )
+    }
+
+    private fun computeSubjectExamRadarState(
+        semesterStartEpochDay: Long?,
+        courses: List<CourseEntity>,
+        exams: List<ExamDateEntity>,
+        todayEpochDay: Long
+    ): WidgetSubjectExamRadarState {
+        data class Candidate(
+            val course: CourseEntity,
+            val examTypeLabel: String,
+            val isMidSem: Boolean,
+            val epochDay: Long
+        )
+
+        val candidates = buildList {
+            for (course in courses) {
+                course.midSemExamEpochDay
+                    ?.takeIf { it >= todayEpochDay }
+                    ?.let { add(Candidate(course, "Mid-Sem", true, it)) }
+                course.endSemExamEpochDay
+                    ?.takeIf { it >= todayEpochDay }
+                    ?.let { add(Candidate(course, "End-Sem", false, it)) }
+            }
+        }
+
+        val nearest = candidates.minWithOrNull(
+            compareBy<Candidate>(
+                { it.epochDay },
+                { it.course.code.ifBlank { it.course.name }.lowercase(Locale.getDefault()) },
+                { if (it.isMidSem) 0 else 1 }
+            )
+        )
+
+        val hasSemExams = exams.any {
+            it.examType == ExamType.MID_SEM || it.examType == ExamType.END_SEM
+        }
+
+        if (nearest == null) {
+            return if (hasSemExams) {
+                WidgetSubjectExamRadarState(
+                    courseId = null,
+                    headline = "Exams",
+                    countdownText = "Add subject dates",
+                    subLabel = "",
+                    progress = 0f,
+                    hasSubjectExam = false,
+                    hasSemesterExamDates = true
+                )
+            } else {
+                WidgetSubjectExamRadarState(
+                    courseId = null,
+                    headline = "No exams",
+                    countdownText = "Tap to set dates",
+                    subLabel = "",
+                    progress = 0f,
+                    hasSubjectExam = false,
+                    hasSemesterExamDates = false
+                )
+            }
+        }
+
+        val daysLeft = nearest.epochDay - todayEpochDay
+        val countdownText = when {
+            daysLeft > 1L -> "$daysLeft days left"
+            daysLeft == 1L -> "1 day left"
+            else -> "Exam today"
+        }
+
+        val latestPastMidSemEnd = exams
+            .filter { it.examType == ExamType.MID_SEM }
+            .map { maxOf(it.startDateEpochDay, it.endDateEpochDay) }
+            .filter { it < todayEpochDay && it < nearest.epochDay }
+            .maxOrNull()
+            ?: nearest.course.midSemExamEpochDay?.takeIf { it < todayEpochDay && it < nearest.epochDay }
+
+        val rawPhaseStart = if (nearest.isMidSem) {
+            semesterStartEpochDay ?: (nearest.epochDay - 30L)
+        } else {
+            latestPastMidSemEnd ?: semesterStartEpochDay ?: (nearest.epochDay - 30L)
+        }
+        val phaseStart = if (rawPhaseStart < nearest.epochDay) rawPhaseStart else nearest.epochDay - 30L
+
+        val progress = when {
+            todayEpochDay >= nearest.epochDay -> 1f
+            todayEpochDay <= phaseStart -> 0.04f
+            else -> ((todayEpochDay - phaseStart).toFloat() / (nearest.epochDay - phaseStart).toFloat())
+                .coerceIn(0.04f, 1f)
+        }
+
+        val code = nearest.course.code.trim()
+        val name = nearest.course.name.trim()
+        val headline = code.ifBlank { name.take(8) }.ifBlank { "EXAM" }.uppercase(Locale.getDefault())
+        val subjectLabel = name.ifBlank { headline }
+
+        return WidgetSubjectExamRadarState(
+            courseId = nearest.course.id,
+            headline = headline,
+            countdownText = countdownText,
+            subLabel = "$subjectLabel • ${nearest.examTypeLabel}",
+            progress = progress,
+            hasSubjectExam = true,
+            hasSemesterExamDates = hasSemExams
         )
     }
 

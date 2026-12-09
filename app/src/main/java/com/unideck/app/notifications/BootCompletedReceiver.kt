@@ -5,6 +5,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.unideck.app.widget.ExamRadarWidgetScheduler
+import com.unideck.app.widget.LiveClassWidgetScheduler
+import com.unideck.app.widget.UniDeckWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,6 +21,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == Intent.ACTION_DATE_CHANGED ||
             isExactAlarmPermissionChanged
         if (!isSupportedAction) return
 
@@ -28,6 +32,14 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
                 ReminderScheduler.createNotificationChannels(appContext)
                 ReminderScheduler.scheduleNextReminder(appContext)
+                LiveClassWidgetScheduler.scheduleNextTick(appContext)
+                ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
+                if (action == Intent.ACTION_DATE_CHANGED ||
+                    action == Intent.ACTION_TIME_CHANGED ||
+                    action == Intent.ACTION_TIMEZONE_CHANGED
+                ) {
+                    UniDeckWidgetUpdater.updateAllNow(appContext)
+                }
             } finally {
                 pendingResult.finish()
             }

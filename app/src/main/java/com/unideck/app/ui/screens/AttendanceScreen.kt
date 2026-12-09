@@ -22,6 +22,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -50,6 +52,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -62,7 +65,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Celebration
@@ -91,6 +93,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -101,10 +104,13 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -116,6 +122,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,6 +143,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -143,8 +151,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -190,7 +201,7 @@ import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.SemesterCompleteBanner
 import com.unideck.app.ui.components.SemesterCompleteConfettiOverlay
 import com.unideck.app.ui.components.TimePickerPill
-import com.unideck.app.ui.components.TinkeringSquadCanvas
+import com.unideck.app.ui.components.OptionalDatePickerRow
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
@@ -288,6 +299,7 @@ fun AttendanceScreen(
     onSelectSubTab: (Int) -> Unit,
     onSelectDate: (Long) -> Unit,
     onJumpToToday: () -> Unit,
+    onMarkJumpToTodayTutorialSeen: () -> Unit = {},
     onMarkScheduledClass: (CourseEntity, Long, String, String) -> Unit,
     onBulkMarkDay: (String, String?) -> Unit,
     onSaveClassNote: (DailyTimelineItem, Long, String) -> Unit,
@@ -744,10 +756,12 @@ fun AttendanceScreen(
             item(key = "calendar_card", contentType = "calendar_card") {
                 ExpandableCalendarCard(
                     selectedDate = selectedDate,
+                    todayDate = today,
                     isMonthExpanded = isMonthExpanded,
                     logsByDate = logsByDate,
                     examEpochDays = projection.examEpochDays,
                     holidayEpochDays = projection.holidayEpochDays,
+                    hasSeenJumpToTodayTutorial = preferences.hasSeenJumpToTodayTutorial,
                     onSelectDate = {
                         haptics.tick()
                         onSelectDate(it.toEpochDay())
@@ -755,7 +769,9 @@ fun AttendanceScreen(
                     onToggleExpand = {
                         haptics.tick()
                         isMonthExpanded = !isMonthExpanded
-                    }
+                    },
+                    onJumpToToday = onJumpToToday,
+                    onMarkJumpToTodayTutorialSeen = onMarkJumpToTodayTutorialSeen
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }
@@ -1430,11 +1446,20 @@ fun AttendanceScreen(
                     if (courses.isEmpty()) {
                         item(key = "welcome_empty_state", contentType = "welcome_empty_state") {
                             HeroTintCard {
-                                TinkeringSquadCanvas(
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(160.dp)
-                                )
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.School,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
                                     text = "Your semester workspace is ready",
@@ -1731,57 +1756,6 @@ fun AttendanceScreen(
 
         val activeSubTab = selectedSubTab.coerceIn(0, 1)
 
-        // Floating "Jump to today" Extended Primary Pill whenever viewing a non-today date on Today tab
-        AnimatedVisibility(
-            visible = activeSubTab == 0 && selectedDate != today,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 16.dp)
-                .zIndex(4f)
-        ) {
-            val jumpTodayInteraction = remember { MutableInteractionSource() }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = jumpTodayInteraction,
-                        indication = LocalIndication.current
-                    ) {
-                        haptics.confirm()
-                        onJumpToToday()
-                    }
-                    .testTag("floating_jump_today_pill")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.CallMade,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .expressiveIconTap(
-                                type = IconAnimationType.BACK_NUDGE,
-                                interactionSource = jumpTodayInteraction
-                            )
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Jump to today",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
-            }
-        }
-
         // Subtle scrim when Expressive FAB Menu is expanded on Today tab
         AnimatedVisibility(
             visible = !isReadOnly && activeSubTab == 0 && fabMenuExpanded,
@@ -1920,15 +1894,27 @@ private const val CALENDAR_ANCHOR_PAGE = 1200
 @Composable
 private fun ExpandableCalendarCard(
     selectedDate: LocalDate,
+    todayDate: LocalDate = LocalDate.now(),
     isMonthExpanded: Boolean,
     logsByDate: Map<Long, List<AttendanceLogEntity>>,
     examEpochDays: Set<Long> = emptySet(),
     holidayEpochDays: Set<Long> = emptySet(),
+    hasSeenJumpToTodayTutorial: Boolean = true,
     onSelectDate: (LocalDate) -> Unit,
-    onToggleExpand: () -> Unit
+    onToggleExpand: () -> Unit,
+    onJumpToToday: () -> Unit = {},
+    onMarkJumpToTodayTutorialSeen: () -> Unit = {}
 ) {
     val ext = LocalUniDeckColors.current
-    val today = remember { LocalDate.now() }
+    val haptics = rememberUniDeckHaptics()
+    val today = todayDate
+    val selectedEpochDay = selectedDate.toEpochDay()
+    val todayEpochDay = today.toEpochDay()
+    val showJumpToTodayTutorial = selectedEpochDay != todayEpochDay && !hasSeenJumpToTodayTutorial
+    val density = LocalDensity.current
+    val tutorialPopupOffset = remember(density) {
+        with(density) { IntOffset(x = 0, y = 42.dp.roundToPx()) }
+    }
     val anchorSunday = remember { today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)) }
     val anchorMonth = remember { YearMonth.from(today) }
     val coroutineScope = rememberCoroutineScope()
@@ -2082,11 +2068,143 @@ private fun ExpandableCalendarCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Right: Clean 36.dp circular previous (<) and next (>) navigation buttons synced with HorizontalPager
+                // Right: Animated Jump-to-Today icon + 36.dp circular previous (<) and next (>) navigation buttons
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    AnimatedVisibility(
+                        visible = selectedEpochDay != todayEpochDay,
+                        enter = scaleIn(
+                            initialScale = 0.72f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+                        exit = scaleOut(
+                            targetScale = 0.72f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ) + fadeOut(animationSpec = tween(durationMillis = 140))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        haptics.confirm()
+                                        if (showJumpToTodayTutorial) {
+                                            onMarkJumpToTodayTutorialSeen()
+                                        }
+                                        onJumpToToday()
+                                    },
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .testTag("calendar_jump_today_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Today,
+                                        contentDescription = "Jump to Today",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (showJumpToTodayTutorial) {
+                                Popup(
+                                    alignment = Alignment.TopEnd,
+                                    offset = tutorialPopupOffset,
+                                    onDismissRequest = onMarkJumpToTodayTutorialSeen,
+                                    properties = PopupProperties(
+                                        focusable = false,
+                                        dismissOnBackPress = true,
+                                        dismissOnClickOutside = true
+                                    )
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        tonalElevation = 6.dp,
+                                        shadowElevation = 6.dp,
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                        ),
+                                        modifier = Modifier
+                                            .widthIn(max = 256.dp)
+                                            .testTag("jump_today_tutorial_tooltip")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(
+                                                start = 14.dp,
+                                                end = 10.dp,
+                                                top = 12.dp,
+                                                bottom = 6.dp
+                                            )
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    modifier = Modifier.size(24.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Today,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "Jump back to today",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = "Tap this icon anytime to snap back to today's classes.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End
+                                            ) {
+                                                TextButton(
+                                                    onClick = {
+                                                        haptics.tick()
+                                                        onMarkJumpToTodayTutorialSeen()
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                    modifier = Modifier.testTag("jump_today_tutorial_got_it")
+                                                ) {
+                                                    Text(
+                                                        text = "Got it",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     val prevInteraction = remember { MutableInteractionSource() }
                     Surface(
                         shape = CircleShape,
@@ -3017,6 +3135,8 @@ fun CourseEditorDialog(
     initialCourse: CourseEntity?,
     semesterId: Long,
     savedProfessors: List<String> = emptyList(),
+    defaultMidSemEpochDay: Long? = null,
+    defaultEndSemEpochDay: Long? = null,
     onDismiss: () -> Unit,
     onSave: (CourseEntity) -> Unit,
     onDelete: ((CourseEntity) -> Unit)? = null
@@ -3048,6 +3168,26 @@ fun CourseEditorDialog(
         mutableStateOf(
             if ((initialCourse?.initialTotal ?: 0) == 0) ""
             else (initialCourse?.initialTotal ?: 0).toString()
+        )
+    }
+    var midSemExamEpochDay by remember(initialCourse) {
+        mutableStateOf(initialCourse?.midSemExamEpochDay)
+    }
+    var endSemExamEpochDay by remember(initialCourse) {
+        mutableStateOf(initialCourse?.endSemExamEpochDay)
+    }
+    var pickingExamTarget by remember { mutableStateOf<String?>(null) }
+
+    when (pickingExamTarget) {
+        "MID_SEM" -> UniDeckDatePickerDialog(
+            initialEpochDay = midSemExamEpochDay ?: defaultMidSemEpochDay,
+            onDismiss = { pickingExamTarget = null },
+            onDateSelected = { midSemExamEpochDay = it }
+        )
+        "END_SEM" -> UniDeckDatePickerDialog(
+            initialEpochDay = endSemExamEpochDay ?: defaultEndSemEpochDay,
+            onDismiss = { pickingExamTarget = null },
+            onDateSelected = { endSemExamEpochDay = it }
         )
     }
 
@@ -3323,6 +3463,27 @@ fun CourseEditorDialog(
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Subject Exam Dates (Optional)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    )
+                    OptionalDatePickerRow(
+                        label = "Mid-Sem Exam Date",
+                        epochDay = midSemExamEpochDay,
+                        onPickClick = { pickingExamTarget = "MID_SEM" },
+                        onClearClick = { midSemExamEpochDay = null },
+                        testTagPrefix = "course_midsem_exam_date"
+                    )
+                    OptionalDatePickerRow(
+                        label = "End-Sem Exam Date",
+                        epochDay = endSemExamEpochDay,
+                        onPickClick = { pickingExamTarget = "END_SEM" },
+                        onClearClick = { endSemExamEpochDay = null },
+                        testTagPrefix = "course_endsem_exam_date"
+                    )
+                }
+
                 if (initialCourse != null && onDelete != null) {
                     OutlinedButton(
                         onClick = {
@@ -3362,7 +3523,9 @@ fun CourseEditorDialog(
                             credits = finalCredits,
                             isLab = isLab,
                             initialAttended = parsedInitAttended,
-                            initialTotal = parsedInitTotal
+                            initialTotal = parsedInitTotal,
+                            midSemExamEpochDay = midSemExamEpochDay,
+                            endSemExamEpochDay = endSemExamEpochDay
                         )
                         onSave(updated)
                         onDismiss()

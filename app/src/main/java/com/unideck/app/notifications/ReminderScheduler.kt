@@ -37,6 +37,7 @@ import java.time.ZoneId
 
 data class ScheduledReminderTarget(
     val occurrenceKey: String,
+    val epochDay: Long,
     val triggerMillis: Long,
     val classStartMillis: Long,
     val classEndMillis: Long,
@@ -47,10 +48,19 @@ data class ScheduledReminderTarget(
 object ReminderScheduler {
     const val CHANNEL_CLASS_REMINDERS = "class_reminders"
     const val CHANNEL_ATTENDANCE_ALERTS = "attendance_alerts"
+    const val GROUP_ATTENDANCE_REMINDERS = "com.unideck.app.ATTENDANCE_REMINDERS"
     private const val LEGACY_CHANNEL_LIVE_CLASS = "live_ongoing_class"
     private const val LEGACY_CHANNEL_BIRTHDAY_WISHES = "birthday_wishes"
 
     const val EXTRA_SUBJECT = "extra_subject"
+    const val EXTRA_COURSE_ID = "extra_course_id"
+    const val EXTRA_COURSE_NAME = "extra_course_name"
+    const val EXTRA_EPOCH_DAY = "extra_epoch_day"
+    const val EXTRA_SLOT_ID = "extra_slot_id"
+    const val EXTRA_START_TIME = "extra_start_time"
+    const val EXTRA_END_TIME = "extra_end_time"
+    const val EXTRA_STATUS = "extra_status"
+    const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
     const val EXTRA_TIME = "extra_time"
     const val EXTRA_ROOM = "extra_room"
     const val EXTRA_PROFESSOR = "extra_professor"
@@ -70,6 +80,7 @@ object ReminderScheduler {
     private const val DEADLINE_ALARM_REQUEST_CODE = 4061
     private const val DEADLINE_ALARM_SHOW_REQUEST_CODE = 4062
     internal const val DEADLINE_NOTIFICATION_ID = 4063
+    internal const val ATTENDANCE_SUMMARY_NOTIFICATION_ID = 4090
     private const val LIVE_CLASS_NOTIFICATION_ID = 4099
     private const val LEGACY_BIRTHDAY_ALARM_REQUEST_CODE = 4201
     private const val LEGACY_BIRTHDAY_NOTIFICATION_ID = 4202
@@ -227,6 +238,16 @@ object ReminderScheduler {
         return 100_000 + (occurrenceKey.hashCode() and 0x0FFFFFFF)
     }
 
+    internal fun notificationIdForClass(
+        courseId: Long,
+        epochDay: Long,
+        slotId: Long,
+        startTime: Int
+    ): Int {
+        val key = "${courseId}_${epochDay}_${slotId}_${startTime}"
+        return 100_000 + (key.hashCode() and 0x0FFFFFFF)
+    }
+
     internal fun formatReminderDetailLine(
         time: String,
         room: String?,
@@ -343,6 +364,12 @@ object ReminderScheduler {
 
             val intent = Intent(appContext, ClassReminderReceiver::class.java).apply {
                 putExtra(EXTRA_SUBJECT, subjectText)
+                putExtra(EXTRA_COURSE_ID, course.id)
+                putExtra(EXTRA_COURSE_NAME, course.name)
+                putExtra(EXTRA_EPOCH_DAY, next.epochDay)
+                putExtra(EXTRA_SLOT_ID, schedule.id)
+                putExtra(EXTRA_START_TIME, schedule.startTime)
+                putExtra(EXTRA_END_TIME, schedule.endTime)
                 putExtra(EXTRA_TIME, timeText)
                 putExtra(EXTRA_ROOM, schedule.roomNumber.trim())
                 putExtra(EXTRA_PROFESSOR, course.professorName.trim())
@@ -617,6 +644,7 @@ object ReminderScheduler {
 
                 val candidate = ScheduledReminderTarget(
                     occurrenceKey = occurrenceKey,
+                    epochDay = epochDay,
                     triggerMillis = triggerMillis,
                     classStartMillis = classStartMillis,
                     classEndMillis = classEndMillis,

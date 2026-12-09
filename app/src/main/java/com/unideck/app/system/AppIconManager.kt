@@ -16,10 +16,17 @@ data class AppIconOption(
 
 object AppIconManager {
 
-    const val DEFAULT_ICON_KEY = "penguin"
+    const val DEFAULT_ICON_KEY = "dark"
 
     val availableIcons: List<AppIconOption> = listOf(
-        // Classic Mascot Icons (Penguin replaces legacy Dark "U" as default launcher icon)
+        // Classic Black "U" Default & Mascot Icons
+        AppIconOption(
+            key = "dark",
+            label = "Dark",
+            aliasClassName = "com.unideck.app.IconDark",
+            bgDrawable = R.drawable.ic_launcher_background,
+            fgDrawable = R.drawable.ic_launcher_foreground
+        ),
         AppIconOption(
             key = "penguin",
             label = "Penguin",
@@ -255,7 +262,6 @@ object AppIconManager {
         val normalized = rawKey?.trim()?.lowercase()
         val mapped = when (normalized) {
             "kitty" -> "cat"
-            "dark" -> DEFAULT_ICON_KEY
             else -> normalized
         }
         return if (availableIcons.any { it.key == mapped }) {

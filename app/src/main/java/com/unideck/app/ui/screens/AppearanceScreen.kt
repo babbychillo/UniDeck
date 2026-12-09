@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Contrast
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -104,6 +106,8 @@ import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.system.AppIconOption
+import com.unideck.app.ui.components.AnimalCompanionSpecies
+import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.IconAnimationType
@@ -287,6 +291,7 @@ fun AppearanceScreen(
 ) {
     var showIconSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
+    var showCompanionSheet by remember { mutableStateOf(false) }
 
     val haptics = rememberUniDeckHaptics()
     val ext = LocalUniDeckColors.current
@@ -306,6 +311,9 @@ fun AppearanceScreen(
 
     val activeFontOption = remember(preferences.fontFamily) {
         resolveUniDeckFontOption(preferences.fontFamily)
+    }
+    val activeCompanion = remember(preferences.selectedCompanion) {
+        AnimalCompanionSpecies.fromKey(preferences.selectedCompanion)
     }
 
     if (showIconSheet) {
@@ -344,6 +352,34 @@ fun AppearanceScreen(
                     haptics.confirm()
                     onSetFontFamily(chosenKey)
                     showFontSheet = false
+                }
+            )
+        }
+    }
+
+    if (showCompanionSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showCompanionSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
+            dragHandle = { BottomSheetDefaults.DragHandle() }
+        ) {
+            EmptyStateCompanionPickerSheet(
+                activeCompanion = activeCompanion,
+                companionEnabled = preferences.companionEnabled,
+                onToggleEnabled = { enabled ->
+                    haptics.tick()
+                    onSetCompanionEnabled(enabled)
+                },
+                onSelect = { species ->
+                    haptics.confirm()
+                    if (!preferences.companionEnabled) {
+                        onSetCompanionEnabled(true)
+                    }
+                    onSetSelectedCompanion(species.key)
+                    showCompanionSheet = false
                 }
             )
         }
@@ -516,7 +552,7 @@ fun AppearanceScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // Card 0: Theme (System / Light / Dark + opt-in Pure AMOLED black)
-                    val themeCardShape = expressiveConnectedCardShape(0, 6)
+                    val themeCardShape = expressiveConnectedCardShape(0, 7)
                     Surface(
                         shape = themeCardShape,
                         color = ext.cardSurface,
@@ -641,7 +677,7 @@ fun AppearanceScreen(
 
                     // Card 1: Palette style (TonalSpot / Expressive / Vibrant)
                     Surface(
-                        shape = expressiveConnectedCardShape(1, 6),
+                        shape = expressiveConnectedCardShape(1, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -708,7 +744,7 @@ fun AppearanceScreen(
 
                     // Card 2: Haptics & Vibration
                     Surface(
-                        shape = expressiveConnectedCardShape(2, 6),
+                        shape = expressiveConnectedCardShape(2, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -725,7 +761,7 @@ fun AppearanceScreen(
 
                     // Card 3: Font family (opens interactive ModalBottomSheet)
                     Surface(
-                        shape = expressiveConnectedCardShape(3, 6),
+                        shape = expressiveConnectedCardShape(3, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -740,7 +776,7 @@ fun AppearanceScreen(
 
                     // Card 4: App icon
                     Surface(
-                        shape = expressiveConnectedCardShape(4, 6),
+                        shape = expressiveConnectedCardShape(4, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -760,9 +796,37 @@ fun AppearanceScreen(
                         )
                     }
 
-                    // Card 5: Attendance default view
+                    // Card 5: Empty State Companion
                     Surface(
-                        shape = expressiveConnectedCardShape(5, 6),
+                        shape = expressiveConnectedCardShape(5, 7),
+                        color = ext.cardSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FlatSettingsRow(
+                            icon = Icons.Filled.Pets,
+                            title = "Empty State Companion",
+                            subtitle = if (preferences.companionEnabled) {
+                                "${activeCompanion.label} • Shown on free days"
+                            } else {
+                                "Hidden • Tap to choose companion"
+                            },
+                            onClick = { showCompanionSheet = true },
+                            iconAnimationType = IconAnimationType.CHECK_POP,
+                            modifier = Modifier.testTag("appearance_companion_row"),
+                            trailing = {
+                                AnimalCompanionView(
+                                    species = activeCompanion.key,
+                                    modifier = Modifier.size(34.dp),
+                                    interactive = false,
+                                    showBackdrop = true
+                                )
+                            }
+                        )
+                    }
+
+                    // Card 6: Attendance default view
+                    Surface(
+                        shape = expressiveConnectedCardShape(6, 7),
                         color = ext.cardSurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1401,6 +1465,121 @@ private fun AppIconPickerSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyStateCompanionPickerSheet(
+    activeCompanion: AnimalCompanionSpecies,
+    companionEnabled: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelect: (AnimalCompanionSpecies) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Empty State Companion",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Choose who keeps you company on free days",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+            ExpressiveSwitch(
+                checked = companionEnabled,
+                onCheckedChange = onToggleEnabled,
+                modifier = Modifier.testTag("companion_enabled_switch")
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimalCompanionSpecies.entries.forEachIndexed { idx, species ->
+                val isSelected = companionEnabled && species == activeCompanion
+                val shape = expressiveConnectedCardShape(idx, AnimalCompanionSpecies.entries.size)
+                Surface(
+                    shape = shape,
+                    color = if (isSelected) cs.primaryContainer.copy(alpha = 0.45f) else ext.cardSurface,
+                    border = if (isSelected) {
+                        BorderStroke(1.5.dp, cs.primary)
+                    } else {
+                        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .clickable { onSelect(species) }
+                        .testTag("companion_option_${species.key}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AnimalCompanionView(
+                            species = species.key,
+                            modifier = Modifier.size(52.dp),
+                            interactive = false,
+                            showBackdrop = true
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = species.label,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = species.propLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        if (isSelected) {
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.primaryContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = "Active",
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Active",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

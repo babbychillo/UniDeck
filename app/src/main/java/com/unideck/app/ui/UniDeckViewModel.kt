@@ -120,6 +120,25 @@ data class ScoresUiProjection(
     val labSummaries: List<CourseScoreSummary> = emptyList()
 )
 
+enum class RemainingClassStatus {
+    SCHEDULED,
+    HOLIDAY,
+    EXAM_BREAK,
+    CANCELLED
+}
+
+@Immutable
+data class RemainingClassOccurrence(
+    val epochDay: Long,
+    val effectiveDayOfWeek: DayOfWeek,
+    val startTime: Int,
+    val endTime: Int,
+    val componentType: String,
+    val room: String,
+    val status: RemainingClassStatus,
+    val holidayLabel: String? = null
+)
+
 @Immutable
 data class SubjectRemainingProjection(
     val remainingClasses: Int = 0,
@@ -131,7 +150,8 @@ data class SubjectRemainingProjection(
     val isRecoveryPossible: Boolean = true,
     val currentPercentage: Double = 0.0,
     val totalCounted: Int = 0,
-    val targetThreshold: Int = 75
+    val targetThreshold: Int = 75,
+    val occurrences: List<RemainingClassOccurrence> = emptyList()
 )
 
 enum class SnackbarUndoAction {
@@ -214,6 +234,15 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     val allCourses: StateFlow<List<CourseEntity>> = dbIoReady
         .filter { it }
         .flatMapLatest { repository.allCourses }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val allSchedules: StateFlow<List<ClassScheduleEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.allSchedules }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -614,6 +643,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 courseOneOffs = oneOffsByCourse[course.id].orEmpty(),
                 examDates = extras.examDates,
                 holidayEpochDays = holidayEpochDays,
+                holidays = extras.holidays,
                 weekendDaySwaps = weekendDaySwaps,
                 thresholdPercent = threshold,
                 isSemesterCompleted = isCompleted
@@ -682,8 +712,21 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     private val _widgetDestinationEvents = MutableStateFlow<WidgetDestination?>(null)
     val widgetDestinationEvents: StateFlow<WidgetDestination?> = _widgetDestinationEvents.asStateFlow()
 
+    private val _widgetCourseIdEvents = MutableStateFlow<Long?>(null)
+    val widgetCourseIdEvents: StateFlow<Long?> = _widgetCourseIdEvents.asStateFlow()
+
     fun navigateFromWidget(destination: WidgetDestination) {
         _widgetDestinationEvents.value = destination
+    }
+
+    fun navigateToSubjectFromWidget(courseId: Long) {
+        if (courseId > 0L) {
+            _widgetCourseIdEvents.value = courseId
+        }
+    }
+
+    fun consumeWidgetCourseId() {
+        _widgetCourseIdEvents.value = null
     }
 
     fun consumeWidgetDestination() {
@@ -1531,6 +1574,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markJumpToTodayTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setJumpToTodayTutorialSeen(true)
+        }
+    }
+
     fun refreshDetectedOnboardingBackup() = viewModelScope.launch(Dispatchers.IO) {
         refreshDetectedOnboardingBackupSync()
     }
@@ -1815,11 +1864,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun shareCurrentSemesterTimetable() = viewModelScope.launch(Dispatchers.IO) {
+    fun shareCurrentSemesterTimetable() = shareTimetableForSemesters(null)
+
+    fun shareTimetableForSemesters(semesterIds: List<Long>? = null) = viewModelScope.launch(Dispatchers.IO) {
         if (_isSharingSemester.value) return@launch
         _isSharingSemester.value = true
         try {
-            repository.createSharedTimetableFile()
+            repository.createSharedTimetableFile(semesterIds)
                 .onSuccess { exportFile ->
                     _shareTimetableEvents.tryEmit(exportFile)
                 }
@@ -2016,6 +2067,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             courseOneOffs: List<OneOffClassEntity> = emptyList(),
             examDates: List<ExamDateEntity> = emptyList(),
             holidayEpochDays: Set<Long> = emptySet(),
+            holidays: List<HolidayEntity> = emptyList(),
             weekendDaySwaps: Map<Long, String> = emptyMap(),
             thresholdPercent: Int = 75,
             isSemesterCompleted: Boolean = false,
@@ -2060,32 +2112,118 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
             val startEpoch = maxOf(todayEpochDay, semester.startDateEpochDay ?: todayEpochDay)
             val safeEndEpoch = minOf(endEpoch, startEpoch + 366L)
+            val holidayNamesByDay: Map<Long, String> = buildMap {
+                holidays.forEach { holiday ->
+                    val trimmed = holiday.name.trim()
+                    if (trimmed.isNotEmpty() || holiday.dateEpochDay !in this) {
+                        put(holiday.dateEpochDay, trimmed)
+                    }
+                }
+            }
             val todayLoggedTimetableCount = courseLogs.count {
                 it.dateEpochDay == todayEpochDay && !it.isManualEntry
             }
             val unloggedOneOffsByDay = courseOneOffs
                 .filter { it.dateEpochDay in startEpoch..safeEndEpoch && it.attendanceLogId == null }
-                .groupingBy { it.dateEpochDay }
-                .eachCount()
+                .groupBy { it.dateEpochDay }
+            val logsByDay = courseLogs
+                .filter { it.dateEpochDay in startEpoch..safeEndEpoch && !it.isManualEntry }
+                .groupBy { it.dateEpochDay }
 
             var remaining = 0
+            val occurrences = mutableListOf<RemainingClassOccurrence>()
             for (epochDay in startEpoch..safeEndEpoch) {
-                val extraCount = unloggedOneOffsByDay[epochDay] ?: 0
-                if (epochDay in holidayEpochDays || examDates.isExamEpochDay(epochDay)) {
+                val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(epochDay)
+                val daySchedules = courseSchedules
+                    .filter { it.dayOfWeek == effectiveDow.value }
+                    .sortedBy { it.startTime }
+                val dayOneOffs = unloggedOneOffsByDay[epochDay].orEmpty().sortedBy { it.startTime }
+                val extraCount = dayOneOffs.size
+
+                dayOneOffs.forEach { oneOff ->
+                    occurrences.add(
+                        RemainingClassOccurrence(
+                            epochDay = epochDay,
+                            effectiveDayOfWeek = effectiveDow,
+                            startTime = oneOff.startTime,
+                            endTime = oneOff.endTime,
+                            componentType = oneOff.componentType,
+                            room = oneOff.roomNumber,
+                            status = RemainingClassStatus.SCHEDULED
+                        )
+                    )
+                }
+
+                val isHoliday = epochDay in holidayEpochDays || epochDay in holidayNamesByDay
+                val isExam = examDates.isExamEpochDay(epochDay)
+                if (isHoliday || isExam) {
+                    val excludedStatus = if (isHoliday) {
+                        RemainingClassStatus.HOLIDAY
+                    } else {
+                        RemainingClassStatus.EXAM_BREAK
+                    }
+                    val holidayLabel = if (isHoliday) {
+                        holidayNamesByDay[epochDay]?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                    daySchedules.forEach { slot ->
+                        occurrences.add(
+                            RemainingClassOccurrence(
+                                epochDay = epochDay,
+                                effectiveDayOfWeek = effectiveDow,
+                                startTime = slot.startTime,
+                                endTime = slot.endTime,
+                                componentType = slot.componentType,
+                                room = slot.roomNumber,
+                                status = excludedStatus,
+                                holidayLabel = holidayLabel
+                            )
+                        )
+                    }
                     remaining += extraCount
                     continue
                 }
-                val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(epochDay).value
-                val scheduledWeight = courseSchedules
-                    .filter { it.dayOfWeek == effectiveDow }
-                    .sumOf { it.weight.coerceAtLeast(1) }
+
+                val scheduledWeight = daySchedules.sumOf { it.weight.coerceAtLeast(1) }
                 val adjustedScheduled = if (epochDay == todayEpochDay) {
                     (scheduledWeight - todayLoggedTimetableCount).coerceAtLeast(0)
                 } else {
                     scheduledWeight
                 }
                 remaining += adjustedScheduled + extraCount
+
+                val dayLogs = logsByDay[epochDay].orEmpty()
+                var cancelledToMark = dayLogs.count { it.status == AttendanceStatus.CANCELLED }
+                var consumedLogs = dayLogs.count { it.status != AttendanceStatus.CANCELLED }
+                daySchedules.forEach { slot ->
+                    val status = when {
+                        cancelledToMark > 0 -> {
+                            cancelledToMark--
+                            RemainingClassStatus.CANCELLED
+                        }
+                        consumedLogs > 0 -> {
+                            consumedLogs--
+                            null
+                        }
+                        else -> RemainingClassStatus.SCHEDULED
+                    }
+                    if (status != null) {
+                        occurrences.add(
+                            RemainingClassOccurrence(
+                                epochDay = epochDay,
+                                effectiveDayOfWeek = effectiveDow,
+                                startTime = slot.startTime,
+                                endTime = slot.endTime,
+                                componentType = slot.componentType,
+                                room = slot.roomNumber,
+                                status = status
+                            )
+                        )
+                    }
+                }
             }
+            occurrences.sortWith(compareBy<RemainingClassOccurrence>({ it.epochDay }, { it.startTime }))
 
             val present = stats.present
             val total = stats.totalCounted
@@ -2112,7 +2250,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 isRecoveryPossible = isRecoveryPossible,
                 currentPercentage = stats.percentage,
                 totalCounted = total,
-                targetThreshold = thresholdPercent
+                targetThreshold = thresholdPercent,
+                occurrences = occurrences
             )
         }
     }

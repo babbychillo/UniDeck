@@ -2,7 +2,9 @@ package com.unideck.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +45,8 @@ import com.unideck.app.widget.core.openAppDestinationAction
 import com.unideck.app.widget.core.resolveColorArgb
 import com.unideck.app.widget.core.widgetBoldStyle
 import com.unideck.app.widget.core.widgetMediumStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
@@ -58,13 +62,20 @@ class AttendanceRingWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(RING_2X2))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = UniDeckWidgetRepository.loadSnapshot(context)
         provideContent {
             val prefsState = currentState<Preferences>()
             val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
-            key(lastUpdatedMs) {
-                UniDeckGlanceTheme(context = context, preferences = snapshot.preferences) {
-                    AttendanceRingContent(context = context, snapshot = snapshot)
+            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = null, key1 = lastUpdatedMs) {
+                value = withContext(Dispatchers.IO) {
+                    UniDeckWidgetRepository.loadSnapshot(context)
+                }
+            }
+            val currentSnapshot = snapshot
+            if (currentSnapshot != null) {
+                key(lastUpdatedMs) {
+                    UniDeckGlanceTheme(context = context, preferences = currentSnapshot.preferences) {
+                        AttendanceRingContent(context = context, snapshot = currentSnapshot)
+                    }
                 }
             }
         }

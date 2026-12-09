@@ -54,6 +54,7 @@ class UniDeckRepository(
 
     val semesters: Flow<List<SemesterEntity>> = dao.observeSemesters()
     val allCourses: Flow<List<CourseEntity>> = dao.observeAllCourses()
+    val allSchedules: Flow<List<ClassScheduleEntity>> = dao.observeAllSchedules()
     val allAttendanceLogs: Flow<List<AttendanceLogEntity>> = dao.observeAllAttendanceLogs()
     val allClassNotes: Flow<List<ClassNoteEntity>> = dao.observeAllClassNotes()
     val allExamDates: Flow<List<ExamDateEntity>> = dao.observeAllExamDates()
@@ -659,8 +660,10 @@ class UniDeckRepository(
     ): Result<com.unideck.app.data.local.BackupMergeResult> =
         backupManager.mergeBackupPayload(payload)
 
-    suspend fun createSharedTimetableFile(): Result<com.unideck.app.backup.SharedTimetableExportFile> =
-        backupManager.createSharedTimetableFile()
+    suspend fun createSharedTimetableFile(
+        semesterIds: List<Long>? = null
+    ): Result<com.unideck.app.backup.SharedTimetableExportFile> =
+        backupManager.createSharedTimetableFile(semesterIds)
 
     suspend fun importSharedTimetablePayload(
         payload: com.unideck.app.backup.SharedTimetablePayload

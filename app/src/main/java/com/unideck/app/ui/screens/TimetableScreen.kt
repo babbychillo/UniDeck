@@ -119,7 +119,6 @@ import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
-import com.unideck.app.ui.components.TinkeringSquadCanvas
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
@@ -523,23 +522,12 @@ private fun InAppTimetableTab(
                     color = ext.cardSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        TinkeringSquadCanvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(152.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Add at least one course in the Attendance tab first, then schedule your Mon–Sat classes here.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    Text(
+                        text = "Add at least one course in the Attendance tab first, then schedule your Mon–Sat classes here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
                 }
             }
         } else if (daySlots.isEmpty()) {
@@ -549,23 +537,12 @@ private fun InAppTimetableTab(
                     color = ext.cardSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        TinkeringSquadCanvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(152.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "No classes scheduled on this day. Tap + Add class to build your weekly grid.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    Text(
+                        text = "No classes scheduled on this day. Tap + Add class to build your weekly grid.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
                 }
             }
         } else {

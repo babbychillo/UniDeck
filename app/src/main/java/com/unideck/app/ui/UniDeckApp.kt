@@ -2,27 +2,33 @@ package com.unideck.app.ui
 
 import android.content.ClipData
 import android.content.Intent
+import android.os.Build
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -93,6 +99,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -101,6 +108,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -114,6 +122,7 @@ import com.unideck.app.backup.BackupManager
 import com.unideck.app.backup.ImportMode
 import com.unideck.app.backup.PendingBackupImport
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.ExpressiveFloatingNavBar
@@ -135,6 +144,7 @@ import com.unideck.app.ui.screens.OnboardingScreen
 import com.unideck.app.ui.screens.RemindersSettingsScreen
 import com.unideck.app.ui.screens.ScoresScreen
 import com.unideck.app.ui.screens.SettingsScreen
+import com.unideck.app.ui.screens.ShareTimetableScreen
 import com.unideck.app.ui.screens.SubjectDetailScreen
 import com.unideck.app.ui.screens.TimetableScreen
 import com.unideck.app.widget.core.WidgetDestination
@@ -172,36 +182,72 @@ private data object AcademicSettingsRoute
 private data object RemindersSettingsRoute
 
 @Serializable
+private data object ShareTimetableRoute
+
+@Serializable
 private data object BackupSettingsRoute
 
 
 
+private val ParallaxSpatialOffsetSpec = spring<IntOffset>(
+    dampingRatio = 0.94f,
+    stiffness = 420f
+)
+
+private val ParallaxSpatialFloatSpec = spring<Float>(
+    dampingRatio = 0.94f,
+    stiffness = 420f
+)
+
+private val ParallaxAlphaTweenSpec = tween<Float>(
+    durationMillis = 220,
+    easing = FastOutSlowInEasing
+)
+
 private val ExpressiveEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     slideInHorizontally(
-        initialOffsetX = { fullWidth -> fullWidth / 3 },
-        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-    ) + fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
+        initialOffsetX = { fullWidth -> fullWidth },
+        animationSpec = ParallaxSpatialOffsetSpec
+    ) + fadeIn(
+        initialAlpha = 0.85f,
+        animationSpec = ParallaxAlphaTweenSpec
+    )
 }
 
 private val ExpressiveExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     slideOutHorizontally(
-        targetOffsetX = { fullWidth -> -fullWidth / 6 },
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
-    ) + fadeOut(animationSpec = tween(durationMillis = 180, easing = LinearEasing))
+        targetOffsetX = { fullWidth -> -(fullWidth * 0.14f).toInt() },
+        animationSpec = ParallaxSpatialOffsetSpec
+    ) + scaleOut(
+        targetScale = 0.94f,
+        animationSpec = ParallaxSpatialFloatSpec
+    ) + fadeOut(
+        targetAlpha = 0.55f,
+        animationSpec = ParallaxAlphaTweenSpec
+    )
 }
 
 private val SettingsPopEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     slideInHorizontally(
-        initialOffsetX = { fullWidth -> -fullWidth / 6 },
-        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-    ) + fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        initialOffsetX = { fullWidth -> -(fullWidth * 0.14f).toInt() },
+        animationSpec = ParallaxSpatialOffsetSpec
+    ) + scaleIn(
+        initialScale = 0.94f,
+        animationSpec = ParallaxSpatialFloatSpec
+    ) + fadeIn(
+        initialAlpha = 0.55f,
+        animationSpec = ParallaxAlphaTweenSpec
+    )
 }
 
 private val SettingsPopExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     slideOutHorizontally(
-        targetOffsetX = { fullWidth -> fullWidth / 3 },
-        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-    ) + fadeOut(animationSpec = tween(durationMillis = 200, easing = LinearEasing))
+        targetOffsetX = { fullWidth -> fullWidth },
+        animationSpec = ParallaxSpatialOffsetSpec
+    ) + fadeOut(
+        targetAlpha = 0.95f,
+        animationSpec = ParallaxAlphaTweenSpec
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -227,6 +273,7 @@ fun UniDeckApp(
     val activeSemester by viewModel.activeSemester.collectAsStateWithLifecycle()
     val activeCourses by viewModel.activeCourses.collectAsStateWithLifecycle()
     val allCourses by viewModel.allCourses.collectAsStateWithLifecycle()
+    val allSchedules by viewModel.allSchedules.collectAsStateWithLifecycle()
     val activeSchedules by viewModel.activeSchedules.collectAsStateWithLifecycle()
     val activeHolidays by viewModel.activeHolidays.collectAsStateWithLifecycle()
     val allLogs by viewModel.allAttendanceLogs.collectAsStateWithLifecycle()
@@ -363,6 +410,7 @@ fun UniDeckApp(
     }
 
     val pendingWidgetDestination by viewModel.widgetDestinationEvents.collectAsStateWithLifecycle()
+    val pendingWidgetCourseId by viewModel.widgetCourseIdEvents.collectAsStateWithLifecycle()
     var openExtraClassTrigger by remember { mutableIntStateOf(0) }
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
@@ -374,10 +422,22 @@ fun UniDeckApp(
     }
 
     if (!isActiveSemesterLocked && (showAddCourseDialog || editingCourse != null)) {
+        val activeSemExams = remember(allExamDates, activeSemester?.id) {
+            val semId = activeSemester?.id
+            if (semId == null) emptyList() else allExamDates.filter { it.semesterId == semId }
+        }
+        val semMidSemStart = activeSemExams
+            .firstOrNull { it.examType == ExamType.MID_SEM }
+            ?.let { minOf(it.startDateEpochDay, it.endDateEpochDay) }
+        val semEndSemStart = activeSemExams
+            .firstOrNull { it.examType == ExamType.END_SEM }
+            ?.let { minOf(it.startDateEpochDay, it.endDateEpochDay) }
         CourseEditorDialog(
             initialCourse = editingCourse,
             semesterId = activeSemester?.id ?: 0L,
             savedProfessors = savedProfessors,
+            defaultMidSemEpochDay = semMidSemStart,
+            defaultEndSemEpochDay = semEndSemStart,
             onDismiss = {
                 showAddCourseDialog = false
                 editingCourse = null
@@ -652,8 +712,28 @@ fun UniDeckApp(
                 attendanceSubTab = 0
                 openExtraClassTrigger++
             }
+            WidgetDestination.SUBJECT_DETAIL -> Unit
+            WidgetDestination.ACADEMIC_SETTINGS -> {
+                navController.navigate(AcademicSettingsRoute) {
+                    launchSingleTop = true
+                }
+            }
         }
         viewModel.consumeWidgetDestination()
+    }
+
+    LaunchedEffect(pendingWidgetCourseId, rootStage) {
+        if (rootStage != 2) return@LaunchedEffect
+        val courseId = pendingWidgetCourseId ?: return@LaunchedEffect
+        isReplayingTutorial = false
+        if (navController.currentBackStackEntry != null) {
+            runCatching { navController.popBackStack(HomeRoute, inclusive = false) }
+        }
+        selectedTabIndex = 0
+        navController.navigate(SubjectDetailRoute(courseId)) {
+            launchSingleTop = true
+        }
+        viewModel.consumeWidgetCourseId()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -742,7 +822,8 @@ fun UniDeckApp(
                     ) {
             composable<HomeRoute> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                ParallaxParentBackdrop {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideScreen = maxWidth >= 600.dp
 
                     Scaffold(
@@ -974,6 +1055,7 @@ fun UniDeckApp(
                                                 openExtraClassTrigger = openExtraClassTrigger,
                                                 onSelectDate = viewModel::selectDate,
                                                 onJumpToToday = viewModel::jumpToToday,
+                                                onMarkJumpToTodayTutorialSeen = viewModel::markJumpToTodayTutorialSeen,
                                                 onMarkScheduledClass = viewModel::markScheduledClass,
                                                 onMarkTimelineItem = viewModel::markTimelineItem,
                                                 onBulkMarkDay = viewModel::bulkMarkSelectedDay,
@@ -1081,6 +1163,7 @@ fun UniDeckApp(
                         }
                     }
                 }
+                }
             }
 
             composable<GradesRoute>(
@@ -1122,7 +1205,12 @@ fun UniDeckApp(
                 }
             }
 
-            composable<SubjectDetailRoute> { entry ->
+            composable<SubjectDetailRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) { entry ->
                 val route = entry.toRoute<SubjectDetailRoute>()
                 val course = allCourses.firstOrNull { it.id == route.courseId }
                 val parentSemester = semesters.firstOrNull { it.id == course?.semesterId }
@@ -1157,7 +1245,12 @@ fun UniDeckApp(
                 }
             }
 
-            composable<AttendanceAnalyticsRoute> { entry ->
+            composable<AttendanceAnalyticsRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) { entry ->
                 val route = entry.toRoute<AttendanceAnalyticsRoute>()
                 val course = allCourses.firstOrNull { it.id == route.courseId }
                 PredictiveBackSurface(onBack = safeNavigateBack) {
@@ -1170,7 +1263,12 @@ fun UniDeckApp(
                 }
             }
 
-            composable<TimetableRoute> {
+            composable<TimetableRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     TimetableScreen(
                         semesterId = activeSemester?.id ?: 0L,
@@ -1203,6 +1301,7 @@ fun UniDeckApp(
                 PredictiveBackSurface(onBack = safeNavigateBack) {
                     SettingsScreen(
                         preferences = preferences,
+                        semesterCount = semesters.size,
                         onBack = safeNavigateBack,
                         onOpenAppearance = {
                             navController.navigate(AppearanceRoute) {
@@ -1216,6 +1315,11 @@ fun UniDeckApp(
                         },
                         onOpenReminders = {
                             navController.navigate(RemindersSettingsRoute) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenShareTimetable = {
+                            navController.navigate(ShareTimetableRoute) {
                                 launchSingleTop = true
                             }
                         },
@@ -1309,6 +1413,28 @@ fun UniDeckApp(
                 }
             }
 
+            composable<ShareTimetableRoute>(
+                enterTransition = ExpressiveEnterTransition,
+                exitTransition = ExpressiveExitTransition,
+                popEnterTransition = SettingsPopEnterTransition,
+                popExitTransition = SettingsPopExitTransition
+            ) {
+                PredictiveBackSurface(onBack = safeNavigateBack) {
+                    ShareTimetableScreen(
+                        semesters = semesters,
+                        activeSemesterId = activeSemester?.id,
+                        allCourses = allCourses,
+                        allSchedules = allSchedules,
+                        isSharingSemester = isSharingSemester,
+                        snackbarHostState = snackbarHostState,
+                        onBack = safeNavigateBack,
+                        onShareSemesters = { ids ->
+                            viewModel.shareTimetableForSemesters(ids)
+                        }
+                    )
+                }
+            }
+
             composable<BackupSettingsRoute>(
                 enterTransition = ExpressiveEnterTransition,
                 exitTransition = ExpressiveExitTransition,
@@ -1319,14 +1445,11 @@ fun UniDeckApp(
                     BackupSettingsScreen(
                         preferences = preferences,
                         isBackingUpNow = isBackingUpNow,
-                        activeSemesterName = activeSemester?.name,
-                        isSharingSemester = isSharingSemester,
                         snackbarHostState = snackbarHostState,
                         onBack = safeNavigateBack,
                         onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
                         onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
                         onRunAutoBackupNow = viewModel::runAutoBackupNow,
-                        onShareCurrentSemester = viewModel::shareCurrentSemesterTimetable,
                         onExportUniDeck = {
                             exportUniDeckLauncher.launch(
                                 BackupManager.manualBackupFileName(extension = BackupManager.EXTENSION_UNIDECK)
@@ -1364,13 +1487,47 @@ fun UniDeckApp(
 }
 
 @Composable
-private fun PredictiveBackSurface(
+private fun AnimatedContentScope.ParallaxParentBackdrop(
+    content: @Composable () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val blurRadius by transition.animateDp(
+        transitionSpec = { tween(durationMillis = 220, easing = FastOutSlowInEasing) },
+        label = "parent_parallax_blur"
+    ) { state ->
+        if (state == EnterExitState.Visible) 0.dp else 10.dp
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .then(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.5.dp) {
+                    Modifier.blur(blurRadius)
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun AnimatedContentScope.PredictiveBackSurface(
     onBack: () -> Unit,
     content: @Composable () -> Unit
 ) {
     val backProgress = remember { Animatable(0f) }
     var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
     val cs = MaterialTheme.colorScheme
+
+    val transitionCorner by transition.animateDp(
+        transitionSpec = { spring(dampingRatio = 0.94f, stiffness = 420f) },
+        label = "card_transition_corner"
+    ) { state ->
+        if (state == EnterExitState.Visible) 0.dp else 28.dp
+    }
 
     PredictiveBackHandler { progressFlow ->
         try {
@@ -1391,9 +1548,11 @@ private fun PredictiveBackSurface(
     }
 
     val p = backProgress.value
-    val cornerRadius = (p * 28f).dp
-    val scale = 1f - (p * 0.085f)
+    val gestureCorner = (p * 28f).dp
+    val cornerRadius = if (gestureCorner > transitionCorner) gestureCorner else transitionCorner
+    val scale = 1f - (p * 0.08f)
     val edgeSign = if (swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+    val showBorder = cornerRadius > 0.5.dp
 
     Box(
         modifier = Modifier
@@ -1403,9 +1562,20 @@ private fun PredictiveBackSurface(
                 scaleY = scale
                 translationX = edgeSign * p * 18.dp.toPx()
                 shape = RoundedCornerShape(cornerRadius)
-                clip = p > 0.005f
+                clip = showBorder
             }
             .background(cs.background)
+            .then(
+                if (showBorder) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = cs.outlineVariant.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(cornerRadius)
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         content()
     }

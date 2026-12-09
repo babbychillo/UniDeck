@@ -41,7 +41,11 @@ object UniDeckWidgetUpdater {
         val widgets: List<GlanceAppWidget> = listOf(
             TodaysScheduleWidget(),
             AttendanceRingWidget(),
-            GpaMarksWidget()
+            CourseBunkWidget(),
+            ExamRadarWidget(),
+            SubjectExamRadarWidget(),
+            SgpaCardWidget(),
+            LiveClassWidget()
         )
         for (widget in widgets) {
             runCatching {
@@ -64,5 +68,7 @@ object UniDeckWidgetUpdater {
                 }
             }
         }
+        runCatching { LiveClassWidgetScheduler.scheduleNextTick(appContext) }
+        runCatching { ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext) }
     }
 }

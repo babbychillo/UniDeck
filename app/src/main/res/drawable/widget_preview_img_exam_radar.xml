@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="140dp"
+    android:height="140dp"
+    android:viewportWidth="140"
+    android:viewportHeight="140">
+    <!-- Outer circular tonal badge -->
+    <path
+        android:fillColor="@color/widget_preview_primary_container"
+        android:pathData="M70,4 A66,66 0 1 0 70,136 A66,66 0 1 0 70,4 Z" />
+    <!-- Remaining smooth circular track (35% alpha) -->
+    <path
+        android:pathData="M70,22.5 A47.5,47.5 0 1 1 69.9,22.5"
+        android:strokeAlpha="0.35"
+        android:strokeColor="@color/widget_preview_primary"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <!-- Wavy elapsed progress arc (~65% clockwise from 12 o'clock) -->
+    <path
+        android:pathData="M70,20.5 Q81,20 90,26.5 T107.5,42 T116.5,64 T114,88 T98,108 T74,117 T50,113 T32,96"
+        android:strokeColor="@color/widget_preview_primary"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
+</vector>

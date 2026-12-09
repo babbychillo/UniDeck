@@ -107,34 +107,52 @@ fun bloomAttendancePillColors(
     if (isSelected) {
         return when (normalizedButton) {
             AttendanceStatus.PRESENT -> DayNightColorProvider(
-                day = Color(0xFF15803D),
-                night = Color(0xFF22C55E)
+                day = Color(0xFF16A34A),
+                night = Color(0xFF16A34A)
             ) to DayNightColorProvider(
                 day = Color(0xFFFFFFFF),
-                night = Color(0xFF052E16)
+                night = Color(0xFFFFFFFF)
             )
             AttendanceStatus.ABSENT -> DayNightColorProvider(
-                day = Color(0xFFB91C1C),
-                night = Color(0xFFEF4444)
+                day = Color(0xFFDC2626),
+                night = Color(0xFFDC2626)
             ) to DayNightColorProvider(
                 day = Color(0xFFFFFFFF),
-                night = Color(0xFF450A0A)
+                night = Color(0xFFFFFFFF)
             )
             AttendanceStatus.CANCELLED -> DayNightColorProvider(
-                day = Color(0xFFB45309),
-                night = Color(0xFFF59E0B)
+                day = Color(0xFF2563EB),
+                night = Color(0xFF2563EB)
             ) to DayNightColorProvider(
                 day = Color(0xFFFFFFFF),
-                night = Color(0xFF451A03)
+                night = Color(0xFFFFFFFF)
             )
-            else -> GlanceTheme.colors.primaryContainer to GlanceTheme.colors.onPrimaryContainer
+            else -> DayNightColorProvider(
+                day = Color(0xFF475569),
+                night = Color(0xFF334155)
+            ) to DayNightColorProvider(
+                day = Color(0xFFFFFFFF),
+                night = Color(0xFFFFFFFF)
+            )
         }
     }
-    // Dim inactive buttons when another status is already selected
+    // Explicit DayNightColorProvider for unselected pills so HyperOS/MIUI launchers never strip tint
     return if (normalizedActive != null) {
-        GlanceTheme.colors.surface to GlanceTheme.colors.outline
+        DayNightColorProvider(
+            day = Color(0xFFE9EDF5),
+            night = Color(0xFF1E2430)
+        ) to DayNightColorProvider(
+            day = Color(0xFF64748B),
+            night = Color(0xFF94A3B8)
+        )
     } else {
-        GlanceTheme.colors.surface to GlanceTheme.colors.onSurfaceVariant
+        DayNightColorProvider(
+            day = Color(0xFFE9EDF5),
+            night = Color(0xFF232936)
+        ) to DayNightColorProvider(
+            day = Color(0xFF334155),
+            night = Color(0xFFCBD5E1)
+        )
     }
 }
 

@@ -1,0 +1,58 @@
+package com.unideck.app.widget
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.appwidget.updateAll
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import com.unideck.app.widget.core.WidgetStateKeys
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Handles periodic 1-minute and class-boundary wakeups for [LiveClassWidget].
+ */
+class LiveClassWidgetTickReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
+
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val manager = GlanceAppWidgetManager(appContext)
+                val ids = runCatching {
+                    manager.getGlanceIds(LiveClassWidget::class.java)
+                }.getOrDefault(emptyList())
+
+                if (ids.isEmpty()) {
+                    LiveClassWidgetScheduler.cancelAll(appContext)
+                    return@launch
+                }
+
+                val now = System.currentTimeMillis()
+                for (id in ids) {
+                    runCatching {
+                        updateAppWidgetState(
+                            context = appContext,
+                            definition = PreferencesGlanceStateDefinition,
+                            glanceId = id
+                        ) { prefs ->
+                            prefs.toMutablePreferences().apply {
+                                this[WidgetStateKeys.LAST_UPDATED_MS] = now
+                            }
+                        }
+                    }
+                }
+                runCatching { LiveClassWidget().updateAll(appContext) }
+                LiveClassWidgetScheduler.scheduleNextTick(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}

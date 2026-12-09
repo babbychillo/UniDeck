@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/widget_gpa_marks_desc"
+    android:description="@string/widget_course_bunk_desc"
     android:minWidth="250dp"
     android:minHeight="110dp"
-    android:previewImage="@drawable/widget_preview_img_gpa_marks"
-    android:previewLayout="@layout/widget_preview_gpa_marks"
+    android:previewImage="@drawable/widget_preview_img_course_bunk"
+    android:previewLayout="@layout/widget_preview_course_bunk"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="2"

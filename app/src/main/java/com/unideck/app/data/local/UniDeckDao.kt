@@ -82,6 +82,9 @@ interface UniDeckDao {
     @Query("SELECT * FROM class_schedules ORDER BY id ASC")
     suspend fun getAllSchedulesSync(): List<ClassScheduleEntity>
 
+    @Query("SELECT * FROM class_schedules ORDER BY dayOfWeek ASC, startTime ASC")
+    fun observeAllSchedules(): Flow<List<ClassScheduleEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSchedule(schedule: ClassScheduleEntity): Long
 

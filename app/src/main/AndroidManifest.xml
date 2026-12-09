@@ -79,13 +79,30 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- 32 Adaptive Vector Launcher Icons (Penguin mascot default, plus Rabbit, Bee, Cat, Core & Restored Animals) -->
+        <!-- Adaptive Vector Launcher Icons (Classic Black "U" default, plus Penguin, Rabbit, Bee, Cat, Core & Restored Animals) -->
         <activity-alias
-            android:name=".IconPenguin"
+            android:name=".IconDark"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPenguin"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_penguin"
+            android:roundIcon="@mipmap/ic_launcher_penguin"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -630,6 +647,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.AttendanceNotificationActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.BootCompletedReceiver"
             android:exported="true">
             <intent-filter>
@@ -637,6 +658,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
@@ -667,15 +689,71 @@
         </receiver>
 
         <receiver
-            android:name=".widget.GpaMarksWidgetReceiver"
+            android:name=".widget.CourseBunkWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_gpa_marks_label">
+            android:label="@string/widget_course_bunk_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/gpa_marks_widget_info" />
+                android:resource="@xml/course_bunk_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SgpaCardWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_sgpa_card_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sgpa_card_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiveClassWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_live_class_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/live_class_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiveClassWidgetTickReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.ExamRadarWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_exam_radar_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/exam_radar_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ExamRadarMidnightReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.SubjectExamRadarWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_subject_exam_radar_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/subject_exam_radar_widget_info" />
         </receiver>
 
         <!-- FileProvider for sharing zero-personal-data single-semester .unideck files -->

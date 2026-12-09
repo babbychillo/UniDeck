@@ -122,7 +122,9 @@ data class CourseEntity(
     val initialAttended: Int = 0,
     val initialTotal: Int = 0,
     val customScoresJson: String = "",
-    val customSchemeJson: String = ""
+    val customSchemeJson: String = "",
+    val midSemExamEpochDay: Long? = null,
+    val endSemExamEpochDay: Long? = null
 )
 
 private val courseScoreJson = Json { ignoreUnknownKeys = true }

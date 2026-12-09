@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,13 +44,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -66,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +88,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -102,8 +106,8 @@ import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
-import com.unideck.app.domain.CourseScoreSummary
-import com.unideck.app.ui.ScoresUiProjection
+import com.unideck.app.ui.RemainingClassOccurrence
+import com.unideck.app.ui.RemainingClassStatus
 import com.unideck.app.ui.SubjectRemainingProjection
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.ArchivedSemesterBanner
@@ -118,7 +122,6 @@ import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
-import com.unideck.app.widget.core.WidgetDestination
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -136,6 +139,12 @@ private enum class AuditLogFilter(val label: String) {
 private enum class SubjectDetailTab(val label: String) {
     OVERVIEW("Overview"),
     AUDIT_LOG("Audit Log")
+}
+
+private enum class RemainingClassesFilter {
+    ALL,
+    SCHEDULED,
+    EXCLUDED
 }
 
 private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
@@ -163,7 +172,7 @@ fun SubjectDetailScreen(
     onUpdateLogStatus: (Long, String) -> Unit,
     onDeleteLog: (Long) -> Unit,
     holidays: List<HolidayEntity> = emptyList(),
-    onOpenScores: (() -> Unit)? = null
+    @Suppress("UNUSED_PARAMETER") onOpenScores: (() -> Unit)? = null
 ) {
     if (course == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -188,8 +197,6 @@ fun SubjectDetailScreen(
         ?: remember { mutableStateOf(emptyList()) })
     val vmProjections by (sharedViewModel?.subjectRemainingProjections?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(emptyMap()) })
-    val vmScores by (sharedViewModel?.scoresProjection?.collectAsStateWithLifecycle()
-        ?: remember { mutableStateOf(ScoresUiProjection()) })
 
     val effectiveHolidays = remember(holidays, vmHolidays) {
         if (holidays.isNotEmpty()) holidays else vmHolidays
@@ -289,6 +296,7 @@ fun SubjectDetailScreen(
         courseLogs,
         examDates,
         holidayEpochDays,
+        effectiveHolidays,
         preferences.weekendDaySwaps,
         preferences.minAttendanceThreshold,
         isSemesterCompleted,
@@ -301,6 +309,7 @@ fun SubjectDetailScreen(
             courseLogs = courseLogs,
             examDates = examDates,
             holidayEpochDays = holidayEpochDays,
+            holidays = effectiveHolidays,
             weekendDaySwaps = preferences.weekendDaySwaps,
             thresholdPercent = preferences.minAttendanceThreshold,
             isSemesterCompleted = isSemesterCompleted,
@@ -308,16 +317,7 @@ fun SubjectDetailScreen(
         )
     }
 
-    val scoreSummary: CourseScoreSummary = remember(vmScores, course, preferences) {
-        vmScores.allSummaries.firstOrNull { it.course.id == course.id }
-            ?: AcademicCalculator.summarizeCourseScore(
-                course = course,
-                cutoffs = preferences.gradeCutoffs,
-                gradingConfig = preferences.courseGradingConfigs[course.id],
-                theoryComponents = preferences.theoryComponents,
-                labComponents = preferences.labComponents
-            )
-    }
+    var showRemainingClassesSheet by rememberSaveable { mutableStateOf(false) }
 
     val currentStreak = remember(courseLogs) {
         AcademicCalculator.computeCurrentStreak(courseLogs)
@@ -569,57 +569,39 @@ fun SubjectDetailScreen(
             }
 
             if (selectedTab == SubjectDetailTab.OVERVIEW) {
-                // 3. Compact Subject Marks & Grade Pill + Smart Pattern Insight Badges
-                item(key = "marks_and_insights") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SubjectMarksAndGradePill(
-                            summary = scoreSummary,
-                            isLab = course.isLab,
-                            onClick = {
-                                haptics.tick()
-                                snackbarHostState?.currentSnackbarData?.dismiss()
-                                if (onOpenScores != null) {
-                                    onOpenScores()
-                                } else {
-                                    sharedViewModel?.navigateFromWidget(WidgetDestination.SCORES)
-                                }
+                // 3. Smart Pattern Insight Badges
+                if (currentStreak >= 2 || worstMissedDayLabel != null || stats.cancelled > 0) {
+                    item(key = "insights_badges") {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            if (currentStreak >= 2) {
+                                SmartInsightBadge(
+                                    icon = Icons.Filled.LocalFireDepartment,
+                                    text = "$currentStreak-class streak",
+                                    containerColor = ext.safe.copy(alpha = 0.14f),
+                                    contentColor = ext.safe
+                                )
                             }
-                        )
-
-                        if (currentStreak >= 2 || worstMissedDayLabel != null || stats.cancelled > 0) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (currentStreak >= 2) {
-                                    SmartInsightBadge(
-                                        icon = Icons.Filled.LocalFireDepartment,
-                                        text = "$currentStreak-class streak",
-                                        containerColor = ext.safe.copy(alpha = 0.14f),
-                                        contentColor = ext.safe
-                                    )
-                                }
-                                if (worstMissedDayLabel != null) {
-                                    SmartInsightBadge(
-                                        icon = Icons.Filled.EventBusy,
-                                        text = worstMissedDayLabel,
-                                        containerColor = ext.margin.copy(alpha = 0.16f),
-                                        contentColor = ext.margin
-                                    )
-                                }
-                                if (currentStreak < 2 && worstMissedDayLabel == null && stats.cancelled > 0) {
-                                    SmartInsightBadge(
-                                        icon = Icons.Outlined.History,
-                                        text = "${stats.cancelled} cancelled",
-                                        containerColor = cs.secondaryContainer,
-                                        contentColor = cs.onSecondaryContainer
-                                    )
-                                }
+                            if (worstMissedDayLabel != null) {
+                                SmartInsightBadge(
+                                    icon = Icons.Filled.EventBusy,
+                                    text = worstMissedDayLabel,
+                                    containerColor = ext.margin.copy(alpha = 0.16f),
+                                    contentColor = ext.margin
+                                )
+                            }
+                            if (currentStreak < 2 && worstMissedDayLabel == null && stats.cancelled > 0) {
+                                SmartInsightBadge(
+                                    icon = Icons.Outlined.History,
+                                    text = "${stats.cancelled} cancelled",
+                                    containerColor = cs.secondaryContainer,
+                                    contentColor = cs.onSecondaryContainer
+                                )
                             }
                         }
                     }
@@ -825,6 +807,14 @@ fun SubjectDetailScreen(
                 item(key = "semester_projection_strip") {
                     SemesterEndProjectionStrip(
                         projection = remainingProjection,
+                        onRemainingClick = if (remainingProjection.hasSemesterEndDate) {
+                            {
+                                haptics.tick()
+                                showRemainingClassesSheet = true
+                            }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -1297,6 +1287,16 @@ fun SubjectDetailScreen(
             }
         }
     }
+
+    if (showRemainingClassesSheet) {
+        RemainingClassesModalBottomSheet(
+            projection = remainingProjection,
+            today = today,
+            use24HourFormat = preferences.use24HourFormat,
+            dateFormatter = upcomingDateFmt,
+            onDismiss = { showRemainingClassesSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -1397,119 +1397,6 @@ private fun SubjectDetailSegmentedTabs(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubjectMarksAndGradePill(
-    summary: CourseScoreSummary,
-    isLab: Boolean,
-    onClick: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
-    val internalText = "${AcademicCalculator.formatMark(summary.internalEarned)}/${AcademicCalculator.formatMark(summary.internalMax)}"
-    val endSemText = if (summary.endSemMax > 0f) {
-        "${AcademicCalculator.formatMark(summary.endSemEarned)}/${AcademicCalculator.formatMark(summary.endSemMax)}"
-    } else {
-        null
-    }
-    val hasAnyMarks = summary.internalEarned > 0f || summary.endSemEarned > 0f
-
-    Surface(
-        shape = UniformCardShape,
-        color = ext.cardSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(UniformCardShape)
-            .clickable(onClick = onClick)
-            .testTag("subject_marks_grade_pill")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = cs.primaryContainer
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Grade,
-                            contentDescription = null,
-                            tint = cs.onPrimaryContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isLab) "Internal & End-Sem Marks" else "Mid-Sem & End-Sem Marks",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val breakdownText = buildString {
-                        append(if (isLab) "Internal $internalText" else "Internals $internalText")
-                        if (endSemText != null) {
-                            append(" • End-Sem $endSemText")
-                        }
-                    }
-                    Text(
-                        text = breakdownText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (hasAnyMarks) cs.secondaryContainer else cs.surfaceContainerHigh
-                ) {
-                    Text(
-                        text = if (hasAnyMarks) {
-                            "${summary.resolvedGrade.label} • ${summary.totalPercentage.roundToInt()}%"
-                        } else {
-                            "Scores"
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFeatureSettings = TABULAR_NUMS
-                        ),
-                        color = if (hasAnyMarks) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = "Open Scores",
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
@@ -1670,6 +1557,7 @@ private fun WhatIfAttendanceSlider(
 @Composable
 private fun SemesterEndProjectionStrip(
     projection: SubjectRemainingProjection,
+    onRemainingClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1752,9 +1640,13 @@ private fun SemesterEndProjectionStrip(
                 ProjectionTile(
                     label = "Remaining",
                     value = remainingText,
-                    sublabel = "Classes left",
+                    sublabel = if (projection.hasSemesterEndDate) "Classes left • View all" else "Set sem end date",
                     valueColor = cs.primary,
-                    modifier = Modifier.weight(1f)
+                    onClick = onRemainingClick,
+                    showChevron = onRemainingClick != null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("projection_remaining_tile")
                 )
                 ProjectionTile(
                     label = "Max Possible",
@@ -1797,6 +1689,8 @@ private fun ProjectionTile(
     value: String,
     sublabel: String,
     valueColor: Color,
+    onClick: (() -> Unit)? = null,
+    showChevron: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1804,18 +1698,35 @@ private fun ProjectionTile(
         shape = RoundedCornerShape(16.dp),
         color = cs.surfaceContainerHigh,
         modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (showChevron) {
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "View remaining classes",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge.copy(
@@ -1902,5 +1813,309 @@ private fun MetricMiniCol(label: String, value: String) {
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_NUMS),
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemainingClassesModalBottomSheet(
+    projection: SubjectRemainingProjection,
+    today: LocalDate,
+    use24HourFormat: Boolean,
+    dateFormatter: DateTimeFormatter,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedFilter by remember { mutableStateOf(RemainingClassesFilter.ALL) }
+
+    val occurrences = projection.occurrences
+    val scheduledCount = remember(occurrences) {
+        occurrences.count { it.status == RemainingClassStatus.SCHEDULED }
+    }
+    val excludedCount = remember(occurrences) {
+        occurrences.count { it.status != RemainingClassStatus.SCHEDULED }
+    }
+    val filteredOccurrences = remember(occurrences, selectedFilter) {
+        when (selectedFilter) {
+            RemainingClassesFilter.ALL -> occurrences
+            RemainingClassesFilter.SCHEDULED -> occurrences.filter { it.status == RemainingClassStatus.SCHEDULED }
+            RemainingClassesFilter.EXCLUDED -> occurrences.filter { it.status != RemainingClassStatus.SCHEDULED }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Remaining Classes",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                val summaryText = buildString {
+                    append("${projection.remainingClasses} active")
+                    if (excludedCount > 0) {
+                        append(" • $excludedCount excluded by holidays/exams")
+                    } else if (!projection.hasSemesterEndDate) {
+                        append(" • Set semester end date")
+                    }
+                }
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                    color = cs.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item(key = "filter_all") {
+                    FilterChip(
+                        selected = selectedFilter == RemainingClassesFilter.ALL,
+                        onClick = { selectedFilter = RemainingClassesFilter.ALL },
+                        label = { Text("All (${occurrences.size})", maxLines = 1, softWrap = false) }
+                    )
+                }
+                item(key = "filter_scheduled") {
+                    FilterChip(
+                        selected = selectedFilter == RemainingClassesFilter.SCHEDULED,
+                        onClick = { selectedFilter = RemainingClassesFilter.SCHEDULED },
+                        label = { Text("Scheduled ($scheduledCount)", maxLines = 1, softWrap = false) }
+                    )
+                }
+                item(key = "filter_excluded") {
+                    FilterChip(
+                        selected = selectedFilter == RemainingClassesFilter.EXCLUDED,
+                        onClick = { selectedFilter = RemainingClassesFilter.EXCLUDED },
+                        label = { Text("Holidays & Cancelled ($excludedCount)", maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (filteredOccurrences.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 36.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when {
+                            !projection.hasSemesterEndDate -> "Set a semester end date to view remaining classes."
+                            projection.isSemesterEndedOrCompleted -> "This semester has already ended."
+                            selectedFilter == RemainingClassesFilter.EXCLUDED -> "No holiday, exam, or cancelled classes ahead."
+                            else -> "No remaining classes scheduled for this subject."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(
+                        items = filteredOccurrences,
+                        key = { idx, occ -> "${occ.epochDay}_${occ.startTime}_${occ.componentType}_${occ.status}_$idx" }
+                    ) { idx, occ ->
+                        RemainingOccurrenceRow(
+                            occurrence = occ,
+                            today = today,
+                            use24HourFormat = use24HourFormat,
+                            dateFormatter = dateFormatter,
+                            index = idx,
+                            count = filteredOccurrences.size
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemainingOccurrenceRow(
+    occurrence: RemainingClassOccurrence,
+    today: LocalDate,
+    use24HourFormat: Boolean,
+    dateFormatter: DateTimeFormatter,
+    index: Int,
+    count: Int
+) {
+    val cs = MaterialTheme.colorScheme
+    val date = remember(occurrence.epochDay) { LocalDate.ofEpochDay(occurrence.epochDay) }
+    val daysUntil = ChronoUnit.DAYS.between(today, date).toInt().coerceAtLeast(0)
+    val isScheduled = occurrence.status == RemainingClassStatus.SCHEDULED
+
+    val (compBg, compFg) = when (occurrence.componentType.uppercase()) {
+        ComponentType.LAB -> cs.tertiaryContainer to cs.onTertiaryContainer
+        ComponentType.TUTORIAL -> cs.secondaryContainer to cs.onSecondaryContainer
+        else -> cs.primaryContainer.copy(alpha = 0.75f) to cs.onPrimaryContainer
+    }
+
+    val (statusLabel, statusBg, statusFg) = when (occurrence.status) {
+        RemainingClassStatus.SCHEDULED -> {
+            val rel = when (daysUntil) {
+                0 -> "Today"
+                1 -> "Tomorrow"
+                else -> "In ${daysUntil}d"
+            }
+            val colors = when (daysUntil) {
+                0 -> cs.primaryContainer to cs.onPrimaryContainer
+                1 -> cs.secondaryContainer to cs.onSecondaryContainer
+                else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
+            }
+            Triple(rel, colors.first, colors.second)
+        }
+        RemainingClassStatus.HOLIDAY -> {
+            val label = occurrence.holidayLabel?.takeIf { it.isNotBlank() }?.let { "Holiday: $it" } ?: "Holiday"
+            Triple(label, cs.tertiaryContainer.copy(alpha = 0.72f), cs.onTertiaryContainer)
+        }
+        RemainingClassStatus.EXAM_BREAK -> {
+            Triple("Exam Break", cs.secondaryContainer.copy(alpha = 0.75f), cs.onSecondaryContainer)
+        }
+        RemainingClassStatus.CANCELLED -> {
+            Triple("Cancelled", cs.errorContainer.copy(alpha = 0.75f), cs.onErrorContainer)
+        }
+    }
+
+    val ext = LocalUniDeckColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isScheduled) ext.cardSurface else cs.surfaceContainer.copy(alpha = 0.72f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = date.format(dateFormatter),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS,
+                                textDecoration = if (isScheduled) TextDecoration.None else TextDecoration.LineThrough
+                            ),
+                            color = if (isScheduled) cs.onSurface else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = statusBg
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = statusFg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isScheduled) compBg else compBg.copy(alpha = 0.55f)
+                ) {
+                    Text(
+                        text = occurrence.componentType,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (isScheduled) compFg else compFg.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Schedule,
+                        contentDescription = null,
+                        tint = if (isScheduled) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${AcademicCalculator.formatMinutes(occurrence.startTime, use24HourFormat)} – ${AcademicCalculator.formatMinutes(occurrence.endTime, use24HourFormat)}",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS,
+                            textDecoration = if (isScheduled) TextDecoration.None else TextDecoration.LineThrough
+                        ),
+                        color = if (isScheduled) cs.onSurface else cs.onSurfaceVariant
+                    )
+                }
+                if (occurrence.room.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = occurrence.room,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
     }
 }

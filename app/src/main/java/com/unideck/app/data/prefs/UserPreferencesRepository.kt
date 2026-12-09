@@ -165,7 +165,8 @@ data class UserPreferences(
     val courseGradingConfigs: Map<Long, CourseGradingConfig> = emptyMap(),
     val theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
     val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
-    val weekendDaySwaps: Map<Long, String> = emptyMap()
+    val weekendDaySwaps: Map<Long, String> = emptyMap(),
+    val hasSeenJumpToTodayTutorial: Boolean = false
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -229,6 +230,7 @@ class UserPreferencesRepository(private val context: Context) {
         val THEORY_COMPONENTS_JSON = stringPreferencesKey("theory_components_json")
         val LAB_COMPONENTS_JSON = stringPreferencesKey("lab_components_json")
         val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
+        val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
     }
 
     private val startupBootPrefs by lazy {
@@ -380,7 +382,8 @@ class UserPreferencesRepository(private val context: Context) {
             weekendDaySwaps = prefs[Keys.WEEKEND_DAY_SWAPS_JSON]?.let { raw ->
                 runCatching { hubJson.decodeFromString<Map<Long, String>>(raw) }
                     .getOrDefault(emptyMap())
-            } ?: emptyMap()
+            } ?: emptyMap(),
+            hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -476,6 +479,10 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setOnboardingCompleted(completed: Boolean) {
         mirrorThemeToBootCache(hasCompletedOnboarding = completed)
         context.dataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
+    }
+
+    suspend fun setJumpToTodayTutorialSeen(seen: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] = seen }
     }
 
     suspend fun setUserProfile(
