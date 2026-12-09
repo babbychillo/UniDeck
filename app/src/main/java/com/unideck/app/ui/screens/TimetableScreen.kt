@@ -1362,7 +1362,6 @@ private fun ExpressiveDurationSliderSection(
                 },
                 valueRange = 0f..durationStops.lastIndex.toFloat(),
                 steps = durationStops.size - 2,
-                modifier = Modifier.excludeFromDragBack("timetable_duration_slider"),
                 colors = SliderDefaults.colors(
                     thumbColor = cs.primary,
                     activeTrackColor = cs.primary,
@@ -1434,6 +1433,7 @@ private fun ExpressiveDurationSliderSection(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .excludeFromDragBack("timetable_duration_slider")
                     .testTag("schedule_duration_slider")
             )
 

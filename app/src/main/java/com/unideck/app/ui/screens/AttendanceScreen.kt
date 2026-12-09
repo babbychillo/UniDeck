@@ -918,7 +918,7 @@ fun AttendanceScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Celebration,
                                             contentDescription = null,
-                                            tint = if (ext.cancelledSelected.luminance() > 0.45f) cs.onSurface else Color.White,
+                                            tint = if (ext.cancelledSelected.luminance() > 0.45f) MaterialTheme.colorScheme.onSurface else Color.White,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }

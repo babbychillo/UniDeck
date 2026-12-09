@@ -1582,6 +1582,7 @@ fun UniDeckApp(
                         }
                     }
                 }
+            }
         }
 
         if (splashState.isReady && (isImportingBackup || isSwitchingSemester)) {
