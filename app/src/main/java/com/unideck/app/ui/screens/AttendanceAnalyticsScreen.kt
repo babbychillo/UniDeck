@@ -43,6 +43,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.components.ExpressiveBentoMetricTile
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.InteractiveAttendanceTrendChart
 import com.unideck.app.ui.components.UniformCardShape
@@ -234,6 +235,7 @@ fun AttendanceAnalyticsScreen(
                         steps = 29,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .excludeFromDragBack("analytics_bunk_recovery_slider")
                             .testTag("bunk_recovery_slider")
                     )
 

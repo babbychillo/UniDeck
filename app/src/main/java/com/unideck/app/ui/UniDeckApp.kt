@@ -7,24 +7,13 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -94,13 +83,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,15 +101,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.compose.NavHost
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.ComposeNavigator
+import androidx.navigation.compose.LocalOwnersProvider
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.createGraph
 import androidx.navigation.toRoute
 import com.unideck.app.backup.BackupManager
 import com.unideck.app.backup.ImportMode
@@ -129,10 +124,13 @@ import com.unideck.app.ui.components.ExpressiveFloatingNavBar
 import com.unideck.app.ui.components.ExpressiveNavTab
 import com.unideck.app.ui.components.ExpressiveNavigationRail
 import com.unideck.app.ui.components.IconAnimationType
+import com.unideck.app.ui.components.LocalDragBackExclusions
 import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.SemesterEditorDialog
 import com.unideck.app.ui.components.UniDeckWordmark
 import com.unideck.app.ui.components.expressiveIconTap
+import com.unideck.app.ui.components.predictiveDragBack
+import com.unideck.app.ui.components.rememberDragBackExclusions
 import com.unideck.app.ui.screens.AcademicSettingsScreen
 import com.unideck.app.ui.screens.AppearanceScreen
 import com.unideck.app.ui.screens.AttendanceAnalyticsScreen
@@ -186,69 +184,6 @@ private data object ShareTimetableRoute
 
 @Serializable
 private data object BackupSettingsRoute
-
-
-
-private val ParallaxSpatialOffsetSpec = spring<IntOffset>(
-    dampingRatio = 0.94f,
-    stiffness = 420f
-)
-
-private val ParallaxSpatialFloatSpec = spring<Float>(
-    dampingRatio = 0.94f,
-    stiffness = 420f
-)
-
-private val ParallaxAlphaTweenSpec = tween<Float>(
-    durationMillis = 220,
-    easing = FastOutSlowInEasing
-)
-
-private val ExpressiveEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    slideInHorizontally(
-        initialOffsetX = { fullWidth -> fullWidth },
-        animationSpec = ParallaxSpatialOffsetSpec
-    ) + fadeIn(
-        initialAlpha = 0.85f,
-        animationSpec = ParallaxAlphaTweenSpec
-    )
-}
-
-private val ExpressiveExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    slideOutHorizontally(
-        targetOffsetX = { fullWidth -> -(fullWidth * 0.14f).toInt() },
-        animationSpec = ParallaxSpatialOffsetSpec
-    ) + scaleOut(
-        targetScale = 0.94f,
-        animationSpec = ParallaxSpatialFloatSpec
-    ) + fadeOut(
-        targetAlpha = 0.55f,
-        animationSpec = ParallaxAlphaTweenSpec
-    )
-}
-
-private val SettingsPopEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    slideInHorizontally(
-        initialOffsetX = { fullWidth -> -(fullWidth * 0.14f).toInt() },
-        animationSpec = ParallaxSpatialOffsetSpec
-    ) + scaleIn(
-        initialScale = 0.94f,
-        animationSpec = ParallaxSpatialFloatSpec
-    ) + fadeIn(
-        initialAlpha = 0.55f,
-        animationSpec = ParallaxAlphaTweenSpec
-    )
-}
-
-private val SettingsPopExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    slideOutHorizontally(
-        targetOffsetX = { fullWidth -> fullWidth },
-        animationSpec = ParallaxSpatialOffsetSpec
-    ) + fadeOut(
-        targetAlpha = 0.95f,
-        animationSpec = ParallaxAlphaTweenSpec
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -453,6 +388,7 @@ fun UniDeckApp(
         SemesterEditorDialog(
             initial = null,
             defaultName = "Sem ${semesters.size + 1}",
+            existingSemesters = semesters,
             onDismiss = { showNewSemesterDialog = false },
             onSave = { name, start, end ->
                 viewModel.addSemester(name, start, end)
@@ -736,6 +672,8 @@ fun UniDeckApp(
         viewModel.consumeWidgetCourseId()
     }
 
+    val dragBackExclusions = rememberDragBackExclusions()
+    CompositionLocalProvider(LocalDragBackExclusions provides dragBackExclusions) {
     Box(modifier = Modifier.fillMaxSize()) {
         Crossfade(
             targetState = rootStage,
@@ -769,61 +707,207 @@ fun UniDeckApp(
                         viewModel.refreshDetectedOnboardingBackup()
                     }
                     // Completely decoupled from main NavHost/tabs: zero recomposition or memory overhead once dismissed
-                    OnboardingScreen(
-                        preferences = preferences,
-                        initialSemester = activeSemester,
-                        isReplay = isReplayingTutorial,
-                        detectedBackupUri = detectedOnboardingBackupUri,
-                        onRestoreDetectedBackup = { uri ->
-                            viewModel.importBackup(uri)
-                        },
-                        onSaveUserName = { name ->
-                            viewModel.saveUserProfile(name, null, null, showConfirmation = false)
-                        },
-                        onSelectCompanion = viewModel::setSelectedCompanion,
-                        onSetCompanionEnabled = viewModel::setCompanionEnabled,
-                        onSetThemeMode = viewModel::setThemeMode,
-                        onSetAccentKey = viewModel::setAccentKey,
-                        onSetDynamicMonet = viewModel::setDynamicMonet,
-                        onSetPaletteStyle = viewModel::setPaletteStyle,
-                        onSetFontFamily = viewModel::setFontFamily,
-                        onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
-                        onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled,
-                        onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
-                        onImportBackupClick = { importBackupLauncher.launch(arrayOf("*/*")) },
-                        onCompleteSetup = { semName, startEpoch, endEpoch, minAtt, courseName, courseCode, initialStatus ->
-                            viewModel.completeOnboardingSetup(
-                                semesterName = semName,
-                                startEpochDay = startEpoch,
-                                endEpochDay = endEpoch,
-                                minAttendancePercent = minAtt,
-                                courseName = courseName,
-                                courseCode = courseCode,
-                                initialStatus = initialStatus
-                            )
-                            isReplayingTutorial = false
-                        },
-                        onFinishReplay = {
-                            isReplayingTutorial = false
-                            if (!preferences.hasCompletedOnboarding) {
-                                viewModel.completeOnboarding()
-                            }
+                    val wizardScrubProgress = remember { Animatable(0f) }
+                    val finishReplay: () -> Unit = {
+                        isReplayingTutorial = false
+                        if (!preferences.hasCompletedOnboarding) {
+                            viewModel.completeOnboarding()
                         }
-                    )
+                    }
+                    PredictiveBackHandler(enabled = isReplayingTutorial) { progressFlow ->
+                        try {
+                            progressFlow.collect { event ->
+                                wizardScrubProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                            }
+                            wizardScrubProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                            )
+                            finishReplay()
+                        } catch (e: CancellationException) {
+                            wizardScrubProgress.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f)
+                            )
+                            throw e
+                        }
+                    }
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val wizardWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                        val wizardProgress = if (isReplayingTutorial) {
+                            wizardScrubProgress.value.coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        val wizardCorner by animateDpAsState(
+                            targetValue = if (wizardProgress > 0f) 28.dp else 0.dp,
+                            animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f),
+                            label = "wizard_card_corner"
+                        )
+                        val showWizardBorder = wizardCorner > 0.5.dp
+                        val cs = MaterialTheme.colorScheme
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationX = wizardWidthPx * wizardProgress
+                                    shape = RoundedCornerShape(wizardCorner)
+                                    clip = showWizardBorder
+                                }
+                                .background(cs.background)
+                                .then(
+                                    if (showWizardBorder) {
+                                        Modifier.border(
+                                            width = 1.dp,
+                                            color = cs.outlineVariant.copy(alpha = 0.18f),
+                                            shape = RoundedCornerShape(wizardCorner)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .predictiveDragBack(
+                                    enabled = isReplayingTutorial,
+                                    backScrubProgress = wizardScrubProgress,
+                                    onCommitPop = finishReplay
+                                )
+                        ) {
+                            OnboardingScreen(
+                                preferences = preferences,
+                                initialSemester = activeSemester,
+                                isReplay = isReplayingTutorial,
+                                detectedBackupUri = detectedOnboardingBackupUri,
+                                onRestoreDetectedBackup = { uri ->
+                                    viewModel.importBackup(uri)
+                                },
+                                onSaveUserName = { name ->
+                                    viewModel.saveUserProfile(name, null, null, showConfirmation = false)
+                                },
+                                onSelectCompanion = viewModel::setSelectedCompanion,
+                                onSetCompanionEnabled = viewModel::setCompanionEnabled,
+                                onSetThemeMode = viewModel::setThemeMode,
+                                onSetAccentKey = viewModel::setAccentKey,
+                                onSetDynamicMonet = viewModel::setDynamicMonet,
+                                onSetPaletteStyle = viewModel::setPaletteStyle,
+                                onSetFontFamily = viewModel::setFontFamily,
+                                onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
+                                onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled,
+                                onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
+                                onImportBackupClick = { importBackupLauncher.launch(arrayOf("*/*")) },
+                                onCompleteSetup = { semName, startEpoch, endEpoch, minAtt, courseName, courseCode, initialStatus ->
+                                    viewModel.completeOnboardingSetup(
+                                        semesterName = semName,
+                                        startEpochDay = startEpoch,
+                                        endEpochDay = endEpoch,
+                                        minAttendancePercent = minAtt,
+                                        courseName = courseName,
+                                        courseCode = courseCode,
+                                        initialStatus = initialStatus
+                                    )
+                                    isReplayingTutorial = false
+                                },
+                                onFinishReplay = finishReplay
+                            )
+                        }
+                    }
                 }
                 else -> {
-                    NavHost(
-                        navController = navController,
-                        startDestination = HomeRoute,
-                        enterTransition = ExpressiveEnterTransition,
-                        exitTransition = ExpressiveExitTransition,
-                        popEnterTransition = SettingsPopEnterTransition,
-                        popExitTransition = SettingsPopExitTransition
-                    ) {
-            composable<HomeRoute> {
+                    val saveableStateHolder = rememberSaveableStateHolder()
+                    val composeNavigator = remember(navController) {
+                        navController.navigatorProvider.getNavigator(ComposeNavigator::class.java)
+                    }
+                    val navGraph = remember(navController) {
+                        navController.createGraph(startDestination = HomeRoute) {
+                            composable<HomeRoute> {}
+                            composable<GradesRoute> {}
+                            composable<SubjectDetailRoute> {}
+                            composable<AttendanceAnalyticsRoute> {}
+                            composable<TimetableRoute> {}
+                            composable<SettingsRoute> {}
+                            composable<AppearanceRoute> {}
+                            composable<AcademicSettingsRoute> {}
+                            composable<RemindersSettingsRoute> {}
+                            composable<ShareTimetableRoute> {}
+                            composable<BackupSettingsRoute> {}
+                        }
+                    }
+                    remember(navController, navGraph) {
+                        navController.graph = navGraph
+                        true
+                    }
+                    val backStack by composeNavigator.backStack.collectAsStateWithLifecycle()
+                    val entryScrubProgress = remember {
+                        mutableMapOf<String, Animatable<Float, AnimationVector1D>>()
+                    }
+                    LaunchedEffect(backStack) {
+                        backStack.forEach { composeNavigator.onTransitionComplete(it) }
+                        val activeIds = backStack.mapTo(HashSet()) { it.id }
+                        entryScrubProgress.keys.retainAll(activeIds)
+                    }
+
+                    val topEntry = backStack.lastOrNull()
+                    val parentEntry = if (backStack.size >= 2) backStack[backStack.size - 2] else null
+                    val canPopSubScreen = backStack.size >= 2 && topEntry != null
+                    val topScrubProgress = if (topEntry != null && canPopSubScreen) {
+                        remember(topEntry.id) {
+                            entryScrubProgress.getOrPut(topEntry.id) { Animatable(1f) }
+                        }
+                    } else {
+                        null
+                    }
+
+                    if (topEntry != null && topScrubProgress != null) {
+                        LaunchedEffect(topEntry.id) {
+                            if (topScrubProgress.value > 0f) {
+                                topScrubProgress.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                                )
+                            }
+                        }
+                    }
+
+                    val deckScope = rememberCoroutineScope()
+                    var isPoppingTop by remember(topEntry?.id) { mutableStateOf(false) }
+                    val animatedPopBack: () -> Unit = {
+                        if (canPopSubScreen && topScrubProgress != null && !isPoppingTop) {
+                            isPoppingTop = true
+                            deckScope.launch {
+                                topScrubProgress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                                )
+                                safeNavigateBack()
+                            }
+                        }
+                    }
+
+                    PredictiveBackHandler(enabled = canPopSubScreen && topScrubProgress != null) { progressFlow ->
+                        val scrub = topScrubProgress ?: return@PredictiveBackHandler
+                        try {
+                            progressFlow.collect { event ->
+                                scrub.snapTo(event.progress.coerceIn(0f, 1f))
+                            }
+                            scrub.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                            )
+                            safeNavigateBack()
+                        } catch (e: CancellationException) {
+                            scrub.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f)
+                            )
+                            throw e
+                        }
+                    }
+
+                    val renderDestination: @Composable (NavBackStackEntry, () -> Unit) -> Unit = { entry, onBack ->
+                        val dest = entry.destination
+                        when {
+                            dest.hasRoute<HomeRoute>() -> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
-                ParallaxParentBackdrop {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideScreen = maxWidth >= 600.dp
 
                     Scaffold(
@@ -1163,16 +1247,8 @@ fun UniDeckApp(
                         }
                     }
                 }
-                }
             }
-
-            composable<GradesRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<GradesRoute>() -> {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) }
                     ) { innerPadding ->
@@ -1195,22 +1271,16 @@ fun UniDeckApp(
                                 onResetWhatIf = viewModel::resetWhatIf,
                                 onSwitchSemester = viewModel::switchSemester,
                                 onOpenAddCourse = { showAddCourseDialog = true },
-                                onBack = safeNavigateBack,
+                                onBack = onBack,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .widthIn(max = 720.dp)
                             )
                         }
                     }
-                }
             }
 
-            composable<SubjectDetailRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) { entry ->
+                            dest.hasRoute<SubjectDetailRoute>() -> {
                 val route = entry.toRoute<SubjectDetailRoute>()
                 val course = allCourses.firstOrNull { it.id == route.courseId }
                 val parentSemester = semesters.firstOrNull { it.id == course?.semesterId }
@@ -1218,7 +1288,6 @@ fun UniDeckApp(
                     val semId = parentSemester?.id
                     if (semId == null) emptyList() else allExamDates.filter { it.semesterId == semId }
                 }
-                PredictiveBackSurface(onBack = safeNavigateBack) {
                     SubjectDetailScreen(
                         course = course,
                         semester = parentSemester,
@@ -1229,7 +1298,7 @@ fun UniDeckApp(
                         snackbarHostState = snackbarHostState,
                         isReadOnly = isActiveSemesterLocked,
                         onUnlockArchived = viewModel::unlockActiveArchivedSemester,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onEditCourse = { editingCourse = it },
                         onOpenAnalytics = { cid ->
                             navController.navigate(AttendanceAnalyticsRoute(cid)) {
@@ -1242,34 +1311,20 @@ fun UniDeckApp(
                         onUpdateLogStatus = viewModel::updateAttendanceLogStatus,
                         onDeleteLog = viewModel::deleteAttendanceLog
                     )
-                }
             }
 
-            composable<AttendanceAnalyticsRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) { entry ->
+                            dest.hasRoute<AttendanceAnalyticsRoute>() -> {
                 val route = entry.toRoute<AttendanceAnalyticsRoute>()
                 val course = allCourses.firstOrNull { it.id == route.courseId }
-                PredictiveBackSurface(onBack = safeNavigateBack) {
                     AttendanceAnalyticsScreen(
                         course = course,
                         logs = allLogs,
                         preferences = preferences,
-                        onBack = safeNavigateBack
+                        onBack = onBack
                     )
-                }
             }
 
-            composable<TimetableRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<TimetableRoute>() -> {
                     TimetableScreen(
                         semesterId = activeSemester?.id ?: 0L,
                         semesterName = activeSemester?.name ?: "Sem 1",
@@ -1282,27 +1337,20 @@ fun UniDeckApp(
                         isReadOnly = isActiveSemesterLocked,
                         snackbarHostState = snackbarHostState,
                         onUnlockArchived = viewModel::unlockActiveArchivedSemester,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onSaveSchedule = viewModel::saveSchedule,
                         onDeleteSchedule = viewModel::deleteSchedule,
                         onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
                         onImportPdf = viewModel::importTimetablePdf,
                         onRemovePdf = viewModel::removeTimetablePdf
                     )
-                }
             }
 
-            composable<SettingsRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<SettingsRoute>() -> {
                     SettingsScreen(
                         preferences = preferences,
                         semesterCount = semesters.size,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onOpenAppearance = {
                             navController.navigate(AppearanceRoute) {
                                 launchSingleTop = true
@@ -1335,19 +1383,12 @@ fun UniDeckApp(
                             isReplayingTutorial = true
                         }
                     )
-                }
             }
 
-            composable<AppearanceRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<AppearanceRoute>() -> {
                     AppearanceScreen(
                         preferences = preferences,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onSetThemeMode = viewModel::setThemeMode,
                         onSetPitchBlack = viewModel::setPitchBlack,
                         onSetDynamicMonet = viewModel::setDynamicMonet,
@@ -1362,22 +1403,15 @@ fun UniDeckApp(
                         onSetCompanionEnabled = viewModel::setCompanionEnabled,
                         onSetSelectedCompanion = viewModel::setSelectedCompanion
                     )
-                }
             }
 
-            composable<AcademicSettingsRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<AcademicSettingsRoute>() -> {
                     AcademicSettingsScreen(
                         preferences = preferences,
                         semesters = semesters,
                         allExamDates = allExamDates,
                         allCourses = allCourses,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onSetMinAttendance = viewModel::setMinAttendanceThreshold,
                         onSetGradeCutoffs = viewModel::setGradeCutoffs,
                         onAddSemester = viewModel::addSemester,
@@ -1393,33 +1427,19 @@ fun UniDeckApp(
                         onSetTheoryComponents = viewModel::setTheoryComponents,
                         onSetLabComponents = viewModel::setLabComponents
                     )
-                }
             }
 
-            composable<RemindersSettingsRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<RemindersSettingsRoute>() -> {
                     RemindersSettingsScreen(
                         preferences = preferences,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
                         onSetUse24Hour = viewModel::setUse24HourFormat,
                         onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled
                     )
-                }
             }
 
-            composable<ShareTimetableRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<ShareTimetableRoute>() -> {
                     ShareTimetableScreen(
                         semesters = semesters,
                         activeSemesterId = activeSemester?.id,
@@ -1427,26 +1447,19 @@ fun UniDeckApp(
                         allSchedules = allSchedules,
                         isSharingSemester = isSharingSemester,
                         snackbarHostState = snackbarHostState,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onShareSemesters = { ids ->
                             viewModel.shareTimetableForSemesters(ids)
                         }
                     )
-                }
             }
 
-            composable<BackupSettingsRoute>(
-                enterTransition = ExpressiveEnterTransition,
-                exitTransition = ExpressiveExitTransition,
-                popEnterTransition = SettingsPopEnterTransition,
-                popExitTransition = SettingsPopExitTransition
-            ) {
-                PredictiveBackSurface(onBack = safeNavigateBack) {
+                            dest.hasRoute<BackupSettingsRoute>() -> {
                     BackupSettingsScreen(
                         preferences = preferences,
                         isBackingUpNow = isBackingUpNow,
                         snackbarHostState = snackbarHostState,
-                        onBack = safeNavigateBack,
+                        onBack = onBack,
                         onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
                         onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
                         onRunAutoBackupNow = viewModel::runAutoBackupNow,
@@ -1464,11 +1477,111 @@ fun UniDeckApp(
                             importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
                         }
                     )
+            }
+                        }
+                    }
+
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val containerWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                        val progress = if (canPopSubScreen && topScrubProgress != null) {
+                            topScrubProgress.value.coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                        val depth = (1f - progress).coerceIn(0f, 1f)
+                        val bgEntry = parentEntry ?: topEntry
+
+                        if (bgEntry != null) {
+                            key(bgEntry.id) {
+                                val parentScale = 1f - 0.05f * depth
+                                val parentBlurRadius = 16.dp * depth
+                                val parentScrimAlpha = 0.42f * depth
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(0f)
+                                        .graphicsLayer {
+                                            translationX = -0.04f * containerWidthPx * depth
+                                            scaleX = parentScale
+                                            scaleY = parentScale
+                                        }
+                                        .then(
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && parentBlurRadius > 0.5.dp) {
+                                                Modifier.blur(
+                                                    radius = parentBlurRadius,
+                                                    edgeTreatment = BlurredEdgeTreatment.Rectangle
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    bgEntry.LocalOwnersProvider(saveableStateHolder) {
+                                        renderDestination(bgEntry, safeNavigateBack)
+                                    }
+                                    if (parentScrimAlpha > 0.001f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Color.Black.copy(alpha = parentScrimAlpha))
+                                                .pointerInput(Unit) {
+                                                    awaitPointerEventScope {
+                                                        while (true) {
+                                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                            event.changes.forEach { it.consume() }
+                                                        }
+                                                    }
+                                                }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (canPopSubScreen && topEntry != null && topScrubProgress != null) {
+                            key(topEntry.id) {
+                                val cs = MaterialTheme.colorScheme
+                                val cardCorner by animateDpAsState(
+                                    targetValue = if (progress > 0f) 28.dp else 0.dp,
+                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f),
+                                    label = "child_card_corner"
+                                )
+                                val showBorder = cardCorner > 0.5.dp
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(1f)
+                                        .graphicsLayer {
+                                            translationX = containerWidthPx * progress
+                                            shape = RoundedCornerShape(cardCorner)
+                                            clip = showBorder
+                                        }
+                                        .background(cs.background)
+                                        .then(
+                                            if (showBorder) {
+                                                Modifier.border(
+                                                    width = 1.dp,
+                                                    color = cs.outlineVariant.copy(alpha = 0.18f),
+                                                    shape = RoundedCornerShape(cardCorner)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .predictiveDragBack(
+                                            enabled = true,
+                                            backScrubProgress = topScrubProgress,
+                                            onCommitPop = safeNavigateBack
+                                        )
+                                ) {
+                                    topEntry.LocalOwnersProvider(saveableStateHolder) {
+                                        renderDestination(topEntry, animatedPopBack)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            }
-                }
-            }
         }
 
         if (splashState.isReady && (isImportingBackup || isSwitchingSemester)) {
@@ -1484,100 +1597,6 @@ fun UniDeckApp(
             }
         }
     }
-}
-
-@Composable
-private fun AnimatedContentScope.ParallaxParentBackdrop(
-    content: @Composable () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    val blurRadius by transition.animateDp(
-        transitionSpec = { tween(durationMillis = 220, easing = FastOutSlowInEasing) },
-        label = "parent_parallax_blur"
-    ) { state ->
-        if (state == EnterExitState.Visible) 0.dp else 10.dp
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cs.background)
-            .then(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.5.dp) {
-                    Modifier.blur(blurRadius)
-                } else {
-                    Modifier
-                }
-            )
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun AnimatedContentScope.PredictiveBackSurface(
-    onBack: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    val backProgress = remember { Animatable(0f) }
-    var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
-    val cs = MaterialTheme.colorScheme
-
-    val transitionCorner by transition.animateDp(
-        transitionSpec = { spring(dampingRatio = 0.94f, stiffness = 420f) },
-        label = "card_transition_corner"
-    ) { state ->
-        if (state == EnterExitState.Visible) 0.dp else 28.dp
-    }
-
-    PredictiveBackHandler { progressFlow ->
-        try {
-            progressFlow.collect { event ->
-                swipeEdge = event.swipeEdge
-                backProgress.snapTo(event.progress.coerceIn(0f, 1f))
-            }
-            onBack()
-        } catch (e: CancellationException) {
-            backProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessHigh
-                )
-            )
-        }
-    }
-
-    val p = backProgress.value
-    val gestureCorner = (p * 28f).dp
-    val cornerRadius = if (gestureCorner > transitionCorner) gestureCorner else transitionCorner
-    val scale = 1f - (p * 0.08f)
-    val edgeSign = if (swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-    val showBorder = cornerRadius > 0.5.dp
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = edgeSign * p * 18.dp.toPx()
-                shape = RoundedCornerShape(cornerRadius)
-                clip = showBorder
-            }
-            .background(cs.background)
-            .then(
-                if (showBorder) {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = cs.outlineVariant.copy(alpha = 0.4f),
-                        shape = RoundedCornerShape(cornerRadius)
-                    )
-                } else {
-                    Modifier
-                }
-            )
-    ) {
-        content()
     }
 }
 

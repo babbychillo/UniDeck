@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -107,6 +109,7 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.system.AppIconOption
 import com.unideck.app.ui.components.AnimalCompanionSpecies
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
@@ -323,6 +326,7 @@ fun AppearanceScreen(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
+            contentWindowInsets = { WindowInsets.statusBars },
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             AppIconPickerSheet(
@@ -343,6 +347,7 @@ fun AppearanceScreen(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
+            contentWindowInsets = { WindowInsets.statusBars },
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             FontFamilyPickerSheet(
@@ -364,6 +369,7 @@ fun AppearanceScreen(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
+            contentWindowInsets = { WindowInsets.statusBars },
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             EmptyStateCompanionPickerSheet(
@@ -447,7 +453,9 @@ fun AppearanceScreen(
                         state = swatchListState,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.testTag("tonal_swatch_carousel")
+                        modifier = Modifier
+                            .excludeFromDragBack("appearance_tonal_swatch_carousel")
+                            .testTag("tonal_swatch_carousel")
                     ) {
                         items(
                             items = UniDeckPalettes,

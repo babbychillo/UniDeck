@@ -5,20 +5,28 @@ import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,14 +84,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -111,6 +131,7 @@ import com.unideck.app.ui.RemainingClassStatus
 import com.unideck.app.ui.SubjectRemainingProjection
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.ArchivedSemesterBanner
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.AttendanceActionRow
 import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.AttendanceTrendSparkline
@@ -127,7 +148,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private enum class AuditLogFilter(val label: String) {
     ALL("All"),
@@ -559,8 +585,13 @@ fun SubjectDetailScreen(
                 SubjectDetailSegmentedTabs(
                     selectedTab = selectedTab,
                     auditLogCount = courseLogs.size,
+                    hapticsEnabled = preferences.hapticsEnabled,
                     onSelectTab = { tab ->
                         haptics.tick()
+                        snackbarHostState?.currentSnackbarData?.dismiss()
+                        selectedTab = tab
+                    },
+                    onScrubSelectTab = { tab ->
                         snackbarHostState?.currentSnackbarData?.dismiss()
                         selectedTab = tab
                     },
@@ -642,7 +673,10 @@ fun SubjectDetailScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalPager(state = pagerState) { page ->
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.excludeFromDragBack("subject_detail_component_pager")
+                            ) { page ->
                                 val item = breakdowns[page]
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
@@ -1034,6 +1068,7 @@ fun SubjectDetailScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .excludeFromDragBack("subject_detail_audit_log_filters")
                                     .testTag("audit_log_filter_row")
                             ) {
                                 items(
@@ -1303,47 +1338,230 @@ fun SubjectDetailScreen(
 private fun SubjectDetailSegmentedTabs(
     selectedTab: SubjectDetailTab,
     auditLogCount: Int,
+    hapticsEnabled: Boolean,
     onSelectTab: (SubjectDetailTab) -> Unit,
+    onScrubSelectTab: (SubjectDetailTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
-        modifier = modifier.fillMaxWidth()
+    val density = LocalDensity.current
+    val hapticFeedback = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    val pillFraction = remember {
+        Animatable(if (selectedTab == SubjectDetailTab.OVERVIEW) 0f else 1f)
+    }
+    var isDragging by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedTab) {
+        if (!isDragging) {
+            val target = if (selectedTab == SubjectDetailTab.OVERVIEW) 0f else 1f
+            pillFraction.animateTo(
+                targetValue = target,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
+            )
+        }
+    }
+
+    val velocityStretch = (abs(pillFraction.velocity).coerceIn(0f, 3f) / 3f)
+    val arcStretch = sin(PI * pillFraction.value.coerceIn(0f, 1f)).toFloat()
+    val motionStretch = ((velocityStretch * 0.65f) + (arcStretch * 0.35f)).coerceIn(0f, 1f)
+
+    val capsuleShape = RoundedCornerShape(50)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(capsuleShape)
+            .background(cs.surfaceContainerHigh.copy(alpha = 0.72f))
+            .border(
+                width = 1.dp,
+                color = cs.outlineVariant.copy(alpha = 0.22f),
+                shape = capsuleShape
+            )
+            .excludeFromDragBack("subject_detail_overview_audit_tabs")
     ) {
-        Row(
+        val innerWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
+        val pillWidth = innerWidth / 2f
+        val pillWidthPx = with(density) { pillWidth.toPx() }.coerceAtLeast(1f)
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(4.dp)
+                .pointerInput(pillWidthPx, hapticsEnabled) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val touchSlop = viewConfiguration.touchSlop
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var locked = false
+                        var startFraction = pillFraction.value
+                        var velocityTracker: VelocityTracker? = null
+                        var lastCrossedTab = if (startFraction >= 0.5f) {
+                            SubjectDetailTab.AUDIT_LOG
+                        } else {
+                            SubjectDetailTab.OVERVIEW
+                        }
+
+                        try {
+                            while (!locked) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: return@awaitEachGesture
+                                if (!change.pressed) return@awaitEachGesture
+                                if (change.isConsumed) return@awaitEachGesture
+
+                                val delta = change.positionChange()
+                                totalDx += delta.x
+                                totalDy += delta.y
+
+                                if (abs(totalDy) > touchSlop && abs(totalDy) * 1.15f >= abs(totalDx)) {
+                                    return@awaitEachGesture
+                                }
+
+                                if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) {
+                                    locked = true
+                                    isDragging = true
+                                    startFraction = pillFraction.value
+                                    velocityTracker = VelocityTracker().apply {
+                                        addPointerInputChange(change)
+                                    }
+                                    change.consume()
+                                    val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 1f)
+                                    scope.launch { pillFraction.snapTo(nextFrac) }
+                                }
+                            }
+
+                            val tracker = velocityTracker ?: VelocityTracker()
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    if (change != null) {
+                                        tracker.addPointerInputChange(change)
+                                        change.consume()
+                                    }
+                                    val vx = tracker.calculateVelocity().x
+                                    val targetTab = when {
+                                        vx > 250f -> SubjectDetailTab.AUDIT_LOG
+                                        vx < -250f -> SubjectDetailTab.OVERVIEW
+                                        pillFraction.value >= 0.5f -> SubjectDetailTab.AUDIT_LOG
+                                        else -> SubjectDetailTab.OVERVIEW
+                                    }
+                                    isDragging = false
+                                    onScrubSelectTab(targetTab)
+                                    val targetFrac = if (targetTab == SubjectDetailTab.OVERVIEW) 0f else 1f
+                                    scope.launch {
+                                        pillFraction.animateTo(
+                                            targetValue = targetFrac,
+                                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
+                                        )
+                                    }
+                                    return@awaitEachGesture
+                                }
+
+                                tracker.addPointerInputChange(change)
+                                totalDx += change.positionChange().x
+                                change.consume()
+
+                                val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 1f)
+                                scope.launch { pillFraction.snapTo(nextFrac) }
+
+                                val crossedTab = if (nextFrac >= 0.5f) {
+                                    SubjectDetailTab.AUDIT_LOG
+                                } else {
+                                    SubjectDetailTab.OVERVIEW
+                                }
+                                if (crossedTab != lastCrossedTab) {
+                                    lastCrossedTab = crossedTab
+                                    if (hapticsEnabled) {
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onScrubSelectTab(crossedTab)
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            isDragging = false
+                            val settleTarget = if (selectedTab == SubjectDetailTab.OVERVIEW) 0f else 1f
+                            scope.launch {
+                                pillFraction.animateTo(
+                                    targetValue = settleTarget,
+                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
+                                )
+                            }
+                            throw e
+                        }
+                    }
+                }
         ) {
-            SubjectDetailTab.entries.forEach { tab ->
-                val isSelected = selectedTab == tab
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) cs.primaryContainer else Color.Transparent,
-                    label = "detailTabBg_${tab.name}"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                    label = "detailTabFg_${tab.name}"
-                )
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = bg,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onSelectTab(tab) }
-                        .testTag("detail_tab_${tab.name.lowercase()}")
-                ) {
+            // Sliding Liquid Glass Lens
+            val topRimAlpha = (0.42f + 0.15f * motionStretch).coerceAtMost(1f)
+            Box(
+                modifier = Modifier
+                    .width(pillWidth)
+                    .height(42.dp)
+                    .graphicsLayer {
+                        translationX = pillWidthPx * pillFraction.value
+                        transformOrigin = TransformOrigin.Center
+                        scaleX = 1f + 0.08f * motionStretch
+                        scaleY = 1f - 0.06f * motionStretch
+                    }
+                    .clip(capsuleShape)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                cs.primaryContainer.copy(alpha = 0.42f),
+                                cs.primary.copy(alpha = 0.22f)
+                            )
+                        )
+                    )
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.20f),
+                                Color.Transparent,
+                                cs.primary.copy(alpha = 0.14f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = topRimAlpha),
+                                cs.primary.copy(alpha = 0.35f),
+                                Color.White.copy(alpha = 0.12f)
+                            )
+                        ),
+                        shape = capsuleShape
+                    )
+            )
+
+            // Foreground Tab Labels & Icons
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SubjectDetailTab.entries.forEach { tab ->
+                    val isSelected = selectedTab == tab
+                    val fg by animateColorAsState(
+                        targetValue = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        label = "detailTabFg_${tab.name}"
+                    )
                     Row(
                         modifier = Modifier
+                            .weight(1f)
                             .fillMaxSize()
-                            .padding(horizontal = 10.dp),
+                            .clip(capsuleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSelectTab(tab) }
+                            .padding(horizontal = 10.dp)
+                            .testTag("detail_tab_${tab.name.lowercase()}"),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1528,6 +1746,7 @@ private fun WhatIfAttendanceSlider(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .excludeFromDragBack("subject_detail_what_if_slider")
                 .testTag("what_if_slider")
         )
 
@@ -1849,6 +2068,7 @@ private fun RemainingClassesModalBottomSheet(
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -1886,7 +2106,8 @@ private fun RemainingClassesModalBottomSheet(
 
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.excludeFromDragBack("subject_detail_remaining_filters")
             ) {
                 item(key = "filter_all") {
                     FilterChip(

@@ -57,6 +57,7 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.CircularAttendanceRing
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.Cookie9SidedShape
 import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveGroupedCard
@@ -248,7 +249,9 @@ fun GradesScreen(
                     )
                 } else {
                     LazyRow(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .excludeFromDragBack("grades_semester_tabs"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -529,7 +532,8 @@ fun GradesScreen(
                             Slider(
                                 value = targetCgpa,
                                 onValueChange = { targetCgpa = (Math.round(it * 20f) / 20f).coerceIn(5.0f, 10.0f) },
-                                valueRange = 5.0f..10.0f
+                                valueRange = 5.0f..10.0f,
+                                modifier = Modifier.excludeFromDragBack("grades_target_cgpa_slider")
                             )
                         }
 
@@ -567,7 +571,8 @@ fun GradesScreen(
                             Slider(
                                 value = nextCredits,
                                 onValueChange = { nextCredits = Math.round(it).toFloat().coerceIn(8f, 32f) },
-                                valueRange = 8f..32f
+                                valueRange = 8f..32f,
+                                modifier = Modifier.excludeFromDragBack("grades_next_credits_slider")
                             )
                         }
                     }

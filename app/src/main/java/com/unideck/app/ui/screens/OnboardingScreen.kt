@@ -130,6 +130,7 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.components.AnimalCompanionSpecies
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.AnimalCompanionView
 import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.CircularAttendanceRing
@@ -295,6 +296,7 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .excludeFromDragBack("onboarding_wizard_pager")
                 ) { page ->
                     Column(
                         modifier = Modifier
@@ -880,6 +882,7 @@ private fun StageThemeAndAccent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(if (preferences.dynamicMonetEnabled) 0.4f else 1f)
+                    .excludeFromDragBack("onboarding_swatch_carousel")
                     .testTag("onboarding_swatch_carousel")
             ) {
                 items(

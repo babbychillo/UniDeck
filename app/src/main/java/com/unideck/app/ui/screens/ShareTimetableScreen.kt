@@ -59,6 +59,7 @@ import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveConnectedCardShape
 import com.unideck.app.ui.components.expressiveIconTap
@@ -261,6 +262,7 @@ fun ShareTimetableScreen(
                                 haptics.tick()
                                 selectedModeIndex = idx
                             },
+                            modifier = Modifier.excludeFromDragBack("share_timetable_mode_pills"),
                             testTags = listOf(
                                 "share_mode_single",
                                 "share_mode_all",

@@ -155,9 +155,8 @@ fun ScoresScreen(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets.navigationBars },
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            modifier = Modifier.statusBarsPadding()
+            contentWindowInsets = { WindowInsets.statusBars },
+            dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             ScoresInsightsSheetContent(summaries = allSummaries)
         }

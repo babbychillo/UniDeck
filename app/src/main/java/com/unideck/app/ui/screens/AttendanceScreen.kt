@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -141,6 +143,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -915,7 +918,7 @@ fun AttendanceScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Celebration,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = if (ext.cancelledSelected.luminance() > 0.45f) cs.onSurface else Color.White,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -1181,7 +1184,7 @@ fun AttendanceScreen(
                                         ) {
                                             val pillFg = when {
                                                 isReadOnly -> cs.onSurfaceVariant.copy(alpha = 0.42f)
-                                                allPresent -> if (ext.isDark) Color(0xFF032112) else Color.White
+                                                allPresent -> if (ext.presentContent.luminance() > 0.45f) Color(0xFF032112) else Color.White
                                                 else -> cs.onSurfaceVariant
                                             }
                                             Icon(
@@ -2334,7 +2337,6 @@ private fun ExpandableCalendarCard(
                     verticalAlignment = Alignment.Top,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateContentSize(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
                         .testTag("calendar_month_pager")
                 ) { page ->
                     val ym = anchorMonth.plusMonths((page - CALENDAR_ANCHOR_PAGE).toLong())
@@ -3954,6 +3956,7 @@ private fun AddExtraClassBottomSheet(
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(

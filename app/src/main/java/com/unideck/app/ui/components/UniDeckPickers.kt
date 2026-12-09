@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.Instant
@@ -332,7 +333,7 @@ fun OptionalDatePickerRow(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 52.dp)
             .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
@@ -344,9 +345,9 @@ fun OptionalDatePickerRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -357,23 +358,24 @@ fun OptionalDatePickerRow(
                     contentDescription = null,
                     tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(16.dp)
                         .expressiveIconTap(
                             type = IconAnimationType.CLOCK_TICK,
                             interactionSource = interactionSource
                         )
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
+                Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = formatted ?: "Optional",
-                        style = MaterialTheme.typography.bodyMedium.copy(
+                        style = MaterialTheme.typography.bodySmall.copy(
                             fontWeight = if (formatted != null) FontWeight.SemiBold else FontWeight.Normal,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
@@ -388,14 +390,14 @@ fun OptionalDatePickerRow(
                 IconButton(
                     onClick = onClearClick,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(28.dp)
                         .testTag("${testTagPrefix}_clear")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Clear $label",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
@@ -405,12 +407,13 @@ fun OptionalDatePickerRow(
 
 /**
  * Shared Add / Edit Semester dialog with optional Start Date & End Date Material You pickers
- * and validation enforcing endDateEpochDay >= startDateEpochDay.
+ * and validation enforcing `endDateEpochDay > startDateEpochDay` and non-overlapping ranges.
  */
 @Composable
 fun SemesterEditorDialog(
     initial: SemesterEntity?,
     defaultName: String,
+    existingSemesters: List<SemesterEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (name: String, startDateEpochDay: Long?, endDateEpochDay: Long?) -> Unit
 ) {
@@ -420,8 +423,24 @@ fun SemesterEditorDialog(
     var pickingStart by remember { mutableStateOf(false) }
     var pickingEnd by remember { mutableStateOf(false) }
 
-    val hasInvalidRange = startDate != null && endDate != null && endDate!! < startDate!!
-    val canSave = name.isNotBlank() && !hasInvalidRange
+    val hasInvalidOrder = startDate != null && endDate != null && endDate!! <= startDate!!
+    val overlappingSemester = remember(startDate, endDate, existingSemesters, initial?.id, hasInvalidOrder) {
+        val s = startDate
+        val e = endDate
+        if (s == null || e == null || hasInvalidOrder) {
+            null
+        } else {
+            existingSemesters.firstOrNull { other ->
+                other.id != initial?.id &&
+                    other.startDateEpochDay != null &&
+                    other.endDateEpochDay != null &&
+                    s <= other.endDateEpochDay &&
+                    e >= other.startDateEpochDay
+            }
+        }
+    }
+    val hasDateError = hasInvalidOrder || overlappingSemester != null
+    val canSave = name.isNotBlank() && !hasDateError
 
     if (pickingStart) {
         UniDeckDatePickerDialog(
@@ -476,28 +495,46 @@ fun SemesterEditorDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OptionalDatePickerRow(
-                    label = "Start Date",
-                    epochDay = startDate,
-                    onPickClick = { pickingStart = true },
-                    onClearClick = { startDate = null },
-                    isError = hasInvalidRange,
-                    testTagPrefix = "semester_start_date"
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OptionalDatePickerRow(
+                        label = "Start Date",
+                        epochDay = startDate,
+                        onPickClick = { pickingStart = true },
+                        onClearClick = { startDate = null },
+                        isError = hasDateError,
+                        testTagPrefix = "semester_start_date",
+                        modifier = Modifier.weight(1f)
+                    )
 
-                OptionalDatePickerRow(
-                    label = "End Date",
-                    epochDay = endDate,
-                    onPickClick = { pickingEnd = true },
-                    onClearClick = { endDate = null },
-                    isError = hasInvalidRange,
-                    testTagPrefix = "semester_end_date"
-                )
+                    OptionalDatePickerRow(
+                        label = "End Date",
+                        epochDay = endDate,
+                        onPickClick = { pickingEnd = true },
+                        onClearClick = { endDate = null },
+                        isError = hasDateError,
+                        testTagPrefix = "semester_end_date",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                if (hasInvalidRange) {
+                if (hasInvalidOrder) {
                     Text(
-                        text = "End date must be on or after start date.",
+                        text = "End date must be after start date.",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("semester_date_error")
+                    )
+                } else if (overlappingSemester != null) {
+                    Text(
+                        text = "Dates overlap with ${overlappingSemester.name} (${overlappingSemester.formatDateRange().trim()})",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.testTag("semester_date_error")
                     )

@@ -858,12 +858,35 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         _whatIfGrades.value = emptyMap()
     }
 
+    private fun findSemesterDateValidationError(
+        startDateEpochDay: Long?,
+        endDateEpochDay: Long?,
+        excludeSemesterId: Long? = null
+    ): String? {
+        if (startDateEpochDay == null || endDateEpochDay == null) return null
+        if (endDateEpochDay <= startDateEpochDay) {
+            return "End date must be after start date"
+        }
+        val conflict = semesters.value.firstOrNull { other ->
+            other.id != excludeSemesterId &&
+                other.startDateEpochDay != null &&
+                other.endDateEpochDay != null &&
+                startDateEpochDay <= other.endDateEpochDay &&
+                endDateEpochDay >= other.startDateEpochDay
+        }
+        return conflict?.let { "Dates overlap with ${it.name}" }
+    }
+
     fun addSemester(
         name: String,
         startDateEpochDay: Long? = null,
         endDateEpochDay: Long? = null
     ) {
         viewModelScope.launch {
+            findSemesterDateValidationError(startDateEpochDay, endDateEpochDay)?.let { error ->
+                emitMessage(error)
+                return@launch
+            }
             val newId = repository.addSemester(
                 name = name,
                 makeCurrent = true,
@@ -880,6 +903,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateSemester(semester: SemesterEntity) {
         viewModelScope.launch {
+            findSemesterDateValidationError(
+                startDateEpochDay = semester.startDateEpochDay,
+                endDateEpochDay = semester.endDateEpochDay,
+                excludeSemesterId = semester.id
+            )?.let { error ->
+                emitMessage(error)
+                return@launch
+            }
             repository.updateSemester(semester)
             ReminderScheduler.scheduleNextReminder(app)
             UniDeckWidgetUpdater.updateAll(app)

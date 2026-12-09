@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -576,12 +577,19 @@ val AttendancePillOrder: List<Pair<String, String>> = listOf(
 /**
  * Returns the vibrant active/tapped (container, onContainer) semantic colors for an attendance status.
  */
-fun UniDeckExtendedColors.attendanceActiveColors(statusKey: String): Pair<Color, Color> =
-    when (AttendanceStatus.normalize(statusKey)) {
-        AttendanceStatus.CANCELLED -> cancelledSelected to Color.White
-        AttendanceStatus.ABSENT -> absentContent to Color.White
-        else -> presentContent to if (isDark) Color(0xFF032112) else Color.White
+fun UniDeckExtendedColors.attendanceActiveColors(statusKey: String): Pair<Color, Color> {
+    val bg = when (AttendanceStatus.normalize(statusKey)) {
+        AttendanceStatus.CANCELLED -> cancelledSelected
+        AttendanceStatus.ABSENT -> absentContent
+        else -> presentContent
     }
+    val fg = when {
+        bg == presentContent && bg.luminance() > 0.45f -> Color(0xFF032112)
+        bg.luminance() > 0.45f -> Color(0xFF0B1117)
+        else -> Color.White
+    }
+    return bg to fg
+}
 
 @Composable
 fun AttendanceActionRow(

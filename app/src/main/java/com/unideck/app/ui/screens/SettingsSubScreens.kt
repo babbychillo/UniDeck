@@ -20,14 +20,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -123,6 +127,7 @@ import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.ExamDateBottomSheet
 import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.ExpressiveTimeBlockTile
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
@@ -614,7 +619,8 @@ fun RemindersSettingsScreen(
                         selectedIndex = selectedLeadIdx,
                         onSelect = { idx -> applyLeadMinutes(leadOptions[idx].first) },
                         testTags = leadOptions.map { "reminder_segment_${it.first}" },
-                        showCheckmarkOnSelected = false
+                        showCheckmarkOnSelected = false,
+                        modifier = Modifier.excludeFromDragBack("reminders_lead_time_pills")
                     )
                 }
             }
@@ -1185,6 +1191,7 @@ internal fun ManageSemestersDialog(
         SemesterEditorDialog(
             initial = null,
             defaultName = "Sem ${semesters.size + 1}",
+            existingSemesters = semesters,
             onDismiss = { showAddEditor = false },
             onSave = { name, start, end ->
                 onAdd(name, start, end)
@@ -1197,6 +1204,7 @@ internal fun ManageSemestersDialog(
         SemesterEditorDialog(
             initial = existing,
             defaultName = existing.name,
+            existingSemesters = semesters,
             onDismiss = { editingSemester = null },
             onSave = { name, start, end ->
                 onUpdate(
@@ -1226,19 +1234,22 @@ internal fun ManageSemestersDialog(
         }
     }
 
+    val listState = rememberLazyListState()
+    val liveSemId = remember(semesters) { semesters.resolveLiveSemester()?.id }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -1282,32 +1293,42 @@ internal fun ManageSemestersDialog(
                 )
             }
 
-            val liveSemId = remember(semesters) { semesters.resolveLiveSemester()?.id }
-            semesters.forEach { sem ->
-                val isLive = sem.id == liveSemId
-                val isManuallyCompleted = sem.id in completedSemesterIds
-                val isArchived = UniDeckViewModel.isSemesterArchived(sem, completedSemesterIds)
-                val cardShape = RoundedCornerShape(20.dp)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(
+                    items = semesters,
+                    key = { it.id }
+                ) { sem ->
+                    val isLive = sem.id == liveSemId
+                    val isManuallyCompleted = sem.id in completedSemesterIds
+                    val isArchived = UniDeckViewModel.isSemesterArchived(sem, completedSemesterIds)
+                    val cardShape = RoundedCornerShape(20.dp)
 
-                Surface(
-                    shape = cardShape,
-                    color = if (isLive) cs.surfaceContainerHigh else cs.surfaceContainer,
-                    border = if (isLive) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    Surface(
+                        shape = cardShape,
+                        color = if (isLive) cs.surfaceContainerHigh else cs.surfaceContainer,
+                        border = if (isLive) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSwitch(sem.id) },
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
                         ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSwitch(sem.id) },
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                             Column(
                                 modifier = Modifier.weight(1f),
                                 horizontalAlignment = Alignment.Start,
@@ -1414,15 +1435,16 @@ internal fun ManageSemestersDialog(
                                     onClick = { editingSemester = sem },
                                     modifier = Modifier.testTag("edit_semester_${sem.id}")
                                 )
-                                if (semesters.size > 1) {
-                                    SemesterActionIconButton(
-                                        icon = Icons.Filled.Delete,
-                                        contentDescription = "Delete ${sem.name}",
-                                        containerColor = cs.errorContainer.copy(alpha = 0.55f),
-                                        contentColor = cs.error,
-                                        onClick = { onDelete(sem) },
-                                        modifier = Modifier.testTag("delete_semester_${sem.id}")
-                                    )
+                                    if (semesters.size > 1) {
+                                        SemesterActionIconButton(
+                                            icon = Icons.Filled.Delete,
+                                            contentDescription = "Delete ${sem.name}",
+                                            containerColor = cs.errorContainer.copy(alpha = 0.55f),
+                                            contentColor = cs.error,
+                                            onClick = { onDelete(sem) },
+                                            modifier = Modifier.testTag("delete_semester_${sem.id}")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1517,6 +1539,7 @@ private fun SemesterExamCalendarSheet(
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(

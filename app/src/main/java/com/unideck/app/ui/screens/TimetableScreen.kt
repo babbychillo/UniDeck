@@ -120,6 +120,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.components.ArchivedSemesterBanner
+import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.IconAnimationType
@@ -459,7 +460,10 @@ private fun InAppTimetableTab(
         item(key = "day_pills", contentType = "day_pills") {
             val haptics = rememberUniDeckHaptics()
             val cs = MaterialTheme.colorScheme
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.excludeFromDragBack("timetable_day_pills")
+            ) {
                 items(
                     items = visibleDays,
                     key = { it.first },
@@ -1358,6 +1362,7 @@ private fun ExpressiveDurationSliderSection(
                 },
                 valueRange = 0f..durationStops.lastIndex.toFloat(),
                 steps = durationStops.size - 2,
+                modifier = Modifier.excludeFromDragBack("timetable_duration_slider"),
                 colors = SliderDefaults.colors(
                     thumbColor = cs.primary,
                     activeTrackColor = cs.primary,
