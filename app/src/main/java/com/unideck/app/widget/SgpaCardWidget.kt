@@ -106,7 +106,7 @@ private fun SgpaCardContent(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(28.dp)
-            .background(GlanceTheme.colors.outlineVariant)
+            .background(GlanceTheme.colors.outline)
             .padding(1.dp)
     ) {
         Column(

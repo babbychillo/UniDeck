@@ -128,7 +128,7 @@ private fun LiveClassPillContent(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(48.dp)
-            .background(GlanceTheme.colors.outlineVariant)
+            .background(GlanceTheme.colors.outline)
             .padding(1.dp)
     ) {
         Box(
