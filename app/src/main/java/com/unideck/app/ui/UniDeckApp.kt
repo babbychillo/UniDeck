@@ -104,7 +104,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.ComposeNavigator
@@ -149,6 +151,7 @@ import com.unideck.app.widget.core.WidgetDestination
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -193,6 +196,15 @@ fun UniDeckApp(
 ) {
     val splashState by viewModel.splashState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val viewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) {
+        "UniDeckApp requires a ViewModelStoreOwner"
+    }
+    remember(navController, lifecycleOwner, viewModelStoreOwner) {
+        navController.setLifecycleOwner(lifecycleOwner)
+        navController.setViewModelStore(viewModelStoreOwner.viewModelStore)
+        true
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val safeNavigateBack: () -> Unit = remember(navController) {
         {
@@ -625,8 +637,14 @@ fun UniDeckApp(
         if (rootStage != 2) return@LaunchedEffect
         val dest = pendingWidgetDestination ?: return@LaunchedEffect
         isReplayingTutorial = false
+        if (navController.currentDestination == null) {
+            navController.currentBackStackEntryFlow.first()
+        }
         if (navController.currentBackStackEntry != null) {
             runCatching { navController.popBackStack(HomeRoute, inclusive = false) }
+        }
+        if (navController.currentDestination == null) {
+            navController.currentBackStackEntryFlow.first()
         }
         when (dest) {
             WidgetDestination.TODAY -> {
@@ -662,6 +680,9 @@ fun UniDeckApp(
         if (rootStage != 2) return@LaunchedEffect
         val courseId = pendingWidgetCourseId ?: return@LaunchedEffect
         isReplayingTutorial = false
+        if (navController.currentDestination == null) {
+            navController.currentBackStackEntryFlow.first()
+        }
         if (navController.currentBackStackEntry != null) {
             runCatching { navController.popBackStack(HomeRoute, inclusive = false) }
         }
