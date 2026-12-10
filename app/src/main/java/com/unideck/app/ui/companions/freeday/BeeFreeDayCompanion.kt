@@ -323,7 +323,7 @@ private fun DrawScope.drawBeeStageForeground(
                     stretch = -0.09f * smoothPerch
                     wingSpeedMult = lerpFloat(1f, 0.22f, smoothPerch)
                     eyeMode = if (smoothPerch > 0.50f) BeeEyeMode.DROWSY else BeeEyeMode.NEUTRAL
-                    mouthMode = if (smoothPerch > 0.50f) BeeEyeMode.DROWSY else BeeMouthMode.SMILE
+                    mouthMode = if (smoothPerch > 0.50f) BeeMouthMode.DROWSY else BeeMouthMode.SMILE
                 }
             }
         }
