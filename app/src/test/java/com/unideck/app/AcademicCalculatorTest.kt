@@ -2253,6 +2253,14 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     override suspend fun deleteAttendanceLog(log: AttendanceLogEntity) { logs.removeAll { it.id == log.id } }
     override suspend fun getAttendanceLogById(logId: Long) = logs.firstOrNull { it.id == logId }
     override suspend fun deleteAttendanceLogById(logId: Long) { logs.removeAll { it.id == logId } }
+    override suspend fun getAttendanceLogsByDateRangeSync(startEpochDay: Long, endEpochDay: Long) =
+        logs.filter { it.dateEpochDay in startEpochDay..endEpochDay }.sortedBy { it.id }
+    override suspend fun deletePresentAbsentLogsInDateRange(startEpochDay: Long, endEpochDay: Long) {
+        logs.removeAll {
+            it.dateEpochDay in startEpochDay..endEpochDay &&
+                (it.status == "PRESENT" || it.status == "ABSENT")
+        }
+    }
 
     override fun observeOneOffClassesBySemester(semesterId: Long) = kotlinx.coroutines.flow.flowOf(oneOffs.filter { it.semesterId == semesterId })
     override suspend fun getAllOneOffClassesSync() = oneOffs.toList()
