@@ -808,6 +808,7 @@ private fun DrawScope.drawRabbitEye(
                 center = Offset(center.x - radius * 0.3f, center.y - radius * 0.3f)
             )
         }
+    }
 }
 
 private fun DrawScope.drawCarrotProp(

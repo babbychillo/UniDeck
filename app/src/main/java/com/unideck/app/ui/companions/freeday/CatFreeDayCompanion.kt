@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
 val CAT_STORY_BEATS = listOf(
@@ -808,7 +809,7 @@ private fun DrawScope.drawCatParticles(
                     cache.particlePath.lineTo(zx + zs, zy + zs)
                     drawPath(
                         path = cache.particlePath,
-                        color = palette.moon.copy(alpha = alpha),
+                        color = palette.yarnHighlight.copy(alpha = alpha),
                         style = STROKE_PARTICLE
                     )
                 }
