@@ -37,6 +37,9 @@ data class BulkAttendanceSnapshot(
     val dateEpochDay: Long = 0L,
     val previousHoliday: HolidayEntity? = null,
     val holidayModified: Boolean = false,
+    val holidayRange: Pair<Long, Long>? = null,
+    val previousHolidaysInRange: List<HolidayEntity> = emptyList(),
+    val clearedDayLogs: List<AttendanceLogEntity> = emptyList(),
     val scheduledEntries: List<ScheduledLogUndoEntry>,
     val affectedCount: Int
 )
@@ -407,11 +410,49 @@ class UniDeckRepository(
         endEpochDay: Long,
         name: String
     ) {
+        val lo = minOf(startEpochDay, endEpochDay)
+        val hi = maxOf(startEpochDay, endEpochDay)
+        dao.deletePresentAbsentLogsInDateRange(lo, hi)
         dao.upsertHolidays(
             semesterId = semesterId,
-            startEpochDay = startEpochDay,
-            endEpochDay = endEpochDay,
+            startEpochDay = lo,
+            endEpochDay = hi,
             name = name
+        )
+    }
+
+    suspend fun upsertHolidayRangeWithUndo(
+        semesterId: Long,
+        startEpochDay: Long,
+        endEpochDay: Long,
+        name: String
+    ): BulkAttendanceSnapshot {
+        val lo = minOf(startEpochDay, endEpochDay)
+        val hi = maxOf(startEpochDay, endEpochDay)
+        val previousHolidays = dao.getAllHolidaysSync().filter { it.dateEpochDay in lo..hi }
+        val priorLogs = dao.getAttendanceLogsByDateRangeSync(lo, hi)
+            .filter {
+                val norm = AttendanceStatus.normalize(it.status)
+                norm == AttendanceStatus.PRESENT || norm == AttendanceStatus.ABSENT
+            }
+        if (priorLogs.isNotEmpty()) {
+            dao.deletePresentAbsentLogsInDateRange(lo, hi)
+        }
+        dao.upsertHolidays(
+            semesterId = semesterId,
+            startEpochDay = lo,
+            endEpochDay = hi,
+            name = name
+        )
+        return BulkAttendanceSnapshot(
+            semesterId = semesterId,
+            dateEpochDay = lo,
+            holidayModified = true,
+            holidayRange = lo to hi,
+            previousHolidaysInRange = previousHolidays,
+            clearedDayLogs = priorLogs,
+            scheduledEntries = emptyList(),
+            affectedCount = priorLogs.size
         )
     }
 
@@ -506,7 +547,16 @@ class UniDeckRepository(
         val normalizedTarget = AttendanceStatus.normalize(targetStatus)
         val previousHoliday = dao.findHolidayByDate(dateEpochDay)
         var holidayModified = false
+        var clearedDayLogs: List<AttendanceLogEntity> = emptyList()
         if (normalizedTarget == AttendanceStatus.CANCELLED) {
+            clearedDayLogs = dao.getAttendanceLogsByDateRangeSync(dateEpochDay, dateEpochDay)
+                .filter {
+                    val norm = AttendanceStatus.normalize(it.status)
+                    norm == AttendanceStatus.PRESENT || norm == AttendanceStatus.ABSENT
+                }
+            if (clearedDayLogs.isNotEmpty()) {
+                dao.deletePresentAbsentLogsInDateRange(dateEpochDay, dateEpochDay)
+            }
             upsertHoliday(semesterId, dateEpochDay, holidayName.orEmpty())
             holidayModified = true
         } else if (normalizedTarget == AttendanceStatus.PRESENT && previousHoliday != null) {
@@ -596,18 +646,28 @@ class UniDeckRepository(
             dateEpochDay = dateEpochDay,
             previousHoliday = previousHoliday,
             holidayModified = holidayModified,
+            clearedDayLogs = clearedDayLogs,
             scheduledEntries = scheduledUndo,
-            affectedCount = scheduledUndo.size
+            affectedCount = scheduledUndo.size + clearedDayLogs.size
         )
     }
 
     suspend fun restoreBulkAttendanceSnapshot(snapshot: BulkAttendanceSnapshot) {
         if (snapshot.holidayModified) {
-            if (snapshot.previousHoliday != null) {
+            val range = snapshot.holidayRange
+            if (range != null) {
+                dao.deleteHolidayRange(range.first, range.second)
+                if (snapshot.previousHolidaysInRange.isNotEmpty()) {
+                    dao.insertHolidays(snapshot.previousHolidaysInRange)
+                }
+            } else if (snapshot.previousHoliday != null) {
                 dao.insertHoliday(snapshot.previousHoliday)
             } else {
                 dao.deleteHolidayByDate(snapshot.dateEpochDay)
             }
+        }
+        for (log in snapshot.clearedDayLogs) {
+            dao.insertAttendanceLog(log)
         }
         for (entry in snapshot.scheduledEntries) {
             if (entry.previousLog != null) {

@@ -134,7 +134,7 @@ private fun DrawScope.drawBeeStageForeground(
 ) {
     val w = size.width
     val h = size.height
-    val u = (72.dp.toPx() / 62f).coerceAtLeast(0.5f)
+    val u = (76.dp.toPx() / 62f).coerceAtLeast(0.5f)
     val stageCenterX = w * 0.5f + state.offsetXFraction * (w * 0.5f)
     val groundY = h * 0.85f
 
@@ -170,78 +170,160 @@ private fun DrawScope.drawBeeStageForeground(
     var cheekPuff = 0f
     var antennaLagOffset = sin(t * 2.0f - 0.5f) * 1.8f * u
 
+    var honeyStrandPull = 0f
+
     when (state.mood) {
         FreeDayCompanionMood.IDLE -> {
-            // Quiet idle: gentle +-1.5.dp hover breathing
-            beeY += sin(t * 1.8f) * 1.5.dp.toPx()
+            // Calm idle: smooth subtle figure-8 hover (+-3.dp) with fluttering translucent wings
+            val amp = 3.dp.toPx()
+            beeX += sin(t * 1.15f) * amp
+            beeY += sin(t * 2.30f) * (amp * 0.5f)
+            beeTilt = cos(t * 1.15f) * 3.0f
         }
 
         FreeDayCompanionMood.TRICK -> {
-            when (state.activeTrickIndex % 4) {
+            when (state.activeTrickIndex % 7) {
                 0 -> {
-                    // Trick 0: Fast figure-8 buzz patrol around honey pot with wing-blur arcs
-                    val env = sin(tp * PI.toFloat()).coerceIn(0f, 1f)
-                    val angle = tp * 2f * PI.toFloat() * 1.5f
-                    val figX = sin(angle) * 28f * u * env
-                    val figY = sin(angle * 2f) * 10f * u * env
-                    beeX = stageCenterX + 4f * u + figX
-                    beeY = h * 0.44f + figY
-                    beeTilt = cos(angle) * 14f * env
-                    wingSpeedMult = 2.4f
-                    wingFlare = 0.65f * env
-                    stretch = 0.05f * sin(angle * 2f)
-                    eyeMode = BeeEyeMode.HAPPY
-                    mouthMode = BeeMouthMode.OPEN_HAPPY
-                    antennaLagOffset = -cos(angle - 0.4f) * 4.5f * u
+                    // Trick 0: Sticky Honey-Dip Pull (dips into pot, pulls golden Bezier honey strand until snap)
+                    when {
+                        tp < 0.22f -> {
+                            val d = sin((tp / 0.22f) * PI.toFloat() * 0.5f)
+                            beeX = lerpFloat(beeX, potX - 4f * u, d)
+                            beeY = lerpFloat(beeY, potY - 12f * u, d)
+                            beeTilt = 16f * d
+                            potTilt = 5f * d
+                        }
+                        tp < 0.72f -> {
+                            val pull = (tp - 0.22f) / 0.50f
+                            beeX = potX - 4f * u
+                            beeY = lerpFloat(potY - 12f * u, h * 0.34f, pull)
+                            honeyStrandPull = 1f - pull * 0.15f
+                            stretch = 0.12f * pull
+                            potTilt = sin(pull * 24f) * 4f
+                            cheekPuff = 0.5f
+                            eyeMode = BeeEyeMode.HAPPY
+                        }
+                        else -> {
+                            val snap = (tp - 0.72f) / 0.28f
+                            val bounce = sin(snap * PI.toFloat())
+                            beeY = h * 0.34f - bounce * 8f * u
+                            stretch = -0.10f * bounce
+                            eyeMode = BeeEyeMode.HAPPY
+                            mouthMode = BeeMouthMode.OPEN_HAPPY
+                            cheekPuff = 0.7f
+                        }
+                    }
                 }
 
                 1 -> {
-                    // Trick 1: Dips down to scoop from honey pot with golden splash droplets + bokeh pulse
-                    val dip = if (tp < 0.2f) {
-                        // Anticipation lift
-                        -sin((tp / 0.2f) * PI.toFloat()) * 0.25f
-                    } else if (tp < 0.65f) {
-                        sin(((tp - 0.2f) / 0.45f) * PI.toFloat())
-                    } else {
-                        0f
-                    }
-                    beeX = stageCenterX - 10f * u + dip.coerceAtLeast(0f) * 24f * u
-                    beeY = h * 0.45f + dip * 22f * u
-                    beeTilt = dip * 18f
-                    stretch = if (dip > 0.7f) -0.10f else dip * 0.08f
-                    potTilt = if (dip > 0.55f) sin((tp - 0.45f) * 28f) * 7f else potTilt
-                    wingSpeedMult = 1.6f
-                    eyeMode = if (tp > 0.35f) BeeEyeMode.HAPPY else BeeEyeMode.NEUTRAL
-                    mouthMode = if (tp > 0.35f) BeeMouthMode.OPEN_HAPPY else BeeMouthMode.SMILE
+                    // Trick 1: Loop-de-Loop Zoom (banks hard and darts across executing 360° vertical loop)
+                    val env = sin(tp * PI.toFloat()).coerceIn(0f, 1f)
+                    val loopAngle = tp * 2f * PI.toFloat()
+                    beeX = stageCenterX - 6f * u + sin(loopAngle) * 34f * u * env
+                    beeY = h * 0.44f - cos(loopAngle) * 14f * u * env + 14f * u * env
+                    beeTilt = tp * 360f
+                    wingSpeedMult = 2.8f
+                    wingFlare = 0.85f * env
+                    stretch = 0.08f * env
+                    eyeMode = BeeEyeMode.HAPPY
+                    mouthMode = BeeMouthMode.OPEN_HAPPY
                 }
 
                 2 -> {
-                    // Trick 2: Dizzy spiral belly-spin wobble with tiny orbiting stars
-                    val env = sin(tp * PI.toFloat()).coerceIn(0f, 1f)
-                    val spinAngle = tp * 4f * PI.toFloat()
-                    beeX += cos(spinAngle) * 11f * u * env
-                    beeY += sin(spinAngle) * 7f * u * env
-                    beeTilt = sin(spinAngle) * 24f * env + tp * 360f * env * 0.08f
-                    stretch = sin(spinAngle * 2f) * 0.11f * env
-                    wingSpeedMult = 1.8f
+                    // Trick 2: Honey-Pot Trampoline (bounces rhythmically twice on honey-pot rim)
+                    val bounceWave = abs(sin(tp * 2f * PI.toFloat()))
+                    val compress = if (bounceWave < 0.18f) (1f - bounceWave / 0.18f) else 0f
+                    beeX = potX - 2f * u
+                    beeY = potY - 18f * u - bounceWave * 22f * u
+                    stretch = -0.14f * compress + bounceWave * 0.08f
+                    potTilt = sin(tp * 4f * PI.toFloat()) * 6f
+                    wingSpeedMult = 1.5f
                     eyeMode = BeeEyeMode.HAPPY
                     mouthMode = BeeMouthMode.OPEN_HAPPY
-                    antennaLagOffset = sin(spinAngle - 0.7f) * 5f * u
+                }
+
+                3 -> {
+                    // Trick 3: Dizzy Spin & Shake-Off (rapid spin -> dizzy wobble with orbiting stars -> head-shake)
+                    when {
+                        tp < 0.45f -> {
+                            val sp = tp / 0.45f
+                            beeTilt = sp * 720f
+                            wingSpeedMult = 2.6f
+                        }
+                        tp < 0.80f -> {
+                            val wob = (tp - 0.45f) / 0.35f
+                            beeX += sin(wob * 18f) * 8f * u
+                            beeTilt = sin(wob * 14f) * 18f
+                            eyeMode = BeeEyeMode.DROWSY
+                            mouthMode = BeeMouthMode.PUFFED
+                        }
+                        else -> {
+                            val sh = (tp - 0.80f) / 0.20f
+                            beeTilt = sin(sh * 36f) * 14f * (1f - sh)
+                            antennaLagOffset = sin(sh * 36f) * 5f * u
+                        }
+                    }
+                }
+
+                4 -> {
+                    // Trick 4: Figure-8 Patrol & Hover Brake
+                    if (tp < 0.78f) {
+                        val p8 = tp / 0.78f
+                        val env = sin(p8 * PI.toFloat()).coerceIn(0f, 1f)
+                        val angle = p8 * 2f * PI.toFloat() * 1.5f
+                        beeX = stageCenterX + 4f * u + sin(angle) * 28f * u * env
+                        beeY = h * 0.44f + sin(angle * 2f) * 10f * u * env
+                        beeTilt = cos(angle) * 14f * env
+                        wingSpeedMult = 2.4f
+                        wingFlare = 0.65f * env
+                        eyeMode = BeeEyeMode.HAPPY
+                        mouthMode = BeeMouthMode.OPEN_HAPPY
+                    } else {
+                        val brk = (tp - 0.78f) / 0.22f
+                        beeTilt = -22f * sin(brk * PI.toFloat())
+                        stretch = -0.08f * sin(brk * PI.toFloat())
+                        wingFlare = 0.9f * (1f - brk)
+                    }
+                }
+
+                5 -> {
+                    // Trick 5: Pollen Sneeze (inhale curl scale=0.92f -> sudden achoo burst -> nose wipe)
+                    when {
+                        tp < 0.35f -> {
+                            val inh = tp / 0.35f
+                            stretch = -0.08f * inh
+                            beeTilt = -14f * inh
+                            beeX += 5f * u * inh
+                        }
+                        tp < 0.65f -> {
+                            val snz = (tp - 0.35f) / 0.30f
+                            val burst = sin(snz * PI.toFloat())
+                            stretch = 0.14f * burst
+                            beeTilt = 20f * burst
+                            beeX -= 8f * u * burst
+                            eyeMode = BeeEyeMode.GRUMPY
+                            mouthMode = BeeMouthMode.OPEN_HAPPY
+                        }
+                        else -> {
+                            val wp = (tp - 0.65f) / 0.35f
+                            beeTilt = sin(wp * 12f) * 4f * (1f - wp)
+                        }
+                    }
                 }
 
                 else -> {
-                    // Trick 3: Gently lands and perches drowsily on rim of honey pot
+                    // Trick 6: Pot Rim Nap-Perch (flutters onto pot rim, tucks wings, drowsy sway, pops back)
                     val perch = sin(tp * PI.toFloat()).coerceIn(0f, 1f)
                     val smoothPerch = perch * perch * (3f - 2f * perch)
                     val targetX = potX - 3f * u
                     val targetY = potY - 19f * u
                     beeX = lerpFloat(beeX, targetX, smoothPerch)
                     beeY = lerpFloat(beeY, targetY, smoothPerch)
-                    beeTilt = lerpFloat(beeTilt, -4f, smoothPerch)
-                    stretch = -0.09f * smoothPerch * (1f - 0.4f * abs(sin(tp * PI.toFloat() * 2f)))
-                    wingSpeedMult = lerpFloat(1f, 0.25f, smoothPerch)
-                    eyeMode = if (smoothPerch > 0.55f) BeeEyeMode.DROWSY else BeeEyeMode.NEUTRAL
-                    mouthMode = if (smoothPerch > 0.55f) BeeMouthMode.DROWSY else BeeMouthMode.SMILE
+                    beeTilt = lerpFloat(beeTilt, -4f, smoothPerch) + sin(tp * 12f) * 3f * smoothPerch
+                    stretch = -0.09f * smoothPerch
+                    wingSpeedMult = lerpFloat(1f, 0.22f, smoothPerch)
+                    eyeMode = if (smoothPerch > 0.50f) BeeEyeMode.DROWSY else BeeEyeMode.NEUTRAL
+                    mouthMode = if (smoothPerch > 0.50f) BeeEyeMode.DROWSY else BeeMouthMode.SMILE
                 }
             }
         }
@@ -335,18 +417,38 @@ private fun DrawScope.drawBeeStageForeground(
         u = u
     )
 
+    // Sticky Bezier honey strand during Trick 0 pull
+    if (honeyStrandPull > 0.05f) {
+        cache.honeyDripPath.reset()
+        cache.honeyDripPath.moveTo(potX - 2f * u, potY - 11f * u)
+        cache.honeyDripPath.quadraticTo(
+            (potX + beeX) * 0.5f,
+            (potY + beeY) * 0.5f,
+            beeX,
+            beeY + 8f * u
+        )
+        drawPath(
+            path = cache.honeyDripPath,
+            color = BeeHoneyGold.copy(alpha = 0.9f),
+            style = Stroke(width = (2.6f * honeyStrandPull) * u, cap = StrokeCap.Round)
+        )
+    }
+
     // Mood & Trick Particles (fixed-size slots, zero allocations)
     when {
-        state.mood == FreeDayCompanionMood.TRICK && state.activeTrickIndex % 4 == 1 && tp > 0.35f -> {
+        state.mood == FreeDayCompanionMood.TRICK &&
+            (state.activeTrickIndex % 7 == 0 && tp > 0.70f ||
+                state.activeTrickIndex % 7 == 2 ||
+                state.activeTrickIndex % 7 == 5 && tp in 0.35f..0.75f) -> {
             drawHoneySplashDroplets(
-                originX = potX,
-                originY = potY - 12f * u,
-                progress = ((tp - 0.35f) / 0.65f).coerceIn(0f, 1f),
+                originX = if (state.activeTrickIndex % 7 == 5) beeX - 10f * u else potX,
+                originY = if (state.activeTrickIndex % 7 == 5) beeY else potY - 12f * u,
+                progress = tp,
                 u = u
             )
         }
 
-        state.mood == FreeDayCompanionMood.TRICK && state.activeTrickIndex % 4 == 2 -> {
+        state.mood == FreeDayCompanionMood.TRICK && state.activeTrickIndex % 7 == 3 && tp in 0.45f..0.85f -> {
             drawOrbitingStars(
                 cache = cache,
                 centerX = beeX,

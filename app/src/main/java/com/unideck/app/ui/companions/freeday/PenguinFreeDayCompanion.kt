@@ -142,7 +142,7 @@ fun PenguinFreeDayCompanionCanvas(
                 detectTapGestures(onTap = { onTap() })
             }
             .drawWithCache {
-                val unit = (72.dp.toPx() / 72f).coerceAtLeast(0.5f)
+                val unit = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
                 val shadowBrush = Brush.radialGradient(
                     colors = listOf(
                         colors.shadowColor.copy(alpha = 0.20f),
@@ -221,87 +221,57 @@ private fun DrawScope.drawPenguinForeground(
                 fishGrabbed = true
                 eyeMode = PenguinEyeMode.GRUMPY
             } else {
-                // Quiet idle: gentle +-1.5.dp breathing with soft scarf sway
-                bodyYOffset = sin(t * 1.8f) * 1.5.dp.toPx()
+                // Calm idle: soft breathing rock (+-3 deg), blinking eyes, subtle scarf-tail sway
+                bodyRotDeg = sin(t * 1.4f) * 3.0f
+                bodyYOffset = sin(t * 1.8f) * 1.2.dp.toPx()
                 stretch = sin(t * 1.8f) * 0.02f
-                scarfLagDeg = sin(t * 1.5f - 0.6f) * 2.5f
+                scarfLagDeg = sin(t * 1.5f - 0.6f) * 3.2f
             }
         }
 
         FreeDayCompanionMood.TRICK -> {
             val p = state.trickProgress.coerceIn(0f, 1f)
-            when (state.activeTrickIndex % 4) {
+            when (state.activeTrickIndex % 7) {
                 0 -> {
-                    // Trick 0: Cheerful rhythmic flipper-flap waddle (+-10 deg rock) + phase-delayed scarf wave
-                    val waddleWave = sin(p * TWO_PI * 3f)
-                    bodyRotDeg = waddleWave * 10f
-                    bodyYOffset = -abs(waddleWave) * 3.5f * unit
-                    stretch = abs(waddleWave) * 0.05f
-                    leftFlapDeg = -14f + sin(p * TWO_PI * 6f) * 24f
-                    rightFlapDeg = 14f - sin(p * TWO_PI * 6f) * 24f
-                    leftFootLift = maxOf(0f, waddleWave) * 4.5f * unit
-                    rightFootLift = maxOf(0f, -waddleWave) * 4.5f * unit
-                    scarfLagDeg = sin(p * TWO_PI * 3f - 0.85f) * 18f
+                    // Trick 0: Beak-Balance Fish Juggle (slaps fish 360° -> balances upright on beak -> tosses back)
                     eyeMode = PenguinEyeMode.HAPPY
-                    beakOpen = 0.35f
-                }
-
-                1 -> {
-                    // Trick 1: Tosses blue fish upward and boops/catches it back on beak
-                    eyeMode = PenguinEyeMode.HAPPY
-                    if (p < 0.14f) {
-                        // Anticipation crouch
-                        val cp = p / 0.14f
-                        stretch = -0.15f * sin(cp * PI).toFloat()
-                        rightFlapDeg = 22f * cp
-                    } else if (p < 0.72f) {
-                        val ap = (p - 0.14f) / 0.58f
-                        val arc = 4f * ap * (1f - ap)
-                        fishXOffset = -29f * unit * sin(ap * PI * 0.5f).toFloat()
-                        fishYOffset = -arc * 44f * unit - (if (ap > 0.65f) 16f * unit else 0f)
-                        fishRotDeg = ap * 360f
-                        // Penguin tracks fish & stretches up to boop-catch on beak
-                        if (ap > 0.6f) {
-                            stretch = 0.14f * ((ap - 0.6f) / 0.4f)
-                            beakOpen = 0.6f
+                    when {
+                        p < 0.14f -> {
+                            val cp = p / 0.14f
+                            stretch = -0.15f * sin(cp * PI).toFloat()
+                            rightFlapDeg = 24f * cp
                         }
-                        rightFlapDeg = 35f * (1f - ap)
-                        leftFlapDeg = -16f * arc
-                    } else {
-                        // Boop settle & happy bounce
-                        val sp = (p - 0.72f) / 0.28f
-                        val bounce = sin(sp * PI).toFloat()
-                        stretch = -0.10f * bounce
-                        fishXOffset = -29f * unit * (1f - sp)
-                        fishYOffset = -16f * unit * (1f - sp)
-                        fishRotDeg = -12f * sp
-                        beakOpen = 0.4f * (1f - sp)
-                        leftFlapDeg = -18f * bounce
-                        rightFlapDeg = 18f * bounce
+                        p < 0.72f -> {
+                            val ap = (p - 0.14f) / 0.58f
+                            val arc = 4f * ap * (1f - ap)
+                            fishXOffset = -29f * unit * sin(ap * PI * 0.5f).toFloat()
+                            fishYOffset = -arc * 42f * unit - (if (ap > 0.55f) 18f * unit else 0f)
+                            fishRotDeg = if (ap < 0.55f) ap * 360f else 90f + sin(ap * 18f) * 6f
+                            if (ap > 0.55f) {
+                                stretch = 0.12f
+                                beakOpen = 0.25f
+                                bodyRotDeg = sin(ap * 18f) * 4f
+                            }
+                            rightFlapDeg = 32f * (1f - ap)
+                            leftFlapDeg = -18f * arc
+                        }
+                        else -> {
+                            val sp = (p - 0.72f) / 0.28f
+                            val bounce = sin(sp * PI).toFloat()
+                            stretch = -0.10f * bounce
+                            fishXOffset = -29f * unit * (1f - sp)
+                            fishYOffset = -18f * unit * (1f - sp)
+                            fishRotDeg = -12f * sp
+                            leftFlapDeg = -18f * bounce
+                            rightFlapDeg = 18f * bounce
+                        }
                     }
                     scarfLagDeg = -stretch * 45f
                 }
 
-                2 -> {
-                    // Trick 2: Dramatic scarf-whirl spin kicking up aurora sparkles & snowflake motes
-                    val spin = sin(p * PI).toFloat()
-                    // Simulated 3D spin via horizontal scale cosine
-                    turnAwayScaleX = cos(p * TWO_PI * 2f)
-                    if (abs(turnAwayScaleX) < 0.18f) {
-                        turnAwayScaleX = if (turnAwayScaleX >= 0f) 0.18f else -0.18f
-                    }
-                    bodyYOffset = -spin * 7f * unit
-                    stretch = spin * 0.09f
-                    scarfLagDeg = sin(p * TWO_PI * 4f) * 38f
-                    leftFlapDeg = -28f * spin
-                    rightFlapDeg = 28f * spin
-                    eyeMode = PenguinEyeMode.HAPPY
-                }
-
-                else -> {
-                    // Trick 3: ~90ms anticipation crouch into fast toboggan belly-slide + snow spray + springy return
+                1 -> {
+                    // Trick 1: Toboggan Drift (drops onto belly, slides fast, frost-brake, pops upright)
                     if (p < 0.14f) {
-                        // Anticipation crouch (~90ms)
                         val cp = p / 0.14f
                         stretch = -0.18f * cp
                         bodyRotDeg = 12f * cp
@@ -309,7 +279,6 @@ private fun DrawScope.drawPenguinForeground(
                         rightFlapDeg = -18f * cp
                         scarfLagDeg = -12f * cp
                     } else if (p < 0.68f) {
-                        // Fast toboggan belly-slide across snow slope
                         val sp = (p - 0.14f) / 0.54f
                         val slideCurve = sin(sp * PI).toFloat()
                         bodyXOffset = slideCurve * (w * 0.22f)
@@ -322,7 +291,6 @@ private fun DrawScope.drawPenguinForeground(
                         eyeMode = PenguinEyeMode.HAPPY
                         beakOpen = 0.45f
                     } else {
-                        // Springy slide back to center and pop upright
                         val rp = (p - 0.68f) / 0.32f
                         val easeBack = 1f - rp
                         val pop = sin(rp * PI * 1.5f).toFloat()
@@ -332,6 +300,88 @@ private fun DrawScope.drawPenguinForeground(
                         scarfLagDeg = 24f * easeBack
                         eyeMode = PenguinEyeMode.HAPPY
                     }
+                }
+
+                2 -> {
+                    // Trick 2: Cozy Scarf Bundle (pulls scarf up with warm happy shiver, then loosens)
+                    val bundle = sin(p * PI).toFloat()
+                    stretch = -0.07f * bundle
+                    bodyYOffset = 2f * unit * bundle
+                    leftFlapDeg = 28f * bundle
+                    rightFlapDeg = -28f * bundle
+                    scarfLagDeg = -24f * bundle + sin(p * TWO_PI * 6f) * 6f * bundle
+                    bodyRotDeg = sin(p * TWO_PI * 5f) * 2.5f * bundle
+                    blushBoost = bundle
+                    eyeMode = PenguinEyeMode.HAPPY
+                }
+
+                3 -> {
+                    // Trick 3: Flipper-Slap Spin (claps flippers twice -> crisp 360° heel spin + fish leap)
+                    if (p < 0.35f) {
+                        val clap = abs(sin((p / 0.35f) * TWO_PI))
+                        leftFlapDeg = 32f * clap
+                        rightFlapDeg = -32f * clap
+                        stretch = -0.06f * clap
+                    } else {
+                        val sp = (p - 0.35f) / 0.65f
+                        val spinEnv = sin(sp * PI).toFloat()
+                        turnAwayScaleX = cos(sp * TWO_PI)
+                        if (abs(turnAwayScaleX) < 0.18f) {
+                            turnAwayScaleX = if (turnAwayScaleX >= 0f) 0.18f else -0.18f
+                        }
+                        bodyYOffset = -spinEnv * 9f * unit
+                        fishYOffset = -spinEnv * 26f * unit
+                        fishRotDeg = sp * 360f
+                        scarfLagDeg = sin(sp * TWO_PI * 3f) * 32f
+                        eyeMode = PenguinEyeMode.HAPPY
+                    }
+                }
+
+                4 -> {
+                    // Trick 4: Belly-Bounce Fish Hop (pats belly like a drum while fish bounces twice)
+                    val drum = abs(sin(p * TWO_PI * 2f))
+                    leftFlapDeg = 26f * drum
+                    rightFlapDeg = -26f * drum
+                    stretch = -0.08f * drum
+                    fishYOffset = -drum * 22f * unit
+                    fishRotDeg = sin(p * TWO_PI * 2f) * 22f
+                    beakOpen = 0.35f * drum
+                    eyeMode = PenguinEyeMode.HAPPY
+                }
+
+                5 -> {
+                    // Trick 5: Frosty Shiver & Snow-Shake (cold shiver -> full-body shake flinging ice crystals)
+                    if (p < 0.38f) {
+                        val sh = p / 0.38f
+                        bodyXOffset = sin(sh * 48f) * 2.5f * unit
+                        stretch = -0.06f
+                        leftFlapDeg = 20f
+                        rightFlapDeg = -20f
+                    } else {
+                        val sk = (p - 0.38f) / 0.62f
+                        val shakeWave = sin(sk * TWO_PI * 5f) * (1f - sk * 0.4f)
+                        bodyRotDeg = shakeWave * 14f
+                        scarfLagDeg = -shakeWave * 36f
+                        leftFlapDeg = shakeWave * 28f
+                        rightFlapDeg = -shakeWave * 28f
+                        eyeMode = PenguinEyeMode.HAPPY
+                    }
+                }
+
+                else -> {
+                    // Trick 6: Happy Waddle March (+-14° waddle strut flapping flippers cheerfully)
+                    val waddleWave = sin(p * TWO_PI * 3f)
+                    bodyRotDeg = waddleWave * 14f
+                    bodyXOffset = sin(p * TWO_PI) * 10f * unit
+                    bodyYOffset = -abs(waddleWave) * 4.5f * unit
+                    stretch = abs(waddleWave) * 0.06f
+                    leftFlapDeg = -16f + sin(p * TWO_PI * 6f) * 26f
+                    rightFlapDeg = 16f - sin(p * TWO_PI * 6f) * 26f
+                    leftFootLift = maxOf(0f, waddleWave) * 5f * unit
+                    rightFootLift = maxOf(0f, -waddleWave) * 5f * unit
+                    scarfLagDeg = sin(p * TWO_PI * 3f - 0.85f) * 20f
+                    eyeMode = PenguinEyeMode.HAPPY
+                    beakOpen = 0.4f
                 }
             }
         }
@@ -427,18 +477,15 @@ private fun DrawScope.drawPenguinForeground(
 
     // Trick & Frustration particle overlays (fixed-size slots, zero allocations)
     if (mood == FreeDayCompanionMood.TRICK) {
-        val trickIdx = state.activeTrickIndex % 4
+        val trickIdx = state.activeTrickIndex % 7
         val p = state.trickProgress.coerceIn(0f, 1f)
-        if (trickIdx == 1 && p in 0.62f..0.95f) {
-            // Boop sparkle burst above beak
-            val bp = (p - 0.62f) / 0.33f
+        if (trickIdx == 0 && p in 0.52f..0.85f) {
+            val bp = (p - 0.52f) / 0.33f
             drawSparkleBurst(cache, colors.fishBody, Offset(pivotX, groundY - 46f * unit), unit, bp)
-        } else if (trickIdx == 2) {
-            // Whirl sparkles & snowflake motes
+        } else if (trickIdx == 3 && p > 0.35f) {
             drawSparkleBurst(cache, colors.fishFin, Offset(pivotX, groundY - 26f * unit), unit * 1.25f, p)
-        } else if (trickIdx == 3 && p in 0.14f..0.68f) {
-            // Toboggan snow spray behind penguin
-            val sp = (p - 0.14f) / 0.54f
+        } else if ((trickIdx == 1 && p in 0.14f..0.68f) || (trickIdx == 5 && p > 0.38f)) {
+            val sp = if (trickIdx == 1) (p - 0.14f) / 0.54f else (p - 0.38f) / 0.62f
             drawSnowSpray(cache, colors.belly, Offset(pivotX - 18f * unit, groundY - 2f * unit), unit, sp)
         }
     }

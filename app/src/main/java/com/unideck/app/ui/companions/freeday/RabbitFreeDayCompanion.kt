@@ -129,7 +129,7 @@ fun RabbitFreeDayCompanionCanvas(
     ) {
         val w = size.width
         val h = size.height
-        val baseScale = (72.dp.toPx() / 84f).coerceAtLeast(0.5f)
+        val baseScale = (76.dp.toPx() / 84f).coerceAtLeast(0.5f)
         val uniformStroke = (2.4.dp.toPx() / baseScale).coerceAtLeast(1.4f)
         val centerX = w * 0.5f + state.offsetXFraction * w * 0.42f
         val groundY = h * 0.85f
@@ -165,10 +165,15 @@ fun RabbitFreeDayCompanionCanvas(
             var rightEarDeg = 0f
             var earFlopOverEye = false
             var noseTwitch = 0f
-            var carrotHoldMode = 0 // 0 = resting beside, 1 = crunch nibble, 2 = protective grab
+            var carrotHoldMode = 0 // 0 = resting, 1 = crunch nibble, 2 = protective grab, 3 = flip toss, 4 = nose balance
+            var carrotFlipOffsetY = 0f
+            var carrotFlipSpinDeg = 0f
+            var carrotBalanceTilt = 0f
             var thumpFootOffset = 0f
+            var dustPuffProgress = 0f
             var jitterX = 0f
             var turnAwayDeg = 0f
+            var flipAngleDeg = 0f
 
             when (state.mood) {
                 FreeDayCompanionMood.IDLE -> {
@@ -177,78 +182,122 @@ fun RabbitFreeDayCompanionCanvas(
                     hopOffsetY = breath * (1.5.dp.toPx() / baseScale)
                     leftEarDeg = sin(t * 1.6f) * 2.4f
                     rightEarDeg = sin(t * 1.6f - 0.5f) * 2.4f
-                    noseTwitch = 0f
+                    noseTwitch = if (state.isCalmIdle) sin(t * 5.5f) * 0.8f * max(0f, sin(t * 0.9f)) else 0f
                 }
                 FreeDayCompanionMood.TRICK -> {
-                    when (state.activeTrickIndex) {
+                    when (state.activeTrickIndex % 7) {
                         0 -> {
-                            // Trick 0: Asynchronous ear-perk & rapid whisker/nose twitch
-                            val perkL = sin(min(1f, p / 0.45f) * PI.toFloat())
-                            val perkR = sin(max(0f, min(1f, (p - 0.14f) / 0.48f)) * PI.toFloat())
-                            leftEarDeg = -14f * perkL + sin(p * 24f) * 3.5f
-                            rightEarDeg = 14f * perkR + sin(p * 24f - 0.8f) * 3.5f
-                            noseTwitch = sin(p * 42f) * 2.4f
-                            bodyTiltDeg = sin(p * PI.toFloat() * 2f) * 4.5f
-                            stretch = sin(p * PI.toFloat() * 2f) * 0.04f
+                            // Trick 0: Carrot Flip & Catch (crouch -> toss 360° high -> track -> catch + proud chest puff)
+                            carrotHoldMode = 3
+                            when {
+                                p < 0.14f -> {
+                                    val c = p / 0.14f
+                                    stretch = -0.15f * sin(c * PI.toFloat() * 0.5f)
+                                    hopOffsetY = 3f * c
+                                    leftEarDeg = -14f * c
+                                    rightEarDeg = 14f * c
+                                }
+                                p < 0.78f -> {
+                                    val air = (p - 0.14f) / 0.64f
+                                    val arc = sin(air * PI.toFloat())
+                                    carrotFlipOffsetY = -44f * arc
+                                    carrotFlipSpinDeg = air * 360f
+                                    bodyTiltDeg = -8f * arc
+                                    leftEarDeg = -10f * arc
+                                    rightEarDeg = 10f * arc
+                                }
+                                else -> {
+                                    val catchP = (p - 0.78f) / 0.22f
+                                    val puff = sin(catchP * PI.toFloat())
+                                    stretch = 0.10f * puff
+                                    leftEarDeg = -12f * puff
+                                    rightEarDeg = 12f * puff
+                                }
+                            }
                         }
                         1 -> {
-                            // Trick 1: ~90ms anticipation crouch (0..0.11) -> springy binky hop -> squash landing
+                            // Trick 1: Turbo Crunch & Cheek Puff (3 rapid chomps + orange crumbs + fresh carrot pop)
+                            carrotHoldMode = 1
+                            val nibbleEnv = sin(p * PI.toFloat())
+                            val crunchPulse = abs(sin(p * PI.toFloat() * 6f))
+                            stretch = -0.05f * crunchPulse * nibbleEnv
+                            bodyTiltDeg = 4f * nibbleEnv + crunchPulse * 3f
+                            noseTwitch = sin(p * 36f) * 2.2f * nibbleEnv
+                            leftEarDeg = -7f * nibbleEnv + crunchPulse * 5f
+                            rightEarDeg = 7f * nibbleEnv - crunchPulse * 5f
+                        }
+                        2 -> {
+                            // Trick 2: 360° Mid-Air Binky Flip (deep crouch -> somersault -> squash landing)
                             when {
-                                p < 0.11f -> {
-                                    val c = p / 0.11f
-                                    stretch = -0.17f * sin(c * PI.toFloat() * 0.5f)
+                                p < 0.14f -> {
+                                    val c = p / 0.14f
+                                    stretch = -0.18f * sin(c * PI.toFloat() * 0.5f)
                                     hopOffsetY = 4f * c
                                     leftEarDeg = -18f * c
                                     rightEarDeg = 18f * c
                                 }
-                                p < 0.58f -> {
-                                    val air = (p - 0.11f) / 0.47f
+                                p < 0.68f -> {
+                                    val air = (p - 0.14f) / 0.54f
                                     val arc = sin(air * PI.toFloat())
-                                    hopOffsetY = -44f * arc
-                                    stretch = 0.14f * (1f - abs(air - 0.5f) * 1.4f)
-                                    bodyTiltDeg = -9f * cos(air * PI.toFloat())
-                                    // Phase-lagged ears trail downward on ascent, lift on descent
-                                    val earTrail = cos(air * PI.toFloat()) * 16f
-                                    leftEarDeg = -8f + earTrail
-                                    rightEarDeg = 8f - earTrail
-                                }
-                                p < 0.78f -> {
-                                    val land = (p - 0.58f) / 0.20f
-                                    val squashCurve = sin(land * PI.toFloat())
-                                    stretch = -0.19f * squashCurve
-                                    hopOffsetY = 3.5f * squashCurve
-                                    leftEarDeg = -15f * squashCurve
-                                    rightEarDeg = 15f * squashCurve
+                                    hopOffsetY = -42f * arc
+                                    flipAngleDeg = air * 360f
+                                    stretch = 0.12f * arc
+                                    leftEarDeg = -14f
+                                    rightEarDeg = 14f
                                 }
                                 else -> {
-                                    val settle = (p - 0.78f) / 0.22f
-                                    stretch = 0.04f * sin(settle * PI.toFloat() * 2f) * (1f - settle)
-                                    leftEarDeg = sin(settle * PI.toFloat() * 2f) * 4f
-                                    rightEarDeg = -sin(settle * PI.toFloat() * 2f) * 4f
+                                    val land = (p - 0.68f) / 0.32f
+                                    val squash = sin(land * PI.toFloat()) * (1f - land * 0.5f)
+                                    stretch = -0.18f * squash
+                                    hopOffsetY = 3f * squash
                                 }
                             }
                         }
-                        2 -> {
-                            // Trick 2: Grabs carrot for crisp crunch nibble + orange crumb motes
-                            carrotHoldMode = 1
-                            val nibbleEnv = sin(p * PI.toFloat())
-                            val crunchPulse = abs(sin(p * PI.toFloat() * 4f))
-                            stretch = -0.04f * crunchPulse * nibbleEnv
-                            bodyTiltDeg = 4f * nibbleEnv + crunchPulse * 2.5f
-                            noseTwitch = sin(p * 30f) * 1.8f * nibbleEnv
-                            leftEarDeg = -6f * nibbleEnv + crunchPulse * 4f
-                            rightEarDeg = 6f * nibbleEnv - crunchPulse * 4f
+                        3 -> {
+                            // Trick 3: Ear-Flop Peekaboo (ears flop over eyes -> one ear lifts to peek -> pop hop)
+                            earFlopOverEye = p in 0.08f..0.76f
+                            if (p < 0.76f) {
+                                val c = sin((p / 0.76f) * PI.toFloat())
+                                stretch = -0.06f * c
+                                leftEarDeg = -32f * c
+                            } else {
+                                val pop = (p - 0.76f) / 0.24f
+                                val hop = sin(pop * PI.toFloat())
+                                hopOffsetY = -16f * hop
+                                stretch = 0.10f * hop
+                                leftEarDeg = -14f * hop
+                                rightEarDeg = 14f * hop
+                            }
+                        }
+                        4 -> {
+                            // Trick 4: High-Alert Radar Scan (tiptoes + independent radar ear swivel + nose twitch)
+                            val env = sin(p * PI.toFloat())
+                            stretch = 0.11f * env
+                            hopOffsetY = -6f * env
+                            leftEarDeg = sin(p * PI.toFloat() * 4f) * 24f
+                            rightEarDeg = cos(p * PI.toFloat() * 4f) * 24f
+                            noseTwitch = sin(p * 44f) * 2.5f * env
+                        }
+                        5 -> {
+                            // Trick 5: Rapid Thump & Ear-Wave (triple back-foot thump + dust puffs + ear ripple)
+                            val thumpWave = abs(sin(p * PI.toFloat() * 3f))
+                            thumpFootOffset = -7.5f * thumpWave
+                            dustPuffProgress = p
+                            stretch = -0.06f * thumpWave
+                            bodyTiltDeg = -4.5f * thumpWave
+                            leftEarDeg = sin(p * PI.toFloat() * 6f) * 14f
+                            rightEarDeg = sin(p * PI.toFloat() * 6f - 0.9f) * 14f
                         }
                         else -> {
-                            // Trick 3: Playful back-foot thump while one ear flops over an eye
-                            earFlopOverEye = p in 0.08f..0.92f
-                            val thump1 = if (p in 0.22f..0.42f) sin(((p - 0.22f) / 0.20f) * PI.toFloat()) else 0f
-                            val thump2 = if (p in 0.48f..0.68f) sin(((p - 0.48f) / 0.20f) * PI.toFloat()) else 0f
-                            val thump = max(thump1, thump2)
-                            thumpFootOffset = -7.5f * thump
-                            stretch = -0.06f * thump
-                            bodyTiltDeg = -5f * thump
-                            leftEarDeg = -10f * sin(p * PI.toFloat())
+                            // Trick 6: Carrot Balancing Act (balances carrot upright on nose tip, wobbles, drops back)
+                            carrotHoldMode = 4
+                            val env = sin(p * PI.toFloat())
+                            val wobble = sin(p * PI.toFloat() * 4f) * 12f * env
+                            carrotBalanceTilt = wobble
+                            bodyTiltDeg = wobble * 0.45f
+                            stretch = 0.05f * env
+                            leftEarDeg = -10f * env + wobble * 0.4f
+                            rightEarDeg = 10f * env + wobble * 0.4f
                         }
                     }
                 }
@@ -305,7 +354,7 @@ fun RabbitFreeDayCompanionCanvas(
 
             translate(left = centerX + jitterX, top = groundY + hopOffsetY) {
                 scale(scaleX = baseScale * scaleX, scaleY = baseScale * scaleY, pivot = Offset.Zero) {
-                    rotate(degrees = bodyTiltDeg + turnAwayDeg * 0.4f, pivot = Offset(0f, -24f)) {
+                    rotate(degrees = bodyTiltDeg + turnAwayDeg * 0.4f + flipAngleDeg, pivot = Offset(0f, -24f)) {
                         // Cotton tail behind hip
                         val tailSway = sin(t * 3.2f) * 5f
                         rotate(degrees = tailSway, pivot = Offset(-18f, -15f)) {
@@ -552,6 +601,30 @@ fun RabbitFreeDayCompanionCanvas(
                                     )
                                 }
                             }
+                            3 -> {
+                                rotate(degrees = carrotFlipSpinDeg, pivot = Offset(12f, -20f + carrotFlipOffsetY)) {
+                                    drawCarrotProp(
+                                        cache = cache,
+                                        origin = Offset(12f, -28f + carrotFlipOffsetY),
+                                        carrotOrange = carrotOrange,
+                                        carrotShade = carrotShade,
+                                        carrotLeaf = carrotLeaf,
+                                        ink = ink
+                                    )
+                                }
+                            }
+                            4 -> {
+                                rotate(degrees = 180f + carrotBalanceTilt, pivot = Offset(0f, -44f)) {
+                                    drawCarrotProp(
+                                        cache = cache,
+                                        origin = Offset(0f, -54f),
+                                        carrotOrange = carrotOrange,
+                                        carrotShade = carrotShade,
+                                        carrotLeaf = carrotLeaf,
+                                        ink = ink
+                                    )
+                                }
+                            }
                             else -> {
                                 val carrotBob = sin(t * 2.4f) * 4f
                                 rotate(degrees = 20f + carrotBob, pivot = Offset(28f, -15f)) {
@@ -584,7 +657,22 @@ fun RabbitFreeDayCompanionCanvas(
                             style = Stroke(width = 1.9f)
                         )
 
-                        // Trick 2: Flying orange carrot crumb motes
+                        // Trick 5: Tiny ground dust puffs on thump
+                        if (dustPuffProgress > 0f && dustPuffProgress < 1f) {
+                            val puffAlpha = sin(dustPuffProgress * PI.toFloat()) * 0.45f
+                            drawCircle(
+                                color = furShade.copy(alpha = puffAlpha),
+                                radius = 3.5f + dustPuffProgress * 3f,
+                                center = Offset(18f + dustPuffProgress * 8f, -3f)
+                            )
+                            drawCircle(
+                                color = furShade.copy(alpha = puffAlpha * 0.8f),
+                                radius = 2.6f + dustPuffProgress * 2.5f,
+                                center = Offset(23f + dustPuffProgress * 10f, -6f)
+                            )
+                        }
+
+                        // Trick 1: Flying orange carrot crumb motes
                         if (carrotHoldMode == 1 && p in 0.15f..0.95f) {
                             val crumbT = (p - 0.15f) / 0.80f
                             for (i in cache.crumbSlots.indices) {

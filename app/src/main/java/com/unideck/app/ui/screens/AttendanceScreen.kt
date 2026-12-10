@@ -2472,21 +2472,24 @@ private fun CalendarDayCell(
                         .clip(RoundedCornerShape(50))
                         .background(ext.cancelledSelected)
                 )
-            }
-            val maxDots = (3 - (if (isExamDay) 1 else 0) - (if (isHolidayDay) 1 else 0)).coerceAtLeast(1)
-            val statuses = dayLogs.map { AttendanceStatus.normalize(it.status) }.distinct().take(maxDots)
-            statuses.forEach { st ->
-                val dotColor = when (st) {
-                    AttendanceStatus.PRESENT -> ext.safe
-                    AttendanceStatus.ABSENT -> ext.danger
-                    else -> ext.cancelledSelected
+            } else {
+                val maxDots = (3 - (if (isExamDay) 1 else 0)).coerceAtLeast(1)
+                val statuses = dayLogs
+                    .asSequence()
+                    .map { AttendanceStatus.normalize(it.status) }
+                    .filter { it == AttendanceStatus.PRESENT || it == AttendanceStatus.ABSENT }
+                    .distinct()
+                    .take(maxDots)
+                    .toList()
+                statuses.forEach { st ->
+                    val dotColor = if (st == AttendanceStatus.PRESENT) ext.safe else ext.danger
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
             }
         }
     }

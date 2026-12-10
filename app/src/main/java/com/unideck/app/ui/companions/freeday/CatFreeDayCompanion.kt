@@ -146,7 +146,7 @@ private fun DrawScope.drawCatForeground(
     val h = size.height
     if (w <= 1f || h <= 1f) return
 
-    val unit = (72.dp.toPx() / 72f).coerceAtLeast(0.5f)
+    val unit = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
     val baseY = h * 0.52f
 
     if (state.mood == FreeDayCompanionMood.PEEKING) {
@@ -197,46 +197,31 @@ private fun DrawScope.drawCatForeground(
 
         FreeDayCompanionMood.TRICK -> {
             val p = state.trickProgress.coerceIn(0f, 1f)
-            when (state.activeTrickIndex) {
+            when (state.activeTrickIndex % 7) {
                 0 -> {
-                    // Trick 0: Smooth S-curve tail swish + sharp ear flick + slow blink
-                    tailPhase = sin(p * 2f * PI.toFloat()) * 1.45f
-                    tailTipLag = sin(p * 2f * PI.toFloat() - 0.9f) * 1.65f
-                    val earFlick = if (p in 0.22f..0.46f) {
-                        sin(((p - 0.22f) / 0.24f) * PI.toFloat()) * 26f
-                    } else 0f
-                    rightEarDeg = earFlick
-                    leftEarDeg = -earFlick * 0.2f
-                    if (p in 0.34f..0.72f) {
-                        blink = max(blink, sin(((p - 0.34f) / 0.38f) * PI.toFloat()))
-                    }
-                    headTiltDeg = sin(p * PI.toFloat()) * 4f
-                }
-
-                1 -> {
-                    // Trick 1: ~90ms anticipation crouch -> pounce to bat yarn ball + unrolling Bezier thread loop
-                    if (p < 0.09f) {
-                        val ap = p / 0.09f
-                        val crouch = sin(ap * PI.toFloat())
-                        stretch -= crouch * 0.20f
-                        bodyOffsetY += crouch * 3.5f
-                        headTiltDeg = crouch * 6f
-                    } else if (p < 0.52f) {
-                        val jp = (p - 0.09f) / 0.43f
+                    // Trick 0: Yarn Pounce & Reel-In (bats yarn rolling -> wiggling crouch -> pounce -> reel back)
+                    if (p < 0.22f) {
+                        val ap = p / 0.22f
+                        val wiggle = sin(ap * 24f) * 3.5f
+                        stretch = -0.18f * sin(ap * PI.toFloat() * 0.5f)
+                        bodyOffsetY += 3.5f * sin(ap * PI.toFloat() * 0.5f)
+                        bodyRotationDeg = wiggle
+                        headTiltDeg = 6f * sin(ap * PI.toFloat())
+                    } else if (p < 0.62f) {
+                        val jp = (p - 0.22f) / 0.40f
                         val arc = sin(jp * PI.toFloat())
-                        bodyOffsetX = arc * 11f
+                        bodyOffsetX = arc * 12f
                         bodyOffsetY = -arc * 16f
                         stretch += if (jp < 0.5f) arc * 0.18f else -((jp - 0.5f) * 2f) * 0.14f
                         bodyRotationDeg = sin(jp * 2f * PI.toFloat()) * 7f
                         rightPawToYarn = jp in 0.45f..0.95f
-                    } else if (p < 0.66f) {
-                        val lp = (p - 0.52f) / 0.14f
-                        stretch -= sin(lp * PI.toFloat()) * 0.16f
+                    } else {
+                        val lp = (p - 0.62f) / 0.38f
+                        stretch -= sin(lp * PI.toFloat()) * 0.12f * (1f - lp)
                         bodyOffsetX = (1f - lp) * 6f
                     }
-                    // Yarn ball batted out and pulled back via dynamic Bezier thread loop
-                    if (p in 0.34f..0.96f) {
-                        val yp = (p - 0.34f) / 0.62f
+                    if (p in 0.18f..0.96f) {
+                        val yp = (p - 0.18f) / 0.78f
                         val rollOut = sin(yp * PI.toFloat())
                         yarnOffsetX = rollOut * 22f
                         yarnOffsetY = -abs(sin(yp * 3f * PI.toFloat())) * 3.2f * rollOut
@@ -245,37 +230,105 @@ private fun DrawScope.drawCatForeground(
                     }
                 }
 
-                2 -> {
-                    // Trick 2: Rhythmic paw-kneading ("making biscuits") + happy ^ ^ purr-squint + hearts
+                1 -> {
+                    // Trick 1: Belly-Up Air Knead (rolls onto back, curled paws knead, ^ ^ purr-squint + hearts)
+                    val flopAngle = when {
+                        p < 0.20f -> (p / 0.20f) * 165f
+                        p < 0.82f -> 165f + sin((p - 0.20f) * 8f) * 2.5f
+                        else -> (1f - (p - 0.82f) / 0.18f) * 165f
+                    }
+                    bodyRotationDeg = flopAngle
                     val knead = sin(p * 6f * PI.toFloat())
                     leftPawOffsetY = max(0f, knead) * 3.6f
                     rightPawOffsetY = max(0f, -knead) * 3.6f
-                    bodyRotationDeg = knead * 2.8f
-                    stretch += abs(knead) * 0.04f
-                    eyeMode = 1
-                    headTiltDeg = sin(p * 3f * PI.toFloat()) * 4.5f
+                    if (p in 0.20f..0.82f) {
+                        eyeMode = 1
+                        tailTipLag = sin(p * 10f) * 1.8f
+                    }
+                }
+
+                2 -> {
+                    // Trick 2: High-Spring Air Swat (crouches low -> springs twisting mid-air to swat -> lands)
+                    when {
+                        p < 0.18f -> {
+                            val c = p / 0.18f
+                            stretch = -0.20f * sin(c * PI.toFloat() * 0.5f)
+                            bodyOffsetY = 4f * c
+                        }
+                        p < 0.72f -> {
+                            val jp = (p - 0.18f) / 0.54f
+                            val arc = sin(jp * PI.toFloat())
+                            bodyOffsetY = -arc * 24f
+                            bodyRotationDeg = sin(jp * 2f * PI.toFloat()) * 24f
+                            stretch = 0.18f * arc
+                            rightPawOffsetY = -10f * arc
+                            leftEarDeg = -14f * arc
+                            rightEarDeg = 14f * arc
+                        }
+                        else -> {
+                            val lp = (p - 0.72f) / 0.28f
+                            stretch = -0.14f * sin(lp * PI.toFloat())
+                            bodyOffsetY = 2f * sin(lp * PI.toFloat())
+                        }
+                    }
+                }
+
+                3 -> {
+                    // Trick 3: Tail-Chase Spin (spins twice chasing tail tip -> stops abruptly -> slow blink)
+                    if (p < 0.70f) {
+                        val sp = p / 0.70f
+                        bodyRotationDeg = sp * 720f
+                        tailPhase = sin(sp * 16f) * 1.8f
+                        tailTipLag = cos(sp * 16f) * 2.0f
+                        bodyOffsetY = -sin(sp * PI.toFloat()) * 6f
+                        headTiltDeg = 18f
+                    } else {
+                        val bp = (p - 0.70f) / 0.30f
+                        blink = sin(bp * PI.toFloat())
+                    }
+                }
+
+                4 -> {
+                    // Trick 4: Cat Loaf & Tuck (tucks into compact loaf with ^ ^ sleepy eyes + S-curve tail curl)
+                    val loaf = sin(p * PI.toFloat())
+                    stretch = -0.22f * loaf
+                    bodyOffsetY = 5.5f * loaf
+                    leftPawOffsetY = -3f * loaf
+                    rightPawOffsetY = -3f * loaf
+                    tailPhase = -1.2f * loaf
+                    tailTipLag = 0.8f * loaf
+                    eyeMode = if (loaf > 0.45f) 1 else 0
+                }
+
+                5 -> {
+                    // Trick 5: Dramatic Stretch & Yawn (long downward bow stretch with arched back -> snap back)
+                    val bow = sin(p * PI.toFloat())
+                    stretch = -0.18f * bow
+                    bodyRotationDeg = -16f * bow
+                    bodyOffsetY = 4f * bow
+                    headTiltDeg = 14f * bow
+                    leftEarDeg = -10f * bow
+                    rightEarDeg = 10f * bow
+                    tailTipLag = -1.6f * bow
+                    eyeMode = if (bow > 0.4f) 1 else 0
                 }
 
                 else -> {
-                    // Trick 3: Dramatic flop onto back in sunbeam with paws curled up and tail tip curling
-                    val flopAngle = when {
-                        p < 0.24f -> {
-                            val t = p / 0.24f
-                            t * t * (3f - 2f * t) * 165f
-                        }
-                        p < 0.82f -> 165f + sin((p - 0.24f) * 8f) * 2.5f
-                        else -> {
-                            val t = (p - 0.82f) / 0.18f
-                            (1f - t * t * (3f - 2f * t)) * 165f
-                        }
-                    }
-                    bodyRotationDeg = flopAngle
-                    if (p in 0.20f..0.32f) {
-                        stretch -= sin(((p - 0.20f) / 0.12f) * PI.toFloat()) * 0.15f
-                    }
-                    if (p in 0.24f..0.82f) {
-                        eyeMode = 1
-                        tailTipLag = sin(p * 10f) * 1.8f
+                    // Trick 6: Yarn-Tangle Untangle (yarn hops onto head briefly -> quick head-shake drops it)
+                    if (p < 0.65f) {
+                        val hp = p / 0.65f
+                        val arc = sin(hp * PI.toFloat())
+                        yarnOffsetX = -17f * arc
+                        yarnOffsetY = -38f * arc
+                        yarnRollDeg = hp * 260f
+                        yarnThreadLoop = arc
+                        headTiltDeg = sin(hp * 12f) * 8f
+                        stretch = -0.06f * arc
+                    } else {
+                        val sh = (p - 0.65f) / 0.35f
+                        headTiltDeg = sin(sh * 34f) * 18f * (1f - sh)
+                        leftEarDeg = sin(sh * 34f) * 14f
+                        rightEarDeg = -sin(sh * 34f) * 14f
                     }
                 }
             }
@@ -731,7 +784,7 @@ private fun DrawScope.drawCatParticles(
 ) {
     when (state.mood) {
         FreeDayCompanionMood.TRICK -> {
-            if (state.activeTrickIndex == 2) {
+            if (state.activeTrickIndex % 7 == 1) {
                 // 4 floating heart slots during paw-kneading
                 for (i in 0 until 4) {
                     val phase = (state.trickProgress * 1.4f + i * 0.25f) % 1f

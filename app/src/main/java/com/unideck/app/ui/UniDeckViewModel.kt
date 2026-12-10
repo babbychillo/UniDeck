@@ -1336,7 +1336,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val semId = activeSemester.value?.id ?: return@launch
             val lo = minOf(startEpochDay, endEpochDay)
             val hi = maxOf(startEpochDay, endEpochDay)
-            repository.upsertHolidayRange(semId, lo, hi, name)
+            val snapshot = repository.upsertHolidayRangeWithUndo(semId, lo, hi, name)
+            lastBulkSnapshot = snapshot
             ReminderScheduler.scheduleNextReminder(app)
             UniDeckWidgetUpdater.updateAll(app)
             val label = name.trim().ifBlank { "Holiday" }
@@ -1344,9 +1345,16 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val msg = if (dayCount > 1) {
                 "Saved $label ($dayCount days)"
             } else {
-                "Holiday updated: $label"
+                "Marked $label"
             }
-            emitMessage(msg)
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent(
+                    message = msg,
+                    actionLabel = "Undo",
+                    undoAction = SnackbarUndoAction.BULK_MARK,
+                    durationMs = 1500L
+                )
+            )
         }
     }
 

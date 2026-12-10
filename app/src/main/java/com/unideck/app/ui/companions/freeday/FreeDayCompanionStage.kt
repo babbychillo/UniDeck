@@ -94,60 +94,24 @@ fun phaseLaggedWave(
     phaseLagRad: Float
 ): Float = sin((timeSec * frequencyHz * 2f * PI.toFloat()) - phaseLagRad)
 
-private data class SpeciesStoryConfig(
-    val beats: List<String>,
-    val warningCaption: String,
-    val tantrumCaption: String,
-    val peekCaption: String
-)
-
-private fun storyConfigFor(species: AnimalCompanionSpecies): SpeciesStoryConfig =
-    when (species) {
-        AnimalCompanionSpecies.RABBIT -> SpeciesStoryConfig(
-            beats = RABBIT_STORY_BEATS,
-            warningCaption = RABBIT_WARNING_CAPTION,
-            tantrumCaption = RABBIT_TANTRUM_CAPTION,
-            peekCaption = RABBIT_PEEK_CAPTION
-        )
-        AnimalCompanionSpecies.BEE -> SpeciesStoryConfig(
-            beats = BEE_STORY_BEATS,
-            warningCaption = BEE_WARNING_CAPTION,
-            tantrumCaption = BEE_TANTRUM_CAPTION,
-            peekCaption = BEE_PEEK_CAPTION
-        )
-        AnimalCompanionSpecies.PENGUIN -> SpeciesStoryConfig(
-            beats = PENGUIN_STORY_BEATS,
-            warningCaption = PENGUIN_WARNING_CAPTION,
-            tantrumCaption = PENGUIN_TANTRUM_CAPTION,
-            peekCaption = PENGUIN_PEEK_CAPTION
-        )
-        AnimalCompanionSpecies.CAT -> SpeciesStoryConfig(
-            beats = CAT_STORY_BEATS,
-            warningCaption = CAT_WARNING_CAPTION,
-            tantrumCaption = CAT_TANTRUM_CAPTION,
-            peekCaption = CAT_PEEK_CAPTION
-        )
-    }
-
 @Composable
 fun FreeDayCompanionStage(
     speciesKey: String,
     hapticsEnabled: Boolean,
-    onStoryBeatChange: (beatIndex: Int, captionText: String, isSpecialCaption: Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onStoryBeatChange: (beatIndex: Int, captionText: String, isSpecialCaption: Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val resolvedSpecies = remember(speciesKey) { AnimalCompanionSpecies.fromKey(speciesKey) }
     val normalizedSpeciesKey = resolvedSpecies.key
 
     key(normalizedSpeciesKey) {
-        val storyConfig = remember(resolvedSpecies) { storyConfigFor(resolvedSpecies) }
         val shouldAnimate = rememberShouldAnimateInTab()
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
 
         var mood by remember { mutableStateOf(FreeDayCompanionMood.IDLE) }
         var activeTrickIndex by remember { mutableIntStateOf(0) }
-        var storyBeatIndex by remember { mutableIntStateOf(0) }
+        var trickCycleCount by remember { mutableIntStateOf(0) }
         var frustrationTaps by remember { mutableIntStateOf(0) }
         var lastTapMs by remember { mutableLongStateOf(0L) }
         var untouchedSec by remember { mutableFloatStateOf(0f) }
@@ -162,11 +126,6 @@ fun FreeDayCompanionStage(
         var activeTrickJob by remember { mutableStateOf<Job?>(null) }
         var activeSequenceJob by remember { mutableStateOf<Job?>(null) }
 
-        // Emit initial story beat on mount or species switch
-        LaunchedEffect(normalizedSpeciesKey) {
-            onStoryBeatChange(0, storyConfig.beats.first(), false)
-        }
-
         // Clean up all timers/jobs on exit or species switch
         DisposableEffect(normalizedSpeciesKey) {
             onDispose {
@@ -177,7 +136,7 @@ fun FreeDayCompanionStage(
             }
         }
 
-        // Zero-allocation frame clock for idle motion, blinking, and calm-idle detection
+        // Zero-allocation frame clock for idle motion, blinking (~3.8s), and calm-idle detection
         LaunchedEffect(shouldAnimate, normalizedSpeciesKey) {
             if (!shouldAnimate) return@LaunchedEffect
             var lastNanos = 0L
@@ -188,10 +147,10 @@ fun FreeDayCompanionStage(
                         idleTimeSec += dt
                         untouchedSec += dt
 
-                        // Natural periodic blink every ~4s (~160ms close/open)
-                        val blinkCycle = idleTimeSec % 4.0f
-                        blinkAmount = if (blinkCycle in 3.78f..3.94f) {
-                            val local = (blinkCycle - 3.78f) / 0.16f
+                        // Natural periodic blink every ~3.8s (~160ms close/open)
+                        val blinkCycle = idleTimeSec % 3.8f
+                        blinkAmount = if (blinkCycle in 3.60f..3.76f) {
+                            val local = (blinkCycle - 3.60f) / 0.16f
                             sin(local * PI.toFloat()).coerceIn(0f, 1f)
                         } else {
                             0f
@@ -218,7 +177,6 @@ fun FreeDayCompanionStage(
                     (mood == FreeDayCompanionMood.ANNOYED_WARNING || mood == FreeDayCompanionMood.TANTRUM)
                 ) {
                     mood = FreeDayCompanionMood.IDLE
-                    onStoryBeatChange(storyBeatIndex, storyConfig.beats[storyBeatIndex], false)
                 }
                 delay(650L)
             }
@@ -230,7 +188,6 @@ fun FreeDayCompanionStage(
                 activeSequenceJob = scope.launch {
                     frustrationTaps = 0
                     mood = FreeDayCompanionMood.IDLE
-                    onStoryBeatChange(storyBeatIndex, storyConfig.beats[storyBeatIndex], false)
                     offsetXAnim.animateTo(
                         targetValue = 0f,
                         animationSpec = spring(
@@ -268,7 +225,6 @@ fun FreeDayCompanionStage(
                             activeSequenceJob?.cancel()
                             exitDirection = if (exitDirection < 0f) 1f else -1f
                             mood = FreeDayCompanionMood.OFF_SCREEN
-                            onStoryBeatChange(storyBeatIndex, "...", true)
                             if (hapticsEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
@@ -282,9 +238,8 @@ fun FreeDayCompanionStage(
                                     targetValue = exitDirection * 1.35f,
                                     animationSpec = tween(360, easing = FastOutSlowInEasing)
                                 )
-                                delay(1300L)
+                                delay(1200L)
                                 mood = FreeDayCompanionMood.PEEKING
-                                onStoryBeatChange(storyBeatIndex, storyConfig.peekCaption, true)
                                 ambientAlphaAnim.animateTo(0.85f, tween(280))
                                 offsetXAnim.animateTo(
                                     targetValue = exitDirection * 0.82f,
@@ -304,7 +259,6 @@ fun FreeDayCompanionStage(
                         frustrationTaps in 7..9 -> {
                             activeTrickJob?.cancel()
                             mood = FreeDayCompanionMood.TANTRUM
-                            onStoryBeatChange(storyBeatIndex, storyConfig.tantrumCaption, true)
                             if (hapticsEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 scope.launch {
@@ -321,7 +275,6 @@ fun FreeDayCompanionStage(
                         frustrationTaps in 5..6 -> {
                             activeTrickJob?.cancel()
                             mood = FreeDayCompanionMood.ANNOYED_WARNING
-                            onStoryBeatChange(storyBeatIndex, storyConfig.warningCaption, true)
                             if (hapticsEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
@@ -333,16 +286,15 @@ fun FreeDayCompanionStage(
 
                         else -> {
                             activeTrickJob?.cancel()
-                            activeTrickIndex = (frustrationTaps - 1) % 4
-                            storyBeatIndex = (storyBeatIndex + 1) % storyConfig.beats.size
+                            activeTrickIndex = trickCycleCount % 7
+                            trickCycleCount += 1
                             mood = FreeDayCompanionMood.TRICK
-                            onStoryBeatChange(storyBeatIndex, storyConfig.beats[storyBeatIndex], false)
                             if (hapticsEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                             activeTrickJob = scope.launch {
                                 trickProgressAnim.snapTo(0f)
-                                trickProgressAnim.animateTo(1f, tween(760, easing = FastOutSlowInEasing))
+                                trickProgressAnim.animateTo(1f, tween(840, easing = FastOutSlowInEasing))
                                 if (mood == FreeDayCompanionMood.TRICK) {
                                     mood = FreeDayCompanionMood.IDLE
                                 }
@@ -371,7 +323,7 @@ fun FreeDayCompanionStage(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(116.dp)
+                .height(124.dp)
                 .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {

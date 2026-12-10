@@ -162,6 +162,12 @@ interface UniDeckDao {
     @Query("DELETE FROM attendance_logs WHERE id = :logId")
     suspend fun deleteAttendanceLogById(logId: Long)
 
+    @Query("SELECT * FROM attendance_logs WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY id ASC")
+    suspend fun getAttendanceLogsByDateRangeSync(startEpochDay: Long, endEpochDay: Long): List<AttendanceLogEntity>
+
+    @Query("DELETE FROM attendance_logs WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay AND status IN ('PRESENT', 'ABSENT')")
+    suspend fun deletePresentAbsentLogsInDateRange(startEpochDay: Long, endEpochDay: Long)
+
     // --- One-Off / Extra Date-Specific Classes ---
     @Query("SELECT * FROM one_off_classes WHERE semesterId = :semesterId ORDER BY dateEpochDay ASC, startTime ASC")
     fun observeOneOffClassesBySemester(semesterId: Long): Flow<List<OneOffClassEntity>>
