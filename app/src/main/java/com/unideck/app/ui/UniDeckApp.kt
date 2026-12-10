@@ -1201,6 +1201,7 @@ fun UniDeckApp(
                                                 onSaveExamDate = viewModel::saveExamDate,
                                                 onDeleteExamDate = viewModel::deleteExamDate,
                                                 birthdayCelebrationPulse = birthdayCelebrationPulse,
+                                                onDismissBirthdayBanner = { viewModel.dismissBirthdayBanner() },
                                                 semesterCompleteBannerName = semesterCompleteBannerName,
                                                 semesterCelebrationPulse = semesterCelebrationPulse,
                                                 onDismissSemesterCompleteBanner = { semesterCompleteBannerName = null },

@@ -1780,6 +1780,11 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             emitMessage("Birthdate cleared")
         }
     }
+    fun dismissBirthdayBanner(year: Int = LocalDate.now().year) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.dismissBirthdayBanner(year)
+        }
+    }
     fun setAcademicNotes(notes: List<com.unideck.app.data.prefs.AcademicNoteItem>) = viewModelScope.launch {
         prefsRepo.setAcademicNotes(notes)
     }

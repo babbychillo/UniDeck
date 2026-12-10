@@ -25,14 +25,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -101,42 +93,6 @@ fun phaseLaggedWave(
     frequencyHz: Float,
     phaseLagRad: Float
 ): Float = sin((timeSec * frequencyHz * 2f * PI.toFloat()) - phaseLagRad)
-
-/**
- * Applies an offscreen radial vignette mask that feathers smoothly to 0f alpha at the edges,
- * preventing any circular ring or hard box edge from ever appearing.
- */
-fun Modifier.offscreenRadialVignetteMask(edgeFadeStart: Float = 0.55f): Modifier =
-    this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            drawOffscreenRadialVignette(edgeFadeStart = edgeFadeStart)
-        }
-
-/**
- * Draws a radial DstIn vignette mask inside an offscreen layer, feathering to 0f alpha.
- */
-fun DrawScope.drawOffscreenRadialVignette(
-    center: Offset = this.center,
-    radius: Float = size.maxDimension * 0.5f,
-    edgeFadeStart: Float = 0.55f
-) {
-    if (radius <= 0f) return
-    val clampedStart = edgeFadeStart.coerceIn(0.1f, 0.92f)
-    drawRect(
-        brush = Brush.radialGradient(
-            colorStops = arrayOf(
-                0f to Color.Black,
-                clampedStart to Color.Black,
-                1f to Color.Transparent
-            ),
-            center = center,
-            radius = radius
-        ),
-        blendMode = BlendMode.DstIn
-    )
-}
 
 private data class SpeciesStoryConfig(
     val beats: List<String>,
@@ -232,10 +188,10 @@ fun FreeDayCompanionStage(
                         idleTimeSec += dt
                         untouchedSec += dt
 
-                        // Natural periodic blink every ~3.4s (~160ms close/open)
-                        val blinkCycle = idleTimeSec % 3.4f
-                        blinkAmount = if (blinkCycle in 3.18f..3.34f) {
-                            val local = (blinkCycle - 3.18f) / 0.16f
+                        // Natural periodic blink every ~4s (~160ms close/open)
+                        val blinkCycle = idleTimeSec % 4.0f
+                        blinkAmount = if (blinkCycle in 3.78f..3.94f) {
+                            val local = (blinkCycle - 3.78f) / 0.16f
                             sin(local * PI.toFloat()).coerceIn(0f, 1f)
                         } else {
                             0f
@@ -415,7 +371,7 @@ fun FreeDayCompanionStage(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(196.dp)
+                .height(116.dp)
                 .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {

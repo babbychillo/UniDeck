@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -75,11 +75,10 @@ fun NoClassesEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 290.dp)
-            .padding(vertical = 24.dp)
+            .padding(top = 8.dp, bottom = 20.dp)
             .testTag("empty_schedule_state"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Top
     ) {
         if (showCompanion) {
             FreeDayCompanionStage(
@@ -92,7 +91,7 @@ fun NoClassesEmptyState(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
         } else {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -114,7 +113,7 @@ fun NoClassesEmptyState(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -123,16 +122,17 @@ fun NoClassesEmptyState(
                 color = cs.onSurface,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = subtitleText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 260.dp)
             )
 
             if (showCompanion && storyCaption.isNotBlank()) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = if (isSpecialCaption) {
@@ -140,7 +140,9 @@ fun NoClassesEmptyState(
                     } else {
                         cs.secondaryContainer.copy(alpha = 0.78f)
                     },
-                    modifier = Modifier.testTag("empty_state_insight_pill")
+                    modifier = Modifier
+                        .widthIn(max = 260.dp)
+                        .testTag("empty_state_insight_pill")
                 ) {
                     AnimatedContent(
                         targetState = storyCaption,
@@ -164,7 +166,7 @@ fun NoClassesEmptyState(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,

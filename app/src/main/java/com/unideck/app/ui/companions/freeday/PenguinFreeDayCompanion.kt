@@ -1,7 +1,6 @@
 package com.unideck.app.ui.companions.freeday
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -13,10 +12,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -25,7 +22,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -33,10 +29,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 
 val PENGUIN_STORY_BEATS = listOf(
@@ -51,7 +47,6 @@ val PENGUIN_WARNING_CAPTION = "Hey, personal space!"
 val PENGUIN_TANTRUM_CAPTION = "Brrr! Back off the flippers!"
 val PENGUIN_PEEK_CAPTION = "Still watching you..."
 
-private const val FROST_MOTE_COUNT = 16
 private const val EFFECT_PARTICLE_COUNT = 12
 private const val TWO_PI = (2.0 * PI).toFloat()
 
@@ -71,19 +66,9 @@ private class PenguinCanvasCache {
     val eyePath = Path()
     val peekFlipperPath = Path()
 
-    // Backdrop & FX paths
-    val auroraUpperPath = Path()
-    val auroraLowerPath = Path()
-    val snowSlopePath = Path()
+    // FX paths
     val squigglePath = Path()
     val sparklePath = Path()
-
-    // Fixed-size pre-allocated frost mote parameters (xNorm, yNorm, radius, speed, phase)
-    val frostX = FloatArray(FROST_MOTE_COUNT) { i -> ((i * 37 + 13) % 100) / 100f }
-    val frostY = FloatArray(FROST_MOTE_COUNT) { i -> ((i * 53 + 7) % 82) / 100f }
-    val frostRadius = FloatArray(FROST_MOTE_COUNT) { i -> 1.4f + (i % 3) * 0.85f }
-    val frostSpeed = FloatArray(FROST_MOTE_COUNT) { i -> 0.35f + (i % 4) * 0.18f }
-    val frostPhase = FloatArray(FROST_MOTE_COUNT) { i -> i * 0.72f }
 
     // Fixed-size pre-allocated burst/spray/steam particle angles & speeds
     val fxAngle = FloatArray(EFFECT_PARTICLE_COUNT) { i -> (i.toFloat() / EFFECT_PARTICLE_COUNT) * TWO_PI }
@@ -109,19 +94,13 @@ private data class PenguinColors(
     val scarfStripe: Color,
     val fishBody: Color,
     val fishFin: Color,
-    val auroraCyan: Color,
-    val auroraViolet: Color,
-    val snowTop: Color,
-    val snowBottom: Color,
-    val frostMote: Color,
     val warningColor: Color,
     val shadowColor: Color
 )
 
 /**
- * Ring-free, zero-allocation Free Day stage canvas for the Penguin companion.
- * Renders a feathered Polar Aurora & Snow Drift scenic backdrop in an offscreen
- * radial-vignette layer and an articulated 12-principles Penguin with scarf & blue fish.
+ * Streamlined, backdrop-free Free Day stage canvas for the Penguin companion.
+ * Normalized to ~72.dp height with natural scarf drape and quiet idle breathing.
  */
 @Composable
 fun PenguinFreeDayCompanionCanvas(
@@ -144,11 +123,6 @@ fun PenguinFreeDayCompanionCanvas(
             scarfStripe = Color(0xFFFFE066),
             fishBody = lerp(Color(0xFF4CC9F0), cs.secondary, 0.22f),
             fishFin = Color(0xFF90E0EF),
-            auroraCyan = Color(0xFF4CC9F0),
-            auroraViolet = Color(0xFF9D4EDD),
-            snowTop = if (isDark) Color(0xFF283A4E) else Color(0xFFEAF6FF),
-            snowBottom = if (isDark) Color(0xFF16212E) else Color(0xFFCDE7F8),
-            frostMote = if (isDark) Color(0xFFD6F4FF) else Color(0xFFFFFFFF),
             warningColor = cs.error,
             shadowColor = if (isDark) Color(0xFF070B10) else Color(0xFF1A2838)
         )
@@ -156,7 +130,8 @@ fun PenguinFreeDayCompanionCanvas(
 
     val cache = remember { PenguinCanvasCache() }
 
-    Box(
+    // Direct transparent Canvas: companion + subtle contact shadow + Scarf & Fish prop only
+    Spacer(
         modifier = modifier
             .fillMaxSize()
             .semantics {
@@ -166,207 +141,29 @@ fun PenguinFreeDayCompanionCanvas(
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { onTap() })
             }
-    ) {
-        // Layer 1: Polar Aurora & Snow Drift scenic backdrop in an offscreen layer,
-        // feathered smoothly to 0f alpha at edges via BlendMode.DstIn.
-        Spacer(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithCache {
-                    val w = size.width
-                    val h = size.height
-                    val minDim = min(w, h)
-                    val vignetteBrush = Brush.radialGradient(
-                        0.0f to Color.White,
-                        0.46f to Color.White.copy(alpha = 0.88f),
-                        0.78f to Color.White.copy(alpha = 0.28f),
-                        1.0f to Color.Transparent,
-                        center = Offset(w * 0.5f, h * 0.5f),
-                        radius = minDim * 0.58f
-                    )
-                    val auroraGlowStroke = Stroke(
-                        width = minDim * 0.14f,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                    val auroraCoreStroke = Stroke(
-                        width = minDim * 0.045f,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                    val auroraBrush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            colors.auroraCyan.copy(alpha = 0.55f),
-                            colors.auroraViolet.copy(alpha = 0.62f),
-                            colors.auroraCyan.copy(alpha = 0.45f),
-                            Color.Transparent
-                        ),
-                        startX = 0f,
-                        endX = w
-                    )
-                    val snowBrush = Brush.verticalGradient(
-                        colors = listOf(
-                            colors.snowTop.copy(alpha = 0.58f),
-                            colors.snowBottom.copy(alpha = 0.16f),
-                            Color.Transparent
-                        ),
-                        startY = h * 0.68f,
-                        endY = h
-                    )
+            .drawWithCache {
+                val unit = (72.dp.toPx() / 72f).coerceAtLeast(0.5f)
+                val shadowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        colors.shadowColor.copy(alpha = 0.20f),
+                        colors.shadowColor.copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    center = Offset.Zero,
+                    radius = 34f * unit
+                )
 
-                    onDrawBehind {
-                        val fgOffsetX = state.offsetXFraction * (w * 0.42f)
-                        val parallaxX = -fgOffsetX * 0.25f
-                        val ambient = state.ambientAlpha.coerceIn(0.2f, 1.0f)
-
-                        drawPolarAuroraBackdrop(
-                            cache = cache,
-                            colors = colors,
-                            timeSec = state.idleTimeSec,
-                            parallaxX = parallaxX,
-                            ambientAlpha = ambient,
-                            auroraBrush = auroraBrush,
-                            auroraGlowStroke = auroraGlowStroke,
-                            auroraCoreStroke = auroraCoreStroke,
-                            snowBrush = snowBrush
-                        )
-
-                        // Feather entire backdrop smoothly to 0f alpha at edges (zero hard box/circle)
-                        scale(scaleX = if (minDim > 0f) w / minDim else 1f, scaleY = 1f, pivot = center) {
-                            drawCircle(
-                                brush = vignetteBrush,
-                                radius = minDim * 0.58f,
-                                center = center,
-                                blendMode = BlendMode.DstIn
-                            )
-                        }
-                    }
+                onDrawBehind {
+                    drawPenguinForeground(
+                        cache = cache,
+                        colors = colors,
+                        state = state,
+                        unit = unit,
+                        shadowBrush = shadowBrush
+                    )
                 }
-        )
-
-        // Layer 2: Soft diffused ground shadow + articulated Penguin, Scarf & Blue Fish
-        Spacer(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val w = size.width
-                    val h = size.height
-                    val unit = min(w, h) / 110f
-                    val shadowBrush = Brush.radialGradient(
-                        colors = listOf(
-                            colors.shadowColor.copy(alpha = 0.26f),
-                            colors.shadowColor.copy(alpha = 0.09f),
-                            Color.Transparent
-                        ),
-                        center = Offset.Zero,
-                        radius = 34f * unit
-                    )
-
-                    onDrawBehind {
-                        drawPenguinForeground(
-                            cache = cache,
-                            colors = colors,
-                            state = state,
-                            unit = unit,
-                            shadowBrush = shadowBrush
-                        )
-                    }
-                }
-        )
-    }
-}
-
-private fun DrawScope.drawPolarAuroraBackdrop(
-    cache: PenguinCanvasCache,
-    colors: PenguinColors,
-    timeSec: Float,
-    parallaxX: Float,
-    ambientAlpha: Float,
-    auroraBrush: Brush,
-    auroraGlowStroke: Stroke,
-    auroraCoreStroke: Stroke,
-    snowBrush: Brush
-) {
-    val w = size.width
-    val h = size.height
-    if (w <= 1f || h <= 1f) return
-
-    // Undulating dual-harmonic aurora ribbon
-    val phase = timeSec * 0.85f
-    val upperPath = cache.auroraUpperPath
-    val lowerPath = cache.auroraLowerPath
-    upperPath.reset()
-    lowerPath.reset()
-
-    val steps = 14
-    val startX = -w * 0.08f + parallaxX * 0.8f
-    val spanW = w * 1.16f
-    for (i in 0..steps) {
-        val f = i.toFloat() / steps
-        val x = startX + spanW * f
-        val harmonic1 = sin(f * TWO_PI * 1.15f + phase) * (h * 0.085f)
-        val harmonic2 = sin(f * TWO_PI * 2.3f - phase * 0.7f) * (h * 0.035f)
-        val y1 = h * 0.29f + harmonic1 + harmonic2
-        val y2 = h * 0.37f + harmonic1 * 0.8f - harmonic2 * 0.9f
-        if (i == 0) {
-            upperPath.moveTo(x, y1)
-            lowerPath.moveTo(x, y2)
-        } else {
-            upperPath.lineTo(x, y1)
-            lowerPath.lineTo(x, y2)
-        }
-    }
-
-    drawPath(
-        path = upperPath,
-        brush = auroraBrush,
-        alpha = 0.42f * ambientAlpha,
-        style = auroraGlowStroke
+            }
     )
-    drawPath(
-        path = upperPath,
-        brush = auroraBrush,
-        alpha = 0.72f * ambientAlpha,
-        style = auroraCoreStroke
-    )
-    drawPath(
-        path = lowerPath,
-        brush = auroraBrush,
-        alpha = 0.30f * ambientAlpha,
-        style = auroraCoreStroke
-    )
-
-    // Subtle snow slope at bottom
-    val slopePath = cache.snowSlopePath
-    slopePath.reset()
-    val slopeShift = parallaxX * 0.5f
-    slopePath.moveTo(-w * 0.1f, h)
-    slopePath.lineTo(-w * 0.1f, h * 0.77f)
-    slopePath.cubicTo(
-        w * 0.25f + slopeShift, h * 0.70f,
-        w * 0.68f + slopeShift, h * 0.82f,
-        w * 1.1f, h * 0.74f
-    )
-    slopePath.lineTo(w * 1.1f, h)
-    slopePath.close()
-    drawPath(slopePath, brush = snowBrush)
-
-    // Crisp parallax frost motes
-    for (i in 0 until FROST_MOTE_COUNT) {
-        val drift = (timeSec * cache.frostSpeed[i] * 0.025f) % 1f
-        val mx = ((cache.frostX[i] + drift) % 1f) * w + parallaxX * (0.4f + (i % 3) * 0.2f)
-        val bob = sin(timeSec * 1.4f + cache.frostPhase[i]) * (h * 0.02f)
-        val my = cache.frostY[i] * h + bob
-        val twinkle = 0.45f + 0.55f * sin(timeSec * 2.1f + cache.frostPhase[i])
-        val alpha = (0.28f + 0.44f * twinkle) * ambientAlpha
-        drawCircle(
-            color = colors.frostMote.copy(alpha = alpha.coerceIn(0f, 1f)),
-            radius = cache.frostRadius[i],
-            center = Offset(mx, my)
-        )
-    }
 }
 
 private fun DrawScope.drawPenguinForeground(
@@ -423,19 +220,11 @@ private fun DrawScope.drawPenguinForeground(
                 stretch = 0.08f
                 fishGrabbed = true
                 eyeMode = PenguinEyeMode.GRUMPY
-            } else if (state.isCalmIdle) {
-                // Gentle rock with soft scarf shiver
-                bodyRotDeg = sin(t * 1.4f) * 2.6f
-                stretch = sin(t * 2.0f) * 0.025f
-                scarfLagDeg = sin(t * 1.4f - 0.8f) * 5.5f + sin(t * 9.5f) * 1.3f
-                leftFlapDeg = sin(t * 1.4f) * 3f
-                rightFlapDeg = -sin(t * 1.4f) * 3f
             } else {
-                // Standard alert idle breathing
-                bodyRotDeg = sin(t * 2.0f) * 1.8f
-                stretch = sin(t * 2.8f) * 0.022f
-                leftFlapDeg = sin(t * 2.6f) * 4f
-                rightFlapDeg = -sin(t * 2.6f) * 4f
+                // Quiet idle: gentle +-1.5.dp breathing with soft scarf sway
+                bodyYOffset = sin(t * 1.8f) * 1.5.dp.toPx()
+                stretch = sin(t * 1.8f) * 0.02f
+                scarfLagDeg = sin(t * 1.5f - 0.6f) * 2.5f
             }
         }
 
@@ -827,14 +616,22 @@ private fun DrawScope.drawArticulatedPenguinBody(
     drawPath(belly, color = colors.belly)
     drawPath(belly, color = colors.ink, style = Stroke(width = strokeDetail))
 
-    // Phase-lagged trailing scarf tails (2-layer tail)
+    // Natural draped scarf tails (smooth curved folds)
     rotate(degrees = -5f + scarfLagDeg, pivot = Offset(-13f * unit, -21f * unit)) {
         val backTail = cache.scarfTailBackPath
         backTail.reset()
         backTail.moveTo(-14.5f * unit, -22f * unit)
-        backTail.lineTo(-21f * unit, -9.5f * unit)
-        backTail.lineTo(-14f * unit, -8.5f * unit)
-        backTail.lineTo(-9.5f * unit, -21f * unit)
+        backTail.cubicTo(
+            -18f * unit, -17f * unit,
+            -20f * unit, -13f * unit,
+            -19.5f * unit, -9f * unit
+        )
+        backTail.quadraticTo(-16.5f * unit, -7.8f * unit, -14f * unit, -9f * unit)
+        backTail.cubicTo(
+            -13.5f * unit, -13f * unit,
+            -12f * unit, -17f * unit,
+            -9.5f * unit, -21f * unit
+        )
         backTail.close()
         drawPath(backTail, color = colors.scarfMain)
         drawLine(

@@ -2,7 +2,6 @@ package com.unideck.app.ui.companions.freeday
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -11,10 +10,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -24,12 +21,12 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -56,9 +53,6 @@ private val BeePotAmber = Color(0xFFD97736)
 private val BeePotShade = Color(0xFFB85B22)
 private val BeeHoneyGold = Color(0xFFFFB703)
 private val BeeHoneyGlow = Color(0xFFFFE066)
-private val BeeSunbeamWarm = Color(0xFFFFD166)
-private val BeeDaisyWhite = Color(0xFFFFFDF7)
-private val BeeStemGreen = Color(0xFF6BA368)
 private val BeeShadowColor = Color(0xFF2B1D0E)
 private val BeeTantrumRed = Color(0xFFE63946)
 
@@ -84,47 +78,23 @@ private class BeeDrawCache {
     val leftAntennaPath = Path()
     val rightAntennaPath = Path()
     val honeyDripPath = Path()
-    val hexBokehPath = Path()
     val mouthPath = Path()
     val leftBrowPath = Path()
     val rightBrowPath = Path()
     val squigglePath = Path()
     val starPath = Path()
     val wingArcPath = Path()
-    val daisyStemPath = Path()
 
     var cachedSize: Size = Size.Zero
-    var vignetteBrush: Brush? = null
-    var sunbeamBrush: Brush? = null
     var shadowBrush: Brush? = null
 
     fun ensureBrushes(size: Size) {
-        if (size == cachedSize && vignetteBrush != null) return
+        if (size == cachedSize && shadowBrush != null) return
         cachedSize = size
-        val cx = size.width * 0.5f
-        val cy = size.height * 0.5f
-        val vignetteRadius = maxOf(size.width * 0.52f, size.height * 0.62f, 1f)
-        vignetteBrush = Brush.radialGradient(
-            0.0f to Color.Black,
-            0.58f to Color.Black,
-            0.84f to Color.Black.copy(alpha = 0.45f),
-            1.0f to Color.Transparent,
-            center = Offset(cx, cy),
-            radius = vignetteRadius
-        )
-        sunbeamBrush = Brush.radialGradient(
-            colors = listOf(
-                BeeSunbeamWarm.copy(alpha = 0.34f),
-                BeeHoneyGlow.copy(alpha = 0.14f),
-                Color.Transparent
-            ),
-            center = Offset(size.width * 0.36f, size.height * 0.24f),
-            radius = maxOf(size.width * 0.62f, size.height * 0.85f, 1f)
-        )
         shadowBrush = Brush.radialGradient(
             colors = listOf(
-                BeeShadowColor.copy(alpha = 0.24f),
-                BeeShadowColor.copy(alpha = 0.08f),
+                BeeShadowColor.copy(alpha = 0.20f),
+                BeeShadowColor.copy(alpha = 0.06f),
                 Color.Transparent
             ),
             center = Offset.Zero,
@@ -141,8 +111,10 @@ fun BeeFreeDayCompanionCanvas(
 ) {
     val cache = remember { BeeDrawCache() }
 
-    Box(
+    // Direct transparent Canvas: companion + subtle contact shadow + Honey Pot prop only
+    Canvas(
         modifier = modifier
+            .fillMaxSize()
             .semantics {
                 role = Role.Button
                 contentDescription = "Bee free day companion"
@@ -151,187 +123,9 @@ fun BeeFreeDayCompanionCanvas(
                 detectTapGestures(onTap = { onTap() })
             }
     ) {
-        // Layer 1: Scenic Backdrop ("Warm Sunbeam & Honeycomb Bokeh")
-        // Rendered in an offscreen layer feathered smoothly to 0f alpha at edges via DstIn.
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-        ) {
-            cache.ensureBrushes(size)
-            drawWarmSunbeamBackdrop(state = state, cache = cache)
-            cache.vignetteBrush?.let { brush ->
-                drawRect(brush = brush, blendMode = BlendMode.DstIn)
-            }
-        }
-
-        // Layer 2: Ring-free foreground stage (ground shadow, honey pot, articulated bee, particles)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            cache.ensureBrushes(size)
-            drawBeeStageForeground(state = state, cache = cache)
-        }
+        cache.ensureBrushes(size)
+        drawBeeStageForeground(state = state, cache = cache)
     }
-}
-
-private fun DrawScope.drawWarmSunbeamBackdrop(
-    state: FreeDayCompanionFrameState,
-    cache: BeeDrawCache
-) {
-    val w = size.width
-    val h = size.height
-    val u = (minOf(w, h) / 140f).coerceAtLeast(0.5f)
-    val foregroundOffsetX = state.offsetXFraction * (w * 0.5f)
-    val parallaxX = -foregroundOffsetX * 0.25f
-
-    val isScoopTrick = state.mood == FreeDayCompanionMood.TRICK && state.activeTrickIndex == 1
-    val scoopPulse = if (isScoopTrick) {
-        sin(state.trickProgress * PI.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val ambient = (state.ambientAlpha + scoopPulse * 0.25f).coerceIn(0.25f, 1f)
-
-    translate(left = parallaxX) {
-        // Soft diagonal honey-gold radial light wash
-        cache.sunbeamBrush?.let { brush ->
-            drawRect(brush = brush, alpha = (0.72f + ambient * 0.28f).coerceIn(0f, 1f))
-        }
-
-        // Diagonal sunbeam shaft
-        val beamAlpha = (0.10f + ambient * 0.08f + scoopPulse * 0.08f).coerceIn(0f, 0.35f)
-        drawLine(
-            color = BeeHoneyGlow.copy(alpha = beamAlpha),
-            start = Offset(w * 0.22f, -h * 0.1f),
-            end = Offset(w * 0.72f, h * 1.05f),
-            strokeWidth = 64f * u,
-            cap = StrokeCap.Round
-        )
-
-        // 5 translucent hexagonal bokeh outlines drifting in depth (fixed slots, zero alloc)
-        val t = state.idleTimeSec
-        for (i in 0 until 5) {
-            val baseX = when (i) {
-                0 -> w * 0.22f
-                1 -> w * 0.38f
-                2 -> w * 0.56f
-                3 -> w * 0.72f
-                else -> w * 0.83f
-            }
-            val baseY = when (i) {
-                0 -> h * 0.32f
-                1 -> h * 0.22f
-                2 -> h * 0.64f
-                3 -> h * 0.28f
-                else -> h * 0.56f
-            }
-            val depth = 0.65f + (i % 3) * 0.25f
-            val hexRadius = (8f + (i % 3) * 4.5f) * u
-            val driftX = sin(t * (0.45f + i * 0.09f) + i * 1.4f) * 6f * u * depth
-            val driftY = cos(t * (0.38f + i * 0.11f) + i * 2.1f) * 4.5f * u * depth
-            val hexAlpha = (0.14f + 0.10f * sin(t * 0.8f + i) + scoopPulse * 0.18f) * ambient
-
-            buildHexagonPath(
-                path = cache.hexBokehPath,
-                cx = baseX + driftX + parallaxX * (depth - 1f),
-                cy = baseY + driftY,
-                radius = hexRadius
-            )
-            drawPath(
-                path = cache.hexBokehPath,
-                color = BeeHoneyGold.copy(alpha = hexAlpha.coerceIn(0.04f, 0.45f)),
-                style = Stroke(width = (1.3f + (i % 2) * 0.6f) * u, join = StrokeJoin.Round)
-            )
-        }
-
-        // Tiny swaying white daisies framing the honey pot area
-        drawSwayingDaisy(
-            cache = cache,
-            baseX = w * 0.31f,
-            baseY = h * 0.80f,
-            height = 17f * u,
-            petalRadius = 2.4f * u,
-            swayPhase = t * 1.5f + 0.3f,
-            u = u,
-            alpha = 0.78f * ambient
-        )
-        drawSwayingDaisy(
-            cache = cache,
-            baseX = w * 0.68f,
-            baseY = h * 0.79f,
-            height = 15f * u,
-            petalRadius = 2.2f * u,
-            swayPhase = t * 1.4f + 2.0f,
-            u = u,
-            alpha = 0.74f * ambient
-        )
-        drawSwayingDaisy(
-            cache = cache,
-            baseX = w * 0.74f,
-            baseY = h * 0.82f,
-            height = 11f * u,
-            petalRadius = 1.8f * u,
-            swayPhase = t * 1.7f + 3.4f,
-            u = u,
-            alpha = 0.64f * ambient
-        )
-    }
-}
-
-private fun buildHexagonPath(path: Path, cx: Float, cy: Float, radius: Float) {
-    path.reset()
-    for (corner in 0 until 6) {
-        val angle = (corner * 60f - 30f) * (PI.toFloat() / 180f)
-        val px = cx + cos(angle) * radius
-        val py = cy + sin(angle) * radius
-        if (corner == 0) path.moveTo(px, py) else path.lineTo(px, py)
-    }
-    path.close()
-}
-
-private fun DrawScope.drawSwayingDaisy(
-    cache: BeeDrawCache,
-    baseX: Float,
-    baseY: Float,
-    height: Float,
-    petalRadius: Float,
-    swayPhase: Float,
-    u: Float,
-    alpha: Float
-) {
-    val swayX = sin(swayPhase) * 2.6f * u
-    val headX = baseX + swayX
-    val headY = baseY - height
-
-    cache.daisyStemPath.reset()
-    cache.daisyStemPath.moveTo(baseX, baseY)
-    cache.daisyStemPath.quadraticTo(
-        baseX + swayX * 0.45f,
-        baseY - height * 0.5f,
-        headX,
-        headY
-    )
-    drawPath(
-        path = cache.daisyStemPath,
-        color = BeeStemGreen.copy(alpha = alpha * 0.75f),
-        style = Stroke(width = 1.4f * u, cap = StrokeCap.Round)
-    )
-
-    val ringDist = petalRadius * 1.15f
-    for (p in 0 until 5) {
-        val angle = p * (2f * PI.toFloat() / 5f) + swayX * 0.04f
-        drawCircle(
-            color = BeeDaisyWhite.copy(alpha = alpha),
-            radius = petalRadius,
-            center = Offset(headX + cos(angle) * ringDist, headY + sin(angle) * ringDist)
-        )
-    }
-    drawCircle(
-        color = BeeHoneyGold.copy(alpha = alpha),
-        radius = petalRadius * 0.9f,
-        center = Offset(headX, headY)
-    )
 }
 
 private fun DrawScope.drawBeeStageForeground(
@@ -340,9 +134,9 @@ private fun DrawScope.drawBeeStageForeground(
 ) {
     val w = size.width
     val h = size.height
-    val u = (minOf(w, h) / 140f).coerceAtLeast(0.5f)
+    val u = (72.dp.toPx() / 62f).coerceAtLeast(0.5f)
     val stageCenterX = w * 0.5f + state.offsetXFraction * (w * 0.5f)
-    val groundY = h * 0.79f
+    val groundY = h * 0.85f
 
     if (state.mood == FreeDayCompanionMood.PEEKING) {
         drawPeekingBee(
@@ -358,38 +152,28 @@ private fun DrawScope.drawBeeStageForeground(
     val t = state.idleTimeSec
     val tp = state.trickProgress.coerceIn(0f, 1f)
 
-    // Base honey pot anchor near center-bottom
-    var potX = stageCenterX + 18f * u
-    var potY = groundY - 12f * u
-    var potTilt = sin(t * 1.6f) * 1.8f
+    // Base honey pot anchor with clean separation from Bee body/wings
+    var potX = stageCenterX + 24f * u
+    var potY = groundY - 11f * u
+    var potTilt = sin(t * 1.4f) * 1.2f
 
     // Base bee anchor hovering above/left of honey pot
-    var beeX = stageCenterX - 10f * u
-    var beeY = h * 0.45f
-    var beeTilt = sin(t * 1.8f) * 3.2f
-    var stretch = sin(t * 2.2f) * 0.03f
+    var beeX = stageCenterX - 16f * u
+    var beeY = h * 0.44f
+    var beeTilt = sin(t * 1.6f) * 2.2f
+    var stretch = sin(t * 1.9f) * 0.02f
     var wingSpeedMult = 1f
     var wingFlare = 0f
     var facingSign = 1f // 1f = facing front-left (default), -1f = turned away
     var eyeMode = BeeEyeMode.NEUTRAL
     var mouthMode = BeeMouthMode.SMILE
     var cheekPuff = 0f
-    var antennaLagOffset = sin(t * 2.4f - 0.55f) * 2.5f * u
+    var antennaLagOffset = sin(t * 2.0f - 0.5f) * 1.8f * u
 
     when (state.mood) {
         FreeDayCompanionMood.IDLE -> {
-            if (state.isCalmIdle) {
-                // Calm figure-8 hover
-                val figX = sin(t * 1.05f) * 14f * u
-                val figY = sin(t * 2.10f) * 5.5f * u
-                beeX += figX
-                beeY += figY
-                beeTilt = cos(t * 1.05f) * 5.5f
-                antennaLagOffset = sin(t * 1.05f - 0.65f) * 3.2f * u
-            } else {
-                beeX += sin(t * 1.4f) * 5.5f * u
-                beeY += sin(t * 2.3f) * 4.5f * u
-            }
+            // Quiet idle: gentle +-1.5.dp hover breathing
+            beeY += sin(t * 1.8f) * 1.5.dp.toPx()
         }
 
         FreeDayCompanionMood.TRICK -> {

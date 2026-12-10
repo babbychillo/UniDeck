@@ -321,6 +321,7 @@ fun AttendanceScreen(
     onSaveExamDate: (ExamDateEntity) -> Unit = {},
     onDeleteExamDate: (ExamDateEntity) -> Unit = {},
     birthdayCelebrationPulse: Int = 0,
+    onDismissBirthdayBanner: () -> Unit = {},
     semesterCompleteBannerName: String? = null,
     semesterCelebrationPulse: Int = 0,
     onDismissSemesterCompleteBanner: () -> Unit = {},
@@ -600,7 +601,8 @@ fun AttendanceScreen(
             date = today
         )
     }
-    val showBirthdayBanner = isBirthdayToday || birthdayCelebrationPulse > 0
+    val isBirthdayDismissedThisYear = preferences.dismissedBirthdayYear == today.year
+    val showBirthdayBanner = (isBirthdayToday && !isBirthdayDismissedThisYear) || birthdayCelebrationPulse > 0
     val timeGreeting = remember(preferences.userName, preferences.birthMonth, preferences.birthDay, today) {
         BirthdayNotificationScheduler.formatTimeGreeting(
             userName = preferences.userName,
@@ -710,6 +712,19 @@ fun AttendanceScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = onDismissBirthdayBanner,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .testTag("today_birthday_banner_dismiss")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Dismiss birthday banner",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

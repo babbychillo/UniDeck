@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1722,7 +1723,7 @@ fun ManageSemestersScreen(
                                                     modifier = Modifier.size(22.dp)
                                                 )
                                                 Text(
-                                                    text = "+ Add",
+                                                    text = "Add",
                                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                     color = cs.primary,
                                                     maxLines = 1,
@@ -1755,7 +1756,7 @@ fun ManageSemestersScreen(
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "+ New Semester",
+                    text = "New Semester",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                     maxLines = 1,
                     softWrap = false
@@ -2225,7 +2226,7 @@ private fun ProfileEditorDialog(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
                         )
                     }
-                    if (birthMonth != null && birthDay != null) {
+                    if (birthMonth != null || birthDay != null) {
                         TextButton(
                             onClick = {
                                 birthMonth = null
@@ -2265,7 +2266,7 @@ private fun ProfileEditorDialog(
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (name.isNotBlank() || birthMonth != null) {
+                if (name.isNotBlank() || birthMonth != null || birthDay != null) {
                     TextButton(
                         onClick = { onSave("", null, null) },
                         modifier = Modifier.testTag("profile_dialog_clear_all")
@@ -2317,11 +2318,7 @@ private fun BirthdateMonthDayPickerRow(
                 shape = RoundedCornerShape(14.dp),
                 color = cs.surfaceContainerLow,
                 border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { monthMenuExpanded = true }
-                    .testTag("birthdate_month_selector")
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
@@ -2337,7 +2334,8 @@ private fun BirthdateMonthDayPickerRow(
                         ),
                         color = if (selectedMonth != null) cs.onSurface else cs.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Icon(
                         imageVector = Icons.Rounded.ExpandMore,
@@ -2347,9 +2345,17 @@ private fun BirthdateMonthDayPickerRow(
                     )
                 }
             }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { monthMenuExpanded = true }
+                    .testTag("birthdate_month_selector")
+            )
             DropdownMenu(
                 expanded = monthMenuExpanded,
-                onDismissRequest = { monthMenuExpanded = false }
+                onDismissRequest = { monthMenuExpanded = false },
+                modifier = Modifier.heightIn(max = 260.dp)
             ) {
                 for (m in 1..12) {
                     val mName = Month.of(m).getDisplayName(TextStyle.FULL, Locale.getDefault())
@@ -2371,11 +2377,7 @@ private fun BirthdateMonthDayPickerRow(
                 shape = RoundedCornerShape(14.dp),
                 color = cs.surfaceContainerLow,
                 border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = selectedMonth != null) { dayMenuExpanded = true }
-                    .testTag("birthdate_day_selector")
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
@@ -2390,7 +2392,8 @@ private fun BirthdateMonthDayPickerRow(
                             fontWeight = if (selectedDay != null) FontWeight.Bold else FontWeight.SemiBold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
-                        color = if (selectedDay != null) cs.onSurface else cs.onSurfaceVariant
+                        color = if (selectedDay != null) cs.onSurface else cs.onSurfaceVariant,
+                        maxLines = 1
                     )
                     Icon(
                         imageVector = Icons.Rounded.ExpandMore,
@@ -2400,16 +2403,24 @@ private fun BirthdateMonthDayPickerRow(
                     )
                 }
             }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { dayMenuExpanded = true }
+                    .testTag("birthdate_day_selector")
+            )
             DropdownMenu(
                 expanded = dayMenuExpanded,
-                onDismissRequest = { dayMenuExpanded = false }
+                onDismissRequest = { dayMenuExpanded = false },
+                modifier = Modifier.heightIn(max = 260.dp)
             ) {
                 for (d in 1..maxDayInMonth) {
                     DropdownMenuItem(
                         text = { Text(d.toString()) },
                         onClick = {
                             dayMenuExpanded = false
-                            onBirthdateChange(selectedMonth ?: 1, d)
+                            onBirthdateChange(selectedMonth, d)
                         }
                     )
                 }

@@ -6,15 +6,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
@@ -64,8 +62,10 @@ import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
-import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private enum class ShareTimetableMode(val label: String) {
     SINGLE("Single"),
@@ -86,8 +86,8 @@ fun ShareTimetableScreen(
     onShareSemesters: (List<Long>) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
+    val shortDateFormatter = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
 
     var selectedModeIndex by rememberSaveable { mutableIntStateOf(0) }
     val mode = ShareTimetableMode.entries[selectedModeIndex.coerceIn(0, ShareTimetableMode.entries.lastIndex)]
@@ -172,8 +172,7 @@ fun ShareTimetableScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Button(
                         onClick = {
@@ -183,10 +182,10 @@ fun ShareTimetableScreen(
                             }
                         },
                         enabled = targetSemesterIds.isNotEmpty() && !isSharingSemester,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(28.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(54.dp)
                             .testTag("share_timetable_action_button")
                     ) {
                         Icon(
@@ -201,11 +200,16 @@ fun ShareTimetableScreen(
                             } else {
                                 when (mode) {
                                     ShareTimetableMode.SINGLE -> "Share Semester (.unideck)"
-                                    ShareTimetableMode.ALL -> "Share All ${semesters.size} Semesters"
-                                    ShareTimetableMode.SELECTED -> "Share ${targetSemesterIds.size} Selected"
+                                    ShareTimetableMode.ALL -> "Share All Semesters (.unideck)"
+                                    ShareTimetableMode.SELECTED -> {
+                                        val n = targetSemesterIds.size
+                                        if (n == 1) "Share 1 Semester (.unideck)" else "Share $n Semesters (.unideck)"
+                                    }
                                 }
                             },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -217,18 +221,16 @@ fun ShareTimetableScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val uniformTileShape = RoundedCornerShape(16.dp)
             item(key = "share_mode_card") {
                 Surface(
-                    shape = uniformTileShape,
-                    color = ext.cardSurface,
+                    shape = RoundedCornerShape(20.dp),
+                    color = cs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -237,17 +239,17 @@ fun ShareTimetableScreen(
                         ) {
                             Text(
                                 text = "Export Mode",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = cs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Surface(
-                                shape = uniformTileShape,
+                                shape = RoundedCornerShape(50),
                                 color = cs.secondaryContainer
                             ) {
                                 Text(
-                                    text = "${targetSemesterIds.size} of ${semesters.size} sem • $selectedCourseCount courses",
+                                    text = "${targetSemesterIds.size} of ${semesters.size} sem · $selectedCourseCount courses",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.Bold,
                                         fontFeatureSettings = TABULAR_NUMS
@@ -260,56 +262,60 @@ fun ShareTimetableScreen(
                             }
                         }
 
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         val modeTags = listOf(
                             "share_mode_single",
                             "share_mode_all",
                             "share_mode_selected"
                         )
-                        Row(
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = cs.surfaceContainerHighest,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(IntrinsicSize.Min)
-                                .excludeFromDragBack("share_timetable_mode_pills"),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .excludeFromDragBack("share_timetable_mode_pills")
                         ) {
-                            ShareTimetableMode.entries.forEachIndexed { idx, entryMode ->
-                                val selected = idx == selectedModeIndex
-                                Surface(
-                                    shape = uniformTileShape,
-                                    color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
-                                    border = if (selected) {
-                                        BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.65f))
-                                    } else {
-                                        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f))
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .heightIn(min = 56.dp)
-                                        .clip(uniformTileShape)
-                                        .clickable {
-                                            haptics.tick()
-                                            selectedModeIndex = idx
-                                        }
-                                        .testTag(modeTags[idx])
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ShareTimetableMode.entries.forEachIndexed { idx, entryMode ->
+                                    val selected = idx == selectedModeIndex
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) cs.primaryContainer else cs.surfaceContainerHighest,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                haptics.tick()
+                                                selectedModeIndex = idx
+                                            }
+                                            .testTag(modeTags[idx])
                                     ) {
-                                        Text(
-                                            text = entryMode.label,
-                                            style = MaterialTheme.typography.labelLarge.copy(
-                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
-                                            ),
-                                            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = entryMode.label,
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                ),
+                                                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
                             text = when (mode) {
@@ -327,141 +333,157 @@ fun ShareTimetableScreen(
             if (semesters.isEmpty()) {
                 item(key = "share_empty_semesters") {
                     Surface(
-                        shape = uniformTileShape,
-                        color = ext.cardSurface,
+                        shape = RoundedCornerShape(20.dp),
+                        color = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "No semesters available yet. Create a semester first to share its timetable.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                         )
                     }
                 }
             } else {
-                val semesterRows = semesters.chunked(2)
                 items(
-                    items = semesterRows,
-                    key = { row -> row.joinToString("_") { it.id.toString() } }
-                ) { rowSemesters ->
-                    Row(
+                    items = semesters,
+                    key = { it.id }
+                ) { sem ->
+                    val coursesCount = remember(allCourses, sem.id) {
+                        allCourses.count { it.semesterId == sem.id }
+                    }
+                    val slotsCount = remember(allSchedules, sem.id) {
+                        allSchedules.count { it.semesterId == sem.id }
+                    }
+                    val dateRangeText = remember(sem.startDateEpochDay, sem.endDateEpochDay) {
+                        val start = sem.startDateEpochDay?.let { LocalDate.ofEpochDay(it).format(shortDateFormatter) }
+                        val end = sem.endDateEpochDay?.let { LocalDate.ofEpochDay(it).format(shortDateFormatter) }
+                        when {
+                            start != null && end != null -> " · $start – $end"
+                            start != null -> " · From $start"
+                            end != null -> " · Until $end"
+                            else -> ""
+                        }
+                    }
+                    val isActiveSem = sem.id == activeSemesterId
+                    val isSelected = when (mode) {
+                        ShareTimetableMode.SINGLE -> sem.id == singleSelectedId
+                        ShareTimetableMode.ALL -> true
+                        ShareTimetableMode.SELECTED -> sem.id in multiSelectedIds
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isSelected) cs.primaryContainer.copy(alpha = 0.42f) else cs.surfaceContainerLow,
+                        border = if (isSelected) {
+                            BorderStroke(1.5.dp, cs.primary)
+                        } else {
+                            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowSemesters.forEach { sem ->
-                            val coursesCount = remember(allCourses, sem.id) {
-                                allCourses.count { it.semesterId == sem.id }
-                            }
-                            val slotsCount = remember(allSchedules, sem.id) {
-                                allSchedules.count { it.semesterId == sem.id }
-                            }
-                            val isSelected = when (mode) {
-                                ShareTimetableMode.SINGLE -> sem.id == singleSelectedId
-                                ShareTimetableMode.ALL -> true
-                                ShareTimetableMode.SELECTED -> sem.id in multiSelectedIds
-                            }
-                            Surface(
-                                shape = uniformTileShape,
-                                color = if (isSelected) cs.primaryContainer.copy(alpha = 0.35f) else ext.cardSurface,
-                                border = if (isSelected) {
-                                    BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.65f))
-                                } else {
-                                    BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f))
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .heightIn(min = 56.dp)
-                                    .clip(uniformTileShape)
-                                    .clickable(enabled = mode != ShareTimetableMode.ALL) {
-                                        haptics.tick()
-                                        when (mode) {
-                                            ShareTimetableMode.SINGLE -> singleSelectedId = sem.id
-                                            ShareTimetableMode.SELECTED -> {
-                                                multiSelectedIds = if (sem.id in multiSelectedIds) {
-                                                    multiSelectedIds - sem.id
-                                                } else {
-                                                    multiSelectedIds + sem.id
-                                                }
-                                            }
-                                            ShareTimetableMode.ALL -> Unit
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(enabled = mode != ShareTimetableMode.ALL) {
+                                haptics.tick()
+                                when (mode) {
+                                    ShareTimetableMode.SINGLE -> singleSelectedId = sem.id
+                                    ShareTimetableMode.SELECTED -> {
+                                        multiSelectedIds = if (sem.id in multiSelectedIds) {
+                                            multiSelectedIds - sem.id
+                                        } else {
+                                            multiSelectedIds + sem.id
                                         }
                                     }
-                                    .testTag("share_semester_row_${sem.id}")
+                                    ShareTimetableMode.ALL -> Unit
+                                }
+                            }
+                            .testTag("share_semester_row_${sem.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHighest,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CalendarMonth,
+                                        contentDescription = null,
+                                        tint = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Surface(
-                                        shape = uniformTileShape,
-                                        color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHigh,
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.CalendarMonth,
-                                                contentDescription = null,
-                                                tint = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
+                                    Text(
+                                        text = sem.name,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isActiveSem) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = cs.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = "ACTIVE",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    letterSpacing = 0.4.sp
+                                                ),
+                                                color = cs.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = sem.name,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "$coursesCount courses • $slotsCount slots",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    when (mode) {
-                                        ShareTimetableMode.SINGLE -> RadioButton(
-                                            selected = isSelected,
-                                            onClick = {
-                                                haptics.tick()
-                                                singleSelectedId = sem.id
-                                            },
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        ShareTimetableMode.SELECTED -> Checkbox(
-                                            checked = isSelected,
-                                            onCheckedChange = { checked ->
-                                                haptics.tick()
-                                                multiSelectedIds = if (checked) {
-                                                    multiSelectedIds + sem.id
-                                                } else {
-                                                    multiSelectedIds - sem.id
-                                                }
-                                            },
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        ShareTimetableMode.ALL -> Icon(
-                                            imageVector = Icons.Filled.CheckCircle,
-                                            contentDescription = "Included",
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
                                 }
+                                Text(
+                                    text = "$coursesCount courses · $slotsCount slots$dateRangeText",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMS),
+                                    color = cs.onSurfaceVariant
+                                )
                             }
-                        }
-                        if (rowSemesters.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+                            when (mode) {
+                                ShareTimetableMode.SINGLE -> RadioButton(
+                                    selected = isSelected,
+                                    onClick = {
+                                        haptics.tick()
+                                        singleSelectedId = sem.id
+                                    }
+                                )
+                                ShareTimetableMode.SELECTED -> Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        haptics.tick()
+                                        multiSelectedIds = if (checked) {
+                                            multiSelectedIds + sem.id
+                                        } else {
+                                            multiSelectedIds - sem.id
+                                        }
+                                    }
+                                )
+                                ShareTimetableMode.ALL -> Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Included",
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -469,16 +491,16 @@ fun ShareTimetableScreen(
 
             item(key = "share_privacy_card") {
                 Surface(
-                    shape = uniformTileShape,
-                    color = cs.surfaceContainerHigh,
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Shield,
@@ -488,7 +510,7 @@ fun ShareTimetableScreen(
                         )
                         Text(
                             text = "Shared .unideck files include only courses, schedules, and exam dates — attendance logs, marks, and personal settings stay private on your device.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                             color = cs.onSurfaceVariant
                         )
                     }

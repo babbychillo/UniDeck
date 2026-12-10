@@ -569,7 +569,7 @@ private fun StageCompanionSelect(
                                     species = companion.key,
                                     modifier = Modifier.fillMaxSize(),
                                     interactive = false,
-                                    showBackdrop = true
+                                    showBackdrop = false
                                 )
                             }
                             Text(

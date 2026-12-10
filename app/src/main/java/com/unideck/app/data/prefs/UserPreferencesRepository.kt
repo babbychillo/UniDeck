@@ -159,6 +159,7 @@ data class UserPreferences(
     val userName: String = "",
     val birthMonth: Int? = null,
     val birthDay: Int? = null,
+    val dismissedBirthdayYear: Int? = null,
     val lastCelebratedSemesterId: Long? = null,
     val companionEnabled: Boolean = true,
     val selectedCompanion: String = "rabbit",
@@ -223,6 +224,7 @@ class UserPreferencesRepository(private val context: Context) {
         val USER_NAME = stringPreferencesKey("user_name")
         val BIRTH_MONTH = intPreferencesKey("birth_month")
         val BIRTH_DAY = intPreferencesKey("birth_day")
+        val DISMISSED_BIRTHDAY_YEAR = intPreferencesKey("dismissed_birthday_year")
         val LAST_CELEBRATED_SEMESTER_ID = longPreferencesKey("last_celebrated_semester_id")
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
         val SELECTED_COMPANION = stringPreferencesKey("selected_companion")
@@ -362,6 +364,7 @@ class UserPreferencesRepository(private val context: Context) {
             userName = prefs[Keys.USER_NAME] ?: "",
             birthMonth = prefs[Keys.BIRTH_MONTH]?.takeIf { it in 1..12 },
             birthDay = prefs[Keys.BIRTH_DAY]?.takeIf { it in 1..31 },
+            dismissedBirthdayYear = prefs[Keys.DISMISSED_BIRTHDAY_YEAR],
             lastCelebratedSemesterId = prefs[Keys.LAST_CELEBRATED_SEMESTER_ID],
             companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true,
             selectedCompanion = normalizeCompanionSpecies(prefs[Keys.SELECTED_COMPANION]),
@@ -493,18 +496,25 @@ class UserPreferencesRepository(private val context: Context) {
         val cleanedName = userName.trim().take(40)
         val validMonth = birthMonth?.takeIf { it in 1..12 }
         val validDay = if (validMonth != null) {
-            birthDay?.takeIf { it in 1..31 }
+            val maxDays = java.time.YearMonth.of(2024, validMonth).lengthOfMonth()
+            birthDay?.takeIf { it in 1..31 }?.coerceAtMost(maxDays)
         } else {
             null
         }
         context.dataStore.edit { prefs ->
+            val oldMonth = prefs[Keys.BIRTH_MONTH]
+            val oldDay = prefs[Keys.BIRTH_DAY]
             prefs[Keys.USER_NAME] = cleanedName
             if (validMonth != null && validDay != null) {
                 prefs[Keys.BIRTH_MONTH] = validMonth
                 prefs[Keys.BIRTH_DAY] = validDay
+                if (oldMonth != validMonth || oldDay != validDay) {
+                    prefs.remove(Keys.DISMISSED_BIRTHDAY_YEAR)
+                }
             } else {
                 prefs.remove(Keys.BIRTH_MONTH)
                 prefs.remove(Keys.BIRTH_DAY)
+                prefs.remove(Keys.DISMISSED_BIRTHDAY_YEAR)
             }
         }
     }
@@ -513,6 +523,13 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.BIRTH_MONTH)
             prefs.remove(Keys.BIRTH_DAY)
+            prefs.remove(Keys.DISMISSED_BIRTHDAY_YEAR)
+        }
+    }
+
+    suspend fun dismissBirthdayBanner(year: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DISMISSED_BIRTHDAY_YEAR] = year
         }
     }
 
@@ -739,6 +756,11 @@ class UserPreferencesRepository(private val context: Context) {
             } else {
                 it.remove(Keys.BIRTH_MONTH)
                 it.remove(Keys.BIRTH_DAY)
+            }
+            if (prefs.dismissedBirthdayYear != null) {
+                it[Keys.DISMISSED_BIRTHDAY_YEAR] = prefs.dismissedBirthdayYear
+            } else {
+                it.remove(Keys.DISMISSED_BIRTHDAY_YEAR)
             }
             val sanitizedSwaps = sanitizeWeekendDaySwaps(prefs.weekendDaySwaps)
             if (sanitizedSwaps.isEmpty()) {
