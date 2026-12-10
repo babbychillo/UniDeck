@@ -432,14 +432,14 @@ private fun DrawScope.drawPenguinForeground(
         if (trickIdx == 1 && p in 0.62f..0.95f) {
             // Boop sparkle burst above beak
             val bp = (p - 0.62f) / 0.33f
-            drawSparkleBurst(cache, colors.auroraCyan, Offset(pivotX, groundY - 46f * unit), unit, bp)
+            drawSparkleBurst(cache, colors.fishBody, Offset(pivotX, groundY - 46f * unit), unit, bp)
         } else if (trickIdx == 2) {
-            // Whirl aurora sparkles & snowflake motes
-            drawSparkleBurst(cache, colors.auroraViolet, Offset(pivotX, groundY - 26f * unit), unit * 1.25f, p)
+            // Whirl sparkles & snowflake motes
+            drawSparkleBurst(cache, colors.fishFin, Offset(pivotX, groundY - 26f * unit), unit * 1.25f, p)
         } else if (trickIdx == 3 && p in 0.14f..0.68f) {
             // Toboggan snow spray behind penguin
             val sp = (p - 0.14f) / 0.54f
-            drawSnowSpray(cache, colors.frostMote, Offset(pivotX - 18f * unit, groundY - 2f * unit), unit, sp)
+            drawSnowSpray(cache, colors.belly, Offset(pivotX - 18f * unit, groundY - 2f * unit), unit, sp)
         }
     }
 
@@ -909,7 +909,7 @@ private fun DrawScope.drawTantrumSquiggleAndSteam(
         val py = headTop.y - 4f * unit - phase * 16f * unit
         val alpha = (1f - phase) * 0.65f
         drawCircle(
-            color = colors.frostMote.copy(alpha = alpha),
+            color = colors.belly.copy(alpha = alpha),
             radius = (2.4f + phase * 2.0f) * unit,
             center = Offset(px, py)
         )
