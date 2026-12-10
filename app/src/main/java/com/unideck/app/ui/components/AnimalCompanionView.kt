@@ -70,12 +70,13 @@ import kotlin.math.sin
 enum class AnimalCompanionSpecies(
     val key: String,
     val label: String,
-    val propLabel: String
+    val propLabel: String,
+    val traitSubtitle: String
 ) {
-    RABBIT("rabbit", "Rabbit", "Carrot"),
-    BEE("bee", "Bee", "Honey Pot"),
-    PENGUIN("penguin", "Penguin", "Scarf & Fish"),
-    CAT("cat", "Cat", "Yarn Ball");
+    RABBIT("rabbit", "Rabbit", "Snack Tactician", "Guards breaks, timetable & crunch time"),
+    BEE("bee", "Bee", "Chill Patroller", "Breezes through busy days"),
+    PENGUIN("penguin", "Penguin", "Cozy Strategist", "Zero panic, peak winter vibes"),
+    CAT("cat", "Cat", "Nap Tactician", "Untangles deadlines with style");
 
     companion object {
         val validKeys: Set<String> = entries.mapTo(HashSet()) { it.key }
@@ -664,167 +665,39 @@ fun AnimalCompanionView(
 }
 
 /**
- * Draws a distinct, harmonious circular stage backdrop per animal that blends signature
- * habitat hues with MaterialTheme.colorScheme so it looks crisp in Light, Dark, and AMOLED.
+ * Draws a soft, diffused ground shadow beneath the companion without any circular disc,
+ * clip, or outer ring border so the buddy sits cleanly on any surface.
  */
 private fun DrawScope.drawSpeciesBackdrop(
     species: AnimalCompanionSpecies,
     palette: CompanionPalette,
     state: CompanionVisualState
 ) {
-    val stageCenter = Offset(50f, 50f)
-    val stageRadius = 45f
-    val circleClip = Path().apply {
-        addOval(Rect(center = stageCenter, radius = stageRadius))
+    val tint = when (species) {
+        AnimalCompanionSpecies.RABBIT -> if (palette.isDark) Color(0xFF1F3829) else Color(0xFF4CAF50)
+        AnimalCompanionSpecies.BEE -> if (palette.isDark) Color(0xFF3A2C16) else Color(0xFFFFB300)
+        AnimalCompanionSpecies.PENGUIN -> if (palette.isDark) Color(0xFF1B3142) else Color(0xFF4FC3F7)
+        AnimalCompanionSpecies.CAT -> if (palette.isDark) Color(0xFF2D203D) else Color(0xFFCE93D8)
     }
+    val center = Offset(50f, 82.5f)
+    val shadowAlpha = if (palette.isAmoled) 0.36f else if (palette.isDark) 0.28f else 0.16f
+    val breathShift = (state.bob * 1.5f).coerceIn(-2f, 2f)
 
-    val (topTint, bottomTint, accentTint, borderTint) = when (species) {
-        AnimalCompanionSpecies.RABBIT -> {
-            // Warm sunlit meadow backdrop
-            val meadow = if (palette.isDark) Color(0xFF284735) else Color(0xFFD7F2D9)
-            val sky = if (palette.isDark) Color(0xFF263B3D) else Color(0xFFFFF4DC)
-            Quadruple(
-                lerp(palette.surfaceContainerHigh, sky, if (palette.isDark) 0.55f else 0.72f),
-                lerp(palette.primaryContainer, meadow, if (palette.isDark) 0.50f else 0.65f),
-                lerp(palette.tertiary, Color(0xFF66BB6A), 0.55f),
-                lerp(palette.primary, Color(0xFF81C784), 0.40f)
-            )
-        }
-        AnimalCompanionSpecies.BEE -> {
-            // Golden sunlit honeycomb backdrop
-            val honey = if (palette.isDark) Color(0xFF47371B) else Color(0xFFFFF0B8)
-            val nectar = if (palette.isDark) Color(0xFF3A2C16) else Color(0xFFFFF8DF)
-            Quadruple(
-                lerp(palette.surfaceContainerHigh, nectar, if (palette.isDark) 0.58f else 0.78f),
-                lerp(palette.tertiaryContainer, honey, if (palette.isDark) 0.55f else 0.70f),
-                lerp(palette.tertiary, Color(0xFFFFCA28), 0.60f),
-                lerp(palette.tertiary, Color(0xFFFFB300), 0.45f)
-            )
-        }
-        AnimalCompanionSpecies.PENGUIN -> {
-            // Crisp arctic frost backdrop
-            val ice = if (palette.isDark) Color(0xFF1D3547) else Color(0xFFD4EEFF)
-            val frost = if (palette.isDark) Color(0xFF243B4D) else Color(0xFFEDF8FF)
-            Quadruple(
-                lerp(palette.surfaceContainerHigh, frost, if (palette.isDark) 0.56f else 0.76f),
-                lerp(palette.secondaryContainer, ice, if (palette.isDark) 0.52f else 0.68f),
-                lerp(palette.secondary, Color(0xFF64B5F6), 0.55f),
-                lerp(palette.secondary, Color(0xFF4FC3F7), 0.40f)
-            )
-        }
-        AnimalCompanionSpecies.CAT -> {
-            // Cozy twilight cushion & starlight backdrop
-            val twilight = if (palette.isDark) Color(0xFF38284A) else Color(0xFFF3E2FA)
-            val dusk = if (palette.isDark) Color(0xFF2B203B) else Color(0xFFFFECF4)
-            Quadruple(
-                lerp(palette.surfaceContainerHigh, dusk, if (palette.isDark) 0.55f else 0.74f),
-                lerp(palette.primaryContainer, twilight, if (palette.isDark) 0.52f else 0.66f),
-                lerp(palette.primary, Color(0xFFF48FB1), 0.52f),
-                lerp(palette.primary, Color(0xFFCE93D8), 0.40f)
-            )
-        }
-    }
-
-    clipPath(circleClip) {
+    scale(scaleX = 1f, scaleY = 0.28f, pivot = center) {
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(topTint, bottomTint),
-                center = Offset(50f, 36f),
-                radius = stageRadius * 1.18f
+                colors = listOf(
+                    Color.Black.copy(alpha = shadowAlpha),
+                    tint.copy(alpha = shadowAlpha * 0.45f),
+                    Color.Transparent
+                ),
+                center = center,
+                radius = 34f + breathShift
             ),
-            radius = stageRadius,
-            center = stageCenter
+            radius = 34f + breathShift,
+            center = center
         )
-
-        val motifAlpha = if (palette.isDark) 0.24f else 0.34f
-        when (species) {
-            AnimalCompanionSpecies.RABBIT -> {
-                // Soft rolling meadow hill at base + sunlit clover dots
-                drawOval(
-                    color = accentTint.copy(alpha = motifAlpha),
-                    topLeft = Offset(2f, 70f),
-                    size = Size(96f, 36f)
-                )
-                drawTinySparkle(Offset(22f, 28f + state.bob * 1.0f), 2.8f, accentTint.copy(alpha = motifAlpha * 1.5f))
-                drawCircle(
-                    color = accentTint.copy(alpha = motifAlpha * 1.2f),
-                    radius = 2.0f,
-                    center = Offset(78f, 29f - state.bob * 0.8f)
-                )
-                drawCircle(
-                    color = accentTint.copy(alpha = motifAlpha),
-                    radius = 1.6f,
-                    center = Offset(19f, 52f)
-                )
-            }
-            AnimalCompanionSpecies.BEE -> {
-                // Faint honeycomb hexagons + warm pollen dots
-                val hexColor = accentTint.copy(alpha = motifAlpha * 1.1f)
-                drawHexOutline(Offset(25f, 30f), 7.5f, hexColor)
-                drawHexOutline(Offset(37f, 23f), 7.5f, hexColor)
-                drawHexOutline(Offset(76f, 34f), 6.8f, hexColor)
-                drawCircle(
-                    color = accentTint.copy(alpha = motifAlpha * 1.6f),
-                    radius = 2.1f,
-                    center = Offset(22f, 64f + state.bob * 1.0f)
-                )
-                drawCircle(
-                    color = accentTint.copy(alpha = motifAlpha * 1.3f),
-                    radius = 1.6f,
-                    center = Offset(79f, 22f - state.bob * 0.9f)
-                )
-            }
-            AnimalCompanionSpecies.PENGUIN -> {
-                // Gentle icy snowbank + crystalline frost glints
-                val snowColor = if (palette.isDark) Color(0xFFB3E5FC).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.65f)
-                drawOval(
-                    color = snowColor,
-                    topLeft = Offset(0f, 72f),
-                    size = Size(100f, 34f)
-                )
-                drawTinySparkle(Offset(24f, 29f + state.bob * 0.8f), 3.0f, accentTint.copy(alpha = motifAlpha * 1.7f))
-                drawTinySparkle(Offset(77f, 31f - state.bob * 0.8f), 2.4f, accentTint.copy(alpha = motifAlpha * 1.5f))
-                drawCircle(
-                    color = snowColor,
-                    radius = 2.0f,
-                    center = Offset(18f, 50f)
-                )
-            }
-            AnimalCompanionSpecies.CAT -> {
-                // Soft plush cushion curve + tiny crescent moon & twinkling stars
-                drawOval(
-                    color = accentTint.copy(alpha = motifAlpha * 0.85f),
-                    topLeft = Offset(4f, 72f),
-                    size = Size(92f, 32f)
-                )
-                // Crescent moon top-left
-                val moonColor = if (palette.isDark) Color(0xFFFFE082).copy(alpha = 0.55f) else accentTint.copy(alpha = 0.52f)
-                drawArc(
-                    color = moonColor,
-                    startAngle = 35f,
-                    sweepAngle = 210f,
-                    useCenter = false,
-                    topLeft = Offset(18f, 20f),
-                    size = Size(10f, 10f),
-                    style = Stroke(width = 2.4f, cap = StrokeCap.Round)
-                )
-                drawTinySparkle(Offset(78f, 27f + state.bob * 0.9f), 2.9f, moonColor)
-                drawCircle(
-                    color = moonColor,
-                    radius = 1.5f,
-                    center = Offset(70f, 19f)
-                )
-            }
-        }
     }
-
-    // Crisp adaptive halo ring (extra clarity in Pure AMOLED dark mode)
-    drawCircle(
-        color = borderTint.copy(alpha = if (palette.isAmoled) 0.52f else if (palette.isDark) 0.34f else 0.28f),
-        radius = stageRadius,
-        center = stageCenter,
-        style = Stroke(width = if (palette.isAmoled) 2.2f else 1.6f)
-    )
 }
 
 /**

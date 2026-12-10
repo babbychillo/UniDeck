@@ -53,7 +53,6 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
-import com.unideck.app.ui.settings.companions.SettingsCompanionHero
 
 private data class SettingsHubItem(
     val key: String,
@@ -242,32 +241,47 @@ fun SettingsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                val backInteraction = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = {
-                        haptics.tick()
-                        onBack()
-                    },
-                    interactionSource = backInteraction,
+                Box(
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .testTag("settings_back_button")
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        modifier = Modifier.expressiveIconTap(
-                            type = IconAnimationType.BACK_NUDGE,
-                            interactionSource = backInteraction
+                    val backInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onBack()
+                        },
+                        interactionSource = backInteraction,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .testTag("settings_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.expressiveIconTap(
+                                type = IconAnimationType.BACK_NUDGE,
+                                interactionSource = backInteraction
+                            )
                         )
-                    )
+                    }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                )
             }
         }
     ) { innerPadding ->
@@ -275,37 +289,9 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "settings_display_header") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    SettingsCompanionHero(
-                        companionEnabled = preferences.companionEnabled,
-                        selectedCompanion = preferences.selectedCompanion,
-                        hapticsEnabled = preferences.hapticsEnabled
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Tweak your experience",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
 
             item(key = "settings_group_personalization") {
                 SettingsGroupCard(

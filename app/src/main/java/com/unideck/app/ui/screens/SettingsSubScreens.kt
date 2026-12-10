@@ -17,10 +17,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,6 +58,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.Person
@@ -103,6 +107,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -168,12 +176,12 @@ fun AcademicSettingsScreen(
     onDeleteExamDate: (ExamDateEntity) -> Unit = {},
     onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
     onSetTheoryComponents: (List<AssessmentComponent>) -> Unit = {},
-    onSetLabComponents: (List<AssessmentComponent>) -> Unit = {}
+    onSetLabComponents: (List<AssessmentComponent>) -> Unit = {},
+    onOpenManageSemesters: () -> Unit = {}
 ) {
     var showAttendanceDialog by remember { mutableStateOf(false) }
     var showCutoffsDialog by remember { mutableStateOf(false) }
     var showMarkingSchemeSheet by remember { mutableStateOf(false) }
-    var showSemestersDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
 
@@ -236,23 +244,6 @@ fun AcademicSettingsScreen(
         )
     }
 
-    if (showSemestersDialog) {
-        ManageSemestersDialog(
-            semesters = semesters,
-            completedSemesterIds = preferences.completedSemesterIds,
-            allExamDates = allExamDates,
-            allCourses = allCourses,
-            onDismiss = { showSemestersDialog = false },
-            onAdd = onAddSemester,
-            onUpdate = onUpdateSemester,
-            onSwitch = onSwitchSemester,
-            onToggleCompleted = onToggleSemesterCompleted,
-            onDelete = onDeleteSemester,
-            onSaveExamDate = onSaveExamDate,
-            onDeleteExamDate = onDeleteExamDate
-        )
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -304,7 +295,7 @@ fun AcademicSettingsScreen(
                         label = "Semesters",
                         value = "${semesters.size}",
                         subtitle = "${allExamDates.size} exam ${if (allExamDates.size == 1) "entry" else "entries"}",
-                        onClick = { showSemestersDialog = true },
+                        onClick = onOpenManageSemesters,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -368,7 +359,7 @@ fun AcademicSettingsScreen(
                     icon = Icons.Filled.FolderCopy,
                     title = "Manage semesters",
                     subtitle = "${semesters.size} ${if (semesters.size == 1) "semester" else "semesters"} • Start new, edit dates, or archive",
-                    onClick = { showSemestersDialog = true },
+                    onClick = onOpenManageSemesters,
                     iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("open_manage_semesters")
                 )
@@ -1165,14 +1156,27 @@ private fun CutoffStepperRow(
     }
 }
 
+private fun formatStackedDateRange(sem: SemesterEntity): String {
+    val s = sem.startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+    val e = sem.endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+    val fullFmt = DateTimeFormatter.ofPattern("MMM d, yyyy")
+    return when {
+        s != null && e != null -> "${s.format(fullFmt)} –\n${e.format(fullFmt)}"
+        s != null -> "From ${s.format(fullFmt)}"
+        e != null -> "Until ${e.format(fullFmt)}"
+        else -> "No dates set"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ManageSemestersDialog(
+fun ManageSemestersScreen(
     semesters: List<SemesterEntity>,
     completedSemesterIds: Set<Long>,
+    minAttendanceThreshold: Int = 75,
     allExamDates: List<ExamDateEntity> = emptyList(),
     allCourses: List<CourseEntity> = emptyList(),
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onAdd: (String, Long?, Long?) -> Unit,
     onUpdate: (SemesterEntity) -> Unit,
     onSwitch: (Long) -> Unit,
@@ -1181,11 +1185,12 @@ internal fun ManageSemestersDialog(
     onSaveExamDate: (ExamDateEntity) -> Unit = {},
     onDeleteExamDate: (ExamDateEntity) -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
     var showAddEditor by remember { mutableStateOf(false) }
     var editingSemester by remember { mutableStateOf<SemesterEntity?>(null) }
     var examSheetSemesterId by remember { mutableStateOf<Long?>(null) }
+    var semesterToDelete by remember { mutableStateOf<SemesterEntity?>(null) }
 
     if (showAddEditor) {
         SemesterEditorDialog(
@@ -1219,6 +1224,32 @@ internal fun ManageSemestersDialog(
         )
     }
 
+    semesterToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { semesterToDelete = null },
+            title = { Text("Delete ${target.name}?") },
+            text = {
+                Text("This permanently removes ${target.name} and all of its courses, schedules, attendance logs, and exam dates.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.confirm()
+                        onDelete(target)
+                        semesterToDelete = null
+                    }
+                ) {
+                    Text("Delete", color = cs.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { semesterToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     val targetExamSemId = examSheetSemesterId
     if (targetExamSemId != null) {
         val targetSem = semesters.firstOrNull { it.id == targetExamSemId }
@@ -1235,221 +1266,500 @@ internal fun ManageSemestersDialog(
     }
 
     val listState = rememberLazyListState()
-    val liveSemId = remember(semesters) { semesters.resolveLiveSemester()?.id }
+    val activeSem = remember(semesters) {
+        semesters.firstOrNull { it.isCurrent } ?: semesters.resolveLiveSemester()
+    }
+    val archivedSemesters = remember(semesters, activeSem?.id) {
+        semesters.filter { it.id != activeSem?.id }
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = cs.surfaceContainerLow,
-        tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets.statusBars },
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    Scaffold(
+        containerColor = cs.background,
+        topBar = {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val backInteraction = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = {
+                        haptics.tick()
+                        onBack()
+                    },
+                    interactionSource = backInteraction,
+                    modifier = Modifier.testTag("manage_semesters_back")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        modifier = Modifier.expressiveIconTap(
+                            type = IconAnimationType.BACK_NUDGE,
+                            interactionSource = backInteraction
+                        )
+                    )
+                }
                 Text(
                     text = "Manage Semesters",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(
-                    onClick = onDismiss,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Done",
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
             }
-
-            FilledTonalButton(
-                onClick = { showAddEditor = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("manage_semesters_add_button")
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Start New Semester",
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 96.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(
-                    items = semesters,
-                    key = { it.id }
-                ) { sem ->
-                    val isLive = sem.id == liveSemId
-                    val isManuallyCompleted = sem.id in completedSemesterIds
-                    val isArchived = UniDeckViewModel.isSemesterArchived(sem, completedSemesterIds)
-                    val cardShape = RoundedCornerShape(20.dp)
-
-                    Surface(
-                        shape = cardShape,
-                        color = if (isLive) cs.surfaceContainerHigh else cs.surfaceContainer,
-                        border = if (isLive) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
+                if (activeSem != null) {
+                    item(key = "active_semester_hero") {
+                        val courseCount = remember(allCourses, activeSem.id) {
+                            allCourses.count { it.semesterId == activeSem.id }
+                        }
+                        val examCount = remember(allExamDates, activeSem.id) {
+                            allExamDates.count { it.semesterId == activeSem.id }
+                        }
+                        val isManuallyCompleted = activeSem.id in completedSemesterIds
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = cs.surfaceContainerHigh,
+                            border = BorderStroke(1.5.dp, cs.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("active_semester_hero_card")
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSwitch(sem.id) },
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.Start,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = sem.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.sp
-                                    ),
-                                    color = if (isLive) cs.primary else cs.onSurface,
-                                    textAlign = TextAlign.Start,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Text(
-                                    text = sem.formatDateRange().trim(),
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        letterSpacing = 0.sp,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = cs.onSurfaceVariant,
-                                    textAlign = TextAlign.Start,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            if (isArchived || isLive) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (isArchived) cs.surfaceContainerHighest else cs.primaryContainer
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    Text(
+                                        text = activeSem.name,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            editingSemester = activeSem
+                                        },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .testTag("edit_semester_${activeSem.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = "Edit ${activeSem.name}",
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = cs.primaryContainer
                                     ) {
                                         Text(
-                                            text = if (isArchived) "Archived" else "Active",
+                                            text = "ACTIVE",
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (isArchived) FontWeight.Bold else FontWeight.ExtraBold
+                                                fontWeight = FontWeight.ExtraBold
                                             ),
-                                            color = if (isArchived) cs.onSurfaceVariant else cs.onPrimaryContainer,
-                                            textAlign = TextAlign.Center,
+                                            color = cs.primary,
                                             maxLines = 1,
-                                            softWrap = false
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
-                            }
-                        }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(12.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = activeSem.formatDateRange(),
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$courseCount ${if (courseCount == 1) "course" else "courses"} · $examCount ${if (examCount == 1) "exam entry" else "exam entries"} · ${minAttendanceThreshold}% target",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SemesterActionPill(
-                                    icon = Icons.Filled.EventNote,
-                                    label = "Exams",
-                                    contentDescription = "Add exam dates for ${sem.name}",
-                                    containerColor = cs.primaryContainer.copy(alpha = 0.55f),
-                                    contentColor = cs.primary,
-                                    onClick = { examSheetSemesterId = sem.id },
-                                    modifier = Modifier.testTag("add_exam_semester_${sem.id}")
-                                )
-                                SemesterActionPill(
-                                    icon = if (isManuallyCompleted) Icons.Filled.LockOpen else Icons.Filled.CheckCircle,
-                                    label = if (isManuallyCompleted) "Reopen" else "Archive",
-                                    contentDescription = if (isManuallyCompleted) "Reopen ${sem.name}" else "Archive ${sem.name}",
-                                    containerColor = if (isManuallyCompleted) {
-                                        cs.primaryContainer.copy(alpha = 0.55f)
-                                    } else {
-                                        cs.surfaceContainerHighest.copy(alpha = 0.78f)
-                                    },
-                                    contentColor = if (isManuallyCompleted) cs.primary else cs.onSurfaceVariant,
-                                    onClick = { onToggleCompleted(sem.id) },
-                                    modifier = Modifier.testTag("toggle_complete_semester_${sem.id}")
-                                )
-                            }
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SemesterActionIconButton(
-                                    icon = Icons.Filled.Edit,
-                                    contentDescription = "Edit ${sem.name}",
-                                    containerColor = cs.surfaceContainerHighest.copy(alpha = 0.78f),
-                                    contentColor = cs.primary,
-                                    onClick = { editingSemester = sem },
-                                    modifier = Modifier.testTag("edit_semester_${sem.id}")
-                                )
-                                    if (semesters.size > 1) {
-                                        SemesterActionIconButton(
-                                            icon = Icons.Filled.Delete,
-                                            contentDescription = "Delete ${sem.name}",
-                                            containerColor = cs.errorContainer.copy(alpha = 0.55f),
-                                            contentColor = cs.error,
-                                            onClick = { onDelete(sem) },
-                                            modifier = Modifier.testTag("delete_semester_${sem.id}")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            examSheetSemesterId = activeSem.id
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp)
+                                            .testTag("add_exam_semester_${activeSem.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.EventNote,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Exams",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    if (semesters.size <= 1) {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                haptics.tick()
+                                                editingSemester = activeSem
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(42.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Edit,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Edit",
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                haptics.tick()
+                                                onToggleCompleted(activeSem.id)
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(42.dp)
+                                                .testTag("toggle_complete_semester_${activeSem.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isManuallyCompleted) Icons.Filled.LockOpen else Icons.Filled.Archive,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isManuallyCompleted) "Reopen" else "Archive",
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+
+                if (archivedSemesters.isNotEmpty()) {
+                    item(key = "archived_semesters_header") {
+                        Text(
+                            text = "Archived Semesters",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+
+                    item(key = "archived_semesters_grid") {
+                        val archivedRows = archivedSemesters.chunked(2)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            archivedRows.forEach { rowSemesters ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    rowSemesters.forEach { sem ->
+                                        val semExamCount = remember(allExamDates, sem.id) {
+                                            allExamDates.count { it.semesterId == sem.id }
+                                        }
+                                        var menuExpanded by remember { mutableStateOf(false) }
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = cs.surfaceContainer,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable {
+                                                    haptics.tick()
+                                                    onSwitch(sem.id)
+                                                }
+                                                .testTag("archived_semester_tile_${sem.id}")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(14.dp),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = sem.name,
+                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = cs.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Box {
+                                                        IconButton(
+                                                            onClick = {
+                                                                haptics.tick()
+                                                                menuExpanded = true
+                                                            },
+                                                            modifier = Modifier
+                                                                .size(28.dp)
+                                                                .testTag("semester_menu_${sem.id}")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.MoreVert,
+                                                                contentDescription = "Options for ${sem.name}",
+                                                                tint = cs.onSurfaceVariant,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                        DropdownMenu(
+                                                            expanded = menuExpanded,
+                                                            onDismissRequest = { menuExpanded = false }
+                                                        ) {
+                                                            DropdownMenuItem(
+                                                                text = { Text("Exams") },
+                                                                leadingIcon = {
+                                                                    Icon(Icons.Filled.EventNote, contentDescription = null)
+                                                                },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    examSheetSemesterId = sem.id
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                text = { Text("Set as Active") },
+                                                                leadingIcon = {
+                                                                    Icon(Icons.Filled.CheckCircle, contentDescription = null)
+                                                                },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onSwitch(sem.id)
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                text = { Text("Edit Dates / Name") },
+                                                                leadingIcon = {
+                                                                    Icon(Icons.Filled.Edit, contentDescription = null)
+                                                                },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    editingSemester = sem
+                                                                }
+                                                            )
+                                                            if (semesters.size > 1) {
+                                                                DropdownMenuItem(
+                                                                    text = { Text("Delete", color = cs.error) },
+                                                                    leadingIcon = {
+                                                                        Icon(
+                                                                            Icons.Filled.Delete,
+                                                                            contentDescription = null,
+                                                                            tint = cs.error
+                                                                        )
+                                                                    },
+                                                                    onClick = {
+                                                                        menuExpanded = false
+                                                                        semesterToDelete = sem
+                                                                    }
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                Spacer(modifier = Modifier.height(8.dp))
+
+                                                Text(
+                                                    text = formatStackedDateRange(sem),
+                                                    style = MaterialTheme.typography.bodySmall.copy(
+                                                        fontFeatureSettings = TABULAR_NUMS
+                                                    ),
+                                                    color = cs.onSurfaceVariant,
+                                                    minLines = 2,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+
+                                                Spacer(modifier = Modifier.height(10.dp))
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = cs.surfaceContainerHighest
+                                                    ) {
+                                                        Text(
+                                                            text = "Archived",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = cs.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
+                                                    }
+                                                    if (semExamCount > 0) {
+                                                        Text(
+                                                            text = "$semExamCount ${if (semExamCount == 1) "exam" else "exams"}",
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontFeatureSettings = TABULAR_NUMS
+                                                            ),
+                                                            color = cs.primary,
+                                                            maxLines = 1,
+                                                            softWrap = false
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (rowSemesters.size == 1) {
+                                        val dashedBorderColor = cs.outlineVariant
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .drawBehind {
+                                                    val strokeWidth = 1.5.dp.toPx()
+                                                    val cornerRadius = 16.dp.toPx()
+                                                    drawRoundRect(
+                                                        color = dashedBorderColor,
+                                                        cornerRadius = CornerRadius(cornerRadius, cornerRadius),
+                                                        style = Stroke(
+                                                            width = strokeWidth,
+                                                            pathEffect = PathEffect.dashPathEffect(
+                                                                floatArrayOf(12f, 10f),
+                                                                0f
+                                                            )
+                                                        )
+                                                    )
+                                                }
+                                                .clickable {
+                                                    haptics.tick()
+                                                    showAddEditor = true
+                                                }
+                                                .testTag("archived_grid_add_slot")
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(14.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Add,
+                                                    contentDescription = "Add Semester",
+                                                    tint = cs.primary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Text(
+                                                    text = "+ Add",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = cs.primary,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = {
+                    haptics.confirm()
+                    showAddEditor = true
+                },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .height(52.dp)
+                    .testTag("manage_semesters_add_button")
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "+ New Semester",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }
@@ -1852,78 +2162,6 @@ private fun SemesterExamCalendarSheet(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SemesterActionPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    contentDescription: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val pillShape = RoundedCornerShape(50)
-    Surface(
-        shape = pillShape,
-        color = containerColor,
-        modifier = modifier
-            .height(40.dp)
-            .clip(pillShape)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = contentColor,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = contentColor,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun SemesterActionIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val buttonShape = RoundedCornerShape(50)
-    Surface(
-        shape = buttonShape,
-        color = containerColor,
-        modifier = modifier
-            .size(40.dp)
-            .clip(buttonShape)
-            .clickable(onClick = onClick)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = contentColor,
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }

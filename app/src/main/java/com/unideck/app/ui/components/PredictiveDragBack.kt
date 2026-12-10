@@ -70,6 +70,7 @@ fun Modifier.excludeFromDragBack(key: Any): Modifier {
 fun Modifier.predictiveDragBack(
     enabled: Boolean,
     backScrubProgress: Animatable<Float, AnimationVector1D>,
+    onScrubbingChange: ((Boolean) -> Unit)? = null,
     onCommitPop: () -> Unit
 ): Modifier {
     if (!enabled) return this
@@ -132,6 +133,7 @@ fun Modifier.predictiveDragBack(
                         // Horizontal lock condition
                         if (totalDx > touchSlop && abs(totalDx) > abs(totalDy) * 1.75f) {
                             locked = true
+                            onScrubbingChange?.invoke(true)
                             velocityTracker = VelocityTracker().apply {
                                 addPointerInputChange(change)
                             }
@@ -151,10 +153,14 @@ fun Modifier.predictiveDragBack(
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         if (event.changes.count { it.pressed } > 1) {
                             scope.launch {
-                                backScrubProgress.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f)
-                                )
+                                try {
+                                    backScrubProgress.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
+                                    )
+                                } finally {
+                                    onScrubbingChange?.invoke(false)
+                                }
                             }
                             return@awaitEachGesture
                         }
@@ -169,18 +175,26 @@ fun Modifier.predictiveDragBack(
                             val shouldCommit = (currentProgress >= 0.32f && vx >= -250f) || vx >= minFlingVelocityPx
                             if (shouldCommit) {
                                 scope.launch {
-                                    backScrubProgress.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
-                                    )
-                                    onCommitPop()
+                                    try {
+                                        backScrubProgress.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
+                                        )
+                                        onCommitPop()
+                                    } finally {
+                                        onScrubbingChange?.invoke(false)
+                                    }
                                 }
                             } else {
                                 scope.launch {
-                                    backScrubProgress.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f)
-                                    )
+                                    try {
+                                        backScrubProgress.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
+                                        )
+                                    } finally {
+                                        onScrubbingChange?.invoke(false)
+                                    }
                                 }
                             }
                             return@awaitEachGesture
@@ -197,10 +211,14 @@ fun Modifier.predictiveDragBack(
                 } catch (e: CancellationException) {
                     if (locked) {
                         scope.launch {
-                            backScrubProgress.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f)
-                            )
+                            try {
+                                backScrubProgress.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
+                                )
+                            } finally {
+                                onScrubbingChange?.invoke(false)
+                            }
                         }
                     }
                     throw e

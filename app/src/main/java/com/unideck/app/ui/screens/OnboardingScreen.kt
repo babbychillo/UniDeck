@@ -539,12 +539,10 @@ private fun StageCompanionSelect(
             ) {
                 rowItems.forEach { companion ->
                     val isSelected = hasSelected && selectedKey == companion.key
-                    val cardBg = if (isSelected) cs.primaryContainer else cs.surfaceContainer
-                    val borderColor = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)
+                    val cardBg = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = cardBg,
-                        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(24.dp))
@@ -559,7 +557,7 @@ private fun StageCompanionSelect(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -582,7 +580,7 @@ private fun StageCompanionSelect(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Surface(
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(50),
                                 color = if (isSelected) cs.primary else cs.surfaceContainerHigh
                             ) {
                                 Text(
@@ -594,6 +592,18 @@ private fun StageCompanionSelect(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
+                            Text(
+                                text = companion.traitSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) {
+                                    cs.onPrimaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    cs.onSurfaceVariant
+                                },
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

@@ -1,20 +1,25 @@
 package com.unideck.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.EventAvailable
@@ -31,11 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.unideck.app.ui.companions.freeday.FreeDayCompanionStage
 
 /**
  * Centered Material 3 Expressive empty state for days with no scheduled classes,
@@ -55,62 +60,11 @@ fun NoClassesEmptyState(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val view = LocalView.current
-    val globalHapticsEnabled = LocalHapticsEnabled.current
-    val haptics = remember(view, hapticsEnabled, globalHapticsEnabled) {
-        UniDeckHaptics(view, enabled = hapticsEnabled && globalHapticsEnabled)
-    }
+    val showCompanion = companionEnabled && selectedCompanion.isNotBlank()
 
-    val species = remember(selectedCompanion) { AnimalCompanionSpecies.fromKey(selectedCompanion) }
-    var lineIndex by remember(supportLines, selectedCompanion) { mutableIntStateOf(0) }
-    var activeMood by remember(selectedCompanion) { mutableStateOf(CompanionMood.IDLE) }
-
-    val cycleSupportLine = remember(supportLines) {
-        {
-            if (supportLines.isNotEmpty()) {
-                lineIndex = (lineIndex + 1) % supportLines.size
-            }
-        }
-    }
-
-    val liveReactionLine = remember(activeMood, species) {
-        when (activeMood) {
-            CompanionMood.IDLE -> null
-            CompanionMood.HAPPY -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Hop-hop! Glad you stopped by!"
-                AnimalCompanionSpecies.BEE -> "Bzzz! Sending sweet energy your way!"
-                AnimalCompanionSpecies.PENGUIN -> "Happy waddle! You're doing great!"
-                AnimalCompanionSpecies.CAT -> "Mrrrow~ cozy vibes only today!"
-            }
-            CompanionMood.PETTED -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Hehe, gentle ear rubs are the best!"
-                AnimalCompanionSpecies.BEE -> "Bzzz~ pure honey bliss!"
-                AnimalCompanionSpecies.PENGUIN -> "Warm flipper flaps! Thank you!"
-                AnimalCompanionSpecies.CAT -> "Purrrr~ right behind the ears!"
-            }
-            CompanionMood.ANGRY -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Hmph! Careful, you'll drop my carrot!"
-                AnimalCompanionSpecies.BEE -> "Hey! Easy on the buzz-pokes!"
-                AnimalCompanionSpecies.PENGUIN -> "Brrr! Too many pokes, human!"
-                AnimalCompanionSpecies.CAT -> "Hiss! Personal space, please!"
-            }
-            CompanionMood.PEEKING -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Peeking back... truce? Tap to coax me!"
-                AnimalCompanionSpecies.BEE -> "Still buzzing over here... gentle pats?"
-                AnimalCompanionSpecies.PENGUIN -> "Peeking from the ice... all good now?"
-                AnimalCompanionSpecies.CAT -> "Staring from the corner... pet me nicely!"
-            }
-            CompanionMood.DRAGGING -> when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Whoa—bunny lift-off!"
-                AnimalCompanionSpecies.BEE -> "Wheee! Flying without my wings!"
-                AnimalCompanionSpecies.PENGUIN -> "Ack! Penguins aren't meant to fly!"
-                AnimalCompanionSpecies.CAT -> "Hey! Put all four paws back down!"
-            }
-        }
-    }
-
-    val activePillText = liveReactionLine
-        ?: supportLines.getOrNull(lineIndex.coerceIn(0, (supportLines.lastIndex).coerceAtLeast(0)))
+    var storyBeatIndex by remember(selectedCompanion) { mutableIntStateOf(0) }
+    var storyCaption by remember(selectedCompanion) { mutableStateOf("") }
+    var isSpecialCaption by remember(selectedCompanion) { mutableStateOf(false) }
 
     val fallbackIcon = if (isOutsideSemester) {
         Icons.Rounded.CalendarToday
@@ -122,90 +76,126 @@ fun NoClassesEmptyState(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 290.dp)
-            .padding(horizontal = 24.dp, vertical = 28.dp)
+            .padding(vertical = 24.dp)
             .testTag("empty_schedule_state"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
+        if (showCompanion) {
+            FreeDayCompanionStage(
+                speciesKey = selectedCompanion,
+                hapticsEnabled = hapticsEnabled,
+                onStoryBeatChange = { beatIndex, captionText, special ->
+                    storyBeatIndex = beatIndex
+                    storyCaption = captionText
+                    isSpecialCaption = special
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        } else {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = cs.primaryContainer,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = fallbackIcon,
+                        contentDescription = titleText,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (companionEnabled) {
-                AnimalCompanionView(
-                    species = selectedCompanion,
-                    modifier = Modifier.size(136.dp),
-                    interactive = true,
-                    showBackdrop = true,
-                    hapticsEnabled = hapticsEnabled,
-                    onTap = cycleSupportLine,
-                    onMoodChange = { activeMood = it }
-                )
-            } else {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = cs.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            if (showCompanion && storyCaption.isNotBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
                 Surface(
-                    shape = CircleShape,
-                    color = cs.primaryContainer,
-                    modifier = Modifier.size(64.dp)
+                    shape = RoundedCornerShape(50),
+                    color = if (isSpecialCaption) {
+                        cs.errorContainer.copy(alpha = 0.85f)
+                    } else {
+                        cs.secondaryContainer.copy(alpha = 0.78f)
+                    },
+                    modifier = Modifier.testTag("empty_state_insight_pill")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = fallbackIcon,
-                            contentDescription = titleText,
-                            tint = cs.onPrimaryContainer,
-                            modifier = Modifier.size(30.dp)
+                    AnimatedContent(
+                        targetState = storyCaption,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 }) togetherWith
+                                (fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 4 })
+                        },
+                        label = "empty_state_story_beat"
+                    ) { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (isSpecialCaption) {
+                                cs.onErrorContainer
+                            } else {
+                                cs.onSecondaryContainer
+                            },
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                         )
                     }
                 }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = titleText,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-            color = cs.onSurface,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(5.dp))
-        Text(
-            text = subtitleText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-
-        if (!activePillText.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Surface(
-                shape = CircleShape,
-                color = when (activeMood) {
-                    CompanionMood.ANGRY, CompanionMood.PEEKING -> cs.errorContainer.copy(alpha = 0.85f)
-                    CompanionMood.PETTED, CompanionMood.HAPPY -> cs.primaryContainer.copy(alpha = 0.88f)
-                    else -> cs.secondaryContainer.copy(alpha = 0.78f)
-                },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        haptics.tick()
-                        cycleSupportLine()
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("empty_state_story_dots")
+                ) {
+                    repeat(5) { index ->
+                        val isActive = index == storyBeatIndex.coerceIn(0, 4)
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (isActive) 16.dp else 6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (isActive) {
+                                        cs.primary
+                                    } else {
+                                        cs.onSurfaceVariant.copy(alpha = 0.25f)
+                                    }
+                                )
+                        )
                     }
-                    .testTag("empty_state_insight_pill")
-            ) {
-                AnimatedContent(
-                    targetState = activePillText,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "empty_state_moral_support"
-                ) { text ->
+                }
+            } else if (!showCompanion && supportLines.isNotEmpty()) {
+                val minimalLine = supportLines.firstOrNull().orEmpty()
+                if (minimalLine.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = text,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = when (activeMood) {
-                            CompanionMood.ANGRY, CompanionMood.PEEKING -> cs.onErrorContainer
-                            CompanionMood.PETTED, CompanionMood.HAPPY -> cs.onPrimaryContainer
-                            else -> cs.onSecondaryContainer
-                        },
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                        text = minimalLine,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant.copy(alpha = 0.82f),
+                        textAlign = TextAlign.Center
                     )
                 }
             }

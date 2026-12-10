@@ -11,13 +11,11 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -102,6 +100,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -140,6 +139,7 @@ import com.unideck.app.ui.screens.AttendanceScreen
 import com.unideck.app.ui.screens.BackupSettingsScreen
 import com.unideck.app.ui.screens.CourseEditorDialog
 import com.unideck.app.ui.screens.GradesScreen
+import com.unideck.app.ui.screens.ManageSemestersScreen
 import com.unideck.app.ui.screens.OnboardingScreen
 import com.unideck.app.ui.screens.RemindersSettingsScreen
 import com.unideck.app.ui.screens.ScoresScreen
@@ -154,6 +154,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Serializable
 private data object HomeRoute
@@ -178,6 +180,9 @@ private data object AppearanceRoute
 
 @Serializable
 private data object AcademicSettingsRoute
+
+@Serializable
+private data object ManageSemestersRoute
 
 @Serializable
 private data object RemindersSettingsRoute
@@ -742,13 +747,13 @@ fun UniDeckApp(
                             }
                             wizardScrubProgress.animateTo(
                                 targetValue = 1f,
-                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
                             )
                             finishReplay()
                         } catch (e: CancellationException) {
                             wizardScrubProgress.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f)
+                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
                             )
                             throw e
                         }
@@ -760,33 +765,22 @@ fun UniDeckApp(
                         } else {
                             0f
                         }
-                        val wizardCorner by animateDpAsState(
-                            targetValue = if (wizardProgress > 0f) 28.dp else 0.dp,
-                            animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f),
-                            label = "wizard_card_corner"
-                        )
-                        val showWizardBorder = wizardCorner > 0.5.dp
+                        val wizardCorner = lerp(0.dp, 32.dp, (wizardProgress * 3f).coerceIn(0f, 1f))
+                        val wizardShape = RoundedCornerShape(wizardCorner)
                         val cs = MaterialTheme.colorScheme
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
+                                    val wizardScale = 1f - 0.10f * wizardProgress
                                     translationX = wizardWidthPx * wizardProgress
-                                    shape = RoundedCornerShape(wizardCorner)
-                                    clip = showWizardBorder
+                                    scaleX = wizardScale
+                                    scaleY = wizardScale
+                                    shape = wizardShape
+                                    clip = wizardCorner > 0.dp
+                                    shadowElevation = if (wizardProgress > 0f) 16.dp.toPx() * (1f - wizardProgress) else 0f
                                 }
                                 .background(cs.background)
-                                .then(
-                                    if (showWizardBorder) {
-                                        Modifier.border(
-                                            width = 1.dp,
-                                            color = cs.outlineVariant.copy(alpha = 0.18f),
-                                            shape = RoundedCornerShape(wizardCorner)
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
                                 .predictiveDragBack(
                                     enabled = isReplayingTutorial,
                                     backScrubProgress = wizardScrubProgress,
@@ -847,6 +841,7 @@ fun UniDeckApp(
                             composable<SettingsRoute> {}
                             composable<AppearanceRoute> {}
                             composable<AcademicSettingsRoute> {}
+                            composable<ManageSemestersRoute> {}
                             composable<RemindersSettingsRoute> {}
                             composable<ShareTimetableRoute> {}
                             composable<BackupSettingsRoute> {}
@@ -877,12 +872,15 @@ fun UniDeckApp(
                         null
                     }
 
+                    var isBackScrubbing by remember(topEntry?.id) { mutableStateOf(false) }
+
                     if (topEntry != null && topScrubProgress != null) {
                         LaunchedEffect(topEntry.id) {
+                            isBackScrubbing = false
                             if (topScrubProgress.value > 0f) {
                                 topScrubProgress.animateTo(
                                     targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
                                 )
                             }
                         }
@@ -893,10 +891,11 @@ fun UniDeckApp(
                     val animatedPopBack: () -> Unit = {
                         if (canPopSubScreen && topScrubProgress != null && !isPoppingTop) {
                             isPoppingTop = true
+                            isBackScrubbing = false
                             deckScope.launch {
                                 topScrubProgress.animateTo(
                                     targetValue = 1f,
-                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
                                 )
                                 safeNavigateBack()
                             }
@@ -905,20 +904,25 @@ fun UniDeckApp(
 
                     PredictiveBackHandler(enabled = canPopSubScreen && topScrubProgress != null) { progressFlow ->
                         val scrub = topScrubProgress ?: return@PredictiveBackHandler
+                        isBackScrubbing = true
                         try {
                             progressFlow.collect { event ->
                                 scrub.snapTo(event.progress.coerceIn(0f, 1f))
                             }
                             scrub.animateTo(
                                 targetValue = 1f,
-                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 460f)
+                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
                             )
                             safeNavigateBack()
                         } catch (e: CancellationException) {
-                            scrub.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f)
-                            )
+                            try {
+                                scrub.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 340f)
+                                )
+                            } finally {
+                                isBackScrubbing = false
+                            }
                             throw e
                         }
                     }
@@ -1446,7 +1450,28 @@ fun UniDeckApp(
                             viewModel.saveUserProfile(name, month, day, showConfirmation = true)
                         },
                         onSetTheoryComponents = viewModel::setTheoryComponents,
-                        onSetLabComponents = viewModel::setLabComponents
+                        onSetLabComponents = viewModel::setLabComponents,
+                        onOpenManageSemesters = {
+                            navController.navigate(ManageSemestersRoute) { launchSingleTop = true }
+                        }
+                    )
+            }
+
+                            dest.hasRoute<ManageSemestersRoute>() -> {
+                    ManageSemestersScreen(
+                        semesters = semesters,
+                        completedSemesterIds = preferences.completedSemesterIds,
+                        minAttendanceThreshold = preferences.minAttendanceThreshold,
+                        allExamDates = allExamDates,
+                        allCourses = allCourses,
+                        onBack = onBack,
+                        onAdd = viewModel::addSemester,
+                        onUpdate = viewModel::updateSemester,
+                        onSwitch = viewModel::switchSemester,
+                        onToggleCompleted = viewModel::toggleSemesterCompleted,
+                        onDelete = viewModel::deleteSemester,
+                        onSaveExamDate = viewModel::saveExamDate,
+                        onDeleteExamDate = viewModel::deleteExamDate
                     )
             }
 
@@ -1509,25 +1534,24 @@ fun UniDeckApp(
                         } else {
                             1f
                         }
-                        val depth = (1f - progress).coerceIn(0f, 1f)
                         val bgEntry = parentEntry ?: topEntry
 
                         if (bgEntry != null) {
                             key(bgEntry.id) {
-                                val parentScale = 1f - 0.05f * depth
-                                val parentBlurRadius = 16.dp * depth
-                                val parentScrimAlpha = 0.42f * depth
+                                val parentScale = 0.94f + 0.06f * progress
+                                val parentBlurRadius = 14.dp * (1f - progress)
+                                val parentScrimAlpha = 0.34f * (1f - progress)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .zIndex(0f)
                                         .graphicsLayer {
-                                            translationX = -0.04f * containerWidthPx * depth
+                                            translationX = -24.dp.toPx() * (1f - progress)
                                             scaleX = parentScale
                                             scaleY = parentScale
                                         }
                                         .then(
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && parentBlurRadius > 0.5.dp) {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                                 Modifier.blur(
                                                     radius = parentBlurRadius,
                                                     edgeTreatment = BlurredEdgeTreatment.Rectangle
@@ -1562,36 +1586,30 @@ fun UniDeckApp(
                         if (canPopSubScreen && topEntry != null && topScrubProgress != null) {
                             key(topEntry.id) {
                                 val cs = MaterialTheme.colorScheme
-                                val cardCorner by animateDpAsState(
-                                    targetValue = if (progress > 0f) 28.dp else 0.dp,
-                                    animationSpec = spring(dampingRatio = 0.96f, stiffness = 480f),
-                                    label = "child_card_corner"
-                                )
-                                val showBorder = cardCorner > 0.5.dp
+                                val cardCorner = lerp(0.dp, 32.dp, (progress * 3f).coerceIn(0f, 1f))
+                                val cardShape = RoundedCornerShape(cardCorner)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .zIndex(1f)
                                         .graphicsLayer {
+                                            val cardScale = if (isBackScrubbing) {
+                                                1f - 0.10f * progress
+                                            } else {
+                                                1f - 0.10f * sin(PI * progress).toFloat()
+                                            }
                                             translationX = containerWidthPx * progress
-                                            shape = RoundedCornerShape(cardCorner)
-                                            clip = showBorder
+                                            scaleX = cardScale
+                                            scaleY = cardScale
+                                            shape = cardShape
+                                            clip = cardCorner > 0.dp
+                                            shadowElevation = if (progress > 0f) 16.dp.toPx() * (1f - progress) else 0f
                                         }
                                         .background(cs.background)
-                                        .then(
-                                            if (showBorder) {
-                                                Modifier.border(
-                                                    width = 1.dp,
-                                                    color = cs.outlineVariant.copy(alpha = 0.18f),
-                                                    shape = RoundedCornerShape(cardCorner)
-                                                )
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
                                         .predictiveDragBack(
                                             enabled = true,
                                             backScrubProgress = topScrubProgress,
+                                            onScrubbingChange = { isBackScrubbing = it },
                                             onCommitPop = safeNavigateBack
                                         )
                                 ) {
