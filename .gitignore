@@ -19,3 +19,6 @@ debug.keystore
 *.jks
 *.keystore
 dist/
+
+
+.gradle-local/

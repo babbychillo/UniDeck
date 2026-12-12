@@ -27,3 +27,4 @@ dependencyResolutionManagement {
 rootProject.name = "UniDeck"
 
 include(":app")
+

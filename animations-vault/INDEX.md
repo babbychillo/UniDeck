@@ -57,3 +57,4 @@ Archived from commit `8e94063` (the compiled fix on top of `7264572`).
 | `BeeMechanicHero.kt` | **Bee Mechanic Hero** (*Settings Mechanic Heroes* — Bee with goggles & gear tune-up) | `Bee` (`"bee"`) — `Settings` header only | Hosted by `SettingsCompanionHero.kt`. |
 | `PenguinMechanicHero.kt` | **Penguin Mechanic Hero** (*Settings Mechanic Heroes* — Penguin with toolbelt & gears) | `Penguin` (`"penguin"`) — `Settings` header only | Hosted by `SettingsCompanionHero.kt`. |
 | `CatMechanicHero.kt` | **Cat Mechanic Hero** (*Settings Mechanic Heroes* — Cat inspecting clockwork gears) | `Cat` (`"cat"`) — `Settings` header only | Hosted by `SettingsCompanionHero.kt`. |
+

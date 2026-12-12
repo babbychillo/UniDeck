@@ -198,3 +198,4 @@ cd UniDeck
 ## <img src="https://api.iconify.design/material-symbols/smart-toy-rounded.svg?color=%234285F4" width="22" height="22" align="absmiddle" /> Built with AI
 
 <img src="https://cdn.simpleicons.org/googlegemini/4285F4" width="18" height="18" align="absmiddle" /> **UniDeck** was designed, architected, and built with the help of **Gemini** and **Antigravity** — combining human product vision, UI/UX direction, and real-world student testing with AI-assisted coding, refactoring, and debugging workflows.
+
