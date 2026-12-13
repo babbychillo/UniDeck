@@ -1491,6 +1491,8 @@ fun UniDeckApp(
                         minAttendanceThreshold = preferences.minAttendanceThreshold,
                         allExamDates = allExamDates,
                         allCourses = allCourses,
+                        allLogs = allLogs,
+                        preferences = preferences,
                         onBack = onBack,
                         onAdd = viewModel::addSemester,
                         onUpdate = viewModel::updateSemester,

@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
@@ -1535,6 +1536,8 @@ fun ManageSemestersScreen(
     minAttendanceThreshold: Int = 75,
     allExamDates: List<ExamDateEntity> = emptyList(),
     allCourses: List<CourseEntity> = emptyList(),
+    allLogs: List<com.unideck.app.data.local.AttendanceLogEntity> = emptyList(),
+    preferences: UserPreferences = UserPreferences(),
     onBack: () -> Unit,
     onAdd: (String, Long?, Long?) -> Unit,
     onUpdate: (SemesterEntity) -> Unit,
@@ -1673,6 +1676,26 @@ fun ManageSemestersScreen(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 if (activeSem != null) {
+                    val exportContext = LocalContext.current
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            val semCourses = allCourses.filter { it.semesterId == activeSem.id }
+                            com.unideck.app.export.AttendancePdfReportGenerator.exportAndShareSemesterReport(
+                                context = exportContext,
+                                semester = activeSem,
+                                courses = semCourses,
+                                allLogs = allLogs,
+                                preferences = preferences
+                            )
+                        },
+                        modifier = Modifier.testTag("manage_semesters_export_pdf")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PictureAsPdf,
+                            contentDescription = "Export attendance report (PDF)"
+                        )
+                    }
                     TextButton(
                         onClick = {
                             haptics.tick()

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -443,6 +444,25 @@ fun SubjectDetailScreen(
                     }
                 },
                 actions = {
+                    val exportContext = androidx.compose.ui.platform.LocalContext.current
+                    IconButton(
+                        onClick = {
+                            snackbarHostState?.currentSnackbarData?.dismiss()
+                            com.unideck.app.export.AttendancePdfReportGenerator.exportAndShareCourseReport(
+                                context = exportContext,
+                                course = course,
+                                semester = semester,
+                                logs = courseLogs,
+                                preferences = preferences
+                            )
+                        },
+                        modifier = Modifier.testTag("export_course_pdf_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PictureAsPdf,
+                            contentDescription = "Export attendance report PDF"
+                        )
+                    }
                     if (!isReadOnly) {
                         IconButton(onClick = {
                             snackbarHostState?.currentSnackbarData?.dismiss()
