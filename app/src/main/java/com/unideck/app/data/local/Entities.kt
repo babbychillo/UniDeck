@@ -107,6 +107,7 @@ data class CourseEntity(
     val semesterId: Long,
     val code: String,
     val name: String,
+    val shortName: String = "",
     val professorName: String = "",
     val credits: Double = 3.0,
     val isLab: Boolean = false,
@@ -126,6 +127,11 @@ data class CourseEntity(
     val midSemExamEpochDay: Long? = null,
     val endSemExamEpochDay: Long? = null
 )
+
+/**
+ * Returns the user-configured short name if set, otherwise falls back to the course code.
+ */
+fun CourseEntity.displayShortName(): String = shortName.trim().ifBlank { code }
 
 private val courseScoreJson = Json { ignoreUnknownKeys = true }
 

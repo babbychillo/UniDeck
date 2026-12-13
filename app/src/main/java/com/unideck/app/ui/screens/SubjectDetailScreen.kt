@@ -120,6 +120,7 @@ import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.SemesterEntity
@@ -405,7 +406,7 @@ fun SubjectDetailScreen(
                 title = {
                     Column {
                         Text(
-                            text = course.code,
+                            text = course.displayShortName(),
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1153,7 +1154,7 @@ fun SubjectDetailScreen(
                         val (pillFill, pillContent, statusLabel) = when (normalizedStatus) {
                             AttendanceStatus.PRESENT -> Triple(cs.primaryContainer, cs.onPrimaryContainer, "Pre")
                             AttendanceStatus.ABSENT -> Triple(cs.errorContainer, cs.onErrorContainer, "Abs")
-                            else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Can")
+                            else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Cxl")
                         }
 
                         Box(modifier = Modifier.padding(horizontal = 16.dp)) {

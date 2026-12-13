@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.components.ExpressiveBentoMetricTile
@@ -102,7 +103,7 @@ fun AttendanceAnalyticsScreen(
                 title = {
                     Column {
                         Text(
-                            text = if (course != null) "${course.code} Analytics" else "Attendance Analytics",
+                            text = if (course != null) "${course.displayShortName()} Analytics" else "Attendance Analytics",
                             style = MaterialTheme.typography.titleLarge
                         )
                         if (course != null) {

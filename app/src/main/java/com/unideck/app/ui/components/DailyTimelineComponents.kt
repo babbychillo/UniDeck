@@ -99,10 +99,10 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.AttendanceStats
-import com.unideck.app.domain.SubjectNameFormatter
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlinx.coroutines.delay
@@ -618,8 +618,8 @@ fun DailyClassTimelineRow(
                     Spacer(modifier = Modifier.width(10.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        val shortTitle = remember(item.course.name, item.course.code) {
-                            SubjectNameFormatter.toShortName(item.course.name).ifBlank { item.course.code }
+                        val shortTitle = remember(item.course.shortName, item.course.code) {
+                            item.course.displayShortName()
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -630,7 +630,7 @@ fun DailyClassTimelineRow(
                                     fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = cardTitleColor,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
@@ -724,13 +724,18 @@ fun DailyClassTimelineRow(
                         Spacer(modifier = Modifier.width(6.dp))
                     }
 
-                    CircularAttendanceRing(
-                        percentage = stats.percentage,
-                        health = stats.health,
-                        hasData = stats.totalCounted > 0,
-                        size = 44.dp,
-                        strokeWidth = 4.5.dp
-                    )
+                    Box(
+                        modifier = Modifier.width(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularAttendanceRing(
+                            percentage = stats.percentage,
+                            health = stats.health,
+                            hasData = stats.totalCounted > 0,
+                            size = 44.dp,
+                            strokeWidth = 4.5.dp
+                        )
+                    }
                 }
 
                 if (isLive) {

@@ -117,12 +117,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -148,6 +153,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -174,6 +181,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidaySpan
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.data.prefs.AcademicMilestoneItem
 import com.unideck.app.data.prefs.AcademicNoteItem
@@ -208,6 +216,7 @@ import com.unideck.app.ui.components.OptionalDatePickerRow
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
+import com.unideck.app.ui.components.attendanceStatusTooltipLabel
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -622,6 +631,13 @@ fun AttendanceScreen(
         AcademicCalculator.computeAttendanceStats(emptyList(), preferences.minAttendanceThreshold)
     }
 
+    val floatingFabHeight = 56.dp
+    val floatingFabBottomGap = 16.dp
+    val floatingNavBarFallbackHeight = 80.dp
+    val fabPlusNavClearance = maxOf(
+        floatingNavBarFallbackHeight + floatingFabHeight + floatingFabBottomGap,
+        bottomBarInset + floatingFabHeight + floatingFabBottomGap
+    )
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -633,9 +649,9 @@ fun AttendanceScreen(
                 end = 16.dp,
                 top = 4.dp,
                 bottom = when {
-                    selectedSubTab == 0 && selectedDate != today -> maxOf(184.dp, bottomBarInset + 88.dp)
-                    selectedSubTab == 0 -> maxOf(168.dp, bottomBarInset + 76.dp)
-                    else -> maxOf(148.dp, bottomBarInset + 72.dp)
+                    selectedSubTab == 0 && selectedDate != today -> fabPlusNavClearance + 28.dp
+                    selectedSubTab == 0 -> fabPlusNavClearance + 16.dp
+                    else -> fabPlusNavClearance + 16.dp
                 }
             ),
             verticalArrangement = Arrangement.Top
@@ -1694,12 +1710,14 @@ fun AttendanceScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = course.code,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            if (course.shortName.isNotBlank()) {
+                                                Text(
+                                                    text = course.code,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                            }
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
                                                 color = MaterialTheme.colorScheme.secondaryContainer
@@ -1717,7 +1735,7 @@ fun AttendanceScreen(
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = course.name,
+                                            text = course.displayShortName(),
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 2,
@@ -1737,10 +1755,13 @@ fun AttendanceScreen(
                                             }
                                         )
                                     }
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     if (!isReadOnly) {
                                         IconButton(
                                             onClick = onEditClick,
-                                            modifier = Modifier.testTag("edit_course_${course.id}")
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .testTag("edit_course_${course.id}")
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Edit,
@@ -1749,14 +1770,20 @@ fun AttendanceScreen(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
+                                        Spacer(modifier = Modifier.width(4.dp))
                                     }
-                                    CircularAttendanceRing(
-                                        percentage = stats.percentage,
-                                        health = stats.health,
-                                        hasData = stats.totalCounted > 0,
-                                        size = 54.dp,
-                                        strokeWidth = 5.dp
-                                    )
+                                    Box(
+                                        modifier = Modifier.width(54.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularAttendanceRing(
+                                            percentage = stats.percentage,
+                                            health = stats.health,
+                                            hasData = stats.totalCounted > 0,
+                                            size = 54.dp,
+                                            strokeWidth = 5.dp
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 CourseTonalAttendanceRow(
@@ -1849,24 +1876,30 @@ fun AttendanceScreen(
                     )
                 }
             } else {
-                FloatingActionButton(
-                    onClick = {
-                        haptics.tick()
-                        onOpenAddCourse()
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                AnimatedVisibility(
+                    visible = !isScrollingDown || !listState.canScrollBackward || courses.isEmpty(),
+                    enter = fadeIn(tween(150)),
+                    exit = fadeOut(tween(130)),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = bottomBarInset + 16.dp)
                         .zIndex(6f)
-                        .testTag("add_subject_fab")
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Add course"
-                    )
+                    FloatingActionButton(
+                        onClick = {
+                            haptics.tick()
+                            onOpenAddCourse()
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("add_subject_fab")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Add course"
+                        )
+                    }
                 }
             }
         }
@@ -3169,6 +3202,7 @@ fun CourseEditorDialog(
 
     var code by remember(initialCourse) { mutableStateOf(initialCourse?.code ?: "") }
     var name by remember(initialCourse) { mutableStateOf(initialCourse?.name ?: "") }
+    var shortName by remember(initialCourse) { mutableStateOf(initialCourse?.shortName ?: "") }
     var professor by remember(initialCourse) { mutableStateOf(initialCourse?.professorName ?: "") }
     var selectedPresetCredit by remember(initialCourse) {
         mutableStateOf(if (matchesPreset) presetCredits.first { abs(it - initialCreditsVal) < 0.0001 } else null)
@@ -3252,6 +3286,16 @@ fun CourseEditorDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("course_name_input")
+                )
+                OutlinedTextField(
+                    value = shortName,
+                    onValueChange = { shortName = it.take(24) },
+                    label = { Text("Short name (Optional)") },
+                    placeholder = { Text("Falls back to course code if blank") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("course_short_name_input")
                 )
                 ProfessorAutocompleteField(
                     value = professor,
@@ -3539,6 +3583,7 @@ fun CourseEditorDialog(
                         )).copy(
                             code = trimmedCode,
                             name = trimmedName,
+                            shortName = shortName.trim(),
                             professorName = professor.trim(),
                             credits = finalCredits,
                             isLab = isLab,
@@ -3563,6 +3608,7 @@ fun CourseEditorDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CourseTonalAttendanceRow(
     activeStatus: String?,
@@ -3670,52 +3716,84 @@ private fun CourseTonalAttendanceRow(
             )
             val shape = RoundedCornerShape(pillCorner.coerceAtLeast(0.dp))
 
-            Surface(
-                shape = shape,
-                color = pillBg,
-                border = if (!isActive) {
-                    BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
-                } else {
-                    null
+            val tooltipLabel = attendanceStatusTooltipLabel(statusKey)
+            val showCancelIcon = statusKey == AttendanceStatus.CANCELLED
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                    positioning = TooltipAnchorPosition.Above
+                ),
+                tooltip = {
+                    PlainTooltip {
+                        Text(text = tooltipLabel)
+                    }
                 },
-                shadowElevation = if (isSelected || isFlashing) 2.dp else 0.dp,
+                state = rememberTooltipState(),
                 modifier = Modifier
                     .weight(pillWeight.coerceAtLeast(0.5f))
-                    .offset(x = pillNudge)
-                    .graphicsLayer {
-                        scaleX = pillScale
-                        scaleY = pillScale
-                    }
-                    .height(38.dp)
-                    .clip(shape)
-                    .clickable(
-                        enabled = enabled,
-                        interactionSource = interactionSources[idx],
-                        indication = null
-                    ) {
-                        haptics.forAttendanceStatus(statusKey)
-                        pulseIdx = idx
-                        pulseTick++
-                        if (activeStatus == null) {
-                            flashStatus = statusKey
-                            flashTick++
-                        }
-                        onSelectStatus(statusKey)
-                    }
                     .testTag(tag)
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected || isFlashing) FontWeight.ExtraBold else FontWeight.Bold,
-                            fontSize = 12.5.sp
-                        ),
-                        color = pillFg,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Surface(
+                    shape = shape,
+                    color = pillBg,
+                    border = if (!isActive) {
+                        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                    } else {
+                        null
+                    },
+                    shadowElevation = if (isSelected || isFlashing) 2.dp else 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .offset(x = pillNudge)
+                        .graphicsLayer {
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
+                        .height(38.dp)
+                        .clip(shape)
+                        .semantics {
+                            contentDescription = tooltipLabel
+                        }
+                        .clickable(
+                            enabled = enabled,
+                            interactionSource = interactionSources[idx],
+                            indication = null
+                        ) {
+                            haptics.forAttendanceStatus(statusKey)
+                            pulseIdx = idx
+                            pulseTick++
+                            if (activeStatus == null) {
+                                flashStatus = statusKey
+                                flashTick++
+                            }
+                            onSelectStatus(statusKey)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (showCancelIcon) {
+                            Icon(
+                                imageVector = Icons.Rounded.Cancel,
+                                contentDescription = null,
+                                tint = pillFg,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected || isFlashing) FontWeight.ExtraBold else FontWeight.Bold,
+                                fontSize = 12.5.sp
+                            ),
+                            color = pillFg,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

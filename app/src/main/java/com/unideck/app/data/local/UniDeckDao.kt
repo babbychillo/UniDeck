@@ -781,6 +781,7 @@ interface UniDeckDao {
                 semesterId = newSemesterId,
                 code = course.code.trim(),
                 name = course.name.trim(),
+                shortName = course.shortName.trim(),
                 professorName = course.professorName.trim(),
                 credits = course.credits.coerceAtLeast(0.0),
                 isLab = course.isLab,

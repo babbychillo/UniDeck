@@ -45,14 +45,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -566,13 +573,22 @@ fun CircularAttendanceRing(
 }
 
 /**
- * Canonical left-to-right attendance action pill definitions: Can / Abs / Pre.
+ * Canonical left-to-right attendance action pill definitions: Cxl / Abs / Pre.
  */
 val AttendancePillOrder: List<Pair<String, String>> = listOf(
-    AttendanceStatus.CANCELLED to "Can",
+    AttendanceStatus.CANCELLED to "Cxl",
     AttendanceStatus.ABSENT to "Abs",
     AttendanceStatus.PRESENT to "Pre"
 )
+
+/**
+ * Full descriptive label shown on long-press tooltip and accessibility for each attendance pill.
+ */
+fun attendanceStatusTooltipLabel(statusKey: String): String = when (AttendanceStatus.normalize(statusKey)) {
+    AttendanceStatus.CANCELLED -> "Cancelled"
+    AttendanceStatus.ABSENT -> "Absent"
+    else -> "Present"
+}
 
 /**
  * Returns the vibrant active/tapped (container, onContainer) semantic colors for an attendance status.
@@ -699,6 +715,8 @@ fun AttendanceActionRow(
 
             TonalStatusButton(
                 label = label,
+                tooltipLabel = attendanceStatusTooltipLabel(statusKey),
+                showCancelIcon = statusKey == AttendanceStatus.CANCELLED,
                 selected = normalizedActive == statusKey,
                 flashing = flashStatus == statusKey,
                 isPressed = pressedStates[idx],
@@ -719,9 +737,12 @@ fun AttendanceActionRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TonalStatusButton(
     label: String,
+    tooltipLabel: String,
+    showCancelIcon: Boolean,
     selected: Boolean,
     flashing: Boolean,
     isPressed: Boolean,
@@ -769,46 +790,73 @@ private fun TonalStatusButton(
         else -> cs.onSurfaceVariant
     }
 
-    Surface(
-        modifier = modifier
-            .height(36.dp)
-            .graphicsLayer {
-                val s = pressScaleState.value
-                scaleX = s
-                scaleY = s
-                translationX = nudgeOffsetState.value.toPx()
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+            positioning = TooltipAnchorPosition.Above
+        ),
+        tooltip = {
+            PlainTooltip {
+                Text(text = tooltipLabel)
             }
-            .clip(shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                onClick = onClick
-            ),
-        shape = shape,
-        color = bg,
-        border = if (!isHighlighted && !isPressed) {
-            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
-        } else {
-            null
         },
-        shadowElevation = if (isHighlighted) 2.dp else 0.dp
+        state = rememberTooltipState(),
+        modifier = modifier
     ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (isHighlighted) FontWeight.ExtraBold else FontWeight.Bold,
-                    fontSize = 13.sp
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .graphicsLayer {
+                    val s = pressScaleState.value
+                    scaleX = s
+                    scaleY = s
+                    translationX = nudgeOffsetState.value.toPx()
+                }
+                .clip(shape)
+                .semantics {
+                    contentDescription = tooltipLabel
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    onClick = onClick
                 ),
-                color = fg,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+            shape = shape,
+            color = bg,
+            border = if (!isHighlighted && !isPressed) {
+                BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+            } else {
+                null
+            },
+            shadowElevation = if (isHighlighted) 2.dp else 0.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (showCancelIcon) {
+                    Icon(
+                        imageVector = Icons.Filled.Cancel,
+                        contentDescription = null,
+                        tint = fg,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (isHighlighted) FontWeight.ExtraBold else FontWeight.Bold,
+                        fontSize = 13.sp
+                    ),
+                    color = fg,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

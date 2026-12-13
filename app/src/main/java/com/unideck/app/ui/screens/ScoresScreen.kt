@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.data.local.resolvedComponents
 import com.unideck.app.data.local.scoreForComponent
 import com.unideck.app.data.local.withUpdatedComponentScore
@@ -615,7 +616,7 @@ fun ScoresScreen(
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = course.name,
+                                        text = course.displayShortName(),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 2,

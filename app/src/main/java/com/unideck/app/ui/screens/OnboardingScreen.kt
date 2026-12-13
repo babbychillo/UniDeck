@@ -1144,7 +1144,7 @@ private fun StageCompanionWalkthrough(
                 1 -> "Step 2 of 3 • Tap Abs" to
                     "Nice! Now tap Abs (Absent) to see how skipping shifts your stats and recovery count."
                 2 -> "Step 3 of 3 • Tap Can" to
-                    "Got it! Now tap Can (Cancelled) — cancelled classes never hurt your attendance."
+                    "Got it! Now tap Cxl (Cancelled) — cancelled classes never hurt your attendance."
                 else -> "Tutorial Complete!" to when (selectedStatus) {
                     AttendanceStatus.PRESENT -> "Awesome! ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) — safe above 75%. Keep experimenting!"
                     AttendanceStatus.ABSENT -> "Oof! ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) — ${stats.classesNeeded} class needed to recover."

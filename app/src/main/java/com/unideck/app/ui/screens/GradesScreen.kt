@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.GradeLetter
@@ -871,12 +872,14 @@ fun GradesScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = course.code,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        if (course.shortName.isNotBlank()) {
+                                            Text(
+                                                text = course.code,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
                                         val formattedCr = AcademicCalculator.formatCredits(course.credits)
                                         val crText = when {
                                             course.credits == 0.0 -> "0 credits • Audit"
@@ -891,7 +894,7 @@ fun GradesScreen(
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = course.name,
+                                        text = course.displayShortName(),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 2,
