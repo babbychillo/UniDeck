@@ -53,6 +53,7 @@ class ExamRadarMidnightReceiver : BroadcastReceiver() {
                 }
                 if (examIds.isNotEmpty()) ExamRadarWidget().updateAll(appContext)
                 if (subjectIds.isNotEmpty()) SubjectExamRadarWidget().updateAll(appContext)
+                UniDeckWidgetUpdater.updateAllNow(appContext)
                 ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
             } finally {
                 pendingResult.finish()

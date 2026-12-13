@@ -137,7 +137,10 @@ object UniDeckWidgetRepository {
     suspend fun loadSnapshot(context: Context): UniDeckWidgetSnapshot = withContext(Dispatchers.IO) {
         val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
         val prefs = UserPreferencesRepository(context).getPreferencesSync()
-        val sem = dao.getAllSemestersSync().resolveLiveSemester()
+        val allSemesters = dao.getAllSemestersSync()
+        val sem = allSemesters.filterNot { it.id in prefs.completedSemesterIds }
+            .ifEmpty { allSemesters }
+            .resolveLiveSemester()
         val today = LocalDate.now()
         val todayEpoch = today.toEpochDay()
         val nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute }
@@ -460,7 +463,10 @@ object UniDeckWidgetRepository {
     suspend fun markAllUnmarkedPresentToday(context: Context): Int = withContext(Dispatchers.IO) {
         val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
         val prefs = UserPreferencesRepository(context).getPreferencesSync()
-        val sem = dao.getAllSemestersSync().resolveLiveSemester() ?: return@withContext 0
+        val allSemesters = dao.getAllSemestersSync()
+        val sem = allSemesters.filterNot { it.id in prefs.completedSemesterIds }
+            .ifEmpty { allSemesters }
+            .resolveLiveSemester() ?: return@withContext 0
         if (sem.id in prefs.completedSemesterIds) return@withContext 0
 
         val today = LocalDate.now()
