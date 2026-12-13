@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.AttendanceStatusRules
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
@@ -733,6 +734,116 @@ object AcademicCalculator {
         }
         val maxPossible = roundUniversityScore(((internalEarned + endSemMax) / totalMax) * 100f)
         return EndSemRequirement.NotReachable(targetGrade, maxPossible)
+    }
+
+    data class SkipTomorrowCourseImpact(
+        val course: CourseEntity,
+        val currentPct: Double,
+        val afterSkipPct: Double,
+        val targetThreshold: Int,
+        val skippedClasses: Int,
+        val dropsBelowTarget: Boolean
+    )
+
+    data class SkipTomorrowForecast(
+        val targetDate: LocalDate,
+        val impacts: List<SkipTomorrowCourseImpact>,
+        val isHolidayOrExam: Boolean
+    ) {
+        val lowestImpact: SkipTomorrowCourseImpact?
+            get() = impacts.minByOrNull { it.afterSkipPct }
+
+        val riskyImpacts: List<SkipTomorrowCourseImpact>
+            get() = impacts.filter { it.dropsBelowTarget }.sortedBy { it.afterSkipPct }
+
+        val isSafe: Boolean
+            get() = riskyImpacts.isEmpty()
+
+        fun headline(): String {
+            if (isHolidayOrExam) return "No classes tomorrow (holiday / exam break)"
+            val worstRisk = riskyImpacts.firstOrNull()
+            if (worstRisk != null) {
+                return "Risky: ${worstRisk.course.displayShortName()} falls below ${worstRisk.targetThreshold}%"
+            }
+            val lowest = lowestImpact ?: return "No classes scheduled tomorrow"
+            return "Skip all: lowest drops to ${"%.1f".format(lowest.afterSkipPct)}% (${lowest.course.displayShortName()}) - safe"
+        }
+    }
+
+    /**
+     * Computes per-course attendance impact if the student skips all of tomorrow's classes.
+     * Respects holidays, exam ranges, weekend day swaps, semester date bounds, status rules,
+     * and per-course/per-component target overrides.
+     */
+    fun computeSkipTomorrowForecast(
+        courses: List<CourseEntity>,
+        schedules: List<ClassScheduleEntity>,
+        allLogs: List<AttendanceLogEntity>,
+        targetDate: LocalDate = LocalDate.now().plusDays(1),
+        semesterStartEpochDay: Long? = null,
+        semesterEndEpochDay: Long? = null,
+        holidayEpochDays: Set<Long> = emptySet(),
+        examDates: List<ExamDateEntity> = emptyList(),
+        weekendDaySwaps: Map<Long, String> = emptyMap(),
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT,
+        thresholdProvider: (CourseEntity, Set<String>) -> Int
+    ): SkipTomorrowForecast {
+        val targetEpoch = targetDate.toEpochDay()
+        val outsideBounds = (semesterStartEpochDay != null && targetEpoch < semesterStartEpochDay) ||
+            (semesterEndEpochDay != null && targetEpoch > semesterEndEpochDay)
+        val isBreak = targetEpoch in holidayEpochDays || examDates.isExamEpochDay(targetEpoch)
+        if (outsideBounds || isBreak || courses.isEmpty() || schedules.isEmpty()) {
+            return SkipTomorrowForecast(
+                targetDate = targetDate,
+                impacts = emptyList(),
+                isHolidayOrExam = isBreak
+            )
+        }
+
+        val effectiveDow = weekendDaySwaps.effectiveDayOfWeek(targetEpoch).value
+        val tomorrowSlots = schedules.filter { it.dayOfWeek == effectiveDow }
+        if (tomorrowSlots.isEmpty()) {
+            return SkipTomorrowForecast(
+                targetDate = targetDate,
+                impacts = emptyList(),
+                isHolidayOrExam = false
+            )
+        }
+
+        val slotsByCourse = tomorrowSlots.groupBy { it.courseId }
+        val logsByCourse = allLogs.groupBy { it.courseId }
+        val courseMap = courses.associateBy { it.id }
+
+        val impacts = slotsByCourse.mapNotNull { (courseId, courseSlots) ->
+            val course = courseMap[courseId] ?: return@mapNotNull null
+            val skippedCount = courseSlots.sumOf { it.weight.coerceAtLeast(1) }
+            if (skippedCount <= 0) return@mapNotNull null
+            val compTypes = courseSlots.map { it.componentType }.toSet()
+            val target = thresholdProvider(course, compTypes)
+            val before = computeAttendanceStats(
+                logs = logsByCourse[courseId].orEmpty(),
+                thresholdPercent = target,
+                initialAttended = course.initialAttended,
+                initialTotal = course.initialTotal,
+                statusRules = statusRules
+            )
+            val afterTotal = before.totalCounted + skippedCount
+            val afterPct = if (afterTotal == 0) 0.0 else (before.present * 100.0) / afterTotal
+            SkipTomorrowCourseImpact(
+                course = course,
+                currentPct = before.percentage,
+                afterSkipPct = afterPct,
+                targetThreshold = target,
+                skippedClasses = skippedCount,
+                dropsBelowTarget = afterPct < target
+            )
+        }.sortedBy { it.afterSkipPct }
+
+        return SkipTomorrowForecast(
+            targetDate = targetDate,
+            impacts = impacts,
+            isHolidayOrExam = false
+        )
     }
 
     fun summarizeCourseScore(

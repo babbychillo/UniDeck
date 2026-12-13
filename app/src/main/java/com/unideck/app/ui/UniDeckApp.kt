@@ -1502,6 +1502,7 @@ fun UniDeckApp(
                         preferences = preferences,
                         onBack = onBack,
                         onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
+                        onSetSkipTomorrowAlert = viewModel::setSkipTomorrowAlert,
                         onSetUse24Hour = viewModel::setUse24HourFormat,
                         onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled
                     )

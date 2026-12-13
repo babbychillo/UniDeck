@@ -1818,6 +1818,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setCourseMinAttendanceOverride(courseId, threshold)
         UniDeckWidgetUpdater.updateAll(app)
     }
+    fun setSkipTomorrowAlert(enabled: Boolean, minutesOfDay: Int) = viewModelScope.launch {
+        prefsRepo.setSkipTomorrowAlert(enabled, minutesOfDay)
+        com.unideck.app.notifications.SkipTomorrowAlertScheduler.schedule(app, enabled, minutesOfDay)
+    }
     fun setUse24HourFormat(use24Hour: Boolean) = viewModelScope.launch {
         prefsRepo.setUse24HourFormat(use24Hour)
         ReminderScheduler.scheduleNextReminder(app)

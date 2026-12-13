@@ -175,7 +175,9 @@ data class UserPreferences(
     val lectureMinAttendance: Int? = null,
     val labMinAttendance: Int? = null,
     val tutorialMinAttendance: Int? = null,
-    val courseMinAttendanceOverrides: Map<Long, Int> = emptyMap()
+    val courseMinAttendanceOverrides: Map<Long, Int> = emptyMap(),
+    val skipTomorrowAlertEnabled: Boolean = false,
+    val skipTomorrowAlertMinutes: Int = 20 * 60
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -289,6 +291,8 @@ class UserPreferencesRepository(private val context: Context) {
         val LAB_MIN_ATTENDANCE = intPreferencesKey("lab_min_attendance")
         val TUTORIAL_MIN_ATTENDANCE = intPreferencesKey("tutorial_min_attendance")
         val COURSE_MIN_ATTENDANCE_OVERRIDES_JSON = stringPreferencesKey("course_min_attendance_overrides_json")
+        val SKIP_TOMORROW_ALERT_ENABLED = booleanPreferencesKey("skip_tomorrow_alert_enabled")
+        val SKIP_TOMORROW_ALERT_MINUTES = intPreferencesKey("skip_tomorrow_alert_minutes")
     }
 
     private val startupBootPrefs by lazy {
@@ -451,7 +455,9 @@ class UserPreferencesRepository(private val context: Context) {
             tutorialMinAttendance = prefs[Keys.TUTORIAL_MIN_ATTENDANCE]?.coerceIn(50, 99),
             courseMinAttendanceOverrides = prefs[Keys.COURSE_MIN_ATTENDANCE_OVERRIDES_JSON]?.let { raw ->
                 runCatching { hubJson.decodeFromString<Map<Long, Int>>(raw) }.getOrDefault(emptyMap())
-            } ?: emptyMap()
+            } ?: emptyMap(),
+            skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
+            skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 23 * 60 + 59)
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -720,6 +726,13 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setReminderLeadMinutes(minutes: Int) {
         context.dataStore.edit { it[Keys.REMINDER_LEAD] = minutes.coerceAtLeast(0) }
+    }
+
+    suspend fun setSkipTomorrowAlert(enabled: Boolean, minutesOfDay: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] = enabled
+            prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] = minutesOfDay.coerceIn(0, 23 * 60 + 59)
+        }
     }
 
     suspend fun setLiveClassNotificationEnabled(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {

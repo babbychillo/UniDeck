@@ -1148,6 +1148,78 @@ fun AttendanceScreen(
                         }
                     } else {
                         // Slim Header Row with Date Label + Single "All Pre" Action Pill
+                        if (selectedDate == today && !isReadOnly && courses.isNotEmpty() && schedules.isNotEmpty()) {
+                            item(key = "skip_tomorrow_forecast", contentType = "skip_tomorrow_forecast") {
+                                val ext = LocalUniDeckColors.current
+                                val cs = MaterialTheme.colorScheme
+                                val holidayDays = remember(projection.holidayEpochDays, holidays) {
+                                    projection.holidayEpochDays.ifEmpty { holidays.mapTo(HashSet()) { it.dateEpochDay } }
+                                }
+                                val forecast = remember(
+                                    courses,
+                                    schedules,
+                                    allLogs,
+                                    today,
+                                    activeSemester,
+                                    holidayDays,
+                                    projection.examDates,
+                                    preferences
+                                ) {
+                                    AcademicCalculator.computeSkipTomorrowForecast(
+                                        courses = courses,
+                                        schedules = schedules,
+                                        allLogs = allLogs,
+                                        targetDate = today.plusDays(1),
+                                        semesterStartEpochDay = activeSemester?.startDateEpochDay,
+                                        semesterEndEpochDay = activeSemester?.endDateEpochDay,
+                                        holidayEpochDays = holidayDays,
+                                        examDates = projection.examDates,
+                                        weekendDaySwaps = preferences.weekendDaySwaps,
+                                        statusRules = preferences.attendanceStatusRules,
+                                        thresholdProvider = { course, compTypes ->
+                                            preferences.effectiveMinAttendanceForCourse(course, compTypes)
+                                        }
+                                    )
+                                }
+                                val accentColor = when {
+                                    forecast.isHolidayOrExam || forecast.impacts.isEmpty() -> cs.onSurfaceVariant
+                                    forecast.isSafe -> ext.safe
+                                    else -> ext.danger
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (forecast.isSafe || forecast.isHolidayOrExam || forecast.impacts.isEmpty()) {
+                                        ext.cardSurface
+                                    } else {
+                                        ext.absentFill
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 10.dp)
+                                        .testTag("skip_tomorrow_forecast_card")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "Skip tomorrow?",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = accentColor
+                                        )
+                                        Text(
+                                            text = forecast.headline(),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = cs.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         item(key = "day_schedule_header", contentType = "day_schedule_header") {
                             val ext = LocalUniDeckColors.current
                             val cs = MaterialTheme.colorScheme

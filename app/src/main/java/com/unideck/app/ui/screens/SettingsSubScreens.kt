@@ -420,6 +420,7 @@ fun RemindersSettingsScreen(
     preferences: UserPreferences,
     onBack: () -> Unit,
     onSetReminderLeadMinutes: (Int) -> Unit,
+    onSetSkipTomorrowAlert: (Boolean, Int) -> Unit = { _, _ -> },
     onSetUse24Hour: (Boolean) -> Unit,
     @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {}
 ) {
@@ -428,7 +429,9 @@ fun RemindersSettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showSkipTomorrowTimePicker by remember { mutableStateOf(false) }
     var pendingLeadMinutes by remember { mutableStateOf<Int?>(null) }
+    var pendingSkipTomorrowEnable by remember { mutableStateOf(false) }
     var hasNotifications by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
     var hasExactAlarms by remember { mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context)) }
     var isBatteryUnrestricted by remember { mutableStateOf(ReminderScheduler.isIgnoringBatteryOptimizations(context)) }
@@ -456,6 +459,22 @@ fun RemindersSettingsScreen(
         } else if (!granted && minutes != null) {
             onSetReminderLeadMinutes(0)
         }
+        if (pendingSkipTomorrowEnable) {
+            pendingSkipTomorrowEnable = false
+            onSetSkipTomorrowAlert(granted, preferences.skipTomorrowAlertMinutes)
+        }
+    }
+
+    if (showSkipTomorrowTimePicker) {
+        UniDeckTimePickerDialog(
+            initialMinutes = preferences.skipTomorrowAlertMinutes,
+            use24Hour = preferences.use24HourFormat,
+            onDismiss = { showSkipTomorrowTimePicker = false },
+            onTimeSelected = { mins ->
+                showSkipTomorrowTimePicker = false
+                onSetSkipTomorrowAlert(preferences.skipTomorrowAlertEnabled, mins)
+            }
+        )
     }
 
     if (showReminderDialog) {
@@ -571,6 +590,86 @@ fun RemindersSettingsScreen(
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(bottom = 36.dp)
         ) {
+            // Skip tomorrow? Evening Forecast Alert
+            item(key = "skip_tomorrow_alert_card") {
+                val cs = MaterialTheme.colorScheme
+                val ext = LocalUniDeckColors.current
+                val formattedAlertTime = remember(preferences.skipTomorrowAlertMinutes, preferences.use24HourFormat) {
+                    AcademicCalculator.formatTime(preferences.skipTomorrowAlertMinutes, preferences.use24HourFormat)
+                }
+                Surface(
+                    shape = UniformCardShape,
+                    color = ext.cardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("skip_tomorrow_alert_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Skip tomorrow? evening alert",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = cs.onSurface
+                                )
+                                Text(
+                                    text = "Warn only if skipping tomorrow pushes a course below its target",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = preferences.skipTomorrowAlertEnabled,
+                                onCheckedChange = { enable ->
+                                    if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !ReminderScheduler.hasNotificationPermission(context)
+                                    ) {
+                                        pendingSkipTomorrowEnable = true
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onSetSkipTomorrowAlert(enable, preferences.skipTomorrowAlertMinutes)
+                                    }
+                                }
+                            )
+                        }
+                        if (preferences.skipTomorrowAlertEnabled) {
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showSkipTomorrowTimePicker = true }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Alert time",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onSurface
+                                )
+                                Text(
+                                    text = formattedAlertTime,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Expressive Time & Reminder Quick Block Grid
             item(key = "expressive_time_tiles") {
                 val remindersOn = preferences.reminderLeadMinutes > 0
