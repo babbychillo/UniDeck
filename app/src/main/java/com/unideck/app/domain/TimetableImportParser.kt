@@ -101,10 +101,11 @@ object TimetableImportParser {
                     currentEnd = parsedEnd
                 }
             }
-            val courseMatches = COURSE_CODE_REGEX.findAll(line.uppercase(Locale.ROOT)).toList()
+            val roomMatch = ROOM_REGEX.find(line)
+            val room = roomMatch?.value?.trim().orEmpty().take(24)
+            val lineWithoutRoom = if (roomMatch != null) line.removeRange(roomMatch.range) else line
+            val courseMatches = COURSE_CODE_REGEX.findAll(lineWithoutRoom.uppercase(Locale.ROOT)).toList()
             if (courseMatches.isEmpty()) continue
-
-            val room = ROOM_REGEX.find(line)?.value?.trim().orEmpty().take(24)
             for (match in courseMatches) {
                 val code = match.groupValues[1].replace(" ", "").take(16)
                 val comp = parseComponentType(line, code)

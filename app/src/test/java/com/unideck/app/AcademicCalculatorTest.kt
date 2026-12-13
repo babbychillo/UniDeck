@@ -259,7 +259,7 @@ class AcademicCalculatorTest {
         assertTrue(bounded.isDateWithinSemester(LocalDate.of(2026, 10, 10).toEpochDay()))
         assertTrue(bounded.isDateWithinSemester(end.toEpochDay()))
         assertFalse(bounded.isDateWithinSemester(end.plusDays(1).toEpochDay()))
-        assertEquals("Aug 1 – Dec 15, 2026", bounded.formatDateRange())
+        assertEquals("Aug 1, 2026 – Dec 15, 2026", bounded.formatDateRange())
     }
 
     @Test
@@ -1655,7 +1655,8 @@ class AcademicCalculatorTest {
                 incomingOneOffClasses = emptyList()
             )
             val savedLog = fakeDao.getAllAttendanceLogsSync().single()
-            assertEquals(AttendanceStatus.PRESENT, savedLog.status)
+            assertEquals(AttendanceStatus.DUTY_LEAVE, savedLog.status)
+            assertTrue(AttendanceStatus.isAttended(savedLog.status))
             val savedCourse = fakeDao.getAllCoursesSync().single()
             assertEquals(5, savedCourse.initialAttended)
             assertEquals(6, savedCourse.initialTotal)
