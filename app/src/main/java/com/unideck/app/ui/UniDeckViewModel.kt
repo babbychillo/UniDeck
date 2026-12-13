@@ -2129,31 +2129,31 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
 
         /**
-         * Semesters within the current academic/calendar year always remain directly editable.
-         * Read-only archival locking only applies to older, previous-year semesters.
+         * Single source of truth for archived read-only locking:
+         * Every archived semester (either ended before today or marked completed) is locked
+         * until the user explicitly taps "Unlock".
          */
         fun isSemesterReadOnlyLocked(
             semester: SemesterEntity,
             completedSemesterIds: Set<Long>,
             todayEpochDay: Long = LocalDate.now().toEpochDay()
-        ): Boolean {
-            val today = LocalDate.ofEpochDay(todayEpochDay)
-            val currentAcademicYearStart = LocalDate.of(
-                if (today.monthValue >= 7) today.year else today.year - 1,
-                7,
-                1
-            )
-            val endDate = semester.endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
-            val startDate = semester.startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+        ): Boolean = isSemesterArchived(
+            semester = semester,
+            completedSemesterIds = completedSemesterIds,
+            todayEpochDay = todayEpochDay
+        )
 
-            val isPreviousYearSemester = when {
-                endDate != null -> endDate.year < today.year && endDate.isBefore(currentAcademicYearStart)
-                startDate != null -> startDate.year < today.year && startDate.isBefore(currentAcademicYearStart)
-                else -> false
+        fun resolveRealCurrentSemesterId(
+            semesters: List<SemesterEntity>,
+            completedSemesterIds: Set<Long>,
+            todayEpochDay: Long = LocalDate.now().toEpochDay()
+        ): Long? {
+            if (semesters.isEmpty()) return null
+            val unarchived = semesters.filterNot {
+                isSemesterArchived(it, completedSemesterIds, todayEpochDay)
             }
-
-            if (!isPreviousYearSemester) return false
-            return isSemesterArchived(semester, completedSemesterIds, todayEpochDay)
+            return unarchived.firstOrNull { it.isCurrent }?.id
+                ?: unarchived.lastOrNull()?.id
         }
 
         /**

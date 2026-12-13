@@ -683,12 +683,19 @@ fun GradesScreen(
                             )
                         }
 
+                        val realCurrentSemId = remember(semesters, preferences.completedSemesterIds) {
+                            UniDeckViewModel.resolveRealCurrentSemesterId(
+                                semesters = semesters,
+                                completedSemesterIds = preferences.completedSemesterIds
+                            )
+                        }
                         trajectory.forEach { point ->
-                            val isCurrent = point.semester.id == activeSemId
                             val isArchived = UniDeckViewModel.isSemesterArchived(
                                 point.semester,
                                 preferences.completedSemesterIds
                             )
+                            val isRealCurrent = !isArchived && point.semester.id == realCurrentSemId
+                            val isViewed = point.semester.id == activeSemId
                             val semAtt = semesterAttendanceMap[point.semester.id]
                             Row(
                                 modifier = Modifier
@@ -711,13 +718,13 @@ fun GradesScreen(
                                         Text(
                                             text = point.semester.name,
                                             style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold
+                                                fontWeight = if (isRealCurrent || isViewed) FontWeight.ExtraBold else FontWeight.Bold
                                             ),
-                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isRealCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if (isCurrent) {
+                                        if (isRealCurrent) {
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
                                                 color = MaterialTheme.colorScheme.primaryContainer
@@ -738,6 +745,19 @@ fun GradesScreen(
                                                     text = "Archived",
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        if (isViewed && !isRealCurrent) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = MaterialTheme.colorScheme.secondaryContainer
+                                            ) {
+                                                Text(
+                                                    text = "Viewing",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                                 )
                                             }
