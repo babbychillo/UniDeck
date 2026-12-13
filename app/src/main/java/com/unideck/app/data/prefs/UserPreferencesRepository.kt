@@ -12,6 +12,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.unideck.app.data.local.AttendanceStatusRules
+import com.unideck.app.data.local.ComponentType
+import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
@@ -169,13 +171,60 @@ data class UserPreferences(
     val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
     val weekendDaySwaps: Map<Long, String> = emptyMap(),
     val hasSeenJumpToTodayTutorial: Boolean = false,
-    val attendanceStatusRules: AttendanceStatusRules = AttendanceStatusRules()
+    val attendanceStatusRules: AttendanceStatusRules = AttendanceStatusRules(),
+    val lectureMinAttendance: Int? = null,
+    val labMinAttendance: Int? = null,
+    val tutorialMinAttendance: Int? = null,
+    val courseMinAttendanceOverrides: Map<Long, Int> = emptyMap()
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
 
     fun effectiveDayOfWeek(epochDay: Long): DayOfWeek =
         weekendDaySwaps.effectiveDayOfWeek(epochDay)
+
+    fun componentMinAttendanceOverride(componentType: String): Int? = when (componentType.trim().uppercase()) {
+        ComponentType.LECTURE -> lectureMinAttendance
+        ComponentType.LAB -> labMinAttendance
+        ComponentType.TUTORIAL -> tutorialMinAttendance
+        else -> null
+    }
+
+    /**
+     * Returns the strictest (highest) applicable minimum attendance requirement for [course],
+     * checking per-course overrides and per-component overrides (Lecture / Lab / Tutorial).
+     * Falls back to the global [minAttendanceThreshold] if no override applies.
+     */
+    fun effectiveMinAttendanceForCourse(
+        course: CourseEntity,
+        componentTypes: Set<String> = emptySet()
+    ): Int {
+        val candidates = mutableListOf<Int>()
+        courseMinAttendanceOverrides[course.id]?.let { candidates.add(it.coerceIn(50, 99)) }
+        val relevantTypes = componentTypes
+            .map { it.trim().uppercase() }
+            .toMutableSet()
+            .apply {
+                if (isEmpty()) {
+                    add(if (course.isLab) ComponentType.LAB else ComponentType.LECTURE)
+                }
+            }
+        for (type in relevantTypes) {
+            componentMinAttendanceOverride(type)?.let { candidates.add(it.coerceIn(50, 99)) }
+        }
+        return candidates.maxOrNull() ?: minAttendanceThreshold
+    }
+
+    fun hasMinAttendanceOverride(
+        course: CourseEntity,
+        componentTypes: Set<String> = emptySet()
+    ): Boolean {
+        if (courseMinAttendanceOverrides.containsKey(course.id)) return true
+        val relevantTypes = componentTypes
+            .map { it.trim().uppercase() }
+            .ifEmpty { listOf(if (course.isLab) ComponentType.LAB else ComponentType.LECTURE) }
+        return relevantTypes.any { componentMinAttendanceOverride(it) != null }
+    }
 }
 
 fun Map<Long, String>.resolvedWeekendSwap(epochDay: Long): DayOfWeek? {
@@ -236,6 +285,10 @@ class UserPreferencesRepository(private val context: Context) {
         val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
         val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
         val ATTENDANCE_STATUS_RULES_JSON = stringPreferencesKey("attendance_status_rules_json")
+        val LECTURE_MIN_ATTENDANCE = intPreferencesKey("lecture_min_attendance")
+        val LAB_MIN_ATTENDANCE = intPreferencesKey("lab_min_attendance")
+        val TUTORIAL_MIN_ATTENDANCE = intPreferencesKey("tutorial_min_attendance")
+        val COURSE_MIN_ATTENDANCE_OVERRIDES_JSON = stringPreferencesKey("course_min_attendance_overrides_json")
     }
 
     private val startupBootPrefs by lazy {
@@ -392,7 +445,13 @@ class UserPreferencesRepository(private val context: Context) {
             hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
             attendanceStatusRules = prefs[Keys.ATTENDANCE_STATUS_RULES_JSON]?.let { raw ->
                 runCatching { hubJson.decodeFromString<AttendanceStatusRules>(raw) }.getOrNull()
-            } ?: AttendanceStatusRules()
+            } ?: AttendanceStatusRules(),
+            lectureMinAttendance = prefs[Keys.LECTURE_MIN_ATTENDANCE]?.coerceIn(50, 99),
+            labMinAttendance = prefs[Keys.LAB_MIN_ATTENDANCE]?.coerceIn(50, 99),
+            tutorialMinAttendance = prefs[Keys.TUTORIAL_MIN_ATTENDANCE]?.coerceIn(50, 99),
+            courseMinAttendanceOverrides = prefs[Keys.COURSE_MIN_ATTENDANCE_OVERRIDES_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<Map<Long, Int>>(raw) }.getOrDefault(emptyMap())
+            } ?: emptyMap()
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -621,6 +680,37 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setAttendanceStatusRules(rules: AttendanceStatusRules) {
         context.dataStore.edit {
             it[Keys.ATTENDANCE_STATUS_RULES_JSON] = hubJson.encodeToString(rules)
+        }
+    }
+
+    suspend fun setComponentMinAttendance(componentType: String, threshold: Int?) {
+        val key = when (componentType.trim().uppercase()) {
+            ComponentType.LECTURE -> Keys.LECTURE_MIN_ATTENDANCE
+            ComponentType.LAB -> Keys.LAB_MIN_ATTENDANCE
+            ComponentType.TUTORIAL -> Keys.TUTORIAL_MIN_ATTENDANCE
+            else -> return
+        }
+        context.dataStore.edit { prefs ->
+            if (threshold == null) prefs.remove(key)
+            else prefs[key] = threshold.coerceIn(50, 99)
+        }
+    }
+
+    suspend fun setCourseMinAttendanceOverride(courseId: Long, threshold: Int?) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.COURSE_MIN_ATTENDANCE_OVERRIDES_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<Map<Long, Int>>(raw) }.getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            if (threshold == null) {
+                current.remove(courseId)
+            } else {
+                current[courseId] = threshold.coerceIn(50, 99)
+            }
+            if (current.isEmpty()) {
+                prefs.remove(Keys.COURSE_MIN_ATTENDANCE_OVERRIDES_JSON)
+            } else {
+                prefs[Keys.COURSE_MIN_ATTENDANCE_OVERRIDES_JSON] = hubJson.encodeToString(current)
+            }
         }
     }
 

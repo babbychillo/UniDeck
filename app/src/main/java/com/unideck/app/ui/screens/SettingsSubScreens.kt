@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,6 +123,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceStatusRule
 import com.unideck.app.data.local.AttendanceStatusRules
+import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
@@ -170,6 +172,7 @@ fun AcademicSettingsScreen(
     onBack: () -> Unit,
     onSetMinAttendance: (Int) -> Unit,
     onSetAttendanceStatusRules: (AttendanceStatusRules) -> Unit = {},
+    onSetComponentMinAttendance: (String, Int?) -> Unit = { _, _ -> },
     onSetGradeCutoffs: (GradeCutoffs) -> Unit,
     onAddSemester: (String, Long?, Long?) -> Unit,
     onUpdateSemester: (SemesterEntity) -> Unit,
@@ -333,6 +336,13 @@ fun AcademicSettingsScreen(
                 AttendanceStatusRulesCard(
                     rules = preferences.attendanceStatusRules,
                     onUpdateRules = onSetAttendanceStatusRules
+                )
+            }
+
+            item(key = "row_component_target_overrides") {
+                ComponentMinAttendanceOverridesCard(
+                    preferences = preferences,
+                    onSetComponentMinAttendance = onSetComponentMinAttendance
                 )
             }
 
@@ -1170,6 +1180,104 @@ private fun StatusRuleRow(
                     },
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComponentMinAttendanceOverridesCard(
+    preferences: UserPreferences,
+    onSetComponentMinAttendance: (String, Int?) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val haptics = rememberUniDeckHaptics()
+    val presets = remember { listOf<Int?>(null, 75, 80, 85, 90) }
+
+    Surface(
+        shape = UniformCardShape,
+        color = ext.cardSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("component_min_attendance_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Component Attendance Targets",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Optional overrides per component type. Courses use the strictest applicable target.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+
+            listOf(
+                ComponentType.LECTURE to "Lecture",
+                ComponentType.LAB to "Lab",
+                ComponentType.TUTORIAL to "Tutorial"
+            ).forEachIndexed { idx, (type, label) ->
+                if (idx > 0) {
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                }
+                val selectedValue = preferences.componentMinAttendanceOverride(type)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurface
+                        )
+                        Text(
+                            text = if (selectedValue == null) "Global (${preferences.minAttendanceThreshold}%)" else "$selectedValue%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = if (selectedValue == null) cs.onSurfaceVariant else cs.primary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        presets.forEach { preset ->
+                            val isSelected = selectedValue == preset
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    haptics.tick()
+                                    onSetComponentMinAttendance(type, preset)
+                                },
+                                label = {
+                                    Text(
+                                        text = if (preset == null) "Default" else "$preset%",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }

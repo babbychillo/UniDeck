@@ -1810,6 +1810,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setAttendanceStatusRules(rules)
         UniDeckWidgetUpdater.updateAll(app)
     }
+    fun setComponentMinAttendance(componentType: String, threshold: Int?) = viewModelScope.launch {
+        prefsRepo.setComponentMinAttendance(componentType, threshold)
+        UniDeckWidgetUpdater.updateAll(app)
+    }
+    fun setCourseMinAttendanceOverride(courseId: Long, threshold: Int?) = viewModelScope.launch {
+        prefsRepo.setCourseMinAttendanceOverride(courseId, threshold)
+        UniDeckWidgetUpdater.updateAll(app)
+    }
     fun setUse24HourFormat(use24Hour: Boolean) = viewModelScope.launch {
         prefsRepo.setUse24HourFormat(use24Hour)
         ReminderScheduler.scheduleNextReminder(app)

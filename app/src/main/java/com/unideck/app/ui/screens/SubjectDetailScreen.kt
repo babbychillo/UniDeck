@@ -241,10 +241,16 @@ fun SubjectDetailScreen(
     val courseSchedules = remember(schedules, course.id) { schedules.filter { it.courseId == course.id } }
 
     val statusRules = preferences.attendanceStatusRules
-    val stats = remember(course, courseLogs, preferences.minAttendanceThreshold, statusRules) {
+    val courseCompTypes = remember(courseSchedules) {
+        courseSchedules.map { it.componentType }.toSet()
+    }
+    val effectiveMinAttendance = remember(preferences, course, courseCompTypes) {
+        preferences.effectiveMinAttendanceForCourse(course, courseCompTypes)
+    }
+    val stats = remember(course, courseLogs, effectiveMinAttendance, statusRules) {
         AcademicCalculator.computeAttendanceStats(
             logs = courseLogs,
-            thresholdPercent = preferences.minAttendanceThreshold,
+            thresholdPercent = effectiveMinAttendance,
             initialAttended = course.initialAttended,
             initialTotal = course.initialTotal,
             statusRules = statusRules

@@ -1682,7 +1682,28 @@ fun AttendanceScreen(
                             key = { _, course -> course.id },
                             contentType = { _, _ -> "course_card" }
                         ) { idx, course ->
-                            val stats = courseStatsMap[course.id] ?: emptyStats
+                            val courseCompTypes = remember(schedules, course.id) {
+                                schedules.filter { it.courseId == course.id }.map { it.componentType }.toSet()
+                            }
+                            val effectiveThreshold = remember(preferences, course, courseCompTypes) {
+                                preferences.effectiveMinAttendanceForCourse(course, courseCompTypes)
+                            }
+                            val hasOverride = remember(preferences, course, courseCompTypes) {
+                                preferences.hasMinAttendanceOverride(course, courseCompTypes)
+                            }
+                            val stats = remember(course, allLogs, effectiveThreshold, hasOverride, courseStatsMap[course.id], preferences.attendanceStatusRules) {
+                                if (!hasOverride || effectiveThreshold == preferences.minAttendanceThreshold) {
+                                    courseStatsMap[course.id] ?: emptyStats
+                                } else {
+                                    AcademicCalculator.computeAttendanceStats(
+                                        logs = allLogs.filter { it.courseId == course.id },
+                                        thresholdPercent = effectiveThreshold,
+                                        initialAttended = course.initialAttended,
+                                        initialTotal = course.initialTotal,
+                                        statusRules = preferences.attendanceStatusRules
+                                    )
+                                }
+                            }
                             val onOpenDetail = remember(course.id, onOpenCourseDetail) {
                                 { onOpenCourseDetail(course.id) }
                             }
@@ -1731,6 +1752,25 @@ fun AttendanceScreen(
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
+                                            }
+                                            if (hasOverride) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                                ) {
+                                                    Text(
+                                                        text = "Target $effectiveThreshold%",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            fontFeatureSettings = TABULAR_NUMS
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
