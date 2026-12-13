@@ -1760,7 +1760,10 @@ fun AttendanceScreen(
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = if (overallStats.totalCounted == 0) "--" else "%.2f%%".format(overallStats.percentage),
+                                            text = com.unideck.app.domain.AttendancePercentFormatter.formatOverallPercent(
+                                                percentage = overallStats.percentage,
+                                                hasData = overallStats.totalCounted > 0
+                                            ),
                                             style = MaterialTheme.typography.displayMedium.copy(
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontFeatureSettings = TABULAR_NUMS

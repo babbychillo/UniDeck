@@ -110,6 +110,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.domain.AttendanceHealth
+import com.unideck.app.domain.AttendancePercentFormatter
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import com.unideck.app.ui.theme.UniDeckExtendedColors
@@ -522,7 +523,7 @@ fun CircularAttendanceRing(
         label = "ringProgress"
     )
 
-    val ringDescription = if (hasData) "${percentage.toInt()}% attendance" else "No attendance data"
+    val ringDescription = if (hasData) "${AttendancePercentFormatter.roundHalfUpInt(percentage)}% attendance" else "No attendance data"
     val labelFontSize = when {
         size >= 64.dp -> 15.sp
         size <= 44.dp -> 10.5.sp
@@ -559,7 +560,7 @@ fun CircularAttendanceRing(
             )
         }
         Text(
-            text = if (hasData) "${percentage.toInt()}%" else "--",
+            text = AttendancePercentFormatter.formatRingPercent(percentage, hasData),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = labelFontSize,

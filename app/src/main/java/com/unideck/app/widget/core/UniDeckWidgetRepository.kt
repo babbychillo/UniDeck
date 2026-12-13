@@ -294,7 +294,10 @@ object UniDeckWidgetRepository {
                     present = stats.present,
                     total = stats.totalCounted,
                     percentage = stats.percentage,
-                    percentageRounded = AcademicCalculator.roundUniversityScore(stats.percentage.toFloat()),
+                    percentageRounded = com.unideck.app.domain.AttendancePercentFormatter.roundHalfUpInt(
+                        present = stats.present,
+                        total = stats.totalCounted
+                    ),
                     canSkipCount = stats.safeBunks,
                     mustAttendCount = stats.classesNeeded,
                     isAboveTarget = stats.totalCounted == 0 || stats.percentage >= prefs.minAttendanceThreshold
@@ -415,7 +418,11 @@ object UniDeckWidgetRepository {
             overallPresent = overallStats.present,
             overallTotal = overallStats.totalCounted,
             overallPercentage = overallPct,
-            overallPercentageRounded = overallPct?.let { AcademicCalculator.roundUniversityScore(it.toFloat()) } ?: 0,
+            overallPercentageRounded = if (overallTotal > 0) {
+                com.unideck.app.domain.AttendancePercentFormatter.roundHalfUpInt(overallPresent, overallTotal)
+            } else {
+                0
+            },
             lowestCourse = lowestCourse,
             courseAttendances = courseAttendances,
             estimatedSgpa = estimatedSgpa,
