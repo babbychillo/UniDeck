@@ -811,6 +811,11 @@ fun UniDeckApp(
                                 onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled,
                                 onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
                                 onImportBackupClick = { importBackupLauncher.launch(arrayOf("*/*")) },
+                                onImportTimetableSlots = { imported ->
+                                    activeSemester?.id?.let { semId ->
+                                        viewModel.importReviewedTimetableSlots(semId, imported)
+                                    }
+                                },
                                 onCompleteSetup = { semName, startEpoch, endEpoch, minAtt, courseName, courseCode, initialStatus ->
                                     viewModel.completeOnboardingSetup(
                                         semesterName = semName,
@@ -1493,7 +1498,8 @@ fun UniDeckApp(
                         onToggleCompleted = viewModel::toggleSemesterCompleted,
                         onDelete = viewModel::deleteSemester,
                         onSaveExamDate = viewModel::saveExamDate,
-                        onDeleteExamDate = viewModel::deleteExamDate
+                        onDeleteExamDate = viewModel::deleteExamDate,
+                        onImportTimetableSlots = viewModel::importReviewedTimetableSlots
                     )
             }
 

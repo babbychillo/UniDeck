@@ -1822,6 +1822,45 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setSkipTomorrowAlert(enabled, minutesOfDay)
         com.unideck.app.notifications.SkipTomorrowAlertScheduler.schedule(app, enabled, minutesOfDay)
     }
+
+    fun importReviewedTimetableSlots(
+        semesterId: Long,
+        slots: List<com.unideck.app.domain.ImportedTimetableSlot>
+    ) = viewModelScope.launch {
+        if (slots.isEmpty() || semesterId <= 0L) return@launch
+        val existingCourses = allCourses.value.filter { it.semesterId == semesterId }
+        val courseByCode = existingCourses.associateBy { it.code.trim().uppercase() }.toMutableMap()
+        var addedCount = 0
+        for (slot in slots) {
+            val code = slot.courseCode.trim().uppercase()
+            if (code.isBlank() || slot.endTime <= slot.startTime) continue
+            val courseId = courseByCode[code]?.id ?: run {
+                val created = CourseEntity(
+                    semesterId = semesterId,
+                    code = code,
+                    name = code,
+                    isLab = slot.componentType == ComponentType.LAB
+                )
+                val savedId = repository.saveCourse(created)
+                courseByCode[code] = created.copy(id = savedId)
+                savedId
+            }
+            repository.saveSchedule(
+                ClassScheduleEntity(
+                    courseId = courseId,
+                    semesterId = semesterId,
+                    dayOfWeek = slot.dayOfWeek.coerceIn(1, 7),
+                    startTime = slot.startTime,
+                    endTime = slot.endTime,
+                    roomNumber = slot.roomNumber.trim(),
+                    componentType = slot.componentType
+                )
+            )
+            addedCount++
+        }
+        emitMessage("Imported $addedCount timetable slot(s)")
+        UniDeckWidgetUpdater.updateAll(app)
+    }
     fun setUse24HourFormat(use24Hour: Boolean) = viewModelScope.launch {
         prefsRepo.setUse24HourFormat(use24Hour)
         ReminderScheduler.scheduleNextReminder(app)

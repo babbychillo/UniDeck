@@ -1542,7 +1542,8 @@ fun ManageSemestersScreen(
     onToggleCompleted: (Long) -> Unit,
     onDelete: (SemesterEntity) -> Unit,
     onSaveExamDate: (ExamDateEntity) -> Unit = {},
-    onDeleteExamDate: (ExamDateEntity) -> Unit = {}
+    onDeleteExamDate: (ExamDateEntity) -> Unit = {},
+    onImportTimetableSlots: (Long, List<com.unideck.app.domain.ImportedTimetableSlot>) -> Unit = { _, _ -> }
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -1550,6 +1551,7 @@ fun ManageSemestersScreen(
     var editingSemester by remember { mutableStateOf<SemesterEntity?>(null) }
     var examSheetSemesterId by remember { mutableStateOf<Long?>(null) }
     var semesterToDelete by remember { mutableStateOf<SemesterEntity?>(null) }
+    var showImportTimetableDialog by remember { mutableStateOf(false) }
 
     if (showAddEditor) {
         SemesterEditorDialog(
@@ -1632,6 +1634,15 @@ fun ManageSemestersScreen(
         semesters.filter { it.id != activeSem?.id }
     }
 
+    if (showImportTimetableDialog && activeSem != null) {
+        com.unideck.app.ui.components.TimetableImportReviewDialog(
+            onDismiss = { showImportTimetableDialog = false },
+            onConfirmImport = { imported ->
+                onImportTimetableSlots(activeSem.id, imported)
+            }
+        )
+    }
+
     Scaffold(
         containerColor = cs.background,
         topBar = {
@@ -1659,6 +1670,18 @@ fun ManageSemestersScreen(
                             interactionSource = backInteraction
                         )
                     )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                if (activeSem != null) {
+                    TextButton(
+                        onClick = {
+                            haptics.tick()
+                            showImportTimetableDialog = true
+                        },
+                        modifier = Modifier.testTag("manage_semesters_import_timetable")
+                    ) {
+                        Text("Import CSV / OCR", maxLines = 1)
+                    }
                 }
                 Text(
                     text = "Manage Semesters",

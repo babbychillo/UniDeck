@@ -174,6 +174,7 @@ fun OnboardingScreen(
     @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {},
     onAutoBackupFolderSelected: (Uri) -> Unit = {},
     onImportBackupClick: () -> Unit = {},
+    onImportTimetableSlots: (List<com.unideck.app.domain.ImportedTimetableSlot>) -> Unit = {},
     onCompleteSetup: (
         semesterName: String,
         startEpochDay: Long?,
@@ -203,6 +204,17 @@ fun OnboardingScreen(
     var draftCourseName by rememberSaveable { mutableStateOf("") }
     var draftCourseCode by rememberSaveable { mutableStateOf("") }
     var draftInitialStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var showImportTimetableDialog by remember { mutableStateOf(false) }
+
+    if (showImportTimetableDialog) {
+        com.unideck.app.ui.components.TimetableImportReviewDialog(
+            onDismiss = { showImportTimetableDialog = false },
+            onConfirmImport = { imported ->
+                onImportTimetableSlots(imported)
+            },
+            use24Hour = preferences.use24HourFormat
+        )
+    }
 
     BackHandler(enabled = isReplay || pagerState.currentPage > 0) {
         if (pagerState.currentPage > 0) {
@@ -288,6 +300,16 @@ fun OnboardingScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                haptics.tick()
+                                showImportTimetableDialog = true
+                            },
+                            modifier = Modifier.testTag("onboarding_import_timetable")
+                        ) {
+                            Text("Import Timetable", maxLines = 1)
                         }
                     }
                 }
