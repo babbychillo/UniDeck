@@ -1824,6 +1824,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setSkipTomorrowAlert(enabled, minutesOfDay)
         com.unideck.app.notifications.SkipTomorrowAlertScheduler.schedule(app, enabled, minutesOfDay)
     }
+    fun setAppLockEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepo.setAppLockEnabled(enabled)
+    }
+    fun markAutoBackupPrompted() = viewModelScope.launch {
+        prefsRepo.markAutoBackupPrompted()
+    }
 
     fun importReviewedTimetableSlots(
         semesterId: Long,

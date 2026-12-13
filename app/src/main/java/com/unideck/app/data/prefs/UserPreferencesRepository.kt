@@ -210,7 +210,9 @@ data class UserPreferences(
     val tutorialMinAttendance: Int? = null,
     val courseMinAttendanceOverrides: Map<Long, Int> = emptyMap(),
     val skipTomorrowAlertEnabled: Boolean = false,
-    val skipTomorrowAlertMinutes: Int = 20 * 60
+    val skipTomorrowAlertMinutes: Int = 20 * 60,
+    val appLockEnabled: Boolean = false,
+    val hasPromptedAutoBackup: Boolean = false
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -326,6 +328,8 @@ class UserPreferencesRepository(private val context: Context) {
         val COURSE_MIN_ATTENDANCE_OVERRIDES_JSON = stringPreferencesKey("course_min_attendance_overrides_json")
         val SKIP_TOMORROW_ALERT_ENABLED = booleanPreferencesKey("skip_tomorrow_alert_enabled")
         val SKIP_TOMORROW_ALERT_MINUTES = intPreferencesKey("skip_tomorrow_alert_minutes")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val HAS_PROMPTED_AUTO_BACKUP = booleanPreferencesKey("has_prompted_auto_backup")
     }
 
     private val startupBootPrefs by lazy {
@@ -490,7 +494,9 @@ class UserPreferencesRepository(private val context: Context) {
                 runCatching { hubJson.decodeFromString<Map<Long, Int>>(raw) }.getOrDefault(emptyMap())
             } ?: emptyMap(),
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
-            skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 23 * 60 + 59)
+            skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 23 * 60 + 59),
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            hasPromptedAutoBackup = prefs[Keys.HAS_PROMPTED_AUTO_BACKUP] ?: false
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -766,6 +772,14 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] = enabled
             prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] = minutesOfDay.coerceIn(0, 23 * 60 + 59)
         }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+    }
+
+    suspend fun markAutoBackupPrompted() {
+        context.dataStore.edit { it[Keys.HAS_PROMPTED_AUTO_BACKUP] = true }
     }
 
     suspend fun setLiveClassNotificationEnabled(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {

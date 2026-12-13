@@ -76,6 +76,7 @@ fun SettingsScreen(
     onOpenReminders: () -> Unit,
     onOpenShareTimetable: () -> Unit = {},
     onOpenBackup: () -> Unit,
+    onSetAppLockEnabled: (Boolean) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
     onReplayTutorial: () -> Unit
 ) {
@@ -292,6 +293,77 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+
+            val lastBackupTs = preferences.lastAutoBackupTimestamp
+            val isBackupStale = lastBackupTs == null ||
+                (System.currentTimeMillis() - lastBackupTs) > 7L * 24L * 60L * 60L * 1000L
+            if (isBackupStale) {
+                item(key = "settings_backup_stale_banner") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptics.tick()
+                                onOpenBackup()
+                            }
+                            .testTag("settings_backup_stale_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (lastBackupTs == null) "No backup saved yet" else "Last backup is older than 7 days",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = "Tap to pick a folder and enable daily offline backups.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings_group_privacy") {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_privacy_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Privacy • App Lock",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Require biometric or device credential after 60s in background",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = preferences.appLockEnabled,
+                            onCheckedChange = {
+                                haptics.tick()
+                                onSetAppLockEnabled(it)
+                            }
+                        )
+                    }
+                }
+            }
 
             item(key = "settings_group_personalization") {
                 SettingsGroupCard(

@@ -1426,6 +1426,7 @@ fun UniDeckApp(
                                 launchSingleTop = true
                             }
                         },
+                        onSetAppLockEnabled = viewModel::setAppLockEnabled,
                         onSaveUserProfile = { name, month, day ->
                             viewModel.saveUserProfile(name, month, day, showConfirmation = true)
                         },
