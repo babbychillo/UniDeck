@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +87,7 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
@@ -411,7 +413,7 @@ fun ScoresScreen(
                                         color = if (bestSummary != null) ext.safe else cs.onSurfaceVariant
                                     )
                                     Text(
-                                        text = bestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
+                                        text = bestSummary?.let { PercentageFormatter.formatInt(it.totalPercentage) } ?: "--",
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS
@@ -447,7 +449,7 @@ fun ScoresScreen(
                                         color = if (lowestSummary != null) ext.danger else cs.onSurfaceVariant
                                     )
                                     Text(
-                                        text = lowestSummary?.let { "${it.totalPercentage.toInt()}%" } ?: "--",
+                                        text = lowestSummary?.let { PercentageFormatter.formatInt(it.totalPercentage) } ?: "--",
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS
@@ -627,7 +629,7 @@ fun ScoresScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "${summary.totalPercentage.toInt()}%",
+                                        text = PercentageFormatter.formatInt(summary.totalPercentage),
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS
@@ -659,31 +661,110 @@ fun ScoresScreen(
                                 cutoffs = preferences.gradeCutoffs
                             )
 
-                            Spacer(modifier = Modifier.height(8.dp))
                             val ext = LocalUniDeckColors.current
-                            val guidanceText = summary.endSemNeededForAPlus
-                            val isFailFinal = guidanceText.startsWith("Final grade: F")
-                            val guidanceIsHard = isFailFinal ||
-                                guidanceText.contains("unreachable", ignoreCase = true) ||
-                                guidanceText.contains("Maxed", ignoreCase = true)
-                            val guidanceIsAchieved = !isFailFinal && (
-                                guidanceText.contains("achieved", ignoreCase = true) ||
-                                    guidanceText.contains("secured", ignoreCase = true) ||
-                                    guidanceText.startsWith("Final grade:")
-                                )
-                            val guidanceColor = when {
-                                guidanceIsHard -> ext.danger
-                                guidanceIsAchieved -> ext.safe
-                                else -> MaterialTheme.colorScheme.primary
+                            val selectedTargetGrade = remember(course.targetGrade) {
+                                GradeLetter.entries.firstOrNull {
+                                    it.name.equals(course.targetGrade, ignoreCase = true) ||
+                                        it.label.equals(course.targetGrade, ignoreCase = true)
+                                } ?: GradeLetter.A_PLUS
                             }
-                            Text(
-                                text = guidanceText,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = TABULAR_NUMS
-                                ),
-                                color = guidanceColor
-                            )
+                            if (summary.canShowEndSemTarget) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                val targetGrades = listOf(
+                                    GradeLetter.A_PLUS,
+                                    GradeLetter.A,
+                                    GradeLetter.B,
+                                    GradeLetter.C,
+                                    GradeLetter.D
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Target grade",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    targetGrades.forEach { grade ->
+                                        val isSelected = grade == selectedTargetGrade
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            },
+                                            modifier = Modifier
+                                                .clickable(enabled = !isReadOnly) {
+                                                    haptics.tick()
+                                                    onUpdateCourse(course.copy(targetGrade = grade.name))
+                                                }
+                                                .testTag("target_grade_${course.id}_${grade.label}")
+                                        ) {
+                                            Text(
+                                                text = grade.label,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                ),
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                val targetMessage = summary.formatEndSemTargetMessage(selectedTargetGrade).orEmpty()
+                                if (targetMessage.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    val targetColor = when {
+                                        targetMessage.startsWith("Not reachable") -> ext.danger
+                                        targetMessage.contains("secured", ignoreCase = true) -> ext.safe
+                                        else -> MaterialTheme.colorScheme.primary
+                                    }
+                                    Text(
+                                        text = targetMessage,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = targetColor,
+                                        modifier = Modifier.testTag("target_grade_message_${course.id}")
+                                    )
+                                }
+                            } else {
+                                val guidanceText = summary.endSemNeededForAPlus
+                                if (guidanceText.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val isFailFinal = guidanceText.startsWith("Final grade: F")
+                                    val guidanceIsHard = isFailFinal ||
+                                        guidanceText.contains("unreachable", ignoreCase = true) ||
+                                        guidanceText.contains("Not reachable", ignoreCase = true) ||
+                                        guidanceText.contains("Maxed", ignoreCase = true)
+                                    val guidanceIsAchieved = !isFailFinal && (
+                                        guidanceText.contains("achieved", ignoreCase = true) ||
+                                            guidanceText.contains("secured", ignoreCase = true) ||
+                                            guidanceText.startsWith("Final grade:")
+                                        )
+                                    val guidanceColor = when {
+                                        guidanceIsHard -> ext.danger
+                                        guidanceIsAchieved -> ext.safe
+                                        else -> MaterialTheme.colorScheme.primary
+                                    }
+                                    Text(
+                                        text = guidanceText,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = guidanceColor
+                                    )
+                                }
+                            }
 
                             AnimatedVisibility(visible = expanded) {
                                 Column(
@@ -743,9 +824,10 @@ fun ScoresScreen(
                                             )
                                         }
                                         ExpressiveSwitch(
-                                            checked = cfg.isAuditOrPassFail,
+                                            checked = course.isAudit || cfg.isAuditOrPassFail,
                                             enabled = !isReadOnly,
                                             onCheckedChange = { isAudit ->
+                                                onUpdateCourse(course.copy(isAudit = isAudit))
                                                 onSetCourseGradingConfig(
                                                     course.id,
                                                     cfg.copy(isAuditOrPassFail = isAudit)
@@ -772,23 +854,27 @@ fun ScoresScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                        val isRelActive = course.isRelativeGrading || course.relativeGradingEnabled
                                         ExpressiveSwitch(
-                                            checked = course.relativeGradingEnabled,
+                                            checked = isRelActive,
                                             enabled = !isReadOnly,
                                             onCheckedChange = { enabled ->
+                                                val overrideLabel = if (enabled) {
+                                                    course.manualGrade ?: course.customGradeOverride ?: summary.resolvedGrade.label
+                                                } else null
                                                 onUpdateCourse(
                                                     course.copy(
                                                         relativeGradingEnabled = enabled,
-                                                        customGradeOverride = if (enabled) {
-                                                            course.customGradeOverride ?: summary.resolvedGrade.label
-                                                        } else null
+                                                        isRelativeGrading = enabled,
+                                                        customGradeOverride = overrideLabel,
+                                                        manualGrade = overrideLabel
                                                     )
                                                 )
                                             }
                                         )
                                     }
 
-                                    AnimatedVisibility(visible = course.relativeGradingEnabled) {
+                                    AnimatedVisibility(visible = course.isRelativeGrading || course.relativeGradingEnabled) {
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             items(
                                                 items = GradeLetter.entries,
@@ -801,7 +887,12 @@ fun ScoresScreen(
                                                     enabled = !isReadOnly,
                                                     onClick = {
                                                         haptics.confirm()
-                                                        onUpdateCourse(course.copy(customGradeOverride = grade.label))
+                                                        onUpdateCourse(
+                                                            course.copy(
+                                                                customGradeOverride = grade.label,
+                                                                manualGrade = grade.label
+                                                            )
+                                                        )
                                                     },
                                                     label = { Text(grade.label) }
                                                 )
@@ -996,7 +1087,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${"%.1f".format(avgInternalPct)}%",
+                        text = PercentageFormatter.formatCourse(avgInternalPct),
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS
@@ -1018,7 +1109,7 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${"%.1f".format(avgEndSemPct)}%",
+                        text = PercentageFormatter.formatCourse(avgEndSemPct),
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS
@@ -1058,6 +1149,13 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = cs.onSurface
                 )
+                if (summaries.any { it.canShowEndSemTarget }) {
+                    Text(
+                        text = "Shows minimum End-Sem marks required for courses with all internals entered",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
                 val matrixGrades = listOf(
                     GradeLetter.A_PLUS,
                     GradeLetter.A,

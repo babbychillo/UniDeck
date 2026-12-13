@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HolidayEntity::class,
         ExamDateEntity::class
     ],
-    version = 11,
+    version = 13,
     exportSchema = true
 )
 abstract class UniDeckDatabase : RoomDatabase() {
@@ -196,6 +196,22 @@ abstract class UniDeckDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `courses` ADD COLUMN `shortName` TEXT DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `courses` ADD COLUMN `targetGrade` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `courses` ADD COLUMN `isAudit` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `courses` ADD COLUMN `isRelativeGrading` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `courses` ADD COLUMN `manualGrade` TEXT DEFAULT NULL")
+                db.execSQL("UPDATE `courses` SET `isRelativeGrading` = `relativeGradingEnabled`, `manualGrade` = `customGradeOverride`")
+            }
+        }
+
         fun getInstance(context: Context): UniDeckDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -213,7 +229,9 @@ abstract class UniDeckDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_8_9,
                         MIGRATION_9_10,
-                        MIGRATION_10_11
+                        MIGRATION_10_11,
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .build()
                     .also { INSTANCE = it }

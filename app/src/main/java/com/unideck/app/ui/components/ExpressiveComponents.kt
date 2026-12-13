@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.domain.AttendanceHealth
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import com.unideck.app.ui.theme.UniDeckExtendedColors
@@ -505,17 +506,37 @@ fun CircularAttendanceRing(
     hasData: Boolean = true,
     size: Dp = 56.dp,
     strokeWidth: Dp = 5.5.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    present: Int? = null,
+    total: Int? = null
 ) {
     val ringColor = if (hasData) healthColor(health) else MaterialTheme.colorScheme.outline
     val trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    val progressTarget = if (hasData) {
+        if (present != null && total != null) {
+            PercentageFormatter.progressFraction(present, total)
+        } else {
+            PercentageFormatter.progressFraction(percentage)
+        }
+    } else {
+        0f
+    }
     val animatedProgressState = animateFloatAsState(
-        targetValue = if (hasData) (percentage / 100.0).toFloat().coerceIn(0f, 1f) else 0f,
+        targetValue = progressTarget,
         animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
         label = "ringProgress"
     )
 
-    val ringDescription = if (hasData) "${percentage.toInt()}% attendance" else "No attendance data"
+    val percentText = if (hasData) {
+        if (present != null && total != null) {
+            PercentageFormatter.formatInt(present, total)
+        } else {
+            PercentageFormatter.formatInt(percentage)
+        }
+    } else {
+        "--"
+    }
+    val ringDescription = if (hasData) "$percentText attendance" else "No attendance data"
     val labelFontSize = when {
         size >= 64.dp -> 15.sp
         size <= 44.dp -> 10.5.sp
@@ -552,7 +573,7 @@ fun CircularAttendanceRing(
             )
         }
         Text(
-            text = if (hasData) "${percentage.toInt()}%" else "--",
+            text = percentText,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = labelFontSize,

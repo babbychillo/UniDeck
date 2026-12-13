@@ -55,6 +55,8 @@ import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.GradeLetter
+import com.unideck.app.domain.PercentageFormatter
+import com.unideck.app.domain.SemesterStateResolver
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.excludeFromDragBack
@@ -93,6 +95,7 @@ fun GradesScreen(
     onOpenAddCourse: () -> Unit,
     allLogs: List<AttendanceLogEntity> = emptyList(),
     isReadOnly: Boolean = false,
+    currentSemesterId: Long? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -101,6 +104,9 @@ fun GradesScreen(
     val context = LocalContext.current
     val haptics = rememberUniDeckHaptics()
     val activeSemId = activeSemester?.id ?: -1L
+    val realCurrentSemId = remember(semesters, currentSemesterId) {
+        currentSemesterId ?: SemesterStateResolver.resolveCurrentSemester(semesters)?.id
+    }
 
     val trajectory = remember(
         semesters,
@@ -295,7 +301,7 @@ fun GradesScreen(
                         val semName = activeSemester?.name ?: "Semester"
                         val activeAtt = semesterAttendanceMap[activeSemId]
                         val attLine = if (activeAtt != null && activeAtt.totalCounted > 0) {
-                            "${"%.1f".format(activeAtt.percentage)}% (${activeAtt.present}/${activeAtt.totalCounted})"
+                            "${PercentageFormatter.formatOverall(activeAtt.present, activeAtt.totalCounted)} (${activeAtt.present}/${activeAtt.totalCounted})"
                         } else {
                             "--"
                         }
@@ -394,7 +400,7 @@ fun GradesScreen(
                         label = "Cumulative CGPA",
                         value = if (allCourses.isEmpty()) "--" else "%.2f".format(cumulativeCgpa),
                         unitOrBadge = "/ 10",
-                        subtitle = if (allCourses.isEmpty()) null else "Equiv ${"%.0f".format(equivalentPct)}%",
+                        subtitle = if (allCourses.isEmpty()) null else "Equiv ${PercentageFormatter.formatInt(equivalentPct)}",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -404,18 +410,48 @@ fun GradesScreen(
         // 1b. Cumulative CGPA Target Planner
         if (allCourses.isNotEmpty()) {
             item(key = "cgpa_target_planner") {
-                val totalCredits = remember(trajectory) {
-                    trajectory.filter { it.sgpa > 0.0 }.sumOf { it.credits }
-                }
-                var targetCgpa by remember(cumulativeCgpa) {
-                    mutableFloatStateOf(((cumulativeCgpa + 0.3).coerceIn(6.0, 9.8)).toFloat())
+                val (earnedGradePoints, completedCredits) = remember(
+                    semesters,
+                    allCourses,
+                    preferences.gradeCutoffs,
+                    activeSemId,
+                    whatIfGrades,
+                    preferences.courseGradingConfigs,
+                    preferences.theoryComponents,
+                    preferences.labComponents
+                ) {
+                    AcademicCalculator.computeEarnedPointsAndCredits(
+                        semesters = semesters,
+                        allCourses = allCourses,
+                        cutoffs = preferences.gradeCutoffs,
+                        activeSemesterId = activeSemId,
+                        whatIfOverrides = whatIfGrades,
+                        courseConfigs = preferences.courseGradingConfigs,
+                        theoryComponents = preferences.theoryComponents,
+                        labComponents = preferences.labComponents
+                    )
                 }
                 var nextCredits by remember { mutableFloatStateOf(20f) }
-                val requiredSgpa = remember(cumulativeCgpa, totalCredits, targetCgpa, nextCredits) {
-                    AcademicCalculator.computeRequiredNextSgpa(
-                        currentCgpa = cumulativeCgpa,
-                        completedCredits = totalCredits,
-                        targetCgpa = targetCgpa.toDouble(),
+                val maxReachableExact = remember(earnedGradePoints, completedCredits, nextCredits) {
+                    AcademicCalculator.computeMaxReachableCgpa(
+                        earnedGradePoints = earnedGradePoints,
+                        completedCredits = completedCredits,
+                        nextCredits = nextCredits.toDouble()
+                    )
+                }
+                val maxReachableSlider = remember(maxReachableExact) {
+                    AcademicCalculator.floorCgpaToTwoDecimals(maxReachableExact).toFloat()
+                }
+                val sliderMin = minOf(5.0f, maxReachableSlider)
+                var targetCgpa by remember(cumulativeCgpa) {
+                    mutableFloatStateOf(((cumulativeCgpa + 0.3).coerceIn(sliderMin.toDouble(), maxReachableSlider.toDouble())).toFloat())
+                }
+                val clampedTargetCgpa = targetCgpa.coerceIn(sliderMin, maxReachableSlider)
+                val requiredSgpa = remember(earnedGradePoints, completedCredits, clampedTargetCgpa, nextCredits) {
+                    AcademicCalculator.computeClampedRequiredNextSgpa(
+                        earnedGradePoints = earnedGradePoints,
+                        completedCredits = completedCredits,
+                        targetCgpa = clampedTargetCgpa.toDouble(),
                         nextCredits = nextCredits.toDouble()
                     )
                 }
@@ -444,24 +480,9 @@ fun GradesScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                val isImpossible = requiredSgpa != null && requiredSgpa > 10.0
-                                val isAchievable = requiredSgpa != null && requiredSgpa <= 10.0
-                                val reqText = when {
-                                    requiredSgpa == null -> "--"
-                                    requiredSgpa > 10.0 -> "Need ${"%.2f".format(requiredSgpa)} (>10)"
-                                    requiredSgpa <= 0.0 -> "Already secured"
-                                    else -> "Need ${"%.2f".format(requiredSgpa)} SGPA"
-                                }
-                                val badgeContainer = when {
-                                    isImpossible -> ext.danger.copy(alpha = 0.16f)
-                                    isAchievable -> ext.safe.copy(alpha = 0.16f)
-                                    else -> cs.surfaceContainerHighest
-                                }
-                                val badgeContent = when {
-                                    isImpossible -> ext.danger
-                                    isAchievable -> ext.safe
-                                    else -> cs.onSurfaceVariant
-                                }
+                                val reqText = requiredSgpa?.let { "Need ${"%.2f".format(it)} SGPA" } ?: "--"
+                                val badgeContainer = if (requiredSgpa != null) ext.safe.copy(alpha = 0.16f) else cs.surfaceContainerHighest
+                                val badgeContent = if (requiredSgpa != null) ext.safe else cs.onSurfaceVariant
                                 Surface(
                                     shape = CircleShape,
                                     color = badgeContainer
@@ -471,9 +492,9 @@ fun GradesScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        if (isImpossible || isAchievable) {
+                                        if (requiredSgpa != null) {
                                             Icon(
-                                                imageVector = if (isImpossible) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                                imageVector = Icons.Filled.CheckCircle,
                                                 contentDescription = null,
                                                 tint = badgeContent,
                                                 modifier = Modifier.size(14.dp)
@@ -514,14 +535,21 @@ fun GradesScreen(
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = "Target CGPA",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = cs.onSurface
-                                    )
+                                    Column {
+                                        Text(
+                                            text = "Target CGPA",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = cs.onSurface
+                                        )
+                                        Text(
+                                            text = "Max reachable: ${"%.2f".format(maxReachableExact)}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                            color = cs.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 Text(
-                                    text = "${"%.2f".format(targetCgpa)} / 10",
+                                    text = "${"%.2f".format(clampedTargetCgpa)} / 10",
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = TABULAR_NUMS
@@ -530,9 +558,11 @@ fun GradesScreen(
                                 )
                             }
                             Slider(
-                                value = targetCgpa,
-                                onValueChange = { targetCgpa = (Math.round(it * 20f) / 20f).coerceIn(5.0f, 10.0f) },
-                                valueRange = 5.0f..10.0f,
+                                value = clampedTargetCgpa,
+                                onValueChange = { raw ->
+                                    targetCgpa = raw.coerceIn(sliderMin, maxReachableSlider)
+                                },
+                                valueRange = sliderMin..maxReachableSlider.coerceAtLeast(sliderMin),
                                 modifier = Modifier.excludeFromDragBack("grades_target_cgpa_slider")
                             )
                         }
@@ -570,7 +600,20 @@ fun GradesScreen(
                             }
                             Slider(
                                 value = nextCredits,
-                                onValueChange = { nextCredits = Math.round(it).toFloat().coerceIn(8f, 32f) },
+                                onValueChange = { raw ->
+                                    val updated = Math.round(raw).toFloat().coerceIn(8f, 32f)
+                                    nextCredits = updated
+                                    val newMax = AcademicCalculator.floorCgpaToTwoDecimals(
+                                        AcademicCalculator.computeMaxReachableCgpa(
+                                            earnedGradePoints = earnedGradePoints,
+                                            completedCredits = completedCredits,
+                                            nextCredits = updated.toDouble()
+                                        )
+                                    ).toFloat()
+                                    if (targetCgpa > newMax) {
+                                        targetCgpa = newMax
+                                    }
+                                },
                                 valueRange = 8f..32f,
                                 modifier = Modifier.excludeFromDragBack("grades_next_credits_slider")
                             )
@@ -673,11 +716,12 @@ fun GradesScreen(
                         }
 
                         trajectory.forEach { point ->
-                            val isCurrent = point.semester.id == activeSemId
+                            val isViewed = point.semester.id == activeSemId
                             val isArchived = UniDeckViewModel.isSemesterArchived(
                                 point.semester,
                                 preferences.completedSemesterIds
                             )
+                            val isRealActive = point.semester.id == realCurrentSemId && !isArchived
                             val semAtt = semesterAttendanceMap[point.semester.id]
                             Row(
                                 modifier = Modifier
@@ -700,13 +744,13 @@ fun GradesScreen(
                                         Text(
                                             text = point.semester.name,
                                             style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold
+                                                fontWeight = if (isRealActive || isViewed) FontWeight.ExtraBold else FontWeight.Bold
                                             ),
-                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isRealActive || isViewed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if (isCurrent) {
+                                        if (isRealActive) {
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
                                                 color = MaterialTheme.colorScheme.primaryContainer
@@ -755,7 +799,9 @@ fun GradesScreen(
                                         hasData = (semAtt?.totalCounted ?: 0) > 0,
                                         size = 42.dp,
                                         strokeWidth = 4.2.dp,
-                                        modifier = Modifier.testTag("semester_history_attendance_ring_${point.semester.id}")
+                                        modifier = Modifier.testTag("semester_history_attendance_ring_${point.semester.id}"),
+                                        present = semAtt?.present,
+                                        total = semAtt?.totalCounted
                                     )
 
                                     Column(horizontalAlignment = Alignment.End) {

@@ -1,17 +1,22 @@
 package com.unideck.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,22 +39,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceLogEntity
+import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.InteractiveAttendanceTrendChart
+import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.UniformCardShape
 import com.unideck.app.ui.components.WeekdayBreakdownChart
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -159,7 +172,7 @@ fun AttendanceAnalyticsScreen(
                 } else null
                 val deltaSubtitle = delta?.let {
                     val sign = if (it >= 0) "+" else ""
-                    "$sign${"%.1f".format(it)}% vs overall"
+                    "$sign${PercentageFormatter.formatCourse(it)} vs overall"
                 }
 
                 Row(
@@ -167,8 +180,8 @@ fun AttendanceAnalyticsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ExpressiveBentoMetricTile(
-                        label = "This Month",
-                        value = monthlyPct?.let { "%.1f%%".format(it) } ?: "--",
+                        label = "THIS MONTH",
+                        value = monthlyPct?.let { PercentageFormatter.formatCourse(it) } ?: "--",
                         subtitle = deltaSubtitle,
                         emphasized = true,
                         accentColor = if (delta != null) {
@@ -177,19 +190,19 @@ fun AttendanceAnalyticsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     ExpressiveBentoMetricTile(
-                        label = "Overall",
-                        value = if (stats.totalCounted == 0) "--" else "%.1f%%".format(stats.percentage),
+                        label = "OVERALL",
+                        value = if (stats.totalCounted == 0) "--" else PercentageFormatter.formatCourse(stats.present, stats.totalCounted),
                         subtitle = "${stats.present}/${stats.totalCounted} attended",
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // 3. Smart Bunk / Recovery Calculator + Streak & Buffer
-            item(key = "bunk_recovery_calculator") {
+            // 3. What-If & Recovery Simulator + Streak & Buffer
+            item(key = "what_if_recovery_calculator") {
                 HeroTintCard {
                     Text(
-                        text = "Smart Bunk & Recovery Simulator",
+                        text = "What-If & Recovery Simulator",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -211,7 +224,7 @@ fun AttendanceAnalyticsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (stats.totalCounted == 0 && deltaInt == 0) "--" else "%.2f%%".format(projectedPct),
+                            text = if (stats.totalCounted == 0 && deltaInt == 0) "--" else PercentageFormatter.formatCourse(projectedPct),
                             style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = TABULAR_NUMS),
                             color = if (projectedPct >= preferences.minAttendanceThreshold) ext.safe else ext.danger
                         )
@@ -355,6 +368,117 @@ fun AttendanceAnalyticsScreen(
                         )
                     }
                 }
+            }
+
+            // 5. GitHub-inspired 12-week Attendance Heatmap
+            item(key = "attendance_heatmap") {
+                AttendanceHeatmapCard(logs = filteredLogs)
+            }
+        }
+    }
+}
+
+private enum class HeatmapDayStatus {
+    NONE, PRESENT, ABSENT, CANCELLED
+}
+
+@Composable
+private fun AttendanceHeatmapCard(
+    logs: List<AttendanceLogEntity>,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val today = remember { LocalDate.now() }
+    val dayStatusByEpoch = remember(logs) {
+        val grouped = logs.groupBy { it.dateEpochDay }
+        grouped.mapValues { (_, dayLogs) ->
+            val statuses = dayLogs.map { AttendanceStatus.normalize(it.status) }
+            when {
+                AttendanceStatus.ABSENT in statuses -> HeatmapDayStatus.ABSENT
+                AttendanceStatus.PRESENT in statuses -> HeatmapDayStatus.PRESENT
+                AttendanceStatus.CANCELLED in statuses -> HeatmapDayStatus.CANCELLED
+                else -> HeatmapDayStatus.NONE
+            }
+        }
+    }
+    val startMonday = remember(today) {
+        today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(11)
+    }
+    val dayLabels = remember { listOf("M", "T", "W", "T", "F", "S", "S") }
+
+    Surface(
+        shape = UniformCardShape,
+        color = ext.cardSurface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Attendance Heatmap",
+                style = MaterialTheme.typography.titleMedium,
+                color = cs.onSurface
+            )
+            Text(
+                text = "Last 12 weeks • Mon to Sun",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (row in 0 until 7) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = dayLabels[row],
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.sp
+                            ),
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.width(12.dp)
+                        )
+                        for (week in 0 until 12) {
+                            val cellDate = startMonday.plusWeeks(week.toLong()).plusDays(row.toLong())
+                            val isFuture = cellDate.isAfter(today)
+                            val status = if (isFuture) {
+                                HeatmapDayStatus.NONE
+                            } else {
+                                dayStatusByEpoch[cellDate.toEpochDay()] ?: HeatmapDayStatus.NONE
+                            }
+                            val cellColor: Color = when (status) {
+                                HeatmapDayStatus.PRESENT -> ext.safe
+                                HeatmapDayStatus.ABSENT -> ext.danger
+                                HeatmapDayStatus.CANCELLED -> ext.cancelledSelected
+                                HeatmapDayStatus.NONE -> cs.surfaceContainerHighest.copy(
+                                    alpha = if (isFuture) 0.35f else 0.75f
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(CircleShape)
+                                    .background(cellColor)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LegendDot(color = ext.safe, label = "Present")
+                LegendDot(color = ext.danger, label = "Absent")
+                LegendDot(color = ext.cancelledSelected, label = "Can")
+                LegendDot(color = cs.surfaceContainerHighest, label = "None")
             }
         }
     }

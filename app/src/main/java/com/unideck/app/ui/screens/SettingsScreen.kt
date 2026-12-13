@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -292,6 +293,70 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
+            val lastBackupTs = preferences.lastAutoBackupTimestamp
+            val isBackupMissing = lastBackupTs == null || lastBackupTs <= 0L
+            val isBackupStale = !isBackupMissing && (System.currentTimeMillis() - lastBackupTs) > sevenDaysMs
+            if (isBackupMissing || isBackupStale) {
+                item(key = "settings_backup_warning_banner") {
+                    val cs = MaterialTheme.colorScheme
+                    val bannerTitle = if (isBackupMissing) {
+                        "No backup saved yet"
+                    } else {
+                        "Backup is over 7 days old"
+                    }
+                    val bannerSubtitle = if (isBackupMissing) {
+                        "Tap to pick a folder and enable daily offline backups."
+                    } else {
+                        "Tap to open Backup & Restore and save a fresh offline backup."
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = cs.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                haptics.tick()
+                                onOpenBackup()
+                            }
+                            .testTag("settings_backup_warning_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = "Backup warning",
+                                tint = cs.onErrorContainer,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = bannerTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onErrorContainer
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = bannerSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onErrorContainer.copy(alpha = 0.9f)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = cs.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
 
             item(key = "settings_group_personalization") {
                 SettingsGroupCard(

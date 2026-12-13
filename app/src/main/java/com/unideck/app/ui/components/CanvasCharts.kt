@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.domain.SemesterGpaPoint
 import com.unideck.app.domain.TrendPoint
 import com.unideck.app.domain.WeekdayAttendanceStat
@@ -204,7 +205,7 @@ fun InteractiveAttendanceTrendChart(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = activePoint.date.format(dateFmt),
                         style = MaterialTheme.typography.titleSmall,
@@ -213,16 +214,21 @@ fun InteractiveAttendanceTrendChart(
                     Text(
                         text = "${activePoint.presentCount}/${activePoint.totalCount} classes attended • Drag chart to scrub",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = "%.2f%%".format(activePoint.cumulativePercentage),
+                    text = PercentageFormatter.formatCourse(activePoint.cumulativePercentage),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = TABULAR_NUMS
                     ),
-                    color = if (activePoint.cumulativePercentage >= thresholdPercent) ext.safe else ext.danger
+                    color = if (activePoint.cumulativePercentage >= thresholdPercent) ext.safe else ext.danger,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -358,7 +364,7 @@ fun WeekdayBreakdownChart(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalUniDeckColors.current
-    val trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -393,7 +399,7 @@ fun WeekdayBreakdownChart(
                 ) {
                     val radius = CornerRadius(size.height / 2f, size.height / 2f)
                     drawRoundRect(color = trackColor, size = size, cornerRadius = radius)
-                    if (frac > 0f) {
+                    if (day.total > 0 && frac > 0f) {
                         drawRoundRect(
                             color = barColor,
                             size = Size(size.width * frac, size.height),
@@ -403,7 +409,7 @@ fun WeekdayBreakdownChart(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = if (day.total == 0) "--" else "${day.percentage.roundToInt()}%",
+                    text = if (day.total == 0) "--" else PercentageFormatter.formatInt(day.present, day.total),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = TABULAR_NUMS
@@ -458,7 +464,7 @@ fun SubjectComparisonBarChart(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "${"%.1f".format(summary.totalPercentage)}% (${summary.resolvedGrade.label})",
+                        text = "${PercentageFormatter.formatCourse(summary.totalPercentage)} (${summary.resolvedGrade.label})",
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS

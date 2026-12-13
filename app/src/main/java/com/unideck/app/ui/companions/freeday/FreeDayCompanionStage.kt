@@ -99,6 +99,7 @@ fun FreeDayCompanionStage(
     speciesKey: String,
     hapticsEnabled: Boolean,
     @Suppress("UNUSED_PARAMETER") onStoryBeatChange: (beatIndex: Int, captionText: String, isSpecialCaption: Boolean) -> Unit = { _, _, _ -> },
+    onTapCycleQuote: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val resolvedSpecies = remember(speciesKey) { AnimalCompanionSpecies.fromKey(speciesKey) }
@@ -200,8 +201,9 @@ fun FreeDayCompanionStage(
             }
         }
 
-        val handleTap: () -> Unit = remember(normalizedSpeciesKey, hapticsEnabled) {
+        val handleTap: () -> Unit = remember(normalizedSpeciesKey, hapticsEnabled, onTapCycleQuote) {
             {
+                onTapCycleQuote()
                 val now = System.currentTimeMillis()
                 untouchedSec = 0f
 
@@ -323,7 +325,7 @@ fun FreeDayCompanionStage(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(124.dp)
+                .height(140.dp)
                 .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {

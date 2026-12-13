@@ -154,6 +154,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        runCatching {
+            com.unideck.app.system.AppIconManager.applyPendingIconIfNeeded(applicationContext)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

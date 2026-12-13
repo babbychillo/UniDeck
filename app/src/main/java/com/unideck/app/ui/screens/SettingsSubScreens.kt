@@ -92,11 +92,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -130,6 +133,7 @@ import com.unideck.app.data.local.resolveLiveSemester
 import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.UniDeckViewModel
@@ -401,14 +405,18 @@ fun RemindersSettingsScreen(
     onBack: () -> Unit,
     onSetReminderLeadMinutes: (Int) -> Unit,
     onSetUse24Hour: (Boolean) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onSetLiveClassNotificationEnabled: (Boolean) -> Unit = {},
+    onSetSkipTomorrowAlertEnabled: (Boolean) -> Unit = {},
+    onSetSkipTomorrowAlertMinutes: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showSkipTomorrowTimePicker by remember { mutableStateOf(false) }
     var pendingLeadMinutes by remember { mutableStateOf<Int?>(null) }
+    var pendingEnableSkipTomorrow by remember { mutableStateOf(false) }
     var hasNotifications by remember { mutableStateOf(ReminderScheduler.hasNotificationPermission(context)) }
     var hasExactAlarms by remember { mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context)) }
     var isBatteryUnrestricted by remember { mutableStateOf(ReminderScheduler.isIgnoringBatteryOptimizations(context)) }
@@ -436,6 +444,47 @@ fun RemindersSettingsScreen(
         } else if (!granted && minutes != null) {
             onSetReminderLeadMinutes(0)
         }
+        if (pendingEnableSkipTomorrow) {
+            pendingEnableSkipTomorrow = false
+            onSetSkipTomorrowAlertEnabled(granted)
+        }
+    }
+
+    if (showSkipTomorrowTimePicker) {
+        val initialHour = (preferences.skipTomorrowAlertMinutes.coerceIn(0, 1439)) / 60
+        val initialMinute = (preferences.skipTomorrowAlertMinutes.coerceIn(0, 1439)) % 60
+        val timePickerState = rememberTimePickerState(
+            initialHour = initialHour,
+            initialMinute = initialMinute,
+            is24Hour = preferences.use24HourFormat
+        )
+        AlertDialog(
+            onDismissRequest = { showSkipTomorrowTimePicker = false },
+            title = { Text("Alert time", style = MaterialTheme.typography.headlineSmall) },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetSkipTomorrowAlertMinutes(timePickerState.hour * 60 + timePickerState.minute)
+                        showSkipTomorrowTimePicker = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSkipTomorrowTimePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (showReminderDialog) {
@@ -551,6 +600,96 @@ fun RemindersSettingsScreen(
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(bottom = 36.dp)
         ) {
+            // Skip tomorrow? evening alert card at top of Reminders & Time
+            item(key = "skip_tomorrow_evening_alert_card") {
+                val formattedAlertTime = remember(
+                    preferences.skipTomorrowAlertMinutes,
+                    preferences.use24HourFormat
+                ) {
+                    AcademicCalculator.formatMinutes(
+                        preferences.skipTomorrowAlertMinutes.coerceIn(0, 1439),
+                        preferences.use24HourFormat
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .testTag("skip_tomorrow_alert_card")
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Skip tomorrow? evening alert",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Warn only if skipping tomorrow pushes a course below its target",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Switch(
+                                checked = preferences.skipTomorrowAlertEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (!enabled) {
+                                        onSetSkipTomorrowAlertEnabled(false)
+                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !ReminderScheduler.hasNotificationPermission(context)
+                                    ) {
+                                        pendingEnableSkipTomorrow = true
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onSetSkipTomorrowAlertEnabled(true)
+                                    }
+                                },
+                                modifier = Modifier.testTag("skip_tomorrow_alert_switch")
+                            )
+                        }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showSkipTomorrowTimePicker = true }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("skip_tomorrow_alert_time_row"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Alert time",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = formattedAlertTime,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
             // Expressive Time & Reminder Quick Block Grid
             item(key = "expressive_time_tiles") {
                 val remindersOn = preferences.reminderLeadMinutes > 0
@@ -1268,7 +1407,7 @@ fun ManageSemestersScreen(
 
     val listState = rememberLazyListState()
     val activeSem = remember(semesters) {
-        semesters.firstOrNull { it.isCurrent } ?: semesters.resolveLiveSemester()
+        semesters.resolveLiveSemester()
     }
     val archivedSemesters = remember(semesters, activeSem?.id) {
         semesters.filter { it.id != activeSem?.id }
@@ -1338,6 +1477,10 @@ fun ManageSemestersScreen(
                             allExamDates.count { it.semesterId == activeSem.id }
                         }
                         val isManuallyCompleted = activeSem.id in completedSemesterIds
+                        val isActiveArchived = com.unideck.app.domain.SemesterStateResolver.isArchived(
+                            activeSem,
+                            completedSemesterIds
+                        )
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = cs.surfaceContainerHigh,
@@ -1383,14 +1526,14 @@ fun ManageSemestersScreen(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = cs.primaryContainer
+                                        color = if (isActiveArchived) cs.surfaceContainerHighest else cs.primaryContainer
                                     ) {
                                         Text(
-                                            text = "ACTIVE",
+                                            text = if (isActiveArchived) "ARCHIVED" else "ACTIVE",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.ExtraBold
                                             ),
-                                            color = cs.primary,
+                                            color = if (isActiveArchived) cs.onSurfaceVariant else cs.primary,
                                             maxLines = 1,
                                             softWrap = false,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

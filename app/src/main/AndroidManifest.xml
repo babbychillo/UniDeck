@@ -651,6 +651,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.SkipTomorrowAlertReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.BootCompletedReceiver"
             android:exported="true">
             <intent-filter>

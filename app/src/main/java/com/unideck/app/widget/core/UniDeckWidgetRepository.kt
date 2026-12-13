@@ -17,6 +17,8 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.data.repository.UniDeckRepository
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.PercentageFormatter
+import com.unideck.app.domain.SubjectNameFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -24,7 +26,6 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
-import kotlin.math.roundToInt
 
 data class WidgetScheduleClass(
     val scheduleId: Long,
@@ -32,6 +33,7 @@ data class WidgetScheduleClass(
     val courseId: Long,
     val code: String,
     val name: String,
+    val shortName: String? = null,
     val faculty: String,
     val room: String,
     val typeLabel: String,
@@ -98,6 +100,30 @@ data class WidgetSubjectExamRadarState(
     val hasSemesterExamDates: Boolean
 )
 
+data class WidgetNextClassInfo(
+    val courseId: Long,
+    val code: String,
+    val name: String,
+    val shortName: String? = null,
+    val dateEpochDay: Long,
+    val startMinutes: Int,
+    val startLabel: String,
+    val dayShortLabel: String,
+    val daysAhead: Int
+)
+
+fun formatDoneNextClassText(next: WidgetNextClassInfo?): String {
+    if (next == null) return "Done for today"
+    val shortCode = next.shortName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: next.code.ifBlank { SubjectNameFormatter.toShortName(next.name) }
+    val whenText = when {
+        next.daysAhead <= 0 -> "${next.startLabel} $shortCode"
+        next.daysAhead == 1 -> "Tomorrow ${next.startLabel} $shortCode"
+        else -> "${next.dayShortLabel} ${next.startLabel} $shortCode (in ${next.daysAhead}d)"
+    }
+    return "Done - next: $whenText"
+}
+
 data class UniDeckWidgetSnapshot(
     val semesterId: Long?,
     val semesterName: String,
@@ -112,6 +138,7 @@ data class UniDeckWidgetSnapshot(
     val companionSpecies: String,
     val todayClasses: List<WidgetScheduleClass>,
     val liveOrNextClass: WidgetScheduleClass?,
+    val nextScheduledClass: WidgetNextClassInfo? = null,
     val overallPresent: Int,
     val overallTotal: Int,
     val overallPercentage: Double?,
@@ -266,6 +293,22 @@ object UniDeckWidgetRepository {
         val liveOrNext = todayClasses.firstOrNull { it.isLive }
             ?: todayClasses.firstOrNull { it.isUpcoming }
 
+        val allOneOffsForSem = dao.getAllOneOffClassesSync().filter { it.semesterId == sem.id }
+        val nextScheduledClass = if (!isCompleted) {
+            findNextScheduledClass(
+                todayEpoch = todayEpoch,
+                semester = sem,
+                coursesById = coursesById,
+                schedules = schedules,
+                oneOffs = allOneOffsForSem,
+                holidayEpochDays = allHolidaysEpochDays,
+                exams = exams,
+                prefs = prefs
+            )
+        } else {
+            null
+        }
+
         val overallStats = AcademicCalculator.computeSemesterAttendanceStats(
             courses = courses,
             allLogs = allLogs,
@@ -289,7 +332,7 @@ object UniDeckWidgetRepository {
                     present = stats.present,
                     total = stats.totalCounted,
                     percentage = stats.percentage,
-                    percentageRounded = stats.percentage.roundToInt(),
+                    percentageRounded = PercentageFormatter.roundToInt(stats.present, stats.totalCounted),
                     canSkipCount = stats.safeBunks,
                     mustAttendCount = stats.classesNeeded,
                     isAboveTarget = stats.totalCounted == 0 || stats.percentage >= prefs.minAttendanceThreshold
@@ -407,10 +450,15 @@ object UniDeckWidgetRepository {
             companionSpecies = companion,
             todayClasses = todayClasses,
             liveOrNextClass = liveOrNext,
+            nextScheduledClass = nextScheduledClass,
             overallPresent = overallStats.present,
             overallTotal = overallStats.totalCounted,
             overallPercentage = overallPct,
-            overallPercentageRounded = overallPct?.roundToInt() ?: 0,
+            overallPercentageRounded = if (overallStats.totalCounted > 0) {
+                PercentageFormatter.roundToInt(overallStats.present, overallStats.totalCounted)
+            } else {
+                0
+            },
             lowestCourse = lowestCourse,
             courseAttendances = courseAttendances,
             estimatedSgpa = estimatedSgpa,
@@ -526,6 +574,61 @@ object UniDeckWidgetRepository {
         marked
     }
 
+    private fun findNextScheduledClass(
+        todayEpoch: Long,
+        semester: com.unideck.app.data.local.SemesterEntity,
+        coursesById: Map<Long, com.unideck.app.data.local.CourseEntity>,
+        schedules: List<com.unideck.app.data.local.ClassScheduleEntity>,
+        oneOffs: List<com.unideck.app.data.local.OneOffClassEntity>,
+        holidayEpochDays: Set<Long>,
+        exams: List<com.unideck.app.data.local.ExamDateEntity>,
+        prefs: UserPreferences
+    ): WidgetNextClassInfo? {
+        for (daysAhead in 1..14) {
+            val epochDay = todayEpoch + daysAhead
+            if (!semester.isDateWithinSemester(epochDay)) continue
+            if (epochDay in holidayEpochDays) continue
+            if (exams.isExamEpochDay(epochDay)) continue
+
+            val effectiveDow = prefs.effectiveDayOfWeek(epochDay).value
+            val earliestRecurring = schedules
+                .filter { it.dayOfWeek == effectiveDow }
+                .flatMap { it.splitByWeight() }
+                .mapNotNull { part ->
+                    val course = coursesById[part.schedule.courseId] ?: return@mapNotNull null
+                    Triple(part.startTime, course, part.schedule.componentType)
+                }
+                .minByOrNull { it.first }
+
+            val earliestOneOff = oneOffs
+                .filter { it.dateEpochDay == epochDay }
+                .mapNotNull { extra ->
+                    val course = coursesById[extra.courseId] ?: return@mapNotNull null
+                    Triple(extra.startTime, course, extra.componentType)
+                }
+                .minByOrNull { it.first }
+
+            val candidate = listOfNotNull(earliestRecurring, earliestOneOff)
+                .minByOrNull { it.first }
+                ?: continue
+
+            val (startMinutes, course, _) = candidate
+            val date = LocalDate.ofEpochDay(epochDay)
+            return WidgetNextClassInfo(
+                courseId = course.id,
+                code = course.code.ifBlank { SubjectNameFormatter.toShortName(course.name) },
+                name = course.name,
+                shortName = course.shortName,
+                dateEpochDay = epochDay,
+                startMinutes = startMinutes,
+                startLabel = AcademicCalculator.formatMinutes(startMinutes, prefs.use24HourFormat),
+                dayShortLabel = date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()),
+                daysAhead = daysAhead
+            )
+        }
+        return null
+    }
+
     private fun buildWidgetClass(
         scheduleId: Long,
         oneOffId: Long?,
@@ -564,6 +667,7 @@ object UniDeckWidgetRepository {
             courseId = course.id,
             code = course.code.ifBlank { course.name },
             name = course.name,
+            shortName = course.shortName,
             faculty = course.professorName.trim(),
             room = cleanRoom,
             typeLabel = typeLabel,

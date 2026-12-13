@@ -42,9 +42,11 @@ import com.unideck.app.widget.core.UniDeckGlanceTheme
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetDestination
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.widget.core.WidgetExpressiveGraphics
 import com.unideck.app.widget.core.WidgetScheduleClass
 import com.unideck.app.widget.core.WidgetStateKeys
+import com.unideck.app.widget.core.formatDoneNextClassText
 import com.unideck.app.widget.core.openAppDestinationAction
 import com.unideck.app.widget.core.openSubjectDetailAction
 import com.unideck.app.widget.core.resolveColorArgb
@@ -56,7 +58,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalTime
-import kotlin.math.roundToInt
 
 class LiveClassWidget : GlanceAppWidget() {
 
@@ -96,33 +97,19 @@ private fun LiveClassPillContent(
     snapshot: UniDeckWidgetSnapshot
 ) {
     val classes = snapshot.todayClasses
-    val liveClass = classes.firstOrNull { it.isLive }
-    val nextClass = if (liveClass == null) classes.firstOrNull { it.isUpcoming } else null
+    val allMarkedDone = classes.isNotEmpty() && classes.all { it.attendanceStatus != null }
+    val liveClass = if (!allMarkedDone) classes.firstOrNull { it.isLive } else null
+    val nextClass = if (!allMarkedDone && liveClass == null) classes.firstOrNull { it.isUpcoming } else null
     val use24Hour = snapshot.preferences.use24HourFormat
     val nowTime = LocalTime.now()
     val nowMinutes = nowTime.hour * 60 + nowTime.minute
     val nowLabel = AcademicCalculator.formatMinutes(nowMinutes, use24Hour)
 
-    val tapAction = when {
-        liveClass != null -> openSubjectDetailAction(context, liveClass.courseId)
-        nextClass != null -> openSubjectDetailAction(context, nextClass.courseId)
-        else -> openAppDestinationAction(context, WidgetDestination.TODAY)
-    }
+    // Tapping the pill marks nothing — it only opens Today.
+    val tapAction = openAppDestinationAction(context, WidgetDestination.TODAY)
 
-    val containerBg = if (liveClass != null) {
-        GlanceTheme.colors.primaryContainer
-    } else if (nextClass != null) {
-        GlanceTheme.colors.tertiaryContainer
-    } else {
-        GlanceTheme.colors.secondaryContainer
-    }
-    val containerFg = if (liveClass != null) {
-        GlanceTheme.colors.onPrimaryContainer
-    } else if (nextClass != null) {
-        GlanceTheme.colors.onTertiaryContainer
-    } else {
-        GlanceTheme.colors.onSecondaryContainer
-    }
+    val containerBg = GlanceTheme.colors.primaryContainer
+    val containerFg = GlanceTheme.colors.onPrimaryContainer
 
     Box(
         modifier = GlanceModifier
@@ -186,7 +173,7 @@ private fun LiveInProgressRow(
 
     val heroCode = liveClass.code.ifBlank { liveClass.name.take(6) }
     val heroSub = liveClass.room.ifBlank { nowLabel }
-    val pct = (liveClass.progressFraction * 100f).roundToInt().coerceIn(0, 100)
+    val pct = PercentageFormatter.roundFractionToInt(liveClass.progressFraction)
     val startText = AcademicCalculator.formatMinutes(liveClass.startMinutes, use24Hour)
     val endText = AcademicCalculator.formatMinutes(liveClass.endMinutes, use24Hour)
 
@@ -283,7 +270,7 @@ private fun UpcomingBreakRow(
     val progress = ((nowMinutes - prevEndMinutes).toFloat() / span.toFloat()).coerceIn(0.04f, 0.96f)
 
     val density = LocalContext.current.resources.displayMetrics.density
-    val activeArgb = resolveColorArgb(GlanceTheme.colors.tertiary)
+    val activeArgb = resolveColorArgb(GlanceTheme.colors.primary)
     val trackArgb = ColorUtils.setAlphaComponent(activeArgb, 64)
     val waveBitmap = WidgetExpressiveGraphics.renderWavyProgressBitmap(
         widthPx = 420,
@@ -337,7 +324,7 @@ private fun UpcomingBreakRow(
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Text(
                     text = "In ${nextClass.minutesUntilStart}m",
-                    style = widgetBoldStyle(GlanceTheme.colors.tertiary, 12.sp),
+                    style = widgetBoldStyle(GlanceTheme.colors.primary, 12.sp),
                     maxLines = 1
                 )
             }
@@ -380,40 +367,66 @@ private fun FreeOrDoneRow(
     containerFg: androidx.glance.unit.ColorProvider
 ) {
     val classes = snapshot.todayClasses
-    val title = when {
-        snapshot.isHoliday -> snapshot.holidayName?.ifBlank { "Holiday today" } ?: "Holiday today"
-        snapshot.isExamDay -> "Exam day"
-        classes.isNotEmpty() -> "Done for today"
-        else -> "Free day • No classes"
-    }
+    val isFreeOrHoliday = classes.isEmpty()
     val markedCount = classes.count { it.attendanceStatus != null }
+    val density = LocalContext.current.resources.displayMetrics.density
+
+    val title = when {
+        isFreeOrHoliday -> "No classes today"
+        else -> formatDoneNextClassText(snapshot.nextScheduledClass)
+    }
+    val subtitle = when {
+        snapshot.isHoliday -> snapshot.holidayName?.ifBlank { "Holiday • Tap to open Today" } ?: "Holiday • Tap to open Today"
+        snapshot.isExamDay -> "Exam day • Tap to open Today"
+        isFreeOrHoliday -> "Tap to open Today"
+        markedCount == classes.size -> "All ${classes.size} marked • Tap to open Today"
+        else -> "$markedCount/${classes.size} marked • Tap to open Today"
+    }
     val badgeText = when {
-        classes.isNotEmpty() -> "$markedCount/${classes.size} marked"
-        snapshot.semesterName.isNotBlank() -> snapshot.semesterName
-        else -> "Today"
+        isFreeOrHoliday -> if (snapshot.isHoliday) "Holiday" else if (snapshot.isExamDay) "Exam" else "Free day"
+        else -> "$markedCount/${classes.size}"
     }
 
     Row(
         modifier = GlanceModifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (isFreeOrHoliday) {
+            val bodyArgb = resolveColorArgb(GlanceTheme.colors.surface)
+            val accentArgb = resolveColorArgb(GlanceTheme.colors.primary)
+            val detailArgb = resolveColorArgb(GlanceTheme.colors.onSurface)
+            val companionBitmap = WidgetExpressiveGraphics.renderCompanionIllustrationBitmap(
+                sizePx = (44f * density).toInt(),
+                species = snapshot.companionSpecies,
+                bodyColor = bodyArgb,
+                accentColor = accentArgb,
+                detailColor = detailArgb
+            )
+            Image(
+                provider = ImageProvider(companionBitmap),
+                contentDescription = "Companion",
+                modifier = GlanceModifier.width(42.dp).height(42.dp)
+            )
+            Spacer(modifier = GlanceModifier.width(10.dp))
+        }
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text = title,
-                style = widgetBoldStyle(containerFg, 15.sp),
+                style = widgetBoldStyle(containerFg, 14.sp),
                 maxLines = 1
             )
             Text(
-                text = "Tap to open Today",
+                text = subtitle,
                 style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 11.sp),
                 maxLines = 1
             )
         }
+        Spacer(modifier = GlanceModifier.width(8.dp))
         Box(
             modifier = GlanceModifier
                 .cornerRadius(16.dp)
                 .background(GlanceTheme.colors.surface)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

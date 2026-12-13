@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -24,7 +25,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +38,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +46,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,10 +63,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -789,12 +798,18 @@ private fun OfflinePdfViewerTab(
 
     var pageIndex by remember(pdfFile, pdfVersion) { mutableIntStateOf(0) }
     var pageCount by remember(pdfFile, pdfVersion) { mutableIntStateOf(1) }
-    var renderedBitmap by remember(pdfFile, pdfVersion, pageIndex) { mutableStateOf<Bitmap?>(null) }
-    var scale by remember(pageIndex, pdfVersion) { mutableFloatStateOf(1f) }
-    var offset by remember(pageIndex, pdfVersion) { mutableStateOf(Offset.Zero) }
+    var rotationQuarterTurns by remember(pdfFile, pdfVersion) { mutableIntStateOf(0) }
+    var renderedBitmap by remember(pdfFile, pdfVersion) { mutableStateOf<Bitmap?>(null) }
+    var isLoading by remember(pdfFile, pdfVersion) { mutableStateOf(true) }
+    var renderError by remember(pdfFile, pdfVersion) { mutableStateOf(false) }
+    var scale by remember(pageIndex, pdfVersion, rotationQuarterTurns) { mutableFloatStateOf(1f) }
+    var offset by remember(pageIndex, pdfVersion, rotationQuarterTurns) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
-    LaunchedEffect(pdfFile, pdfVersion, pageIndex) {
-        val (newPageCount, newBitmap) = withContext(Dispatchers.IO) {
+    LaunchedEffect(pdfFile, pdfVersion, pageIndex, rotationQuarterTurns) {
+        isLoading = true
+        renderError = false
+        val result = withContext(Dispatchers.IO) {
             var pfd: ParcelFileDescriptor? = null
             var renderer: PdfRenderer? = null
             try {
@@ -802,30 +817,75 @@ private fun OfflinePdfViewerTab(
                 renderer = PdfRenderer(pfd)
                 val count = renderer.pageCount.coerceAtLeast(1)
                 val safePage = pageIndex.coerceIn(0, count - 1)
-                val bmp = renderer.openPage(safePage).use { page ->
-                    val bmpWidth = (page.width * 2).coerceAtMost(2400)
-                    val bmpHeight = (page.height * 2).coerceAtMost(3200)
+                val rawBmp = renderer.openPage(safePage).use { page ->
+                    val maxDim = 2048f
+                    val targetScale = (maxDim / maxOf(page.width, page.height).coerceAtLeast(1)).coerceIn(1.2f, 2.5f)
+                    val bmpWidth = (page.width * targetScale).toInt().coerceIn(1, 2048)
+                    val bmpHeight = (page.height * targetScale).toInt().coerceIn(1, 2048)
                     val bitmap = Bitmap.createBitmap(bmpWidth, bmpHeight, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(android.graphics.Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     bitmap
                 }
-                count to bmp
+                val finalBmp = if (rotationQuarterTurns % 4 != 0) {
+                    val matrix = Matrix().apply { postRotate((rotationQuarterTurns % 4) * 90f) }
+                    val rotated = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
+                    if (rotated !== rawBmp) {
+                        rawBmp.recycle()
+                    }
+                    rotated
+                } else {
+                    rawBmp
+                }
+                count to finalBmp
             } catch (_: Exception) {
-                1 to null
+                null
             } finally {
                 runCatching { renderer?.close() }
                 runCatching { pfd?.close() }
             }
         }
-        pageCount = newPageCount
-        renderedBitmap = newBitmap
+        isLoading = false
+        if (result != null) {
+            pageCount = result.first
+            renderedBitmap = result.second
+            renderError = false
+        } else {
+            renderError = true
+        }
+    }
+
+    val bmp = renderedBitmap
+    val effectiveAspectRatio = remember(bmp) {
+        if (bmp != null && bmp.height > 0) {
+            (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.6f, 2.2f)
+        } else {
+            1.414f
+        }
+    }
+
+    fun clampOffset(candidate: Offset, targetScale: Float): Offset {
+        if (targetScale <= 1f || containerSize.width == 0 || containerSize.height == 0 || bmp == null || bmp.height == 0) {
+            return Offset.Zero
+        }
+        val cw = containerSize.width.toFloat()
+        val ch = containerSize.height.toFloat()
+        val fitScale = minOf(cw / bmp.width.toFloat(), ch / bmp.height.toFloat())
+        val contentW = bmp.width.toFloat() * fitScale * targetScale
+        val contentH = bmp.height.toFloat() * fitScale * targetScale
+        val maxX = ((contentW - cw) / 2f).coerceAtLeast(0f)
+        val maxY = ((contentH - ch) / 2f).coerceAtLeast(0f)
+        return Offset(
+            x = candidate.x.coerceIn(-maxX, maxX),
+            y = candidate.y.coerceIn(-maxY, maxY)
+        )
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -845,12 +905,25 @@ private fun OfflinePdfViewerTab(
                     Text("Remove")
                 }
             }
-            if (scale > 1.05f) {
-                IconButton(onClick = {
-                    scale = 1f
-                    offset = Offset.Zero
-                }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Reset zoom")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(
+                    onClick = { rotationQuarterTurns = (rotationQuarterTurns + 1) % 4 }
+                ) {
+                    Icon(Icons.Filled.RotateRight, contentDescription = "Rotate PDF")
+                }
+                if (scale > 1.05f || rotationQuarterTurns != 0) {
+                    FilledTonalButton(
+                        onClick = {
+                            scale = 1f
+                            offset = Offset.Zero
+                            rotationQuarterTurns = 0
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Reset view", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reset")
+                    }
                 }
             }
         }
@@ -879,39 +952,103 @@ private fun OfflinePdfViewerTab(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .wrapContentHeight()
+                .aspectRatio(effectiveAspectRatio)
+                .heightIn(max = 520.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.White)
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val newScale = (scale * zoom).coerceIn(1f, 4f)
-                        scale = newScale
-                        offset = if (newScale > 1f) offset + pan else Offset.Zero
+                .excludeFromDragBack("timetable_pdf_viewer")
+                .onSizeChanged { containerSize = it }
+                .pointerInput(pageIndex, pageCount, pdfVersion, rotationQuarterTurns, bmp) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (scale > 1.2f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.5f
+                                offset = clampOffset(offset, 2.5f)
+                            }
+                        }
+                    )
+                }
+                .pointerInput(pageIndex, pageCount, pdfVersion, rotationQuarterTurns, bmp) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var swipeAccumX = 0f
+                        var didZoomOrPan = false
+                        do {
+                            val event = awaitPointerEvent()
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            val isPinching = event.changes.size > 1 || kotlin.math.abs(zoomChange - 1f) > 0.01f
+
+                            if (isPinching || scale > 1.01f) {
+                                didZoomOrPan = true
+                                val newScale = (scale * zoomChange).coerceIn(1f, 4f)
+                                scale = newScale
+                                offset = if (newScale > 1f) {
+                                    clampOffset(offset + panChange, newScale)
+                                } else {
+                                    Offset.Zero
+                                }
+                                event.changes.forEach { it.consume() }
+                            } else if (kotlin.math.abs(panChange.x) > 0f) {
+                                swipeAccumX += panChange.x
+                                // Consume horizontal drags so outer HorizontalPager never jumps to Scores
+                                if (kotlin.math.abs(panChange.x) >= kotlin.math.abs(panChange.y)) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+
+                        if (!didZoomOrPan && scale <= 1.01f && pageCount > 1) {
+                            val thresholdPx = 90f
+                            if (swipeAccumX < -thresholdPx && pageIndex < pageCount - 1) {
+                                pageIndex++
+                            } else if (swipeAccumX > thresholdPx && pageIndex > 0) {
+                                pageIndex--
+                            }
+                        }
                     }
                 },
             contentAlignment = Alignment.Center
         ) {
-            val bmp = renderedBitmap
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Timetable PDF Page ${pageIndex + 1}",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
-                        }
-                )
-            } else {
-                Text(
-                    text = "Unable to render PDF page",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.DarkGray
-                )
+            when {
+                bmp != null -> {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Timetable PDF Page ${pageIndex + 1}",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x
+                                translationY = offset.y
+                            }
+                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 3.dp
+                        )
+                    }
+                }
+                isLoading -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(32.dp),
+                        strokeWidth = 3.dp
+                    )
+                }
+                renderError -> {
+                    Text(
+                        text = "Unable to render PDF page",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.DarkGray
+                    )
+                }
             }
         }
     }

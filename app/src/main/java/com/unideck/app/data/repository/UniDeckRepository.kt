@@ -194,8 +194,8 @@ class UniDeckRepository(
                 courseId = courseId,
                 dateEpochDay = dateEpochDay,
                 componentType = componentType,
-                customStartTime = partStartTime!!,
-                customEndTime = partEndTime!!
+                customStartTime = partStartTime,
+                customEndTime = partEndTime
             ) ?: if (allowLegacyFallback) {
                 dao.findLegacyUntimedScheduledLogs(courseId, dateEpochDay, componentType).firstOrNull()
             } else {
@@ -532,6 +532,88 @@ class UniDeckRepository(
 
     suspend fun restoreAuditLogSnapshot(snapshot: AuditLogUndoSnapshot) {
         snapshot.previousLog?.let { dao.insertAttendanceLog(it) }
+    }
+
+    suspend fun snapshotScheduledSlotLog(
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String,
+        partStartTime: Int? = null,
+        partEndTime: Int? = null,
+        allowLegacyFallback: Boolean = true
+    ): AttendanceLogEntity? {
+        val hasPartWindow = partStartTime != null && partEndTime != null
+        return if (hasPartWindow) {
+            dao.findScheduledLogByTime(
+                courseId = courseId,
+                dateEpochDay = dateEpochDay,
+                componentType = componentType,
+                customStartTime = partStartTime,
+                customEndTime = partEndTime
+            ) ?: if (allowLegacyFallback) {
+                dao.findLegacyUntimedScheduledLogs(courseId, dateEpochDay, componentType).firstOrNull()
+            } else {
+                null
+            }
+        } else {
+            dao.findScheduledLog(courseId, dateEpochDay, componentType)
+        }
+    }
+
+    suspend fun snapshotOneOffLog(oneOffId: Long): AttendanceLogEntity? {
+        val oneOff = dao.getOneOffClassById(oneOffId) ?: return null
+        return oneOff.attendanceLogId?.let { dao.getAttendanceLogById(it) }
+    }
+
+    suspend fun snapshotLogById(logId: Long): AttendanceLogEntity? =
+        dao.getAttendanceLogById(logId)
+
+    suspend fun restoreSingleSlotAttendance(
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String,
+        previousLog: AttendanceLogEntity?,
+        partStartTime: Int? = null,
+        partEndTime: Int? = null,
+        allowLegacyFallback: Boolean = true,
+        oneOffClassId: Long? = null,
+        legacyExtraLogId: Long? = null
+    ) {
+        if (oneOffClassId != null) {
+            val oneOff = dao.getOneOffClassById(oneOffClassId) ?: return
+            val currentLogId = oneOff.attendanceLogId
+            if (previousLog != null) {
+                val restoredId = dao.insertAttendanceLog(previousLog)
+                dao.updateOneOffClass(oneOff.copy(attendanceLogId = if (previousLog.id != 0L) previousLog.id else restoredId))
+            } else {
+                if (currentLogId != null) {
+                    dao.deleteAttendanceLogById(currentLogId)
+                }
+                dao.updateOneOffClass(oneOff.copy(attendanceLogId = null))
+            }
+            return
+        }
+        if (legacyExtraLogId != null) {
+            if (previousLog != null) {
+                dao.insertAttendanceLog(previousLog)
+            } else {
+                dao.deleteAttendanceLogById(legacyExtraLogId)
+            }
+            return
+        }
+        if (previousLog != null) {
+            dao.insertAttendanceLog(previousLog)
+        } else {
+            val created = snapshotScheduledSlotLog(
+                courseId = courseId,
+                dateEpochDay = dateEpochDay,
+                componentType = componentType,
+                partStartTime = partStartTime,
+                partEndTime = partEndTime,
+                allowLegacyFallback = allowLegacyFallback
+            )
+            created?.let { dao.deleteAttendanceLogById(it.id) }
+        }
     }
 
     suspend fun bulkMarkDayAttendance(

@@ -89,18 +89,20 @@ private fun SgpaCardContent(
     val widgetHeight = LocalSize.current.height
     val isCompactHeight = widgetHeight < 100.dp
 
-    val semTitle = "${snapshot.semesterName.trim().ifBlank { "SEMESTER" }.uppercase(Locale.US)} SGPA"
+    val semTitle = "EST. SGPA"
     val sgpaText = if (snapshot.hasEnteredScores && snapshot.estimatedSgpa != null) {
         String.format(Locale.US, "%.2f", snapshot.estimatedSgpa)
     } else {
         "—"
     }
     val courseCount = snapshot.courseScores.size
-    val courseSubline = when {
+    val countLabel = when {
         courseCount == 0 || !snapshot.hasEnteredScores -> "Add scores"
         courseCount == 1 -> "1 course"
         else -> "$courseCount courses"
     }
+    val semName = snapshot.semesterName.trim()
+    val courseSubline = if (semName.isNotBlank()) "$semName • $countLabel" else countLabel
 
     Box(
         modifier = GlanceModifier

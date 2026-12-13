@@ -28,6 +28,22 @@ object SubjectNameFormatter {
         "ecology and environment" to "EVS"
     )
 
+    /**
+     * Resolves the display short name for a course:
+     * 1. User-entered custom [shortName] (trimmed) if non-blank.
+     * 2. Existing automatic [toShortName] generated from [courseName].
+     * 3. Fallback [fallbackCode] when both are blank.
+     */
+    fun resolveDisplayShortName(
+        shortName: String?,
+        courseName: String,
+        fallbackCode: String = ""
+    ): String {
+        val custom = shortName?.trim()
+        if (!custom.isNullOrEmpty()) return custom
+        return toShortName(courseName).ifBlank { fallbackCode }
+    }
+
     fun toShortName(rawName: String, maxSingleWordLength: Int = 14): String {
         val trimmed = rawName.trim().replace(Regex("""\s+"""), " ")
         if (trimmed.isEmpty()) return ""

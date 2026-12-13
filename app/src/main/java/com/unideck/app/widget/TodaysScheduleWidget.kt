@@ -37,6 +37,7 @@ import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.domain.SubjectNameFormatter
 import com.unideck.app.widget.core.LogClassAttendanceAction
 import com.unideck.app.widget.core.UniDeckGlanceTheme
 import com.unideck.app.widget.core.UniDeckWidgetRepository
@@ -186,7 +187,26 @@ private fun TodaysScheduleContent(
                 }
             }
         } else {
-            LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+            val nextUpcoming = classes.firstOrNull { it.isUpcoming }
+                ?: classes.firstOrNull { it.isLive }
+            val markedCount = classes.count { it.attendanceStatus != null }
+            val footerText = if (nextUpcoming != null) {
+                val nextShort = nextUpcoming.shortName?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: nextUpcoming.code.ifBlank { SubjectNameFormatter.toShortName(nextUpcoming.name) }
+                if (nextUpcoming.isLive) {
+                    "Live now: $nextShort • ${nextUpcoming.minutesRemaining}m left"
+                } else {
+                    "Next class: $nextShort at ${nextUpcoming.startLabel}"
+                }
+            } else {
+                "$markedCount/${classes.size} marked today"
+            }
+
+            LazyColumn(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight()
+            ) {
                 itemsIndexed(classes) { index, item ->
                     val rowUniqueKey = "${item.scheduleId}_${item.oneOffId ?: -1L}_${item.courseId}_${item.dateEpochDay}_${item.startMinutes}_${item.endMinutes}"
                     key(rowUniqueKey, item.attendanceStatus, lastUpdatedMs) {
@@ -203,6 +223,24 @@ private fun TodaysScheduleContent(
                         }
                     }
                 }
+            }
+
+            Spacer(modifier = GlanceModifier.height(6.dp))
+
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .cornerRadius(12.dp)
+                    .background(GlanceTheme.colors.surface)
+                    .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = footerText,
+                    style = widgetMediumStyle(GlanceTheme.colors.onSurfaceVariant, 11.sp),
+                    maxLines = 1
+                )
             }
         }
     }
@@ -226,6 +264,8 @@ private fun ScheduleRowPill(
         GlanceTheme.colors.onSecondaryContainer
     }
 
+    val shortLabel = item.shortName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: item.code.ifBlank { SubjectNameFormatter.toShortName(item.name) }
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
@@ -255,9 +295,10 @@ private fun ScheduleRowPill(
             }
             Spacer(modifier = GlanceModifier.width(7.dp))
             Text(
-                text = item.name,
+                text = shortLabel,
                 style = widgetBoldStyle(GlanceTheme.colors.onSurface, 12.sp),
-                maxLines = 1
+                maxLines = 1,
+                modifier = GlanceModifier.defaultWeight()
             )
         }
         Spacer(modifier = GlanceModifier.width(6.dp))

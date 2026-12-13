@@ -34,8 +34,10 @@ fun UniDeckGlanceTheme(
     preferences: UserPreferences,
     content: @Composable () -> Unit
 ) {
+    val pureTheme = preferences.pitchBlackEnabled
     if (preferences.dynamicMonetEnabled &&
         preferences.themeMode == ThemeMode.SYSTEM &&
+        !pureTheme &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ) {
         GlanceTheme(content = content)
@@ -48,21 +50,21 @@ fun UniDeckGlanceTheme(
             base = dynamicLightColorScheme(context),
             useDark = false,
             pitchBlack = false,
-            pureTheme = false
+            pureTheme = pureTheme
         )
     } else {
-        buildLightScheme(palette = palette, pureTheme = false, paletteStyle = preferences.paletteStyle)
+        buildLightScheme(palette = palette, pureTheme = pureTheme, paletteStyle = preferences.paletteStyle)
     }
 
     val darkScheme = if (preferences.dynamicMonetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         boostDynamicColorScheme(
             base = dynamicDarkColorScheme(context),
             useDark = true,
-            pitchBlack = false,
-            pureTheme = false
+            pitchBlack = pureTheme,
+            pureTheme = pureTheme
         )
     } else {
-        buildDarkScheme(palette = palette, pureTheme = false, paletteStyle = preferences.paletteStyle)
+        buildDarkScheme(palette = palette, pureTheme = pureTheme, paletteStyle = preferences.paletteStyle)
     }
 
     val providers = when (preferences.themeMode) {

@@ -20,7 +20,7 @@
     <string name="shortcut_scores_long">Course Scores</string>
     <string name="shortcut_timetable_short">Timetable</string>
     <string name="shortcut_timetable_long">Weekly Timetable</string>
-    <string name="shortcut_add_extra_short">Add Extra Class</string>
+    <string name="shortcut_add_extra_short">+ Extra Class</string>
     <string name="shortcut_add_extra_long">Add Extra Class</string>
     <string name="channel_class_reminders_name">Class Reminders</string>
     <string name="channel_class_reminders_desc">Offline alerts before scheduled lectures, labs, and tutorials.</string>

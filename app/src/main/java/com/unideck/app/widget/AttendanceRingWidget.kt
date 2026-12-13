@@ -35,6 +35,7 @@ import androidx.glance.layout.size
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.widget.core.UniDeckGlanceTheme
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
@@ -47,8 +48,6 @@ import com.unideck.app.widget.core.widgetBoldStyle
 import com.unideck.app.widget.core.widgetMediumStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
 
 class AttendanceRingWidget : GlanceAppWidget() {
@@ -87,14 +86,23 @@ private fun AttendanceRingContent(
     context: Context,
     snapshot: UniDeckWidgetSnapshot
 ) {
-    val today = LocalDate.ofEpochDay(snapshot.todayEpochDay)
-    val weekdayShort = today.dayOfWeek
-        .getDisplayName(DateTextStyle.SHORT, Locale.getDefault())
-        .uppercase(Locale.getDefault())
+    val headerLabel = snapshot.semesterName
+        .trim()
+        .takeIf { it.isNotBlank() }
+        ?.let { "$it • Overall" }
+        ?: "Overall"
 
     val hasData = snapshot.overallTotal > 0
-    val percentInt = snapshot.overallPercentageRounded
-    val percentText = if (hasData) "$percentInt%" else "--%"
+    val percentInt = if (hasData) {
+        PercentageFormatter.roundToInt(snapshot.overallPresent, snapshot.overallTotal)
+    } else {
+        0
+    }
+    val percentText = if (hasData) {
+        PercentageFormatter.formatInt(snapshot.overallPresent, snapshot.overallTotal)
+    } else {
+        "--%"
+    }
     val target = snapshot.attendanceTargetPercent
     val isBelow = hasData && percentInt < target
 
@@ -119,7 +127,11 @@ private fun AttendanceRingContent(
 
     val wavyRingBitmap = WidgetExpressiveGraphics.renderWavyScallopedRingBitmap(
         sizePx = ringSizePx,
-        progress = if (hasData) (percentInt / 100f).coerceIn(0f, 1f) else 0f,
+        progress = if (hasData) {
+            PercentageFormatter.progressFraction(snapshot.overallPresent, snapshot.overallTotal)
+        } else {
+            0f
+        },
         activeColor = activeColor,
         trackColor = trackColor,
         strokeWidthPx = 7.5f * density,
@@ -137,7 +149,7 @@ private fun AttendanceRingContent(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = weekdayShort,
+            text = headerLabel,
             style = widgetMediumStyle(
                 if (isBelow) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onPrimaryContainer,
                 10.sp

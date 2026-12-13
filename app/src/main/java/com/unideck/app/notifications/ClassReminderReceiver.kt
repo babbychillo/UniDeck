@@ -13,13 +13,13 @@ import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.widget.core.EXTRA_WIDGET_DESTINATION
 import com.unideck.app.widget.core.WidgetDestination
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 class ClassReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -176,7 +176,7 @@ class ClassReminderReceiver : BroadcastReceiver() {
         if (stats.totalCounted == 0) {
             return "First class • Mark attendance to start tracking"
         }
-        val pct = stats.percentage.roundToInt()
+        val pct = PercentageFormatter.roundToInt(stats.present, stats.totalCounted)
         val bunkBudget = stats.safeBunks
         val mustAttend = stats.classesNeeded
         return when {

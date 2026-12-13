@@ -102,6 +102,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.AttendanceStats
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.domain.SubjectNameFormatter
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -618,8 +619,12 @@ fun DailyClassTimelineRow(
                     Spacer(modifier = Modifier.width(10.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        val shortTitle = remember(item.course.name, item.course.code) {
-                            SubjectNameFormatter.toShortName(item.course.name).ifBlank { item.course.code }
+                        val shortTitle = remember(item.course.shortName, item.course.name, item.course.code) {
+                            SubjectNameFormatter.resolveDisplayShortName(
+                                shortName = item.course.shortName,
+                                courseName = item.course.name,
+                                fallbackCode = item.course.code
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -729,7 +734,9 @@ fun DailyClassTimelineRow(
                         health = stats.health,
                         hasData = stats.totalCounted > 0,
                         size = 44.dp,
-                        strokeWidth = 4.5.dp
+                        strokeWidth = 4.5.dp,
+                        present = stats.present,
+                        total = stats.totalCounted
                     )
                 }
 

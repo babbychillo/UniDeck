@@ -26,6 +26,7 @@ import com.unideck.app.data.local.resolveLiveSemester
 import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.data.prefs.effectiveDayOfWeek
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.PercentageFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -688,7 +689,7 @@ object ReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val formatted = "%.1f%%".format(currentPercent)
+        val formatted = PercentageFormatter.formatCourse(currentPercent)
         val notification = NotificationCompat.Builder(context, CHANNEL_ATTENDANCE_ALERTS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("$courseCode dropped to $formatted")

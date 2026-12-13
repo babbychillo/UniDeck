@@ -32,6 +32,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
                 ReminderScheduler.createNotificationChannels(appContext)
                 ReminderScheduler.scheduleNextReminder(appContext)
+                SkipTomorrowAlertScheduler.createNotificationChannel(appContext)
+                SkipTomorrowAlertScheduler.scheduleNextCheck(appContext)
                 LiveClassWidgetScheduler.scheduleNextTick(appContext)
                 ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
                 if (action == Intent.ACTION_DATE_CHANGED ||

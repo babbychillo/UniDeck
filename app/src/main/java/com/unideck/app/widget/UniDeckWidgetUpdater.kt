@@ -13,6 +13,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Coordinates refreshes for the 3 Material 3 Expressive ("Bloom") Glance widgets.
@@ -21,6 +23,7 @@ import kotlinx.coroutines.launch
  */
 object UniDeckWidgetUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshMutex = Mutex()
 
     @Volatile
     private var pendingRefreshJob: Job? = null
@@ -34,7 +37,7 @@ object UniDeckWidgetUpdater {
         }
     }
 
-    suspend fun updateAllNow(context: Context) {
+    suspend fun updateAllNow(context: Context) = refreshMutex.withLock {
         val appContext = context.applicationContext
         val manager = GlanceAppWidgetManager(appContext)
         val now = System.currentTimeMillis()

@@ -38,6 +38,7 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.widget.core.UniDeckGlanceTheme
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
@@ -323,7 +324,11 @@ private fun CourseBunkTile(
         )
     }
 
-    val pctText = if (course.total > 0) "${course.percentageRounded}%" else "--%"
+    val pctText = if (course.total > 0) {
+        PercentageFormatter.formatInt(course.present, course.total)
+    } else {
+        "--%"
+    }
 
     Column(
         modifier = modifier

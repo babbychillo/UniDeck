@@ -123,9 +123,11 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.ui.RemainingClassOccurrence
 import com.unideck.app.ui.RemainingClassStatus
 import com.unideck.app.ui.SubjectRemainingProjection
@@ -190,6 +192,7 @@ fun SubjectDetailScreen(
     preferences: UserPreferences,
     snackbarHostState: SnackbarHostState? = null,
     isReadOnly: Boolean = false,
+    isArchivedSemester: Boolean = false,
     onUnlockArchived: () -> Unit = {},
     onBack: () -> Unit,
     onEditCourse: (CourseEntity) -> Unit,
@@ -463,9 +466,10 @@ fun SubjectDetailScreen(
 
             // 1. Hero Header with Split-Decimal 44sp + 20sp Typography
             item(key = "hero_header") {
-                val wholePart = if (stats.totalCounted == 0) "--" else stats.percentage.toInt().toString()
-                val decimalPart = if (stats.totalCounted == 0) "" else {
-                    ".%02d%%".format(((stats.percentage - stats.percentage.toInt()) * 100).toInt().coerceIn(0, 99))
+                val (wholePart, decimalPart) = if (stats.totalCounted == 0) {
+                    "--" to ""
+                } else {
+                    PercentageFormatter.splitCourseParts(stats.present, stats.totalCounted)
                 }
                 val accent = if (stats.totalCounted == 0) cs.primary else healthColor(stats.health)
 
@@ -550,7 +554,7 @@ fun SubjectDetailScreen(
                         LinearProgressIndicator(
                             progress = {
                                 if (stats.totalCounted == 0) 0f
-                                else (stats.percentage / 100.0).toFloat().coerceIn(0f, 1f)
+                                else PercentageFormatter.progressFraction(stats.present, stats.totalCounted)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -561,7 +565,16 @@ fun SubjectDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = stats.statusHint,
+                            text = if (isArchivedSemester) {
+                                val range = semester?.formatDateRange()
+                                if (range != null && range != "No dates set") {
+                                    "Final: ${stats.present}/${stats.totalCounted} classes • $range"
+                                } else {
+                                    "Final: ${stats.present}/${stats.totalCounted} classes"
+                                }
+                            } else {
+                                stats.statusHint
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = accent
                         )
@@ -712,7 +725,7 @@ fun SubjectDetailScreen(
                                                 }
                                             }
                                             Text(
-                                                text = if (item.totalCounted == 0) "--" else "%.1f%%".format(item.percentage),
+                                                text = if (item.totalCounted == 0) "--" else PercentageFormatter.formatCourse(item.totalPresent, item.totalCounted),
                                                 style = MaterialTheme.typography.titleLarge.copy(
                                                     fontWeight = FontWeight.ExtraBold,
                                                     fontFeatureSettings = TABULAR_NUMS
@@ -780,7 +793,7 @@ fun SubjectDetailScreen(
                                         )
                                         Text(
                                             text = if (monthlyPct != null) {
-                                                "This month: ${"%.1f%%".format(monthlyPct)}"
+                                                "This month: ${PercentageFormatter.formatCourse(monthlyPct)}"
                                             } else {
                                                 "This month: --"
                                             },
@@ -1679,9 +1692,9 @@ private fun WhatIfAttendanceSlider(
     }
     val statusSummary = when {
         total == 0 && delta == 0 -> "Drag to simulate"
-        delta > 0 -> "Attend next $delta -> ${"%.1f%%".format(projectedPct)}"
-        delta < 0 -> "Miss next ${-delta} -> ${"%.1f%%".format(projectedPct)}"
-        else -> "Current: ${"%.1f%%".format(projectedPct)}"
+        delta > 0 -> "Attend next $delta -> ${PercentageFormatter.formatCourse(projectedPct)}"
+        delta < 0 -> "Miss next ${-delta} -> ${PercentageFormatter.formatCourse(projectedPct)}"
+        else -> "Current: ${PercentageFormatter.formatCourse(projectedPct)}"
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1829,7 +1842,7 @@ private fun SemesterEndProjectionStrip(
             val maxPossibleText = if (!projection.hasSemesterEndDate || !hasTotalOrRemaining) {
                 "--"
             } else {
-                "%.1f%%".format(projection.maxPossiblePercentage)
+                PercentageFormatter.formatCourse(projection.maxPossiblePercentage)
             }
             val remainingText = if (!projection.hasSemesterEndDate) "--" else "${projection.remainingClasses}"
             val bunkText = if (!projection.hasSemesterEndDate) "--" else "${projection.bunkBudget}"

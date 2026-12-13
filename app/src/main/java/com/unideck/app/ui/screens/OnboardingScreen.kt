@@ -128,6 +128,7 @@ import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
+import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.components.AnimalCompanionSpecies
 import com.unideck.app.ui.components.excludeFromDragBack
@@ -1146,9 +1147,9 @@ private fun StageCompanionWalkthrough(
                 2 -> "Step 3 of 3 • Tap Can" to
                     "Got it! Now tap Can (Cancelled) — cancelled classes never hurt your attendance."
                 else -> "Tutorial Complete!" to when (selectedStatus) {
-                    AttendanceStatus.PRESENT -> "Awesome! ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) — safe above 75%. Keep experimenting!"
-                    AttendanceStatus.ABSENT -> "Oof! ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) — ${stats.classesNeeded} class needed to recover."
-                    AttendanceStatus.CANCELLED -> "Class cancelled! Stays at ${stats.present}/${stats.totalCounted} (${stats.percentage.toInt()}%) with zero penalty."
+                    AttendanceStatus.PRESENT -> "Awesome! ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) — safe above 75%. Keep experimenting!"
+                    AttendanceStatus.ABSENT -> "Oof! ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) — ${stats.classesNeeded} class needed to recover."
+                    AttendanceStatus.CANCELLED -> "Class cancelled! Stays at ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) with zero penalty."
                     else -> "Try tapping Pre, Abs, or Can anytime to see live attendance updates!"
                 }
             }
@@ -1329,7 +1330,9 @@ private fun StageCompanionWalkthrough(
                             health = stats.health,
                             hasData = stats.totalCounted > 0,
                             size = 44.dp,
-                            strokeWidth = 4.5.dp
+                            strokeWidth = 4.5.dp,
+                            present = stats.present,
+                            total = stats.totalCounted
                         )
                     }
 

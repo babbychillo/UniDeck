@@ -116,8 +116,37 @@ data class CourseScoreSummary(
     val totalPercentage: Float,
     val resolvedGrade: GradeLetter,
     val endSemNeededForAPlus: String,
-    val targetMatrix: Map<GradeLetter, String>
-)
+    val targetMatrix: Map<GradeLetter, String>,
+    val allInternalsEntered: Boolean = false,
+    val hasEndSemEntered: Boolean = false,
+    val isAuditOrPassFail: Boolean = false,
+    val endSemRequiredByGrade: Map<GradeLetter, Int?> = emptyMap()
+) {
+    /**
+     * End-Sem target expectations are shown ONLY when:
+     * - The scheme has an End-Sem component,
+     * - End-Sem marks have NOT been entered yet,
+     * - ALL internal components have been entered (no missing inputs),
+     * - Course is neither Audit/Pass-Fail nor Relative Grading.
+     */
+    val canShowEndSemTarget: Boolean
+        get() = endSemMax > 0f &&
+            !hasEndSemEntered &&
+            allInternalsEntered &&
+            !isAuditOrPassFail &&
+            !(course.isRelativeGrading || course.relativeGradingEnabled)
+
+    fun formatEndSemTargetMessage(targetGrade: GradeLetter): String? {
+        if (!canShowEndSemTarget) return null
+        val endMaxLabel = AcademicCalculator.formatMark(endSemMax)
+        val needed = endSemRequiredByGrade[targetGrade]
+        return when {
+            needed == null -> "Not reachable for ${targetGrade.label}"
+            needed <= 0 -> "${targetGrade.label} secured"
+            else -> "Need $needed/$endMaxLabel in End-Sem for ${targetGrade.label}"
+        }
+    }
+}
 
 @Immutable
 data class SemesterGpaPoint(
@@ -703,8 +732,11 @@ object AcademicCalculator {
         val roundedTotal = roundUniversityScore(rawTotal)
         val total = roundedTotal.toFloat()
 
-        val resolvedGrade = if (course.relativeGradingEnabled && !course.customGradeOverride.isNullOrBlank()) {
-            GradeLetter.fromLabel(course.customGradeOverride) ?: gradeForScore(total, cutoffs)
+        val effectiveRelative = course.isRelativeGrading || course.relativeGradingEnabled
+        val effectiveManualGrade = course.manualGrade?.takeIf { it.isNotBlank() }
+            ?: course.customGradeOverride?.takeIf { it.isNotBlank() }
+        val resolvedGrade = if (effectiveRelative && effectiveManualGrade != null) {
+            GradeLetter.fromLabel(effectiveManualGrade) ?: gradeForScore(total, cutoffs)
         } else {
             gradeForScore(total, cutoffs)
         }
@@ -734,20 +766,57 @@ object AcademicCalculator {
         }
 
         val targetGrades = listOf(GradeLetter.A_PLUS, GradeLetter.A, GradeLetter.B, GradeLetter.C, GradeLetter.D)
+        val isAuditOrPassFail = course.isAudit || gradingConfig?.isAuditOrPassFail == true
+        val allInternalsEntered = if (legacyConfig != null && !course.isLab) {
+            (legacyConfig.midSemMax <= 0 || course.midSem > 0f) &&
+                (legacyConfig.quiz1Max <= 0 || course.quiz1 > 0f) &&
+                (legacyConfig.quiz2Max <= 0 || course.quiz2 > 0f) &&
+                (legacyConfig.assignmentMax <= 0 || course.assignment > 0f)
+        } else if (legacyConfig != null && course.isLab) {
+            internalMax <= 0f || course.midSem > 0f
+        } else {
+            activeComponents
+                .filter { it.category != AssessmentCategory.END_SEM && it.maxMarks > 0.0 }
+                .all { course.scoreForComponent(it.id) > 0f }
+        }
+        val canComputeEndSem = endSemMax > 0f && !isFinalized && allInternalsEntered && !isAuditOrPassFail && !effectiveRelative
+        val endSemRequiredByGrade = if (canComputeEndSem) {
+            targetGrades.associateWith { grade ->
+                computeMinEndSemMarksNeeded(
+                    internalEarned = internalEarned,
+                    endSemMax = endSemMax,
+                    totalCap = totalSchemeMax,
+                    targetCutoff = cutoffForGrade(grade, cutoffs)
+                )
+            }
+        } else {
+            emptyMap()
+        }
+
         val matrix = targetGrades.associateWith { grade ->
-            val cutoff = cutoffForGrade(grade, cutoffs)
-            val needed = cutoff - roundedTotal
-            when {
-                needed <= 0 -> "Secured"
-                isFinalized -> "Missed"
-                needed > remainingMax -> "Maxed"
-                else -> "+$needed"
+            if (canComputeEndSem) {
+                val neededEndSem = endSemRequiredByGrade[grade]
+                when {
+                    neededEndSem == null -> "Maxed"
+                    neededEndSem <= 0 -> "Secured"
+                    else -> "$neededEndSem/${formatMark(endSemMax)}"
+                }
+            } else {
+                val cutoff = cutoffForGrade(grade, cutoffs)
+                val needed = cutoff - roundedTotal
+                when {
+                    needed <= 0 -> "Secured"
+                    isFinalized -> "Missed"
+                    needed > remainingMax -> "Maxed"
+                    else -> "+$needed"
+                }
             }
         }
 
         val aPlusNeeded = cutoffForGrade(GradeLetter.A_PLUS, cutoffs) - roundedTotal
         val aPlusHelper = when {
-            course.relativeGradingEnabled -> "Relative grading active (${resolvedGrade.label})"
+            isAuditOrPassFail -> "Audit / Pass-Fail course"
+            effectiveRelative -> "Relative grading active (${resolvedGrade.label})"
             isFinalized -> {
                 if (resolvedGrade == GradeLetter.A_PLUS) {
                     "Final grade: A+ achieved ($roundedTotal%)"
@@ -755,6 +824,15 @@ object AcademicCalculator {
                     "Final grade: ${resolvedGrade.label} ($roundedTotal%)"
                 }
             }
+            canComputeEndSem -> {
+                val neededEndSem = endSemRequiredByGrade[GradeLetter.A_PLUS]
+                when {
+                    neededEndSem == null -> "Not reachable for A+"
+                    neededEndSem <= 0 -> "A+ secured"
+                    else -> "Need $neededEndSem/${formatMark(endSemMax)} in End-Sem for A+"
+                }
+            }
+            endSemMax > 0f && !allInternalsEntered -> ""
             aPlusNeeded <= 0 -> "A+ achieved ($roundedTotal%)"
             aPlusNeeded > remainingMax -> {
                 val aNeeded = (cutoffForGrade(GradeLetter.A, cutoffs) - roundedTotal).coerceAtLeast(0)
@@ -776,8 +854,34 @@ object AcademicCalculator {
             totalPercentage = total,
             resolvedGrade = resolvedGrade,
             endSemNeededForAPlus = aPlusHelper,
-            targetMatrix = matrix
+            targetMatrix = matrix,
+            allInternalsEntered = allInternalsEntered,
+            hasEndSemEntered = isFinalized,
+            isAuditOrPassFail = isAuditOrPassFail,
+            endSemRequiredByGrade = endSemRequiredByGrade
         )
+    }
+
+    /**
+     * Computes the minimum integer End-Sem marks needed in `0..endSemMax` so that
+     * `roundUniversityScore(((internalEarned + endSem) / totalCap) * 100f) >= targetCutoff`.
+     * Returns `null` if the target grade is not reachable.
+     */
+    fun computeMinEndSemMarksNeeded(
+        internalEarned: Float,
+        endSemMax: Float,
+        totalCap: Float,
+        targetCutoff: Int
+    ): Int? {
+        if (endSemMax <= 0f || totalCap <= 0f) return null
+        val maxMarks = endSemMax.toInt()
+        for (marks in 0..maxMarks) {
+            val pct = (((internalEarned + marks) / totalCap) * 100f).coerceIn(0f, 100f)
+            if (roundUniversityScore(pct) >= targetCutoff) {
+                return marks
+            }
+        }
+        return null
     }
 
     fun computeSgpa(
@@ -788,7 +892,7 @@ object AcademicCalculator {
         theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
         labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
     ): Double {
-        val gradedCourses = courses.filter { courseConfigs[it.id]?.isAuditOrPassFail != true }
+        val gradedCourses = courses.filter { !it.isAudit && courseConfigs[it.id]?.isAuditOrPassFail != true }
         val totalCredits = gradedCourses.sumOf { it.credits.coerceAtLeast(0.0) }
         if (totalCredits <= 0.0) return 0.0
         val weightedSum = gradedCourses.sumOf { course ->
@@ -820,7 +924,7 @@ object AcademicCalculator {
         var cumulativeCredits = 0.0
         return semesters.map { semester ->
             val semCourses = allCourses.filter { it.semesterId == semester.id }
-            val gradedCourses = semCourses.filter { courseConfigs[it.id]?.isAuditOrPassFail != true }
+            val gradedCourses = semCourses.filter { !it.isAudit && courseConfigs[it.id]?.isAuditOrPassFail != true }
             val overrides = if (semester.id == activeSemesterId) whatIfOverrides else emptyMap()
             val semCredits = gradedCourses.sumOf { it.credits.coerceAtLeast(0.0) }
             val summaries = gradedCourses.map { course ->
@@ -856,6 +960,96 @@ object AcademicCalculator {
                 cumulativeCgpa = cgpa
             )
         }
+    }
+
+    /**
+     * Computes exact accumulated grade points and completed credits across graded/completed courses,
+     * matching [computeSemesterTrajectory]'s inclusion rules.
+     */
+    fun computeEarnedPointsAndCredits(
+        semesters: List<SemesterEntity>,
+        allCourses: List<CourseEntity>,
+        cutoffs: GradeCutoffs,
+        activeSemesterId: Long = -1L,
+        whatIfOverrides: Map<Long, GradeLetter> = emptyMap(),
+        courseConfigs: Map<Long, CourseGradingConfig> = emptyMap(),
+        theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
+        labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
+    ): Pair<Double, Double> {
+        var earnedPoints = 0.0
+        var completedCredits = 0.0
+        for (semester in semesters) {
+            val semCourses = allCourses.filter { it.semesterId == semester.id }
+            val gradedCourses = semCourses.filter { !it.isAudit && courseConfigs[it.id]?.isAuditOrPassFail != true }
+            val overrides = if (semester.id == activeSemesterId) whatIfOverrides else emptyMap()
+            val semCredits = gradedCourses.sumOf { it.credits.coerceAtLeast(0.0) }
+            val summaries = gradedCourses.map { course ->
+                course to summarizeCourseScore(
+                    course = course,
+                    cutoffs = cutoffs,
+                    gradingConfig = courseConfigs[course.id],
+                    theoryComponents = theoryComponents,
+                    labComponents = labComponents
+                )
+            }
+            val hasEnteredMarks = summaries.any { (course, summary) ->
+                overrides[course.id] != null ||
+                    !course.customGradeOverride.isNullOrBlank() ||
+                    summary.totalPercentage > 0f
+            }
+            if (hasEnteredMarks && semCredits > 0.0) {
+                val semWeighted = summaries.sumOf { (course, summary) ->
+                    val safeCredits = course.credits.coerceAtLeast(0.0)
+                    val grade = overrides[course.id] ?: summary.resolvedGrade
+                    grade.points.toDouble() * safeCredits
+                }
+                earnedPoints += semWeighted
+                completedCredits += semCredits
+            }
+        }
+        return earnedPoints to completedCredits
+    }
+
+    /**
+     * Computes the maximum reachable CGPA if the student scores a perfect 10.0 SGPA over [nextCredits].
+     * Defaults safely to 10.0 when completedCredits + nextCredits == 0.
+     */
+    fun computeMaxReachableCgpa(
+        earnedGradePoints: Double,
+        completedCredits: Double,
+        nextCredits: Double
+    ): Double {
+        val safeCompleted = completedCredits.coerceAtLeast(0.0)
+        val safeNext = nextCredits.coerceAtLeast(0.0)
+        val totalCredits = safeCompleted + safeNext
+        if (totalCredits <= 0.0) return 10.0
+        return ((earnedGradePoints.coerceAtLeast(0.0) + 10.0 * safeNext) / totalCredits).coerceIn(0.0, 10.0)
+    }
+
+    /**
+     * Floors a CGPA value to 2 decimal places so the Target CGPA slider maximum never yields
+     * a required SGPA greater than 10.00.
+     */
+    fun floorCgpaToTwoDecimals(cgpa: Double): Double {
+        if (!cgpa.isFinite()) return 10.0
+        return (kotlin.math.floor((cgpa + 1e-12) * 100.0) / 100.0).coerceIn(0.0, 10.0)
+    }
+
+    /**
+     * Computes the SGPA required in the next [nextCredits] to achieve [targetCgpa]
+     * from exact [earnedGradePoints], clamped cleanly to `0.00..10.00`.
+     * Returns null when [nextCredits] <= 0.
+     */
+    fun computeClampedRequiredNextSgpa(
+        earnedGradePoints: Double,
+        completedCredits: Double,
+        targetCgpa: Double,
+        nextCredits: Double
+    ): Double? {
+        if (nextCredits <= 0.0) return null
+        val safeCompleted = completedCredits.coerceAtLeast(0.0)
+        val required = ((targetCgpa * (safeCompleted + nextCredits)) - earnedGradePoints.coerceAtLeast(0.0)) / nextCredits
+        return required.coerceIn(0.0, 10.0)
     }
 
     /**

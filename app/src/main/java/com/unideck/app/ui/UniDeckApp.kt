@@ -222,17 +222,20 @@ fun UniDeckApp(
     val livePreferences by viewModel.preferences.collectAsStateWithLifecycle()
     val preferences = if (splashState.isThemePreferencesLoaded) livePreferences else initialPreferences
     val semesters by viewModel.semesters.collectAsStateWithLifecycle()
+    val liveSemester by viewModel.liveSemester.collectAsStateWithLifecycle()
     val activeSemester by viewModel.activeSemester.collectAsStateWithLifecycle()
     val activeCourses by viewModel.activeCourses.collectAsStateWithLifecycle()
     val allCourses by viewModel.allCourses.collectAsStateWithLifecycle()
     val allSchedules by viewModel.allSchedules.collectAsStateWithLifecycle()
     val activeSchedules by viewModel.activeSchedules.collectAsStateWithLifecycle()
+    val canUndoSelectedDay by viewModel.canUndoSelectedDay.collectAsStateWithLifecycle()
     val activeHolidays by viewModel.activeHolidays.collectAsStateWithLifecycle()
     val allLogs by viewModel.allAttendanceLogs.collectAsStateWithLifecycle()
     val allExamDates by viewModel.allExamDates.collectAsStateWithLifecycle()
     val attendanceProjection by viewModel.attendanceProjection.collectAsStateWithLifecycle()
     val scoresProjection by viewModel.scoresProjection.collectAsStateWithLifecycle()
     val savedProfessors by viewModel.savedProfessors.collectAsStateWithLifecycle()
+    val isActiveSemesterArchived by viewModel.isActiveSemesterArchived.collectAsStateWithLifecycle()
     val isActiveSemesterLocked by viewModel.isActiveSemesterLocked.collectAsStateWithLifecycle()
     val selectedEpochDay by viewModel.selectedEpochDay.collectAsStateWithLifecycle()
     val whatIfGrades by viewModel.whatIfGrades.collectAsStateWithLifecycle()
@@ -667,6 +670,12 @@ fun UniDeckApp(
                 selectedTabIndex = 2
             }
             WidgetDestination.ADD_EXTRA_CLASS -> {
+                if (isActiveSemesterLocked) {
+                    val unlocked = liveSemester
+                    if (unlocked != null && unlocked.id != activeSemester?.id) {
+                        viewModel.switchSemester(unlocked.id)
+                    }
+                }
                 selectedTabIndex = 0
                 attendanceSubTab = 0
                 openExtraClassTrigger++
@@ -1160,6 +1169,9 @@ fun UniDeckApp(
                                                 selectedSubTab = attendanceSubTab,
                                                 preferences = preferences,
                                                 isReadOnly = isActiveSemesterLocked,
+                                                isArchivedSemester = isActiveSemesterArchived,
+                                                canUndo = canUndoSelectedDay,
+                                                onUndoLastAttendanceMark = viewModel::undoLastAttendanceMarkForSelectedDay,
                                                 onSelectSubTab = { attendanceSubTab = it },
                                                 openExtraClassTrigger = openExtraClassTrigger,
                                                 onSelectDate = viewModel::selectDate,
@@ -1293,6 +1305,7 @@ fun UniDeckApp(
                                 preferences = preferences,
                                 whatIfGrades = whatIfGrades,
                                 isReadOnly = isActiveSemesterLocked,
+                                currentSemesterId = liveSemester?.id,
                                 onSetWhatIfGrade = viewModel::setWhatIfGrade,
                                 onResetWhatIf = viewModel::resetWhatIf,
                                 onSwitchSemester = viewModel::switchSemester,
@@ -1310,6 +1323,8 @@ fun UniDeckApp(
                 val route = entry.toRoute<SubjectDetailRoute>()
                 val course = allCourses.firstOrNull { it.id == route.courseId }
                 val parentSemester = semesters.firstOrNull { it.id == course?.semesterId }
+                val isParentSemesterArchived = parentSemester != null &&
+                    UniDeckViewModel.isSemesterArchived(parentSemester, preferences.completedSemesterIds)
                 val courseExamDates = remember(allExamDates, parentSemester?.id) {
                     val semId = parentSemester?.id
                     if (semId == null) emptyList() else allExamDates.filter { it.semesterId == semId }
@@ -1323,6 +1338,7 @@ fun UniDeckApp(
                         preferences = preferences,
                         snackbarHostState = snackbarHostState,
                         isReadOnly = isActiveSemesterLocked,
+                        isArchivedSemester = isParentSemesterArchived,
                         onUnlockArchived = viewModel::unlockActiveArchivedSemester,
                         onBack = onBack,
                         onEditCourse = { editingCourse = it },
@@ -1482,7 +1498,9 @@ fun UniDeckApp(
                         onBack = onBack,
                         onSetReminderLeadMinutes = viewModel::setReminderLeadMinutes,
                         onSetUse24Hour = viewModel::setUse24HourFormat,
-                        onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled
+                        onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled,
+                        onSetSkipTomorrowAlertEnabled = viewModel::setSkipTomorrowAlertEnabled,
+                        onSetSkipTomorrowAlertMinutes = viewModel::setSkipTomorrowAlertMinutes
                     )
             }
 

@@ -145,6 +145,8 @@ data class UserPreferences(
     val use24HourFormat: Boolean = false,
     val reminderLeadMinutes: Int = 10, // 0 = Off, 5, 10, 15, 30
     val liveClassNotificationEnabled: Boolean = false,
+    val skipTomorrowAlertEnabled: Boolean = false,
+    val skipTomorrowAlertMinutes: Int = 20 * 60, // Default 20:00
     val activeIconKey: String = AppIconManager.DEFAULT_ICON_KEY,
     val gradeCutoffs: GradeCutoffs = GradeCutoffs(),
     val completedSemesterIds: Set<Long> = emptySet(),
@@ -205,6 +207,8 @@ class UserPreferencesRepository(private val context: Context) {
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour_format")
         val REMINDER_LEAD = intPreferencesKey("reminder_lead_minutes")
         val LIVE_CLASS_NOTIFICATION = booleanPreferencesKey("live_class_notification")
+        val SKIP_TOMORROW_ALERT_ENABLED = booleanPreferencesKey("skip_tomorrow_alert_enabled")
+        val SKIP_TOMORROW_ALERT_MINUTES = intPreferencesKey("skip_tomorrow_alert_minutes")
         val ACTIVE_ICON = stringPreferencesKey("active_icon_key")
         val CUTOFF_A_PLUS = intPreferencesKey("scale2_cutoff_a_plus")
         val CUTOFF_A = intPreferencesKey("scale2_cutoff_a")
@@ -386,7 +390,9 @@ class UserPreferencesRepository(private val context: Context) {
                 runCatching { hubJson.decodeFromString<Map<Long, String>>(raw) }
                     .getOrDefault(emptyMap())
             } ?: emptyMap(),
-            hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false
+            hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
+            skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
+            skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439)
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -624,6 +630,14 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.LIVE_CLASS_NOTIFICATION] = false }
     }
 
+    suspend fun setSkipTomorrowAlertEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SKIP_TOMORROW_ALERT_ENABLED] = enabled }
+    }
+
+    suspend fun setSkipTomorrowAlertMinutes(minutes: Int) {
+        context.dataStore.edit { it[Keys.SKIP_TOMORROW_ALERT_MINUTES] = minutes.coerceIn(0, 1439) }
+    }
+
     suspend fun setActiveIconKey(iconKey: String) {
         context.dataStore.edit { it[Keys.ACTIVE_ICON] = AppIconManager.normalizeIconKey(iconKey) }
     }
@@ -733,6 +747,8 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.USE_24_HOUR] = prefs.use24HourFormat
             it[Keys.REMINDER_LEAD] = prefs.reminderLeadMinutes.coerceAtLeast(0)
             it[Keys.LIVE_CLASS_NOTIFICATION] = false
+            it[Keys.SKIP_TOMORROW_ALERT_ENABLED] = prefs.skipTomorrowAlertEnabled
+            it[Keys.SKIP_TOMORROW_ALERT_MINUTES] = prefs.skipTomorrowAlertMinutes.coerceIn(0, 1439)
             it[Keys.COMPLETED_SEMESTER_IDS] = prefs.completedSemesterIds.map { id -> id.toString() }.toSet()
             it[Keys.CUTOFF_A_PLUS] = prefs.gradeCutoffs.aPlusMin
             it[Keys.CUTOFF_A] = prefs.gradeCutoffs.aMin

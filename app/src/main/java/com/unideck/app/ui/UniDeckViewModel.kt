@@ -47,6 +47,7 @@ import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.AttendanceStats
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
+import com.unideck.app.domain.SemesterStateResolver
 import com.unideck.app.domain.UpcomingExamCountdown
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
@@ -200,7 +201,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     private val _browsingSemesterId = MutableStateFlow<Long?>(null)
 
     val liveSemester: StateFlow<SemesterEntity?> = semesters.map { list ->
-        list.resolveLiveSemester()
+        SemesterStateResolver.resolveCurrentSemester(list)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -212,11 +213,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         liveSemester,
         _browsingSemesterId
     ) { list, live, browsingId ->
-        if (browsingId != null) {
-            list.firstOrNull { it.id == browsingId } ?: live
-        } else {
-            live
-        }
+        SemesterStateResolver.resolveViewedSemester(list, browsingId, live)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -355,7 +352,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         unlockedArchivedSemesterIds
     ) { sem, prefs, unlocked ->
         if (sem == null) false
-        else isSemesterReadOnlyLocked(sem, prefs.completedSemesterIds) && sem.id !in unlocked
+        else SemesterStateResolver.isReadOnlyLocked(sem, prefs.completedSemesterIds, unlocked)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(
@@ -743,8 +740,72 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         _splashState.update { it.copy(hasCompletedLaunchTransition = true) }
     }
 
+    private sealed interface TodayUndoEntry {
+        data class Bulk(val snapshot: BulkAttendanceSnapshot) : TodayUndoEntry
+        data class SingleSlot(
+            val courseId: Long,
+            val dateEpochDay: Long,
+            val componentType: String,
+            val previousLog: AttendanceLogEntity?,
+            val partStartTime: Int? = null,
+            val partEndTime: Int? = null,
+            val allowLegacyFallback: Boolean = true,
+            val oneOffClassId: Long? = null,
+            val legacyExtraLogId: Long? = null
+        ) : TodayUndoEntry
+    }
+
     private var lastBulkSnapshot: BulkAttendanceSnapshot? = null
     private var lastAuditUndo: AuditLogUndoSnapshot? = null
+    private val todayUndoStacks = mutableMapOf<Long, ArrayDeque<TodayUndoEntry>>()
+    private val _todayUndoStackSizes = MutableStateFlow<Map<Long, Int>>(emptyMap())
+    val canUndoSelectedDay: StateFlow<Boolean> = combine(
+        _selectedEpochDay,
+        _todayUndoStackSizes
+    ) { epochDay, sizes ->
+        (sizes[epochDay] ?: 0) > 0
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private fun pushTodayUndo(dateEpochDay: Long, entry: TodayUndoEntry) {
+        val stack = todayUndoStacks.getOrPut(dateEpochDay) { ArrayDeque() }
+        stack.addLast(entry)
+        _todayUndoStackSizes.value = _todayUndoStackSizes.value.toMutableMap().apply {
+            put(dateEpochDay, stack.size)
+        }
+    }
+
+    fun undoLastAttendanceMarkForSelectedDay() {
+        val epochDay = _selectedEpochDay.value
+        val stack = todayUndoStacks[epochDay] ?: return
+        val entry = stack.removeLastOrNull() ?: return
+        _todayUndoStackSizes.value = _todayUndoStackSizes.value.toMutableMap().apply {
+            put(epochDay, stack.size)
+        }
+        viewModelScope.launch {
+            when (entry) {
+                is TodayUndoEntry.Bulk -> {
+                    repository.restoreBulkAttendanceSnapshot(entry.snapshot)
+                    if (entry.snapshot.holidayModified) {
+                        ReminderScheduler.scheduleNextReminder(app)
+                    }
+                }
+                is TodayUndoEntry.SingleSlot -> {
+                    repository.restoreSingleSlotAttendance(
+                        courseId = entry.courseId,
+                        dateEpochDay = entry.dateEpochDay,
+                        componentType = entry.componentType,
+                        previousLog = entry.previousLog,
+                        partStartTime = entry.partStartTime,
+                        partEndTime = entry.partEndTime,
+                        allowLegacyFallback = entry.allowLegacyFallback,
+                        oneOffClassId = entry.oneOffClassId,
+                        legacyExtraLogId = entry.legacyExtraLogId
+                    )
+                }
+            }
+            UniDeckWidgetUpdater.updateAll(app)
+        }
+    }
 
     private fun emitMessage(message: String, durationMs: Long? = 1100L) {
         _snackbarEvents.tryEmit(UiSnackbarEvent(message = message, durationMs = durationMs))
@@ -962,6 +1023,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         emitMessage("Archived semester unlocked for this session")
     }
 
+    fun lockActiveArchivedSemester() {
+        val semId = activeSemester.value?.id ?: return
+        _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value - semId
+        emitMessage("Archived semester locked (read-only)")
+    }
+
     // --- Course Operations ---
     fun saveCourse(course: CourseEntity) {
         viewModelScope.launch {
@@ -1032,7 +1099,21 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 initialTotal = course.initialTotal
             )
 
+            val previousLog = repository.snapshotScheduledSlotLog(
+                courseId = course.id,
+                dateEpochDay = dateEpochDay,
+                componentType = componentType
+            )
             repository.markScheduledAttendance(course.id, dateEpochDay, componentType, status)
+            pushTodayUndo(
+                dateEpochDay,
+                TodayUndoEntry.SingleSlot(
+                    courseId = course.id,
+                    dateEpochDay = dateEpochDay,
+                    componentType = componentType,
+                    previousLog = previousLog
+                )
+            )
             UniDeckWidgetUpdater.updateAll(app)
 
             if (status == AttendanceStatus.ABSENT) {
@@ -1060,12 +1141,42 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
             when {
                 item.oneOffClassId != null -> {
+                    val previousLog = repository.snapshotOneOffLog(item.oneOffClassId)
                     repository.markOneOffExtraClass(item.oneOffClassId, normalizedStatus)
+                    pushTodayUndo(
+                        dateEpochDay,
+                        TodayUndoEntry.SingleSlot(
+                            courseId = item.course.id,
+                            dateEpochDay = dateEpochDay,
+                            componentType = item.componentType,
+                            previousLog = previousLog,
+                            oneOffClassId = item.oneOffClassId
+                        )
+                    )
                 }
                 item.legacyExtraLogId != null -> {
+                    val previousLog = repository.snapshotLogById(item.legacyExtraLogId)
                     repository.markLegacyExtraClassLog(item.legacyExtraLogId, normalizedStatus)
+                    pushTodayUndo(
+                        dateEpochDay,
+                        TodayUndoEntry.SingleSlot(
+                            courseId = item.course.id,
+                            dateEpochDay = dateEpochDay,
+                            componentType = item.componentType,
+                            previousLog = previousLog,
+                            legacyExtraLogId = item.legacyExtraLogId
+                        )
+                    )
                 }
                 else -> {
+                    val previousLog = repository.snapshotScheduledSlotLog(
+                        courseId = item.course.id,
+                        dateEpochDay = dateEpochDay,
+                        componentType = item.componentType,
+                        partStartTime = item.startTime,
+                        partEndTime = item.endTime,
+                        allowLegacyFallback = item.partIndex == 0
+                    )
                     repository.markScheduledAttendance(
                         courseId = item.course.id,
                         dateEpochDay = dateEpochDay,
@@ -1074,6 +1185,18 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                         partStartTime = item.startTime,
                         partEndTime = item.endTime,
                         allowLegacyFallback = item.partIndex == 0
+                    )
+                    pushTodayUndo(
+                        dateEpochDay,
+                        TodayUndoEntry.SingleSlot(
+                            courseId = item.course.id,
+                            dateEpochDay = dateEpochDay,
+                            componentType = item.componentType,
+                            previousLog = previousLog,
+                            partStartTime = item.startTime,
+                            partEndTime = item.endTime,
+                            allowLegacyFallback = item.partIndex == 0
+                        )
                     )
                 }
             }
@@ -1240,6 +1363,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             )
             if (snapshot.affectedCount > 0 || snapshot.holidayModified) {
                 lastBulkSnapshot = snapshot
+                pushTodayUndo(epochDay, TodayUndoEntry.Bulk(snapshot))
                 if (snapshot.holidayModified) {
                     ReminderScheduler.scheduleNextReminder(app)
                 }
@@ -1875,11 +1999,24 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setLiveClassNotificationEnabled(false)
         ReminderScheduler.cancelLiveOngoingClassNotification(app)
     }
+    fun setSkipTomorrowAlertEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepo.setSkipTomorrowAlertEnabled(enabled)
+        if (enabled) {
+            com.unideck.app.notifications.SkipTomorrowAlertScheduler.scheduleNextCheck(app)
+        } else {
+            com.unideck.app.notifications.SkipTomorrowAlertScheduler.cancelScheduledCheck(app)
+        }
+    }
+    fun setSkipTomorrowAlertMinutes(minutes: Int) = viewModelScope.launch {
+        val safeMinutes = minutes.coerceIn(0, 1439)
+        prefsRepo.setSkipTomorrowAlertMinutes(safeMinutes)
+        com.unideck.app.notifications.SkipTomorrowAlertScheduler.scheduleNextCheck(app)
+    }
     fun selectAppIcon(iconKey: String) = viewModelScope.launch {
         val resolved = AppIconManager.resolveIcon(iconKey)
-        AppIconManager.switchIcon(app, resolved.key)
         prefsRepo.setActiveIconKey(resolved.key)
-        emitMessage("App icon updated to ${resolved.label} (launcher may refresh shortly)")
+        AppIconManager.queueIconSwitch(resolved.key)
+        emitMessage("App icon will update to ${resolved.label} when you leave the app")
     }
 
     // --- Dual .unideck / .json Backup Export & Safe Merge Import ---
@@ -2066,38 +2203,23 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             semester: SemesterEntity,
             completedSemesterIds: Set<Long>,
             todayEpochDay: Long = LocalDate.now().toEpochDay()
-        ): Boolean {
-            val endedInPast = semester.endDateEpochDay != null && semester.endDateEpochDay < todayEpochDay
-            return endedInPast || semester.id in completedSemesterIds
-        }
+        ): Boolean = SemesterStateResolver.isArchived(semester, completedSemesterIds, todayEpochDay)
 
         /**
-         * Semesters within the current academic/calendar year always remain directly editable.
-         * Read-only archival locking only applies to older, previous-year semesters.
+         * Unified read-only lock rule: ALL archived semesters are locked by default
+         * until explicitly unlocked for the current session.
          */
         fun isSemesterReadOnlyLocked(
             semester: SemesterEntity,
             completedSemesterIds: Set<Long>,
-            todayEpochDay: Long = LocalDate.now().toEpochDay()
-        ): Boolean {
-            val today = LocalDate.ofEpochDay(todayEpochDay)
-            val currentAcademicYearStart = LocalDate.of(
-                if (today.monthValue >= 7) today.year else today.year - 1,
-                7,
-                1
-            )
-            val endDate = semester.endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
-            val startDate = semester.startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
-
-            val isPreviousYearSemester = when {
-                endDate != null -> endDate.year < today.year && endDate.isBefore(currentAcademicYearStart)
-                startDate != null -> startDate.year < today.year && startDate.isBefore(currentAcademicYearStart)
-                else -> false
-            }
-
-            if (!isPreviousYearSemester) return false
-            return isSemesterArchived(semester, completedSemesterIds, todayEpochDay)
-        }
+            todayEpochDay: Long = LocalDate.now().toEpochDay(),
+            unlockedSemesterIds: Set<Long> = emptySet()
+        ): Boolean = SemesterStateResolver.isReadOnlyLocked(
+            semester = semester,
+            completedSemesterIds = completedSemesterIds,
+            unlockedSemesterIds = unlockedSemesterIds,
+            todayEpochDay = todayEpochDay
+        )
 
         /**
          * Calculates exact remaining classes for [course] from [todayEpochDay] through
