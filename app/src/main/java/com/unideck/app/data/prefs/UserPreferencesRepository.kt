@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.unideck.app.data.local.AttendanceStatusRules
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
@@ -167,7 +168,8 @@ data class UserPreferences(
     val theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
     val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
     val weekendDaySwaps: Map<Long, String> = emptyMap(),
-    val hasSeenJumpToTodayTutorial: Boolean = false
+    val hasSeenJumpToTodayTutorial: Boolean = false,
+    val attendanceStatusRules: AttendanceStatusRules = AttendanceStatusRules()
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -233,6 +235,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAB_COMPONENTS_JSON = stringPreferencesKey("lab_components_json")
         val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
         val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
+        val ATTENDANCE_STATUS_RULES_JSON = stringPreferencesKey("attendance_status_rules_json")
     }
 
     private val startupBootPrefs by lazy {
@@ -386,7 +389,10 @@ class UserPreferencesRepository(private val context: Context) {
                 runCatching { hubJson.decodeFromString<Map<Long, String>>(raw) }
                     .getOrDefault(emptyMap())
             } ?: emptyMap(),
-            hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false
+            hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
+            attendanceStatusRules = prefs[Keys.ATTENDANCE_STATUS_RULES_JSON]?.let { raw ->
+                runCatching { hubJson.decodeFromString<AttendanceStatusRules>(raw) }.getOrNull()
+            } ?: AttendanceStatusRules()
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -610,6 +616,12 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setMinAttendanceThreshold(threshold: Int) {
         context.dataStore.edit { it[Keys.MIN_ATTENDANCE] = threshold.coerceIn(50, 99) }
+    }
+
+    suspend fun setAttendanceStatusRules(rules: AttendanceStatusRules) {
+        context.dataStore.edit {
+            it[Keys.ATTENDANCE_STATUS_RULES_JSON] = hubJson.encodeToString(rules)
+        }
     }
 
     suspend fun setUse24HourFormat(use24Hour: Boolean) {

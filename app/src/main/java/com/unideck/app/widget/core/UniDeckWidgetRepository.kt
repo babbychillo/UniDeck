@@ -280,7 +280,8 @@ object UniDeckWidgetRepository {
                     logs = logsByCourse[course.id].orEmpty(),
                     thresholdPercent = prefs.minAttendanceThreshold,
                     initialAttended = course.initialAttended,
-                    initialTotal = course.initialTotal
+                    initialTotal = course.initialTotal,
+                    statusRules = prefs.attendanceStatusRules
                 )
                 WidgetCourseAttendance(
                     courseId = course.id,

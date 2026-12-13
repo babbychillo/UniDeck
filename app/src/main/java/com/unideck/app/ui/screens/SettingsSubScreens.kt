@@ -120,6 +120,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.data.local.AttendanceStatusRule
+import com.unideck.app.data.local.AttendanceStatusRules
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
@@ -167,6 +169,7 @@ fun AcademicSettingsScreen(
     allCourses: List<CourseEntity> = emptyList(),
     onBack: () -> Unit,
     onSetMinAttendance: (Int) -> Unit,
+    onSetAttendanceStatusRules: (AttendanceStatusRules) -> Unit = {},
     onSetGradeCutoffs: (GradeCutoffs) -> Unit,
     onAddSemester: (String, Long?, Long?) -> Unit,
     onUpdateSemester: (SemesterEntity) -> Unit,
@@ -323,6 +326,13 @@ fun AcademicSettingsScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                )
+            }
+
+            item(key = "row_attendance_status_rules") {
+                AttendanceStatusRulesCard(
+                    rules = preferences.attendanceStatusRules,
+                    onUpdateRules = onSetAttendanceStatusRules
                 )
             }
 
@@ -1018,6 +1028,147 @@ fun BackupSettingsScreen(
                     onClick = onImportBackup,
                     iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("import_json_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttendanceStatusRulesCard(
+    rules: AttendanceStatusRules,
+    onUpdateRules: (AttendanceStatusRules) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val haptics = rememberUniDeckHaptics()
+
+    Surface(
+        shape = UniformCardShape,
+        color = ext.cardSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("attendance_status_rules_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Attendance Status Rules",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Choose how each status counts toward totals, streaks, and safe-miss math.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+
+            StatusRuleRow(
+                title = "Medical Leave",
+                selected = rules.medicalLeave,
+                onSelect = {
+                    haptics.tick()
+                    onUpdateRules(rules.copy(medicalLeave = it))
+                }
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            StatusRuleRow(
+                title = "Duty / On-duty Leave",
+                selected = rules.dutyLeave,
+                onSelect = {
+                    haptics.tick()
+                    onUpdateRules(rules.copy(dutyLeave = it))
+                }
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            StatusRuleRow(
+                title = "Extra Class",
+                selected = rules.extraClass,
+                onSelect = {
+                    haptics.tick()
+                    onUpdateRules(rules.copy(extraClass = it))
+                }
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Late / Partial",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Optional status for late arrivals or partial classes",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = rules.enableLatePartial,
+                    onCheckedChange = { enabled ->
+                        haptics.tick()
+                        onUpdateRules(rules.copy(enableLatePartial = enabled))
+                    }
+                )
+            }
+            if (rules.enableLatePartial) {
+                StatusRuleRow(
+                    title = "Late / Partial rule",
+                    selected = rules.latePartial,
+                    onSelect = {
+                        haptics.tick()
+                        onUpdateRules(rules.copy(latePartial = it))
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusRuleRow(
+    title: String,
+    selected: AttendanceStatusRule,
+    onSelect: (AttendanceStatusRule) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                AttendanceStatusRule.COUNTS_AS_PRESENT to "Present",
+                AttendanceStatusRule.EXCLUDED to "Excluded",
+                AttendanceStatusRule.COUNTS_AS_ABSENT to "Absent"
+            ).forEach { (rule, shortLabel) ->
+                FilterChip(
+                    selected = selected == rule,
+                    onClick = { onSelect(rule) },
+                    label = {
+                        Text(
+                            text = shortLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected == rule) FontWeight.ExtraBold else FontWeight.SemiBold
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

@@ -3,6 +3,7 @@ package com.unideck.app.domain
 import androidx.compose.runtime.Immutable
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.data.local.AttendanceStatusRules
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
@@ -416,15 +417,16 @@ object AcademicCalculator {
         logs: List<AttendanceLogEntity>,
         thresholdPercent: Int,
         initialAttended: Int = 0,
-        initialTotal: Int = 0
+        initialTotal: Int = 0,
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
     ): AttendanceStats {
         val safeInitTotal = initialTotal.coerceAtLeast(0)
         val safeInitAttended = initialAttended.coerceIn(0, safeInitTotal)
         val safeInitAbsent = safeInitTotal - safeInitAttended
 
-        val present = safeInitAttended + logs.count { AttendanceStatus.isAttended(it.status) }
-        val absent = safeInitAbsent + logs.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.ABSENT }
-        val cancelled = logs.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.CANCELLED }
+        val present = safeInitAttended + logs.count { AttendanceStatus.isAttended(it.status, statusRules) }
+        val absent = safeInitAbsent + logs.count { AttendanceStatus.isAbsent(it.status, statusRules) }
+        val cancelled = logs.count { !AttendanceStatus.isCounted(it.status, statusRules) }
         val total = present + absent
         if (total == 0) {
             return AttendanceStats(
@@ -482,10 +484,11 @@ object AcademicCalculator {
     fun computeSemesterAttendanceStats(
         courses: List<CourseEntity>,
         allLogs: List<AttendanceLogEntity>,
-        thresholdPercent: Int
+        thresholdPercent: Int,
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
     ): AttendanceStats {
         if (courses.isEmpty()) {
-            return computeAttendanceStats(emptyList(), thresholdPercent)
+            return computeAttendanceStats(emptyList(), thresholdPercent, statusRules = statusRules)
         }
         val courseIds = courses.map { it.id }.toSet()
         val semesterLogs = allLogs.filter { it.courseId in courseIds }
@@ -495,33 +498,36 @@ object AcademicCalculator {
             logs = semesterLogs,
             thresholdPercent = thresholdPercent,
             initialAttended = totalInitAttended,
-            initialTotal = totalInitClasses
+            initialTotal = totalInitClasses,
+            statusRules = statusRules
         )
     }
 
     fun computeMonthlyPercentage(
         logs: List<AttendanceLogEntity>,
-        month: YearMonth = YearMonth.now()
+        month: YearMonth = YearMonth.now(),
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
     ): Double? {
         val monthLogs = logs.filter {
             val d = LocalDate.ofEpochDay(it.dateEpochDay)
             d.year == month.year &&
                 d.month == month.month &&
-                AttendanceStatus.normalize(it.status) != AttendanceStatus.CANCELLED
+                AttendanceStatus.isCounted(it.status, statusRules)
         }
         if (monthLogs.isEmpty()) return null
-        val present = monthLogs.count { AttendanceStatus.isAttended(it.status) }
+        val present = monthLogs.count { AttendanceStatus.isAttended(it.status, statusRules) }
         return (present * 100.0) / monthLogs.size
     }
 
     fun computeTrendPoints(
         logs: List<AttendanceLogEntity>,
         initialAttended: Int = 0,
-        initialTotal: Int = 0
+        initialTotal: Int = 0,
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
     ): List<TrendPoint> {
         val safeInitTotal = initialTotal.coerceAtLeast(0)
         val safeInitAttended = initialAttended.coerceIn(0, safeInitTotal)
-        val counted = logs.filter { it.status != AttendanceStatus.CANCELLED }
+        val counted = logs.filter { AttendanceStatus.isCounted(it.status, statusRules) }
             .sortedWith(compareBy<AttendanceLogEntity> { it.dateEpochDay }.thenBy { it.id })
         if (counted.isEmpty()) return emptyList()
 
@@ -529,7 +535,7 @@ object AcademicCalculator {
         var runningPresent = safeInitAttended
         var runningTotal = safeInitTotal
         return groupedByDay.map { (epochDay, dayLogs) ->
-            runningPresent += dayLogs.count { AttendanceStatus.isAttended(it.status) }
+            runningPresent += dayLogs.count { AttendanceStatus.isAttended(it.status, statusRules) }
             runningTotal += dayLogs.size
             TrendPoint(
                 epochDay = epochDay,
@@ -541,8 +547,11 @@ object AcademicCalculator {
         }
     }
 
-    fun computeWeekdayBreakdown(logs: List<AttendanceLogEntity>): List<WeekdayAttendanceStat> {
-        val counted = logs.filter { it.status != AttendanceStatus.CANCELLED }
+    fun computeWeekdayBreakdown(
+        logs: List<AttendanceLogEntity>,
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
+    ): List<WeekdayAttendanceStat> {
+        val counted = logs.filter { AttendanceStatus.isCounted(it.status, statusRules) }
         val days = listOf(
             DayOfWeek.MONDAY to "Mon",
             DayOfWeek.TUESDAY to "Tue",
@@ -553,7 +562,7 @@ object AcademicCalculator {
         )
         return days.map { (day, label) ->
             val dayLogs = counted.filter { LocalDate.ofEpochDay(it.dateEpochDay).dayOfWeek == day }
-            val present = dayLogs.count { AttendanceStatus.isAttended(it.status) }
+            val present = dayLogs.count { AttendanceStatus.isAttended(it.status, statusRules) }
             val total = dayLogs.size
             WeekdayAttendanceStat(
                 dayOfWeek = day,
@@ -565,12 +574,15 @@ object AcademicCalculator {
         }
     }
 
-    fun computeCurrentStreak(logs: List<AttendanceLogEntity>): Int {
-        val counted = logs.filter { it.status != AttendanceStatus.CANCELLED }
+    fun computeCurrentStreak(
+        logs: List<AttendanceLogEntity>,
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
+    ): Int {
+        val counted = logs.filter { AttendanceStatus.isCounted(it.status, statusRules) }
             .sortedWith(compareByDescending<AttendanceLogEntity> { it.dateEpochDay }.thenByDescending { it.id })
         var streak = 0
         for (log in counted) {
-            if (AttendanceStatus.isAttended(log.status)) streak++ else break
+            if (AttendanceStatus.isAttended(log.status, statusRules)) streak++ else break
         }
         return streak
     }
@@ -584,18 +596,19 @@ object AcademicCalculator {
 
     fun computeComponentBreakdowns(
         logs: List<AttendanceLogEntity>,
-        schedules: List<ClassScheduleEntity>
+        schedules: List<ClassScheduleEntity>,
+        statusRules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
     ): List<ComponentBreakdown> {
         return ComponentType.all.map { type ->
-            val typeLogs = logs.filter { it.componentType == type && it.status != AttendanceStatus.CANCELLED }
+            val typeLogs = logs.filter { it.componentType == type && AttendanceStatus.isCounted(it.status, statusRules) }
             val ttLogs = typeLogs.filter { !it.isManualEntry }
             val manLogs = typeLogs.filter { it.isManualEntry }
             val weight = schedules.firstOrNull { it.componentType == type }?.weight ?: 1
             ComponentBreakdown(
                 componentType = type,
-                timetablePresent = ttLogs.count { AttendanceStatus.isAttended(it.status) },
+                timetablePresent = ttLogs.count { AttendanceStatus.isAttended(it.status, statusRules) },
                 timetableTotal = ttLogs.size,
-                manualPresent = manLogs.count { AttendanceStatus.isAttended(it.status) },
+                manualPresent = manLogs.count { AttendanceStatus.isAttended(it.status, statusRules) },
                 manualTotal = manLogs.size,
                 slotWeight = weight
             )

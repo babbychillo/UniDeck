@@ -21,18 +21,102 @@ object ComponentType {
     val all = listOf(LECTURE, LAB, TUTORIAL)
 }
 
+@Serializable
+enum class AttendanceStatusRule(val label: String) {
+    COUNTS_AS_PRESENT("Counts as present"),
+    EXCLUDED("Excluded from total"),
+    COUNTS_AS_ABSENT("Counts as absent")
+}
+
+@Immutable
+@Serializable
+data class AttendanceStatusRules(
+    val medicalLeave: AttendanceStatusRule = AttendanceStatusRule.EXCLUDED,
+    val dutyLeave: AttendanceStatusRule = AttendanceStatusRule.COUNTS_AS_PRESENT,
+    val extraClass: AttendanceStatusRule = AttendanceStatusRule.COUNTS_AS_PRESENT,
+    val latePartial: AttendanceStatusRule = AttendanceStatusRule.COUNTS_AS_PRESENT,
+    val enableLatePartial: Boolean = false
+) {
+    fun ruleFor(status: String): AttendanceStatusRule = when (AttendanceStatus.normalize(status)) {
+        AttendanceStatus.PRESENT -> AttendanceStatusRule.COUNTS_AS_PRESENT
+        AttendanceStatus.ABSENT -> AttendanceStatusRule.COUNTS_AS_ABSENT
+        AttendanceStatus.CANCELLED -> AttendanceStatusRule.EXCLUDED
+        AttendanceStatus.MEDICAL_LEAVE -> medicalLeave
+        AttendanceStatus.DUTY_LEAVE -> dutyLeave
+        AttendanceStatus.EXTRA_CLASS -> extraClass
+        AttendanceStatus.LATE_PARTIAL -> latePartial
+        else -> AttendanceStatusRule.EXCLUDED
+    }
+
+    companion object {
+        val DEFAULT = AttendanceStatusRules()
+    }
+}
+
 object AttendanceStatus {
     const val PRESENT = "PRESENT"
     const val ABSENT = "ABSENT"
     const val CANCELLED = "CANCELLED"
+    const val MEDICAL_LEAVE = "MEDICAL_LEAVE"
+    const val DUTY_LEAVE = "DUTY_LEAVE"
+    const val EXTRA_CLASS = "EXTRA_CLASS"
+    const val LATE_PARTIAL = "LATE_PARTIAL"
 
-    private const val LEGACY_DUTY_LEAVE = "DUTY_LEAVE"
+    val all = listOf(PRESENT, ABSENT, CANCELLED, MEDICAL_LEAVE, DUTY_LEAVE, EXTRA_CLASS, LATE_PARTIAL)
 
-    /** Maps any legacy DUTY_LEAVE records in existing Room databases safely to PRESENT. */
-    fun normalize(status: String): String =
-        if (status.equals(LEGACY_DUTY_LEAVE, ignoreCase = true)) PRESENT else status
+    /** Canonicalizes attendance status strings while preserving legacy DUTY_LEAVE records intact. */
+    fun normalize(status: String): String = when (status.trim().uppercase()) {
+        PRESENT -> PRESENT
+        ABSENT -> ABSENT
+        CANCELLED -> CANCELLED
+        MEDICAL_LEAVE -> MEDICAL_LEAVE
+        DUTY_LEAVE -> DUTY_LEAVE
+        EXTRA_CLASS -> EXTRA_CLASS
+        LATE_PARTIAL -> LATE_PARTIAL
+        else -> status.trim().uppercase()
+    }
 
-    fun isAttended(status: String): Boolean = normalize(status) == PRESENT
+    fun ruleFor(
+        status: String,
+        rules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
+    ): AttendanceStatusRule = rules.ruleFor(status)
+
+    fun isAttended(
+        status: String,
+        rules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
+    ): Boolean = rules.ruleFor(status) == AttendanceStatusRule.COUNTS_AS_PRESENT
+
+    fun isAbsent(
+        status: String,
+        rules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
+    ): Boolean = rules.ruleFor(status) == AttendanceStatusRule.COUNTS_AS_ABSENT
+
+    fun isCounted(
+        status: String,
+        rules: AttendanceStatusRules = AttendanceStatusRules.DEFAULT
+    ): Boolean = rules.ruleFor(status) != AttendanceStatusRule.EXCLUDED
+
+    fun displayLabel(status: String): String = when (normalize(status)) {
+        PRESENT -> "Present"
+        ABSENT -> "Absent"
+        CANCELLED -> "Cancelled"
+        MEDICAL_LEAVE -> "Medical Leave"
+        DUTY_LEAVE -> "Duty Leave"
+        EXTRA_CLASS -> "Extra Class"
+        LATE_PARTIAL -> "Late / Partial"
+        else -> status
+    }
+
+    fun shortLabel(status: String): String = when (normalize(status)) {
+        PRESENT -> "Pre"
+        ABSENT -> "Abs"
+        CANCELLED -> "Cxl"
+        MEDICAL_LEAVE -> "Med"
+        DUTY_LEAVE -> "DL"
+        EXTRA_CLASS -> "Ext"
+        LATE_PARTIAL -> "Late"
+        else -> status
+    }
 }
 
 @Immutable

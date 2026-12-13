@@ -1458,6 +1458,7 @@ fun UniDeckApp(
                         allCourses = allCourses,
                         onBack = onBack,
                         onSetMinAttendance = viewModel::setMinAttendanceThreshold,
+                        onSetAttendanceStatusRules = viewModel::setAttendanceStatusRules,
                         onSetGradeCutoffs = viewModel::setGradeCutoffs,
                         onAddSemester = viewModel::addSemester,
                         onUpdateSemester = viewModel::updateSemester,

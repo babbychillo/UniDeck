@@ -157,11 +157,15 @@ import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class AuditLogFilter(val label: String) {
-    ALL("All"),
-    PRESENT("Present"),
-    ABSENT("Absent"),
-    CANCELLED("Cancelled")
+private enum class AuditLogFilter(val label: String, val statusKey: String?) {
+    ALL("All", null),
+    PRESENT("Present", AttendanceStatus.PRESENT),
+    ABSENT("Absent", AttendanceStatus.ABSENT),
+    CANCELLED("Cancelled", AttendanceStatus.CANCELLED),
+    MEDICAL_LEAVE("Medical", AttendanceStatus.MEDICAL_LEAVE),
+    DUTY_LEAVE("Duty", AttendanceStatus.DUTY_LEAVE),
+    EXTRA_CLASS("Extra", AttendanceStatus.EXTRA_CLASS),
+    LATE_PARTIAL("Late", AttendanceStatus.LATE_PARTIAL)
 }
 
 private enum class SubjectDetailTab(val label: String) {
@@ -236,37 +240,41 @@ fun SubjectDetailScreen(
     val courseLogs = remember(logs, course.id) { logs.filter { it.courseId == course.id } }
     val courseSchedules = remember(schedules, course.id) { schedules.filter { it.courseId == course.id } }
 
-    val stats = remember(course, courseLogs, preferences.minAttendanceThreshold) {
+    val statusRules = preferences.attendanceStatusRules
+    val stats = remember(course, courseLogs, preferences.minAttendanceThreshold, statusRules) {
         AcademicCalculator.computeAttendanceStats(
             logs = courseLogs,
             thresholdPercent = preferences.minAttendanceThreshold,
             initialAttended = course.initialAttended,
-            initialTotal = course.initialTotal
+            initialTotal = course.initialTotal,
+            statusRules = statusRules
         )
     }
-    val breakdowns = remember(courseLogs, courseSchedules) {
-        AcademicCalculator.computeComponentBreakdowns(courseLogs, courseSchedules)
+    val breakdowns = remember(courseLogs, courseSchedules, statusRules) {
+        AcademicCalculator.computeComponentBreakdowns(courseLogs, courseSchedules, statusRules)
     }
-    val trendPoints = remember(course, courseLogs) {
+    val trendPoints = remember(course, courseLogs, statusRules) {
         AcademicCalculator.computeTrendPoints(
             logs = courseLogs,
             initialAttended = course.initialAttended,
-            initialTotal = course.initialTotal
+            initialTotal = course.initialTotal,
+            statusRules = statusRules
         )
     }
-    val monthlyPct = remember(courseLogs) {
-        val currentMonthPct = AcademicCalculator.computeMonthlyPercentage(courseLogs)
+    val monthlyPct = remember(courseLogs, statusRules) {
+        val currentMonthPct = AcademicCalculator.computeMonthlyPercentage(courseLogs, statusRules = statusRules)
         if (currentMonthPct != null) {
             currentMonthPct
         } else {
             val latestEpoch = courseLogs
-                .filter { AttendanceStatus.normalize(it.status) != AttendanceStatus.CANCELLED }
+                .filter { AttendanceStatus.isCounted(it.status, statusRules) }
                 .maxOfOrNull { it.dateEpochDay }
             if (latestEpoch != null) {
                 val latestDate = LocalDate.ofEpochDay(latestEpoch)
                 AcademicCalculator.computeMonthlyPercentage(
                     logs = courseLogs,
-                    month = java.time.YearMonth.of(latestDate.year, latestDate.month)
+                    month = java.time.YearMonth.of(latestDate.year, latestDate.month),
+                    statusRules = statusRules
                 )
             } else {
                 null
@@ -285,20 +293,16 @@ fun SubjectDetailScreen(
         )
     }
     val filteredHistory = remember(sortedHistory, selectedFilter) {
-        when (selectedFilter) {
-            AuditLogFilter.ALL -> sortedHistory
-            AuditLogFilter.PRESENT -> sortedHistory.filter { AttendanceStatus.normalize(it.status) == AttendanceStatus.PRESENT }
-            AuditLogFilter.ABSENT -> sortedHistory.filter { AttendanceStatus.normalize(it.status) == AttendanceStatus.ABSENT }
-            AuditLogFilter.CANCELLED -> sortedHistory.filter { AttendanceStatus.normalize(it.status) == AttendanceStatus.CANCELLED }
-        }
+        val targetStatus = selectedFilter.statusKey
+        if (targetStatus == null) sortedHistory
+        else sortedHistory.filter { AttendanceStatus.normalize(it.status) == targetStatus }
     }
     val filterCounts = remember(sortedHistory) {
-        mapOf(
-            AuditLogFilter.ALL to sortedHistory.size,
-            AuditLogFilter.PRESENT to sortedHistory.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.PRESENT },
-            AuditLogFilter.ABSENT to sortedHistory.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.ABSENT },
-            AuditLogFilter.CANCELLED to sortedHistory.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.CANCELLED }
-        )
+        AuditLogFilter.entries.associateWith { filter ->
+            val targetStatus = filter.statusKey
+            if (targetStatus == null) sortedHistory.size
+            else sortedHistory.count { AttendanceStatus.normalize(it.status) == targetStatus }
+        }
     }
 
     val pagerState = rememberPagerState(pageCount = { breakdowns.size })
@@ -347,11 +351,11 @@ fun SubjectDetailScreen(
 
     var showRemainingClassesSheet by rememberSaveable { mutableStateOf(false) }
 
-    val currentStreak = remember(courseLogs) {
-        AcademicCalculator.computeCurrentStreak(courseLogs)
+    val currentStreak = remember(courseLogs, statusRules) {
+        AcademicCalculator.computeCurrentStreak(courseLogs, statusRules)
     }
-    val worstMissedDayLabel = remember(courseLogs) {
-        val worst = AcademicCalculator.computeWeekdayBreakdown(courseLogs)
+    val worstMissedDayLabel = remember(courseLogs, statusRules) {
+        val worst = AcademicCalculator.computeWeekdayBreakdown(courseLogs, statusRules)
             .filter { it.total > 0 && (it.total - it.present) >= 2 }
             .maxByOrNull { it.total - it.present }
         worst?.let {
