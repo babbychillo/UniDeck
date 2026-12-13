@@ -132,10 +132,11 @@ fun TimetableImportReviewDialog(
         val slot = slots.firstOrNull { it.id == slotId }
         if (slot != null) {
             UniDeckTimePickerDialog(
+                title = if (isStart) "Start time" else "End time",
                 initialMinutes = if (isStart) slot.startTime else slot.endTime,
-                use24Hour = use24Hour,
+                is24Hour = use24Hour,
                 onDismiss = { editingTimeForSlot = null },
-                onTimeSelected = { mins ->
+                onConfirm = { mins ->
                     val idx = slots.indexOfFirst { it.id == slotId }
                     if (idx >= 0) {
                         val current = slots[idx]
@@ -236,8 +237,8 @@ fun TimetableImportReviewDialog(
                                 ) {
                                     Text(
                                         text = "${TimetableImportParser.dayShortLabel(slot.dayOfWeek)} • ${
-                                            AcademicCalculator.formatTime(slot.startTime, use24Hour)
-                                        }–${AcademicCalculator.formatTime(slot.endTime, use24Hour)}",
+                                            AcademicCalculator.formatMinutes(slot.startTime, use24Hour)
+                                        }–${AcademicCalculator.formatMinutes(slot.endTime, use24Hour)}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                         color = cs.primary
                                     )
@@ -269,13 +270,13 @@ fun TimetableImportReviewDialog(
                                         onClick = { editingTimeForSlot = slot.id to true },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text(AcademicCalculator.formatTime(slot.startTime, use24Hour), maxLines = 1)
+                                        Text(AcademicCalculator.formatMinutes(slot.startTime, use24Hour), maxLines = 1)
                                     }
                                     OutlinedButton(
                                         onClick = { editingTimeForSlot = slot.id to false },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text(AcademicCalculator.formatTime(slot.endTime, use24Hour), maxLines = 1)
+                                        Text(AcademicCalculator.formatMinutes(slot.endTime, use24Hour), maxLines = 1)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

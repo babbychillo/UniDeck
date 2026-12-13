@@ -205,7 +205,7 @@ private fun TodaysScheduleContent(
                     }
                 }
             }
-            val nextInfo = snapshot.nextClass
+            val nextInfo = snapshot.liveOrNextClass
             if (nextInfo != null) {
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 Box(
@@ -217,9 +217,7 @@ private fun TodaysScheduleContent(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = "Next: ${nextInfo.courseCode} • ${nextInfo.dayLabel} ${
-                            AcademicCalculator.formatTime(nextInfo.startTime, false)
-                        }",
+                        text = "Next: ${nextInfo.code} • ${nextInfo.startLabel}",
                         style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 10.sp),
                         maxLines = 1
                     )

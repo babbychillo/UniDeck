@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_today_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetPackage="@string/app_application_id"
             android:targetClass="com.unideck.app.MainActivity">
             <extra
                 android:name="extra_widget_destination"
@@ -24,7 +24,7 @@
         android:shortcutLongLabel="@string/shortcut_scores_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetPackage="@string/app_application_id"
             android:targetClass="com.unideck.app.MainActivity">
             <extra
                 android:name="extra_widget_destination"
@@ -40,7 +40,7 @@
         android:shortcutLongLabel="@string/shortcut_timetable_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetPackage="@string/app_application_id"
             android:targetClass="com.unideck.app.MainActivity">
             <extra
                 android:name="extra_widget_destination"
@@ -56,7 +56,7 @@
         android:shortcutLongLabel="@string/shortcut_add_extra_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="io.github.r4hulll.unideck"
+            android:targetPackage="@string/app_application_id"
             android:targetClass="com.unideck.app.MainActivity">
             <extra
                 android:name="extra_widget_destination"

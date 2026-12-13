@@ -1,5 +1,6 @@
 <resources>
-    <string name="app_name">UniDeck</string>
+    <string name="app_name">UniDeck Preview</string>
+    <string name="app_application_id">io.github.r4hulll.unideck.preview</string>
     <string name="widget_todays_schedule_label">Today\'s Schedule</string>
     <string name="widget_todays_schedule_desc">View today\'s classes and log Can, Abs, or Pre attendance directly on your home screen.</string>
     <string name="widget_attendance_ring_label">Attendance Ring</string>

@@ -377,18 +377,12 @@ private fun FreeOrDoneRow(
 ) {
     val classes = snapshot.todayClasses
     val allMarked = classes.isNotEmpty() && classes.all { it.attendanceStatus != null }
-    val nextInfo = snapshot.nextClass
+    val nextInfo = snapshot.liveOrNextClass
     val title = when {
         snapshot.isHoliday -> snapshot.holidayName?.ifBlank { "No classes today" } ?: "No classes today"
         snapshot.isExamDay -> "Exam day"
         allMarked && nextInfo != null -> {
-            val timeStr = com.unideck.app.domain.AcademicCalculator.formatTime(nextInfo.startTime, use24Hour = true)
-            val inDays = when {
-                nextInfo.dayOffset <= 0 -> "today"
-                nextInfo.dayOffset == 1 -> "tomorrow"
-                else -> "in ${nextInfo.dayOffset}d"
-            }
-            "Done - next: ${nextInfo.dayLabel} $timeStr ${nextInfo.courseCode} ($inDays)"
+            "Done - next: ${nextInfo.startLabel} ${nextInfo.code}"
         }
         classes.isNotEmpty() -> "Done for today"
         else -> "No classes today"

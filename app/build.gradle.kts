@@ -11,10 +11,12 @@ android {
 
   defaultConfig {
     applicationId = "io.github.r4hulll.unideck"
+    applicationIdSuffix = ".preview"
     minSdk = 26
     targetSdk = 36
     versionCode = 11
     versionName = "1.1.8"
+    versionNameSuffix = "-preview"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

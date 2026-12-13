@@ -4,8 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -367,7 +367,7 @@ fun AttendanceAnalyticsScreen(
             item(key = "attendance_heatmap_calendar") {
                 val rules = preferences.attendanceStatusRules
                 val today = remember { java.time.LocalDate.now() }
-                val logsByDay = remember(courseLogs) { courseLogs.groupBy { it.dateEpochDay } }
+                val logsByDay = remember(filteredLogs) { filteredLogs.groupBy { it.dateEpochDay } }
                 val startMonday = remember(today) {
                     val thisMonday = today.minusDays((today.dayOfWeek.value - 1).toLong())
                     thisMonday.minusWeeks(11)

@@ -224,11 +224,12 @@ fun PlannerListDialog(
     }
     if (pickingTime) {
         UniDeckTimePickerDialog(
+            title = "Select time",
             initialMinutes = draftDueTime ?: (10 * 60),
-            use24Hour = use24Hour,
+            is24Hour = use24Hour,
             onDismiss = { pickingTime = false },
-            onTimeSelected = {
-                draftDueTime = it
+            onConfirm = { mins ->
+                draftDueTime = mins
                 pickingTime = false
             }
         )
@@ -305,7 +306,7 @@ fun PlannerListDialog(
                             Text(draftDueEpoch?.let { LocalDate.ofEpochDay(it).format(dateFmt) } ?: "Set date", maxLines = 1)
                         }
                         OutlinedButton(onClick = { pickingTime = true }, modifier = Modifier.weight(1f)) {
-                            Text(draftDueTime?.let { AcademicCalculator.formatTime(it, use24Hour) } ?: "Time (opt)", maxLines = 1)
+                            Text(draftDueTime?.let { AcademicCalculator.formatMinutes(it, use24Hour) } ?: "Time (opt)", maxLines = 1)
                         }
                     }
                     Row(

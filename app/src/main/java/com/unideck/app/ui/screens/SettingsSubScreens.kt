@@ -94,7 +94,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -143,6 +145,10 @@ import com.unideck.app.ui.components.ExpressiveBentoMetricTile
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.ExpressiveTimeBlockTile
+import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.ui.components.UniDeckTimePickerDialog
+import com.unideck.app.ui.components.UniformCardShape
+import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.SemesterEditorDialog
@@ -468,10 +474,11 @@ fun RemindersSettingsScreen(
 
     if (showSkipTomorrowTimePicker) {
         UniDeckTimePickerDialog(
+            title = "Evening alert time",
             initialMinutes = preferences.skipTomorrowAlertMinutes,
-            use24Hour = preferences.use24HourFormat,
+            is24Hour = preferences.use24HourFormat,
             onDismiss = { showSkipTomorrowTimePicker = false },
-            onTimeSelected = { mins ->
+            onConfirm = { mins ->
                 showSkipTomorrowTimePicker = false
                 onSetSkipTomorrowAlert(preferences.skipTomorrowAlertEnabled, mins)
             }
@@ -596,7 +603,7 @@ fun RemindersSettingsScreen(
                 val cs = MaterialTheme.colorScheme
                 val ext = LocalUniDeckColors.current
                 val formattedAlertTime = remember(preferences.skipTomorrowAlertMinutes, preferences.use24HourFormat) {
-                    AcademicCalculator.formatTime(preferences.skipTomorrowAlertMinutes, preferences.use24HourFormat)
+                    AcademicCalculator.formatMinutes(preferences.skipTomorrowAlertMinutes, preferences.use24HourFormat)
                 }
                 Surface(
                     shape = UniformCardShape,
@@ -1681,11 +1688,12 @@ fun ManageSemestersScreen(
                         onClick = {
                             haptics.tick()
                             val semCourses = allCourses.filter { it.semesterId == activeSem.id }
-                            val sgpaPoint = AcademicCalculator.computeSemesterGpaTrajectory(
+                            val sgpaPoint = AcademicCalculator.computeSemesterTrajectory(
                                 semesters = semesters,
                                 allCourses = allCourses,
                                 cutoffs = preferences.gradeCutoffs,
-                                courseGradingConfigs = preferences.courseGradingConfigs,
+                                activeSemesterId = activeSem.id,
+                                courseConfigs = preferences.courseGradingConfigs,
                                 theoryComponents = preferences.theoryComponents,
                                 labComponents = preferences.labComponents
                             )

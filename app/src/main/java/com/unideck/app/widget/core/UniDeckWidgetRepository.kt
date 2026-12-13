@@ -137,9 +137,9 @@ object UniDeckWidgetRepository {
     suspend fun loadSnapshot(context: Context): UniDeckWidgetSnapshot = withContext(Dispatchers.IO) {
         val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
         val prefs = UserPreferencesRepository(context).getPreferencesSync()
-        val allSemesters = dao.getAllSemestersSync()
-        val sem = allSemesters.filterNot { it.id in prefs.completedSemesterIds }
-            .ifEmpty { allSemesters }
+        val semesterRows = dao.getAllSemestersSync()
+        val sem = semesterRows.filterNot { it.id in prefs.completedSemesterIds }
+            .ifEmpty { semesterRows }
             .resolveLiveSemester()
         val today = LocalDate.now()
         val todayEpoch = today.toEpochDay()
@@ -418,8 +418,8 @@ object UniDeckWidgetRepository {
             overallPresent = overallStats.present,
             overallTotal = overallStats.totalCounted,
             overallPercentage = overallPct,
-            overallPercentageRounded = if (overallTotal > 0) {
-                com.unideck.app.domain.AttendancePercentFormatter.roundHalfUpInt(overallPresent, overallTotal)
+            overallPercentageRounded = if (overallStats.totalCounted > 0) {
+                com.unideck.app.domain.AttendancePercentFormatter.roundHalfUpInt(overallStats.present, overallStats.totalCounted)
             } else {
                 0
             },
