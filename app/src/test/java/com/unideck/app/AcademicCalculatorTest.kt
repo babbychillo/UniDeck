@@ -606,14 +606,14 @@ class AcademicCalculatorTest {
         assertEquals(GradeLetter.B, AcademicCalculator.gradeForScore(69.5f, cutoffs))
         assertEquals(GradeLetter.A_PLUS, AcademicCalculator.gradeForScore(89.5f, cutoffs))
 
-        // Before End-Sem is entered: shows overall marks required for A+ ("X required for A+")
+        // Before End-Sem is entered: shows exact End-Sem marks required for A+
         val preEndSemCourse = CourseEntity(
             id = 1, semesterId = 1, code = "CS201", name = "Operating Systems",
             midSem = 24f, quiz1 = 10f, quiz2 = 10f, assignment = 5f, endSem = 0f
         ) // 49 total, 50 remaining -> 41 required for A+
         val preSummary = AcademicCalculator.summarizeCourseScore(preEndSemCourse, cutoffs)
         assertEquals(49f, preSummary.totalPercentage, 0.01f)
-        assertEquals("41 required for A+", preSummary.endSemNeededForAPlus)
+        assertEquals("Need 41/50 in End-Sem for A+", preSummary.endSemNeededForAPlus)
 
         // Once End-Sem is entered: displays final achieved grade instead of asking for remaining marks
         val finalizedAPlus = preEndSemCourse.copy(endSem = 42f) // 91% -> A+
