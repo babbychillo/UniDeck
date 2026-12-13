@@ -87,10 +87,7 @@ private fun AttendanceRingContent(
     context: Context,
     snapshot: UniDeckWidgetSnapshot
 ) {
-    val today = LocalDate.ofEpochDay(snapshot.todayEpochDay)
-    val weekdayShort = today.dayOfWeek
-        .getDisplayName(DateTextStyle.SHORT, Locale.getDefault())
-        .uppercase(Locale.getDefault())
+    val headerLabel = snapshot.semesterName.trim().ifBlank { "Overall" }.uppercase(Locale.getDefault())
 
     val hasData = snapshot.overallTotal > 0
     val percentInt = snapshot.overallPercentageRounded
@@ -137,7 +134,7 @@ private fun AttendanceRingContent(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = weekdayShort,
+            text = headerLabel,
             style = widgetMediumStyle(
                 if (isBelow) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onPrimaryContainer,
                 10.sp

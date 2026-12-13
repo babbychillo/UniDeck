@@ -37,6 +37,7 @@ import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.widget.core.LogClassAttendanceAction
 import com.unideck.app.widget.core.UniDeckGlanceTheme
 import com.unideck.app.widget.core.UniDeckWidgetRepository
@@ -186,7 +187,7 @@ private fun TodaysScheduleContent(
                 }
             }
         } else {
-            LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+            LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                 itemsIndexed(classes) { index, item ->
                     val rowUniqueKey = "${item.scheduleId}_${item.oneOffId ?: -1L}_${item.courseId}_${item.dateEpochDay}_${item.startMinutes}_${item.endMinutes}"
                     key(rowUniqueKey, item.attendanceStatus, lastUpdatedMs) {
@@ -202,6 +203,26 @@ private fun TodaysScheduleContent(
                             }
                         }
                     }
+                }
+            }
+            val nextInfo = snapshot.nextClass
+            if (nextInfo != null) {
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .cornerRadius(14.dp)
+                        .background(GlanceTheme.colors.primaryContainer)
+                        .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "Next: ${nextInfo.courseCode} • ${nextInfo.dayLabel} ${
+                            AcademicCalculator.formatTime(nextInfo.startTime, false)
+                        }",
+                        style = widgetBoldStyle(GlanceTheme.colors.onPrimaryContainer, 10.sp),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -255,7 +276,7 @@ private fun ScheduleRowPill(
             }
             Spacer(modifier = GlanceModifier.width(7.dp))
             Text(
-                text = item.name,
+                text = item.code.ifBlank { item.name },
                 style = widgetBoldStyle(GlanceTheme.colors.onSurface, 12.sp),
                 maxLines = 1
             )

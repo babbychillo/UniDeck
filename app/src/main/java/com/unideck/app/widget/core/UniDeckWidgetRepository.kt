@@ -3,6 +3,7 @@ package com.unideck.app.widget.core
 import android.content.Context
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
+import com.unideck.app.data.local.displayShortName
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
@@ -285,12 +286,12 @@ object UniDeckWidgetRepository {
                 )
                 WidgetCourseAttendance(
                     courseId = course.id,
-                    code = course.code.ifBlank { course.name },
+                    code = course.displayShortName(),
                     name = course.name,
                     present = stats.present,
                     total = stats.totalCounted,
                     percentage = stats.percentage,
-                    percentageRounded = stats.percentage.roundToInt(),
+                    percentageRounded = AcademicCalculator.roundUniversityScore(stats.percentage.toFloat()),
                     canSkipCount = stats.safeBunks,
                     mustAttendCount = stats.classesNeeded,
                     isAboveTarget = stats.totalCounted == 0 || stats.percentage >= prefs.minAttendanceThreshold
@@ -411,7 +412,7 @@ object UniDeckWidgetRepository {
             overallPresent = overallStats.present,
             overallTotal = overallStats.totalCounted,
             overallPercentage = overallPct,
-            overallPercentageRounded = overallPct?.roundToInt() ?: 0,
+            overallPercentageRounded = overallPct?.let { AcademicCalculator.roundUniversityScore(it.toFloat()) } ?: 0,
             lowestCourse = lowestCourse,
             courseAttendances = courseAttendances,
             estimatedSgpa = estimatedSgpa,
@@ -563,7 +564,7 @@ object UniDeckWidgetRepository {
             scheduleId = scheduleId,
             oneOffId = oneOffId,
             courseId = course.id,
-            code = course.code.ifBlank { course.name },
+            code = course.displayShortName(),
             name = course.name,
             faculty = course.professorName.trim(),
             room = cleanRoom,

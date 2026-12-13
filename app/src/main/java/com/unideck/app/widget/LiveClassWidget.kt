@@ -109,19 +109,15 @@ private fun LiveClassPillContent(
         else -> openAppDestinationAction(context, WidgetDestination.TODAY)
     }
 
-    val containerBg = if (liveClass != null) {
-        GlanceTheme.colors.primaryContainer
-    } else if (nextClass != null) {
+    val containerBg = if (nextClass != null && liveClass == null) {
         GlanceTheme.colors.tertiaryContainer
     } else {
-        GlanceTheme.colors.secondaryContainer
+        GlanceTheme.colors.primaryContainer
     }
-    val containerFg = if (liveClass != null) {
-        GlanceTheme.colors.onPrimaryContainer
-    } else if (nextClass != null) {
+    val containerFg = if (nextClass != null && liveClass == null) {
         GlanceTheme.colors.onTertiaryContainer
     } else {
-        GlanceTheme.colors.onSecondaryContainer
+        GlanceTheme.colors.onPrimaryContainer
     }
 
     Box(

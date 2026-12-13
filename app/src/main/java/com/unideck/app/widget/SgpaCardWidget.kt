@@ -89,7 +89,7 @@ private fun SgpaCardContent(
     val widgetHeight = LocalSize.current.height
     val isCompactHeight = widgetHeight < 100.dp
 
-    val semTitle = "${snapshot.semesterName.trim().ifBlank { "SEMESTER" }.uppercase(Locale.US)} SGPA"
+    val semTitle = "EST. SGPA • ${snapshot.semesterName.trim().ifBlank { "SEM" }.uppercase(Locale.US)}"
     val sgpaText = if (snapshot.hasEnteredScores && snapshot.estimatedSgpa != null) {
         String.format(Locale.US, "%.2f", snapshot.estimatedSgpa)
     } else {
