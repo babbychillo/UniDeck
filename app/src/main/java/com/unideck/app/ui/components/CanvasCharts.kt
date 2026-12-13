@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -40,11 +41,16 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.data.local.displayShortName
+import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.SemesterGpaPoint
@@ -417,45 +423,144 @@ fun WeekdayBreakdownChart(
 }
 
 /**
- * Horizontal bar chart comparing course totals in Scores Insights (Theory vs Lab color-coded).
+ * Horizontal bar chart comparing course totals in Scores Insights (colour-blind safe:
+ * Lab courses use a diagonal hatch pattern and explicit LAB tag, plus dynamic A / A+ cutoff ticks).
  */
 @Composable
 fun SubjectComparisonBarChart(
     summaries: List<CourseScoreSummary>,
+    gradeCutoffs: GradeCutoffs = GradeCutoffs(),
+    onCourseClick: ((CourseScoreSummary) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val theoryColor = MaterialTheme.colorScheme.primary
-    val labColor = MaterialTheme.colorScheme.tertiary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val cs = MaterialTheme.colorScheme
+    val theoryColor = cs.primary
+    val labColor = cs.tertiary
+    val trackColor = cs.surfaceContainerHighest
+    val hatchColor = cs.onTertiary.copy(alpha = 0.45f)
+    val tickColor = cs.onSurface.copy(alpha = 0.65f)
+    val aCutoff = gradeCutoffs.aMin.coerceIn(0, 100)
+    val aPlusCutoff = gradeCutoffs.aPlusMin.coerceIn(0, 100)
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            LegendDot(color = theoryColor, label = "Theory (50/50)")
-            LegendDot(color = labColor, label = "Lab (60/40)")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LegendDot(color = theoryColor, label = "Theory")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .size(width = 14.dp, height = 10.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    ) {
+                        drawRect(color = labColor)
+                        var x = -size.height
+                        while (x < size.width + size.height) {
+                            drawLine(
+                                color = hatchColor,
+                                start = Offset(x, size.height),
+                                end = Offset(x + size.height, 0f),
+                                strokeWidth = 1.5.dp.toPx()
+                            )
+                            x += 4.5.dp.toPx()
+                        }
+                    }
+                    Text(
+                        text = "Lab (hatched)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+            Text(
+                text = "A: $aCutoff • A+: $aPlusCutoff",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
         }
         summaries.forEach { summary ->
-            val barColor = if (summary.course.isLab) labColor else theoryColor
+            val isLab = summary.course.isLab
+            val barColor = if (isLab) labColor else theoryColor
+            val displayLabel = if (summary.course.shortName.isNotBlank()) {
+                "${summary.course.code} • ${summary.course.displayShortName()}"
+            } else {
+                summary.course.displayShortName()
+            }
             val frac by animateFloatAsState(
                 targetValue = (summary.totalPercentage / 100f).coerceIn(0f, 1f),
                 animationSpec = tween(500),
                 label = "subjBar"
             )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(
+                        if (onCourseClick != null) {
+                            Modifier.clickable { onCourseClick(summary) }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${summary.course.code} • ${summary.course.name}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = displayLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isLab) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = labColor.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "LAB",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 9.5.sp
+                                    ),
+                                    color = labColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "${"%.1f".format(summary.totalPercentage)}% (${summary.resolvedGrade.label})",
@@ -463,21 +568,61 @@ fun SubjectComparisonBarChart(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
-                        color = barColor
+                        color = barColor,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(10.dp)
+                        .height(14.dp)
                 ) {
-                    val r = CornerRadius(size.height / 2f, size.height / 2f)
-                    drawRoundRect(color = trackColor, size = size, cornerRadius = r)
+                    val barHeight = 10.dp.toPx()
+                    val barTop = (size.height - barHeight) / 2f
+                    val r = CornerRadius(barHeight / 2f, barHeight / 2f)
+                    drawRoundRect(
+                        color = trackColor,
+                        topLeft = Offset(0f, barTop),
+                        size = Size(size.width, barHeight),
+                        cornerRadius = r
+                    )
                     if (frac > 0f) {
-                        drawRoundRect(
-                            color = barColor,
-                            size = Size(size.width * frac, size.height),
-                            cornerRadius = r
+                        val filledWidth = (size.width * frac).coerceAtLeast(barHeight.coerceAtMost(size.width))
+                        val barPath = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    rect = Rect(0f, barTop, filledWidth, barTop + barHeight),
+                                    cornerRadius = r
+                                )
+                            )
+                        }
+                        drawPath(path = barPath, color = barColor)
+                        if (isLab) {
+                            clipPath(barPath) {
+                                val step = 6.dp.toPx()
+                                var x = -barHeight
+                                while (x < filledWidth + barHeight) {
+                                    drawLine(
+                                        color = hatchColor,
+                                        start = Offset(x, barTop + barHeight),
+                                        end = Offset(x + barHeight, barTop),
+                                        strokeWidth = 1.5.dp.toPx()
+                                    )
+                                    x += step
+                                }
+                            }
+                        }
+                    }
+                    // Dynamic A and A+ cutoff tick marks
+                    listOf(aCutoff, aPlusCutoff).distinct().forEach { cutoff ->
+                        val tickX = (size.width * (cutoff / 100f)).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(tickX, 0f),
+                            end = Offset(tickX, size.height),
+                            strokeWidth = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round
                         )
                     }
                 }

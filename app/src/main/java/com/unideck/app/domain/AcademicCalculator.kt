@@ -640,6 +640,16 @@ object AcademicCalculator {
         GradeLetter.F -> 0
     }
 
+    fun nextGradeUp(current: GradeLetter): GradeLetter? = when (current) {
+        GradeLetter.F -> GradeLetter.E
+        GradeLetter.E -> GradeLetter.D
+        GradeLetter.D -> GradeLetter.C
+        GradeLetter.C -> GradeLetter.B
+        GradeLetter.B -> GradeLetter.A
+        GradeLetter.A -> GradeLetter.A_PLUS
+        GradeLetter.A_PLUS -> null
+    }
+
     fun summarizeCourseScore(
         course: CourseEntity,
         cutoffs: GradeCutoffs,
