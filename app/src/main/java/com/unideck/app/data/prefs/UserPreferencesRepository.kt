@@ -110,6 +110,22 @@ data class AcademicNoteItem(
     val dueEpochDay: Long? = null
 )
 
+object PlannerItemType {
+    const val EXAM = "EXAM"
+    const val ASSIGNMENT = "ASSIGNMENT"
+    const val LAB_RECORD = "LAB_RECORD"
+    const val CUSTOM = "CUSTOM"
+
+    val all = listOf(EXAM, ASSIGNMENT, LAB_RECORD, CUSTOM)
+
+    fun displayLabel(type: String): String = when (type.trim().uppercase()) {
+        EXAM -> "Exam"
+        ASSIGNMENT -> "Assignment"
+        LAB_RECORD -> "Lab record"
+        else -> "Custom"
+    }
+}
+
 @Immutable
 @Serializable
 data class AcademicTaskItem(
@@ -117,8 +133,25 @@ data class AcademicTaskItem(
     val semesterId: Long = 0L,
     val title: String,
     val completed: Boolean = false,
-    val dueEpochDay: Long? = null
-)
+    val dueEpochDay: Long? = null,
+    val itemType: String = PlannerItemType.CUSTOM,
+    val courseCode: String = "",
+    val dueTimeMinutes: Int? = null,
+    val reminderOneDayBefore: Boolean = true,
+    val reminderMorningOf: Boolean = true
+) {
+    fun countdownLabel(todayEpochDay: Long = LocalDate.now().toEpochDay()): String? {
+        val due = dueEpochDay ?: return null
+        val diff = due - todayEpochDay
+        return when {
+            completed -> "Done"
+            diff < 0 -> "${-diff}d overdue"
+            diff == 0L -> "Today"
+            diff == 1L -> "Tomorrow"
+            else -> "In ${diff}d"
+        }
+    }
+}
 
 @Immutable
 @Serializable

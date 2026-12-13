@@ -1798,6 +1798,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     }
     fun setAcademicTasks(tasks: List<com.unideck.app.data.prefs.AcademicTaskItem>) = viewModelScope.launch {
         prefsRepo.setAcademicTasks(tasks)
+        com.unideck.app.notifications.PlannerReminderScheduler.scheduleAll(app, tasks)
+        UniDeckWidgetUpdater.updateAll(app)
     }
     fun setAcademicMilestones(milestones: List<com.unideck.app.data.prefs.AcademicMilestoneItem>) = viewModelScope.launch {
         prefsRepo.setAcademicMilestones(milestones)

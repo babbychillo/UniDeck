@@ -655,6 +655,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.PlannerReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.BootCompletedReceiver"
             android:exported="true">
             <intent-filter>

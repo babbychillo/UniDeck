@@ -1220,6 +1220,54 @@ fun AttendanceScreen(
                             }
                         }
 
+                        if (selectedDate == today && !isReadOnly) {
+                            item(key = "planner_today_card", contentType = "planner_today_card") {
+                                var showPlannerDialog by remember { mutableStateOf(false) }
+                                var openPlannerEditor by remember { mutableStateOf(false) }
+                                val semId = activeSemester?.id ?: 0L
+                                val semesterTasks = remember(preferences.academicTasks, semId) {
+                                    preferences.academicTasks.filter { it.semesterId == 0L || it.semesterId == semId }
+                                }
+                                if (showPlannerDialog) {
+                                    com.unideck.app.ui.components.PlannerListDialog(
+                                        semesterId = semId,
+                                        courses = courses,
+                                        tasks = semesterTasks,
+                                        use24Hour = preferences.use24HourFormat,
+                                        initialEditorOpen = openPlannerEditor,
+                                        onDismiss = {
+                                            showPlannerDialog = false
+                                            openPlannerEditor = false
+                                        },
+                                        onUpdateTasks = { updated ->
+                                            val otherTasks = preferences.academicTasks.filterNot { it.semesterId == 0L || it.semesterId == semId }
+                                            onUpdateTasks(otherTasks + updated)
+                                        }
+                                    )
+                                }
+                                com.unideck.app.ui.components.UpcomingPlannerTodayCard(
+                                    tasks = semesterTasks,
+                                    today = today,
+                                    onToggleDone = { target ->
+                                        onUpdateTasks(
+                                            preferences.academicTasks.map {
+                                                if (it.id == target.id) it.copy(completed = !it.completed) else it
+                                            }
+                                        )
+                                    },
+                                    onOpenList = {
+                                        openPlannerEditor = false
+                                        showPlannerDialog = true
+                                    },
+                                    onAddClick = {
+                                        openPlannerEditor = true
+                                        showPlannerDialog = true
+                                    },
+                                    modifier = Modifier.padding(bottom = 10.dp)
+                                )
+                            }
+                        }
+
                         item(key = "day_schedule_header", contentType = "day_schedule_header") {
                             val ext = LocalUniDeckColors.current
                             val cs = MaterialTheme.colorScheme
