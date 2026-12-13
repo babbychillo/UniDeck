@@ -1,9 +1,14 @@
 package com.unideck.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -716,11 +721,24 @@ fun ScoresScreen(
                                 color = guidanceColor
                             )
 
-                            AnimatedVisibility(visible = expanded) {
+                            AnimatedVisibility(
+                                visible = expanded,
+                                enter = expandVertically(
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    expandFrom = Alignment.Top
+                                ) + fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+                                exit = shrinkVertically(
+                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                    shrinkTowards = Alignment.Top
+                                ) + fadeOut(animationSpec = tween(130, easing = FastOutSlowInEasing))
+                            ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 12.dp),
+                                        .animateContentSize(
+                                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                        )
+                                        .padding(top = 14.dp, bottom = 2.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     courseComponents.chunked(2).forEach { rowItems ->

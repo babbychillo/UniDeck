@@ -215,8 +215,10 @@ fun OnboardingScreen(
     }
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = cs.background
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.surface),
+        color = cs.surface
     ) {
         Box(
             modifier = Modifier
@@ -229,11 +231,13 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(vertical = 12.dp)
             ) {
                 // Top Bar: Stage indicator + conditional top-right .unideck Restore action (no Skip button)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -293,6 +297,8 @@ fun OnboardingScreen(
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = pagerState.currentPage > 0 || hasChosenCompanion,
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    pageSpacing = 12.dp,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1064,44 +1065,74 @@ fun SubjectDetailScreen(
                         }
 
                         if (courseLogs.isNotEmpty()) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .excludeFromDragBack("subject_detail_audit_log_filters")
-                                    .testTag("audit_log_filter_row")
-                            ) {
-                                items(
-                                    items = AuditLogFilter.entries,
-                                    key = { it.name }
-                                ) { filter ->
-                                    val count = filterCounts[filter] ?: 0
-                                    val isSelected = selectedFilter == filter
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            haptics.tick()
-                                            snackbarHostState?.currentSnackbarData?.dismiss()
-                                            selectedFilter = filter
-                                            expandedLogId = null
-                                        },
-                                        label = {
-                                            Text(
-                                                text = if (filter == AuditLogFilter.ALL || count > 0) {
-                                                    "${filter.label} ($count)"
-                                                } else {
-                                                    filter.label
-                                                },
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                    fontFeatureSettings = TABULAR_NUMS
-                                                ),
-                                                maxLines = 1,
-                                                softWrap = false
+                            val auditFilterListState = rememberLazyListState()
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                LazyRow(
+                                    state = auditFilterListState,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .excludeFromDragBack("subject_detail_audit_log_filters")
+                                        .testTag("audit_log_filter_row")
+                                ) {
+                                    items(
+                                        items = AuditLogFilter.entries,
+                                        key = { it.name }
+                                    ) { filter ->
+                                        val count = filterCounts[filter] ?: 0
+                                        val isSelected = selectedFilter == filter
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = {
+                                                haptics.tick()
+                                                snackbarHostState?.currentSnackbarData?.dismiss()
+                                                selectedFilter = filter
+                                                expandedLogId = null
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = if (filter == AuditLogFilter.ALL || count > 0) {
+                                                        "${filter.label} ($count)"
+                                                    } else {
+                                                        filter.label
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                        fontFeatureSettings = TABULAR_NUMS
+                                                    ),
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("audit_filter_${filter.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                                if (auditFilterListState.canScrollForward) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .width(28.dp)
+                                            .height(40.dp)
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(Color.Transparent, cs.background)
+                                                )
                                             )
-                                        },
-                                        modifier = Modifier.testTag("audit_filter_${filter.name.lowercase()}")
+                                    )
+                                }
+                                if (auditFilterListState.canScrollBackward) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            .width(24.dp)
+                                            .height(40.dp)
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(cs.background, Color.Transparent)
+                                                )
+                                            )
                                     )
                                 }
                             }
@@ -2068,8 +2099,9 @@ private fun RemainingClassesModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
+        scrimColor = Color.Black.copy(alpha = 0.50f),
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets.statusBars },
+        contentWindowInsets = { WindowInsets.navigationBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -2105,30 +2137,62 @@ private fun RemainingClassesModalBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.excludeFromDragBack("subject_detail_remaining_filters")
-            ) {
-                item(key = "filter_all") {
-                    FilterChip(
-                        selected = selectedFilter == RemainingClassesFilter.ALL,
-                        onClick = { selectedFilter = RemainingClassesFilter.ALL },
-                        label = { Text("All (${occurrences.size})", maxLines = 1, softWrap = false) }
+            val remainingFilterListState = rememberLazyListState()
+            Box(modifier = Modifier.fillMaxWidth()) {
+                LazyRow(
+                    state = remainingFilterListState,
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .excludeFromDragBack("subject_detail_remaining_filters")
+                ) {
+                    item(key = "filter_all") {
+                        FilterChip(
+                            selected = selectedFilter == RemainingClassesFilter.ALL,
+                            onClick = { selectedFilter = RemainingClassesFilter.ALL },
+                            label = { Text("All (${occurrences.size})", maxLines = 1, softWrap = false) }
+                        )
+                    }
+                    item(key = "filter_scheduled") {
+                        FilterChip(
+                            selected = selectedFilter == RemainingClassesFilter.SCHEDULED,
+                            onClick = { selectedFilter = RemainingClassesFilter.SCHEDULED },
+                            label = { Text("Scheduled ($scheduledCount)", maxLines = 1, softWrap = false) }
+                        )
+                    }
+                    item(key = "filter_excluded") {
+                        FilterChip(
+                            selected = selectedFilter == RemainingClassesFilter.EXCLUDED,
+                            onClick = { selectedFilter = RemainingClassesFilter.EXCLUDED },
+                            label = { Text("Holidays & Cancelled ($excludedCount)", maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+                if (remainingFilterListState.canScrollForward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(28.dp)
+                            .height(40.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, cs.surfaceContainerLow)
+                                )
+                            )
                     )
                 }
-                item(key = "filter_scheduled") {
-                    FilterChip(
-                        selected = selectedFilter == RemainingClassesFilter.SCHEDULED,
-                        onClick = { selectedFilter = RemainingClassesFilter.SCHEDULED },
-                        label = { Text("Scheduled ($scheduledCount)", maxLines = 1, softWrap = false) }
-                    )
-                }
-                item(key = "filter_excluded") {
-                    FilterChip(
-                        selected = selectedFilter == RemainingClassesFilter.EXCLUDED,
-                        onClick = { selectedFilter = RemainingClassesFilter.EXCLUDED },
-                        label = { Text("Holidays & Cancelled ($excludedCount)", maxLines = 1, softWrap = false) }
+                if (remainingFilterListState.canScrollBackward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(24.dp)
+                            .height(40.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(cs.surfaceContainerLow, Color.Transparent)
+                                )
+                            )
                     )
                 }
             }

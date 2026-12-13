@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -771,6 +772,7 @@ fun UniDeckApp(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .background(cs.surface)
                                 .graphicsLayer {
                                     val wizardScale = 1f - 0.10f * wizardProgress
                                     translationX = wizardWidthPx * wizardProgress
@@ -780,7 +782,7 @@ fun UniDeckApp(
                                     clip = wizardCorner > 0.dp
                                     shadowElevation = if (wizardProgress > 0f) 16.dp.toPx() * (1f - wizardProgress) else 0f
                                 }
-                                .background(cs.background)
+                                .background(cs.surface)
                                 .predictiveDragBack(
                                     enabled = isReplayingTutorial,
                                     backScrubProgress = wizardScrubProgress,
@@ -932,6 +934,7 @@ fun UniDeckApp(
                         when {
                             dest.hasRoute<HomeRoute>() -> {
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
+                var semesterMenuExpanded by remember { mutableStateOf(false) }
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideScreen = maxWidth >= 600.dp
 
@@ -949,7 +952,6 @@ fun UniDeckApp(
                                 title = { UniDeckWordmark() },
                                 actions = {
                                     // Right-aligned borderless tonal Semester Switcher Pill
-                                    var menuExpanded by remember { mutableStateOf(false) }
                                     val semesterSwitcherInteraction = remember { MutableInteractionSource() }
                                     Box {
                                         Surface(
@@ -962,7 +964,7 @@ fun UniDeckApp(
                                                     indication = LocalIndication.current
                                                 ) {
                                                     haptics.tick()
-                                                    menuExpanded = true
+                                                    semesterMenuExpanded = true
                                                 }
                                                 .testTag("semester_switcher_pill")
                                         ) {
@@ -990,8 +992,13 @@ fun UniDeckApp(
                                             }
                                         }
                                         DropdownMenu(
-                                            expanded = menuExpanded,
-                                            onDismissRequest = { menuExpanded = false }
+                                            expanded = semesterMenuExpanded,
+                                            onDismissRequest = { semesterMenuExpanded = false },
+                                            offset = DpOffset(x = 0.dp, y = 6.dp),
+                                            shape = RoundedCornerShape(16.dp),
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            tonalElevation = 4.dp,
+                                            shadowElevation = 10.dp
                                         ) {
                                             semesters.forEach { sem ->
                                                 val isArchived = UniDeckViewModel.isSemesterArchived(
@@ -1009,7 +1016,7 @@ fun UniDeckApp(
                                                     },
                                                     onClick = {
                                                         haptics.tick()
-                                                        menuExpanded = false
+                                                        semesterMenuExpanded = false
                                                         viewModel.switchSemester(sem.id)
                                                     }
                                                 )
@@ -1025,7 +1032,7 @@ fun UniDeckApp(
                                                 },
                                                 onClick = {
                                                     haptics.tick()
-                                                    menuExpanded = false
+                                                    semesterMenuExpanded = false
                                                     showNewSemesterDialog = true
                                                 }
                                             )
@@ -1271,6 +1278,18 @@ fun UniDeckApp(
                                 }
                             }
                         }
+                    }
+                    if (semesterMenuExpanded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.28f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { semesterMenuExpanded = false }
+                                .zIndex(8f)
+                        )
                     }
                 }
             }
