@@ -146,6 +146,7 @@ fun ScoresScreen(
     var showMarkingSchemeSheet by remember { mutableStateOf(false) }
     var editingSchemeCourse by remember { mutableStateOf<CourseEntity?>(null) }
     val expandedIds = remember { mutableStateMapOf<Long, Boolean>() }
+    val selectedTargetGrades = remember { mutableStateMapOf<Long, GradeLetter>() }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val haptics = rememberUniDeckHaptics()
@@ -191,7 +192,8 @@ fun ScoresScreen(
         ) {
             ScoresInsightsSheetContent(
                 summaries = allSummaries,
-                gradeCutoffs = preferences.gradeCutoffs,
+                preferences = preferences,
+                selectedTargetGrades = selectedTargetGrades,
                 onCourseClick = openCourseBreakdown,
                 modifier = Modifier.heightIn(max = maxSheetHeight)
             )
@@ -697,29 +699,74 @@ fun ScoresScreen(
 
                             Spacer(modifier = Modifier.height(8.dp))
                             val ext = LocalUniDeckColors.current
-                            val guidanceText = summary.endSemNeededForAPlus
-                            val isFailFinal = guidanceText.startsWith("Final grade: F")
-                            val guidanceIsHard = isFailFinal ||
-                                guidanceText.contains("unreachable", ignoreCase = true) ||
-                                guidanceText.contains("Maxed", ignoreCase = true)
-                            val guidanceIsAchieved = !isFailFinal && (
-                                guidanceText.contains("achieved", ignoreCase = true) ||
-                                    guidanceText.contains("secured", ignoreCase = true) ||
-                                    guidanceText.startsWith("Final grade:")
-                                )
-                            val guidanceColor = when {
-                                guidanceIsHard -> ext.danger
-                                guidanceIsAchieved -> ext.safe
-                                else -> MaterialTheme.colorScheme.primary
-                            }
-                            Text(
-                                text = guidanceText,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = TABULAR_NUMS
-                                ),
-                                color = guidanceColor
+                            val courseCfg = preferences.courseGradingConfigs[course.id] ?: CourseGradingConfig(
+                                midSemMax = if (course.isLab) 60 else 25,
+                                quiz1Max = if (course.isLab) 0 else 10,
+                                quiz2Max = if (course.isLab) 0 else 10,
+                                assignmentMax = if (course.isLab) 0 else 5,
+                                endSemMax = if (course.isLab) 40 else 50
                             )
+                            val activeTargetGrade = selectedTargetGrades[course.id] ?: GradeLetter.A_PLUS
+                            val endSemReq = remember(
+                                course,
+                                activeTargetGrade,
+                                preferences.gradeCutoffs,
+                                courseCfg.isAuditOrPassFail,
+                                preferences.theoryComponents,
+                                preferences.labComponents
+                            ) {
+                                AcademicCalculator.computeEndSemRequirement(
+                                    course = course,
+                                    targetGrade = activeTargetGrade,
+                                    cutoffs = preferences.gradeCutoffs,
+                                    isAuditOrPassFail = courseCfg.isAuditOrPassFail,
+                                    theoryComponents = preferences.theoryComponents,
+                                    labComponents = preferences.labComponents
+                                )
+                            }
+
+                            val guidanceText = summary.endSemNeededForAPlus
+                            val isEndSemGuidanceLine = guidanceText.contains("required for", ignoreCase = true) ||
+                                guidanceText.contains("unreachable", ignoreCase = true)
+                            val showEndSemLine = endSemReq != AcademicCalculator.EndSemRequirement.Hidden
+                            val effectiveGuidanceText = when {
+                                showEndSemLine -> when (endSemReq) {
+                                    is AcademicCalculator.EndSemRequirement.Needed ->
+                                        "Need ${endSemReq.requiredMarks}/${endSemReq.maxMarks} in End-Sem for ${endSemReq.targetGrade.label}"
+                                    is AcademicCalculator.EndSemRequirement.AlreadySecured ->
+                                        "${endSemReq.targetGrade.label} secured"
+                                    is AcademicCalculator.EndSemRequirement.NotReachable ->
+                                        "Not reachable for ${endSemReq.targetGrade.label} (max ${endSemReq.maxPossiblePercent}%)"
+                                    AcademicCalculator.EndSemRequirement.Hidden -> ""
+                                }
+                                isEndSemGuidanceLine -> ""
+                                else -> guidanceText
+                            }
+                            if (effectiveGuidanceText.isNotEmpty()) {
+                                val isFailFinal = effectiveGuidanceText.startsWith("Final grade: F")
+                                val guidanceIsHard = isFailFinal ||
+                                    effectiveGuidanceText.contains("Not reachable", ignoreCase = true) ||
+                                    effectiveGuidanceText.contains("unreachable", ignoreCase = true) ||
+                                    effectiveGuidanceText.contains("Maxed", ignoreCase = true)
+                                val guidanceIsAchieved = !isFailFinal && (
+                                    effectiveGuidanceText.contains("achieved", ignoreCase = true) ||
+                                        effectiveGuidanceText.contains("secured", ignoreCase = true) ||
+                                        effectiveGuidanceText.startsWith("Final grade:")
+                                    )
+                                val guidanceColor = when {
+                                    guidanceIsHard -> ext.danger
+                                    guidanceIsAchieved -> ext.safe
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                                Text(
+                                    text = effectiveGuidanceText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = guidanceColor
+                                )
+                            }
 
                             AnimatedVisibility(
                                 visible = expanded,
@@ -767,13 +814,47 @@ fun ScoresScreen(
                                         }
                                     }
 
-                                    val cfg = preferences.courseGradingConfigs[course.id] ?: CourseGradingConfig(
-                                        midSemMax = if (course.isLab) 60 else 25,
-                                        quiz1Max = if (course.isLab) 0 else 10,
-                                        quiz2Max = if (course.isLab) 0 else 10,
-                                        assignmentMax = if (course.isLab) 0 else 5,
-                                        endSemMax = if (course.isLab) 40 else 50
-                                    )
+                                    if (endSemReq != AcademicCalculator.EndSemRequirement.Hidden) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = "Target grade",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                items(
+                                                    listOf(
+                                                        GradeLetter.A_PLUS,
+                                                        GradeLetter.A,
+                                                        GradeLetter.B,
+                                                        GradeLetter.C,
+                                                        GradeLetter.D
+                                                    )
+                                                ) { g ->
+                                                    val isSel = activeTargetGrade == g
+                                                    FilterChip(
+                                                        selected = isSel,
+                                                        onClick = {
+                                                            haptics.tick()
+                                                            selectedTargetGrades[course.id] = g
+                                                        },
+                                                        label = {
+                                                            Text(
+                                                                text = g.label,
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                                ),
+                                                                maxLines = 1,
+                                                                softWrap = false
+                                                            )
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    val cfg = courseCfg
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1000,10 +1081,12 @@ private fun ScoreInputBox(
 @Composable
 private fun ScoresInsightsSheetContent(
     summaries: List<CourseScoreSummary>,
-    gradeCutoffs: GradeCutoffs,
+    preferences: UserPreferences,
+    selectedTargetGrades: Map<Long, GradeLetter>,
     onCourseClick: (CourseScoreSummary) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val gradeCutoffs = preferences.gradeCutoffs
     val ext = LocalUniDeckColors.current
     val cs = MaterialTheme.colorScheme
     val avgInternalPct = remember(summaries) {
@@ -1163,14 +1246,38 @@ private fun ScoresInsightsSheetContent(
                 HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
                 summaries.forEach { s ->
                     val nextGrade = AcademicCalculator.nextGradeUp(s.resolvedGrade)
-                    val targetText = if (nextGrade == null) {
-                        "Top grade"
-                    } else {
-                        val cutoff = AcademicCalculator.cutoffForGrade(nextGrade, gradeCutoffs).toDouble()
-                        val gap = (cutoff - s.totalPercentage.toDouble()).coerceAtLeast(0.0)
-                        "${nextGrade.label} needs +${"%.1f".format(gap)}%"
+                    val targetForCourse = selectedTargetGrades[s.course.id] ?: nextGrade ?: GradeLetter.A_PLUS
+                    val cfg = preferences.courseGradingConfigs[s.course.id]
+                    val endSemReq = AcademicCalculator.computeEndSemRequirement(
+                        course = s.course,
+                        targetGrade = targetForCourse,
+                        cutoffs = gradeCutoffs,
+                        isAuditOrPassFail = cfg?.isAuditOrPassFail == true,
+                        theoryComponents = preferences.theoryComponents,
+                        labComponents = preferences.labComponents
+                    )
+                    val targetText = when (endSemReq) {
+                        is AcademicCalculator.EndSemRequirement.Needed ->
+                            "Need ${endSemReq.requiredMarks}/${endSemReq.maxMarks} End-Sem (${endSemReq.targetGrade.label})"
+                        is AcademicCalculator.EndSemRequirement.NotReachable ->
+                            "Not reachable (${endSemReq.targetGrade.label})"
+                        is AcademicCalculator.EndSemRequirement.AlreadySecured ->
+                            "${endSemReq.targetGrade.label} secured"
+                        AcademicCalculator.EndSemRequirement.Hidden -> {
+                            if (nextGrade == null) {
+                                "Top grade"
+                            } else {
+                                val cutoff = AcademicCalculator.cutoffForGrade(nextGrade, gradeCutoffs).toDouble()
+                                val gap = (cutoff - s.totalPercentage.toDouble()).coerceAtLeast(0.0)
+                                "${nextGrade.label} needs +${"%.1f".format(gap)}%"
+                            }
+                        }
                     }
-                    val targetColor = if (nextGrade == null) ext.safe else cs.onSurface
+                    val targetColor = when {
+                        endSemReq is AcademicCalculator.EndSemRequirement.NotReachable -> ext.danger
+                        endSemReq is AcademicCalculator.EndSemRequirement.AlreadySecured || nextGrade == null -> ext.safe
+                        else -> cs.onSurface
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

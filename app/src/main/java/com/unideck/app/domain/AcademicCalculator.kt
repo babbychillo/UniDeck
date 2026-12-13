@@ -663,6 +663,78 @@ object AcademicCalculator {
         GradeLetter.A_PLUS -> null
     }
 
+    sealed interface EndSemRequirement {
+        data class Needed(
+            val requiredMarks: Int,
+            val maxMarks: Int,
+            val targetGrade: GradeLetter
+        ) : EndSemRequirement
+
+        data class AlreadySecured(val targetGrade: GradeLetter) : EndSemRequirement
+        data class NotReachable(val targetGrade: GradeLetter, val maxPossiblePercent: Int) : EndSemRequirement
+        data object Hidden : EndSemRequirement
+    }
+
+    /**
+     * Computes minimum whole-number End-Sem marks required to hit [targetGrade].
+     * Returns [EndSemRequirement.Hidden] when:
+     * - Course is Audit/Pass-Fail or uses Relative Grading
+     * - End-Sem marks are already entered (> 0)
+     * - Any internal component with maxMarks > 0 is still unentered (<= 0)
+     */
+    fun computeEndSemRequirement(
+        course: CourseEntity,
+        targetGrade: GradeLetter,
+        cutoffs: GradeCutoffs,
+        isAuditOrPassFail: Boolean = false,
+        theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
+        labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
+    ): EndSemRequirement {
+        if (isAuditOrPassFail || course.relativeGradingEnabled) return EndSemRequirement.Hidden
+        val components = course.resolvedComponents(theoryComponents, labComponents)
+            .filter { it.maxMarks > 0.0 }
+        if (components.isEmpty()) return EndSemRequirement.Hidden
+
+        val endSemComponents = components.filter {
+            it.id == "end_sem" || it.id == "lab_end_sem" || it.label.contains("end", ignoreCase = true)
+        }
+        val internalComponents = components.filter { it !in endSemComponents }
+        if (endSemComponents.isEmpty()) return EndSemRequirement.Hidden
+
+        val endSemMax = endSemComponents.sumOf { it.maxMarks }.toFloat()
+        val endSemEarned = endSemComponents.sumOf { course.scoreForComponent(it.id).toDouble() }.toFloat()
+        // Only show End-Sem expectation when End-Sem is NOT yet entered
+        if (endSemMax <= 0f || endSemEarned > 0f) return EndSemRequirement.Hidden
+
+        // Only show End-Sem expectation when ALL internal components are filled
+        if (internalComponents.isNotEmpty() && internalComponents.any { course.scoreForComponent(it.id) <= 0f }) {
+            return EndSemRequirement.Hidden
+        }
+
+        val internalMax = internalComponents.sumOf { it.maxMarks }.toFloat()
+        val internalEarned = internalComponents.sumOf { course.scoreForComponent(it.id).toDouble() }.toFloat()
+        val totalMax = (internalMax + endSemMax).coerceAtLeast(1f)
+        val cutoff = cutoffForGrade(targetGrade, cutoffs)
+
+        if (roundUniversityScore((internalEarned / totalMax) * 100f) >= cutoff) {
+            return EndSemRequirement.AlreadySecured(targetGrade)
+        }
+
+        val maxEndSemInt = endSemMax.toInt()
+        for (req in 0..maxEndSemInt) {
+            val pct = ((internalEarned + req) / totalMax) * 100f
+            if (roundUniversityScore(pct) >= cutoff) {
+                return EndSemRequirement.Needed(
+                    requiredMarks = req,
+                    maxMarks = maxEndSemInt,
+                    targetGrade = targetGrade
+                )
+            }
+        }
+        val maxPossible = roundUniversityScore(((internalEarned + endSemMax) / totalMax) * 100f)
+        return EndSemRequirement.NotReachable(targetGrade, maxPossible)
+    }
+
     fun summarizeCourseScore(
         course: CourseEntity,
         cutoffs: GradeCutoffs,
