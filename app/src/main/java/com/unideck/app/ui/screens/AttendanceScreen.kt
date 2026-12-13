@@ -1149,6 +1149,79 @@ fun AttendanceScreen(
                     } else {
                         // Slim Header Row with Date Label + Single "All Pre" Action Pill
                         if (selectedDate == today && !isReadOnly && courses.isNotEmpty() && schedules.isNotEmpty()) {
+                            if (preferences.companionEnabled) {
+                                item(key = "companion_mood_pill", contentType = "companion_mood_pill") {
+                                    val cs = MaterialTheme.colorScheme
+                                    val ext = LocalUniDeckColors.current
+                                    val ctx = LocalContext.current
+                                    val reduceMotion = remember(ctx) {
+                                        com.unideck.app.domain.CompanionMoodResolver.shouldReduceMotion(ctx)
+                                    }
+                                    val minMargin = remember(courses, courseStatsMap, preferences) {
+                                        courses.mapNotNull { c ->
+                                            val st = courseStatsMap[c.id] ?: return@mapNotNull null
+                                            if (st.totalCounted == 0) null
+                                            else st.percentage - preferences.effectiveMinAttendanceForCourse(c)
+                                        }.minOrNull()
+                                    }
+                                    val maxStreak = remember(allLogs, preferences.attendanceStatusRules) {
+                                        AcademicCalculator.computeCurrentStreak(allLogs, preferences.attendanceStatusRules)
+                                    }
+                                    val isFreeDay = remember(timelineItems) { timelineItems.isEmpty() }
+                                    val mood = com.unideck.app.domain.CompanionMoodResolver.resolve(
+                                        currentStreak = maxStreak,
+                                        minMarginToTarget = minMargin,
+                                        isFreeDay = isFreeDay
+                                    )
+                                    val moodColor = when (mood) {
+                                        com.unideck.app.domain.CompanionMood.WORRIED -> ext.danger
+                                        com.unideck.app.domain.CompanionMood.CELEBRATING -> ext.safe
+                                        com.unideck.app.domain.CompanionMood.SLEEPY -> cs.tertiary
+                                        com.unideck.app.domain.CompanionMood.HAPPY -> cs.primary
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = ext.cardSurface,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 8.dp)
+                                            .testTag("companion_mood_pill")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            AnimalCompanionView(
+                                                species = preferences.selectedCompanion,
+                                                interactive = !reduceMotion,
+                                                showBackdrop = false,
+                                                hapticsEnabled = preferences.hapticsEnabled,
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${preferences.selectedCompanion.replaceFirstChar { it.uppercase() }} • ${mood.label}",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                                    color = moodColor
+                                                )
+                                                Text(
+                                                    text = when (mood) {
+                                                        com.unideck.app.domain.CompanionMood.WORRIED -> "At least one course is within 3% of its target"
+                                                        com.unideck.app.domain.CompanionMood.CELEBRATING -> "$maxStreak classes attended in a row!"
+                                                        com.unideck.app.domain.CompanionMood.SLEEPY -> "Take a breather — no classes today"
+                                                        com.unideck.app.domain.CompanionMood.HAPPY -> "All courses comfortably on track"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             item(key = "skip_tomorrow_forecast", contentType = "skip_tomorrow_forecast") {
                                 val ext = LocalUniDeckColors.current
                                 val cs = MaterialTheme.colorScheme

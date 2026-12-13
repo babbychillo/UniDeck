@@ -1,7 +1,12 @@
 package com.unideck.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -354,6 +359,99 @@ fun AttendanceAnalyticsScreen(
                             stats = weekdayStats,
                             thresholdPercent = preferences.minAttendanceThreshold
                         )
+                    }
+                }
+            }
+
+            // 5. GitHub-style Attendance Heatmap Calendar (last 12 weeks)
+            item(key = "attendance_heatmap_calendar") {
+                val rules = preferences.attendanceStatusRules
+                val today = remember { java.time.LocalDate.now() }
+                val logsByDay = remember(courseLogs) { courseLogs.groupBy { it.dateEpochDay } }
+                val startMonday = remember(today) {
+                    val thisMonday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+                    thisMonday.minusWeeks(11)
+                }
+                val presentColor = ext.safe
+                val absentColor = ext.danger
+                val excludedColor = MaterialTheme.colorScheme.tertiary
+                val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
+                Surface(
+                    shape = UniformCardShape,
+                    color = ext.cardSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = "Attendance Heatmap",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Last 12 weeks • Mon to Sun",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(12) { weekOffset ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    for (dow in 0..6) {
+                                        val date = startMonday.plusWeeks(weekOffset.toLong()).plusDays(dow.toLong())
+                                        val dayLogs = logsByDay[date.toEpochDay()].orEmpty()
+                                        val cellColor = when {
+                                            dayLogs.isEmpty() -> emptyColor
+                                            dayLogs.any { com.unideck.app.data.local.AttendanceStatus.isAbsent(it.status, rules) } -> absentColor
+                                            dayLogs.any { com.unideck.app.data.local.AttendanceStatus.isAttended(it.status, rules) } -> presentColor
+                                            else -> excludedColor
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(cellColor)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            listOf(
+                                presentColor to "Present",
+                                absentColor to "Absent",
+                                excludedColor to "Leave/Cxl",
+                                emptyColor to "None"
+                            ).forEach { (col, lbl) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(col)
+                                    )
+                                    Text(
+                                        text = lbl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

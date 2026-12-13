@@ -1677,6 +1677,36 @@ fun ManageSemestersScreen(
                 Spacer(modifier = Modifier.weight(1f))
                 if (activeSem != null) {
                     val exportContext = LocalContext.current
+                    TextButton(
+                        onClick = {
+                            haptics.tick()
+                            val semCourses = allCourses.filter { it.semesterId == activeSem.id }
+                            val sgpaPoint = AcademicCalculator.computeSemesterGpaTrajectory(
+                                semesters = semesters,
+                                allCourses = allCourses,
+                                cutoffs = preferences.gradeCutoffs,
+                                courseGradingConfigs = preferences.courseGradingConfigs,
+                                theoryComponents = preferences.theoryComponents,
+                                labComponents = preferences.labComponents
+                            )
+                            val idx = sgpaPoint.indexOfFirst { it.semester.id == activeSem.id }
+                            val currentSgpa = sgpaPoint.getOrNull(idx)?.takeIf { it.courseCount > 0 }?.sgpa
+                            val prevSgpa = if (idx > 0) sgpaPoint.getOrNull(idx - 1)?.takeIf { it.courseCount > 0 }?.sgpa else null
+                            val delta = if (currentSgpa != null && prevSgpa != null) currentSgpa - prevSgpa else null
+                            com.unideck.app.export.SemesterWrappedGenerator.exportAndShare(
+                                context = exportContext,
+                                semester = activeSem,
+                                courses = semCourses,
+                                allLogs = allLogs,
+                                preferences = preferences,
+                                sgpa = currentSgpa,
+                                sgpaDelta = delta
+                            )
+                        },
+                        modifier = Modifier.testTag("manage_semesters_wrapped_share")
+                    ) {
+                        Text("Wrapped", maxLines = 1)
+                    }
                     IconButton(
                         onClick = {
                             haptics.tick()
