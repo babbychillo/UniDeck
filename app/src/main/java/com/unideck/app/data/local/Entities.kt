@@ -75,13 +75,9 @@ fun List<SemesterEntity>.resolveLiveSemester(
 fun SemesterEntity.formatDateRange(): String {
     val s = startDateEpochDay?.let { LocalDate.ofEpochDay(it) }
     val e = endDateEpochDay?.let { LocalDate.ofEpochDay(it) }
-    val monthDayFmt = DateTimeFormatter.ofPattern("MMM d")
     val fullFmt = DateTimeFormatter.ofPattern("MMM d, yyyy")
     return when {
-        s != null && e != null -> {
-            if (s.year == e.year) "${s.format(monthDayFmt)} – ${e.format(fullFmt)}"
-            else "${s.format(fullFmt)} – ${e.format(fullFmt)}"
-        }
+        s != null && e != null -> "${s.format(fullFmt)} – ${e.format(fullFmt)}"
         s != null -> "From ${s.format(fullFmt)}"
         e != null -> "Until ${e.format(fullFmt)}"
         else -> "No dates set"

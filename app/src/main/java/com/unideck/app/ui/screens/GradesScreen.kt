@@ -408,15 +408,21 @@ fun GradesScreen(
                 val totalCredits = remember(trajectory) {
                     trajectory.filter { it.sgpa > 0.0 }.sumOf { it.credits }
                 }
-                var targetCgpa by remember(cumulativeCgpa) {
-                    mutableFloatStateOf(((cumulativeCgpa + 0.3).coerceIn(6.0, 9.8)).toFloat())
-                }
                 var nextCredits by remember { mutableFloatStateOf(20f) }
-                val requiredSgpa = remember(cumulativeCgpa, totalCredits, targetCgpa, nextCredits) {
+                val maxReachableCgpa = remember(cumulativeCgpa, totalCredits, nextCredits) {
+                    if (totalCredits + nextCredits <= 0.0) 10.0
+                    else ((cumulativeCgpa * totalCredits + 10.0 * nextCredits) / (totalCredits + nextCredits)).coerceIn(5.0, 10.0)
+                }
+                val sliderMax = maxReachableCgpa.toFloat().coerceAtLeast(5.05f)
+                var targetCgpa by remember(cumulativeCgpa) {
+                    mutableFloatStateOf(((cumulativeCgpa + 0.3).coerceIn(5.0, maxReachableCgpa)).toFloat())
+                }
+                val effectiveTargetCgpa = targetCgpa.coerceIn(5.0f, sliderMax)
+                val requiredSgpa = remember(cumulativeCgpa, totalCredits, effectiveTargetCgpa, nextCredits) {
                     AcademicCalculator.computeRequiredNextSgpa(
                         currentCgpa = cumulativeCgpa,
                         completedCredits = totalCredits,
-                        targetCgpa = targetCgpa.toDouble(),
+                        targetCgpa = effectiveTargetCgpa.toDouble(),
                         nextCredits = nextCredits.toDouble()
                     )
                 }
@@ -445,21 +451,17 @@ fun GradesScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                val isImpossible = requiredSgpa != null && requiredSgpa > 10.0
                                 val isAchievable = requiredSgpa != null && requiredSgpa <= 10.0
                                 val reqText = when {
                                     requiredSgpa == null -> "--"
-                                    requiredSgpa > 10.0 -> "Need ${"%.2f".format(requiredSgpa)} (>10)"
                                     requiredSgpa <= 0.0 -> "Already secured"
-                                    else -> "Need ${"%.2f".format(requiredSgpa)} SGPA"
+                                    else -> "Need ${"%.2f".format(requiredSgpa.coerceAtMost(10.0))} SGPA"
                                 }
                                 val badgeContainer = when {
-                                    isImpossible -> ext.danger.copy(alpha = 0.16f)
                                     isAchievable -> ext.safe.copy(alpha = 0.16f)
                                     else -> cs.surfaceContainerHighest
                                 }
                                 val badgeContent = when {
-                                    isImpossible -> ext.danger
                                     isAchievable -> ext.safe
                                     else -> cs.onSurfaceVariant
                                 }
@@ -472,9 +474,9 @@ fun GradesScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        if (isImpossible || isAchievable) {
+                                        if (isAchievable) {
                                             Icon(
-                                                imageVector = if (isImpossible) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                                imageVector = Icons.Filled.CheckCircle,
                                                 contentDescription = null,
                                                 tint = badgeContent,
                                                 modifier = Modifier.size(14.dp)
@@ -522,7 +524,7 @@ fun GradesScreen(
                                     )
                                 }
                                 Text(
-                                    text = "${"%.2f".format(targetCgpa)} / 10",
+                                    text = "${"%.2f".format(effectiveTargetCgpa)} / 10",
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = TABULAR_NUMS
@@ -530,10 +532,18 @@ fun GradesScreen(
                                     color = cs.primary
                                 )
                             }
+                            Text(
+                                text = "Max reachable: ${"%.2f".format(maxReachableCgpa)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onSurfaceVariant
+                            )
                             Slider(
-                                value = targetCgpa,
-                                onValueChange = { targetCgpa = (Math.round(it * 20f) / 20f).coerceIn(5.0f, 10.0f) },
-                                valueRange = 5.0f..10.0f,
+                                value = effectiveTargetCgpa,
+                                onValueChange = { targetCgpa = (Math.round(it * 20f) / 20f).coerceIn(5.0f, sliderMax) },
+                                valueRange = 5.0f..sliderMax,
                                 modifier = Modifier.excludeFromDragBack("grades_target_cgpa_slider")
                             )
                         }

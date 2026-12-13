@@ -3748,7 +3748,7 @@ private fun CourseTonalAttendanceRow(
                             scaleX = pillScale
                             scaleY = pillScale
                         }
-                        .height(38.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
                         .semantics {
                             contentDescription = tooltipLabel

@@ -780,12 +780,20 @@ fun SubjectDetailScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        val periodLabel = when {
+                                            isSemesterCompleted -> {
+                                                if (stats.totalCounted > 0) "Whole semester: ${"%.1f%%".format(stats.percentage)}"
+                                                else "Whole semester: --"
+                                            }
+                                            monthlyPct != null -> {
+                                                val currentMonthName = java.time.YearMonth.now().month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                                                val currentYear = java.time.YearMonth.now().year
+                                                "$currentMonthName $currentYear: ${"%.1f%%".format(monthlyPct)}"
+                                            }
+                                            else -> "Whole semester: ${if (stats.totalCounted > 0) "${"%.1f%%".format(stats.percentage)}" else "--"}"
+                                        }
                                         Text(
-                                            text = if (monthlyPct != null) {
-                                                "This month: ${"%.1f%%".format(monthlyPct)}"
-                                            } else {
-                                                "This month: --"
-                                            },
+                                            text = periodLabel,
                                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_NUMS),
                                             color = cs.primary,
                                             maxLines = 1,

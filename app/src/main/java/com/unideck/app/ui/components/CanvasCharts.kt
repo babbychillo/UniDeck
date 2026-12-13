@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,7 +84,9 @@ fun AttendanceTrendSparkline(
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val danger = LocalUniDeckColors.current.danger
+    val dateFmt = remember { DateTimeFormatter.ofPattern("MMM d") }
     val progress by animateFloatAsState(
         targetValue = 1f,
         animationSpec = tween(600, easing = FastOutSlowInEasing),
@@ -99,65 +103,162 @@ fun AttendanceTrendSparkline(
             Text(
                 text = "Log classes to plot your attendance trend",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = onSurfaceVariant
             )
         }
         return
     }
 
-    Canvas(
+    val firstDateLabel = points.first().date.format(dateFmt)
+    val lastDateLabel = points.last().date.format(dateFmt)
+    val latestPct = points.last().cumulativePercentage
+    val chartDesc = "Attendance trend from $firstDateLabel to $lastDateLabel, latest ${"%.1f".format(latestPct)}%, target $thresholdPercent%"
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(104.dp)
+            .semantics { contentDescription = chartDesc },
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val padH = 8.dp.toPx()
-        val padV = 10.dp.toPx()
-        val w = (size.width - padH * 2).coerceAtLeast(1f)
-        val h = (size.height - padV * 2).coerceAtLeast(1f)
-
-        val thresholdY = padV + h * (1f - (thresholdPercent.coerceIn(0, 100) / 100f))
-        drawLine(
-            color = danger.copy(alpha = 0.85f),
-            start = Offset(padH, thresholdY),
-            end = Offset(size.width - padH, thresholdY),
-            strokeWidth = 1.75.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-        )
-
-        val coords = points.mapIndexed { idx, pt ->
-            val x = if (points.size == 1) padH + w / 2f else padH + (idx.toFloat() / (points.size - 1)) * w
-            val y = padV + h * (1f - (pt.cumulativePercentage.toFloat().coerceIn(0f, 100f) / 100f) * progress)
-            Offset(x, y)
-        }
-
-        if (coords.size >= 2) {
-            val linePath = Path().apply {
-                moveTo(coords.first().x, coords.first().y)
-                for (i in 1 until coords.size) lineTo(coords[i].x, coords[i].y)
-            }
-            val fillPath = Path().apply {
-                addPath(linePath)
-                lineTo(coords.last().x, padV + h)
-                lineTo(coords.first().x, padV + h)
-                close()
-            }
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(primary.copy(alpha = 0.25f), Color.Transparent),
-                    startY = padV,
-                    endY = padV + h
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Labelled Y-axis (100%, target%, 0%)
+            Column(
+                modifier = Modifier
+                    .width(38.dp)
+                    .height(104.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = "100%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
                 )
-            )
-            drawPath(
-                path = linePath,
-                color = primary,
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
+                Text(
+                    text = "${thresholdPercent}%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = danger,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = "0%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(104.dp)
+            ) {
+                val padH = 6.dp.toPx()
+                val padV = 8.dp.toPx()
+                val w = (size.width - padH * 2).coerceAtLeast(1f)
+                val h = (size.height - padV * 2).coerceAtLeast(1f)
 
-        coords.lastOrNull()?.let { last ->
-            drawCircle(color = primary, radius = 4.5.dp.toPx(), center = last)
+                val thresholdY = padV + h * (1f - (thresholdPercent.coerceIn(0, 100) / 100f))
+                drawLine(
+                    color = danger.copy(alpha = 0.85f),
+                    start = Offset(padH, thresholdY),
+                    end = Offset(size.width - padH, thresholdY),
+                    strokeWidth = 1.75.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                )
+
+                val coords = points.mapIndexed { idx, pt ->
+                    val x = if (points.size == 1) padH + w / 2f else padH + (idx.toFloat() / (points.size - 1)) * w
+                    val y = padV + h * (1f - (pt.cumulativePercentage.toFloat().coerceIn(0f, 100f) / 100f) * progress)
+                    Offset(x, y)
+                }
+
+                if (coords.size >= 2) {
+                    val linePath = Path().apply {
+                        moveTo(coords.first().x, coords.first().y)
+                        for (i in 1 until coords.size) lineTo(coords[i].x, coords[i].y)
+                    }
+                    val fillPath = Path().apply {
+                        addPath(linePath)
+                        lineTo(coords.last().x, padV + h)
+                        lineTo(coords.first().x, padV + h)
+                        close()
+                    }
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(primary.copy(alpha = 0.25f), Color.Transparent),
+                            startY = padV,
+                            endY = padV + h
+                        )
+                    )
+                    drawPath(
+                        path = linePath,
+                        color = primary,
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+
+                coords.lastOrNull()?.let { last ->
+                    drawCircle(color = primary, radius = 4.5.dp.toPx(), center = last)
+                }
+            }
+        }
+        // Labelled X-axis (dates)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 44.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = firstDateLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = "Target: $thresholdPercent%",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = danger,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = lastDateLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

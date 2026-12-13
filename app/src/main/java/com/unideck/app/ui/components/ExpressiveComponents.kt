@@ -805,7 +805,7 @@ private fun TonalStatusButton(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .graphicsLayer {
                     val s = pressScaleState.value
                     scaleX = s
@@ -948,9 +948,9 @@ fun ExpressiveFloatingNavBar(
                                 scaleY = s
                             }
                             .clip(CircleShape)
-                            .semantics {
+                            .semantics(mergeDescendants = true) {
                                 semanticsSelected = selected
-                                contentDescription = tab.label
+                                contentDescription = if (selected) "${tab.label}, selected" else tab.label
                             }
                             .clickable(
                                 interactionSource = interactionSource,
