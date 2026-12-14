@@ -620,12 +620,12 @@ class AcademicCalculatorTest {
         val finalAPlusSummary = AcademicCalculator.summarizeCourseScore(finalizedAPlus, cutoffs)
         assertEquals(91f, finalAPlusSummary.totalPercentage, 0.01f)
         assertEquals(GradeLetter.A_PLUS, finalAPlusSummary.resolvedGrade)
-        assertEquals("Final grade: A+ achieved (91%)", finalAPlusSummary.endSemNeededForAPlus)
+        assertEquals("Final grade: A+ (91%)", finalAPlusSummary.endSemNeededForAPlus)
 
         // Finalized with 69.5 raw total -> rounds up to 70% -> Grade B, does not ask for more marks
         val roundedFinalCourse = CourseEntity(
             id = 2, semesterId = 1, code = "MA202", name = "Linear Algebra",
-            midSem = 19.5f, quiz1 = 10f, quiz2 = 5f, assignment = 0f, endSem = 35f
+            midSem = 19.5f, quiz1 = 9f, quiz2 = 5f, assignment = 1f, endSem = 35f
         ) // 69.5 -> 70 -> B
         val roundedSummary = AcademicCalculator.summarizeCourseScore(roundedFinalCourse, cutoffs)
         assertEquals(70f, roundedSummary.totalPercentage, 0.01f)

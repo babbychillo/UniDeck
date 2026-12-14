@@ -2317,7 +2317,7 @@ fun AttendanceScreen(
                     ),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = bottomBarInset + 8.dp)
+                    .padding(end = 16.dp, bottom = bottomBarInset + 64.dp)
                     .zIndex(6f)
             ) {
                 val cs = MaterialTheme.colorScheme

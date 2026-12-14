@@ -90,14 +90,17 @@ data class WidgetExamRadarState(
     val hasDates: Boolean
 )
 
-data class WidgetSubjectExamRadarState(
-    val courseId: Long?,
-    val headline: String,
-    val countdownText: String,
-    val subLabel: String,
+data class WidgetGpaTargetState(
+    val primaryLabel: String,
+    val primaryValue: Double?,
+    val secondaryLabel: String,
+    val secondaryValue: Double?,
+    val targetValue: Double?,
+    val deltaToTarget: Double?,
+    val statusText: String,
     val progress: Float,
-    val hasSubjectExam: Boolean,
-    val hasSemesterExamDates: Boolean
+    val isAheadOrOnTarget: Boolean,
+    val hasScores: Boolean
 )
 
 data class WidgetNextClassInfo(
@@ -154,7 +157,7 @@ data class UniDeckWidgetSnapshot(
     val lowestScoreCourse: WidgetCourseScore?,
     val upcomingExams: List<WidgetExamItem>,
     val examRadar: WidgetExamRadarState? = null,
-    val subjectExamRadar: WidgetSubjectExamRadarState? = null,
+    val gpaTarget: WidgetGpaTargetState? = null,
     val preferences: UserPreferences
 )
 
@@ -204,14 +207,17 @@ object UniDeckWidgetRepository {
                     progress = 0f,
                     hasDates = false
                 ),
-                subjectExamRadar = WidgetSubjectExamRadarState(
-                    courseId = null,
-                    headline = "No exams",
-                    countdownText = "Tap to set dates",
-                    subLabel = "",
+                gpaTarget = WidgetGpaTargetState(
+                    primaryLabel = "CGPA",
+                    primaryValue = null,
+                    secondaryLabel = "SGPA",
+                    secondaryValue = null,
+                    targetValue = null,
+                    deltaToTarget = null,
+                    statusText = "Log scores to track",
                     progress = 0f,
-                    hasSubjectExam = false,
-                    hasSemesterExamDates = false
+                    isAheadOrOnTarget = false,
+                    hasScores = false
                 ),
                 preferences = prefs
             )
@@ -429,11 +435,10 @@ object UniDeckWidgetRepository {
             exams = exams,
             todayEpochDay = todayEpoch
         )
-        val subjectExamRadar = computeSubjectExamRadarState(
-            semesterStartEpochDay = sem.startDateEpochDay,
-            courses = courses,
-            exams = exams,
-            todayEpochDay = todayEpoch
+        val gpaTarget = computeGpaTargetState(
+            estimatedSgpa = estimatedSgpa,
+            cumulativeCgpa = cumulativeCgpa,
+            hasEnteredScores = hasEnteredScores
         )
 
         UniDeckWidgetSnapshot(
@@ -470,7 +475,7 @@ object UniDeckWidgetRepository {
             lowestScoreCourse = lowestScoreCourse,
             upcomingExams = upcomingExams,
             examRadar = examRadar,
-            subjectExamRadar = subjectExamRadar,
+            gpaTarget = gpaTarget,
             preferences = prefs
         )
     }
@@ -752,107 +757,58 @@ object UniDeckWidgetRepository {
         )
     }
 
-    private fun computeSubjectExamRadarState(
-        semesterStartEpochDay: Long?,
-        courses: List<CourseEntity>,
-        exams: List<ExamDateEntity>,
-        todayEpochDay: Long
-    ): WidgetSubjectExamRadarState {
-        data class Candidate(
-            val course: CourseEntity,
-            val examTypeLabel: String,
-            val isMidSem: Boolean,
-            val epochDay: Long
-        )
-
-        val candidates = buildList {
-            for (course in courses) {
-                course.midSemExamEpochDay
-                    ?.takeIf { it >= todayEpochDay }
-                    ?.let { add(Candidate(course, "Mid-Sem", true, it)) }
-                course.endSemExamEpochDay
-                    ?.takeIf { it >= todayEpochDay }
-                    ?.let { add(Candidate(course, "End-Sem", false, it)) }
-            }
-        }
-
-        val nearest = candidates.minWithOrNull(
-            compareBy<Candidate>(
-                { it.epochDay },
-                { it.course.code.ifBlank { it.course.name }.lowercase(Locale.getDefault()) },
-                { if (it.isMidSem) 0 else 1 }
+    private fun computeGpaTargetState(
+        estimatedSgpa: Double?,
+        cumulativeCgpa: Double?,
+        hasEnteredScores: Boolean
+    ): WidgetGpaTargetState {
+        val primaryIsCgpa = cumulativeCgpa != null && cumulativeCgpa > 0.0
+        val primaryValue = if (primaryIsCgpa) cumulativeCgpa else estimatedSgpa?.takeIf { it > 0.0 }
+        if (!hasEnteredScores && primaryValue == null) {
+            return WidgetGpaTargetState(
+                primaryLabel = "CGPA",
+                primaryValue = null,
+                secondaryLabel = "SGPA",
+                secondaryValue = null,
+                targetValue = null,
+                deltaToTarget = null,
+                statusText = "Log scores to track",
+                progress = 0f,
+                isAheadOrOnTarget = false,
+                hasScores = false
             )
-        )
-
-        val hasSemExams = exams.any {
-            it.examType == ExamType.MID_SEM || it.examType == ExamType.END_SEM
         }
-
-        if (nearest == null) {
-            return if (hasSemExams) {
-                WidgetSubjectExamRadarState(
-                    courseId = null,
-                    headline = "Exams",
-                    countdownText = "Add subject dates",
-                    subLabel = "",
-                    progress = 0f,
-                    hasSubjectExam = false,
-                    hasSemesterExamDates = true
-                )
-            } else {
-                WidgetSubjectExamRadarState(
-                    courseId = null,
-                    headline = "No exams",
-                    countdownText = "Tap to set dates",
-                    subLabel = "",
-                    progress = 0f,
-                    hasSubjectExam = false,
-                    hasSemesterExamDates = false
-                )
-            }
-        }
-
-        val daysLeft = nearest.epochDay - todayEpochDay
-        val countdownText = when {
-            daysLeft > 1L -> "$daysLeft days left"
-            daysLeft == 1L -> "1 day left"
-            else -> "Exam today"
-        }
-
-        val latestPastMidSemEnd = exams
-            .filter { it.examType == ExamType.MID_SEM }
-            .map { maxOf(it.startDateEpochDay, it.endDateEpochDay) }
-            .filter { it < todayEpochDay && it < nearest.epochDay }
-            .maxOrNull()
-            ?: nearest.course.midSemExamEpochDay?.takeIf { it < todayEpochDay && it < nearest.epochDay }
-
-        val rawPhaseStart = if (nearest.isMidSem) {
-            semesterStartEpochDay ?: (nearest.epochDay - 30L)
+        val current = primaryValue ?: 0.0
+        val secondaryLabel = if (primaryIsCgpa) "SGPA" else "CGPA"
+        val secondaryValue = if (primaryIsCgpa) {
+            estimatedSgpa?.takeIf { it > 0.0 }
         } else {
-            latestPastMidSemEnd ?: semesterStartEpochDay ?: (nearest.epochDay - 30L)
+            cumulativeCgpa?.takeIf { it > 0.0 }
         }
-        val phaseStart = if (rawPhaseStart < nearest.epochDay) rawPhaseStart else nearest.epochDay - 30L
-
-        val progress = when {
-            todayEpochDay >= nearest.epochDay -> 1f
-            todayEpochDay <= phaseStart -> 0.04f
-            else -> ((todayEpochDay - phaseStart).toFloat() / (nearest.epochDay - phaseStart).toFloat())
-                .coerceIn(0.04f, 1f)
+        val targetValue = when {
+            current >= 10.0 -> 10.0
+            else -> ((kotlin.math.floor(current * 2.0) + 1.0) / 2.0).coerceIn(5.0, 10.0)
         }
+        val delta = (targetValue - current).coerceAtLeast(0.0)
+        val isOnTarget = delta < 0.005
+        val statusText = if (isOnTarget) {
+            "At 10.00 peak"
+        } else {
+            String.format(Locale.US, "+%.2f to %.2f", delta, targetValue)
+        }
+        val progress = (current / 10.0).toFloat().coerceIn(0f, 1f)
 
-        val code = nearest.course.code.trim()
-        val name = nearest.course.name.trim()
-        val headline = code.ifBlank { name.take(8) }.ifBlank { "EXAM" }.uppercase(Locale.getDefault())
-        val subjectLabel = name.ifBlank { headline }
-
-        return WidgetSubjectExamRadarState(
-            courseId = nearest.course.id,
-            headline = headline,
-            countdownText = countdownText,
-            subLabel = "$subjectLabel • ${nearest.examTypeLabel}",
+        return WidgetGpaTargetState(
+            primaryLabel = if (primaryIsCgpa) "CGPA" else "SGPA",
+            primaryValue = current,
+            secondaryLabel = secondaryLabel,
+            secondaryValue = secondaryValue,
+            targetValue = targetValue,
+            deltaToTarget = delta,
+            statusText = statusText,
             progress = progress,
-            hasSubjectExam = true,
-            hasSemesterExamDates = hasSemExams
+            isAheadOrOnTarget = isOnTarget,
+            hasScores = true
         )
     }
 

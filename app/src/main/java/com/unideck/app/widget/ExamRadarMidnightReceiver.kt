@@ -28,17 +28,14 @@ class ExamRadarMidnightReceiver : BroadcastReceiver() {
                 val examIds = runCatching {
                     manager.getGlanceIds(ExamRadarWidget::class.java)
                 }.getOrDefault(emptyList())
-                val subjectIds = runCatching {
-                    manager.getGlanceIds(SubjectExamRadarWidget::class.java)
-                }.getOrDefault(emptyList())
 
-                if (examIds.isEmpty() && subjectIds.isEmpty()) {
+                if (examIds.isEmpty()) {
                     ExamRadarWidgetScheduler.cancel(appContext)
                     return@launch
                 }
 
                 val now = System.currentTimeMillis()
-                for (id in examIds + subjectIds) {
+                for (id in examIds) {
                     runCatching {
                         updateAppWidgetState(
                             context = appContext,
@@ -51,8 +48,7 @@ class ExamRadarMidnightReceiver : BroadcastReceiver() {
                         }
                     }
                 }
-                if (examIds.isNotEmpty()) ExamRadarWidget().updateAll(appContext)
-                if (subjectIds.isNotEmpty()) SubjectExamRadarWidget().updateAll(appContext)
+                ExamRadarWidget().updateAll(appContext)
                 ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
             } finally {
                 pendingResult.finish()

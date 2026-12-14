@@ -119,10 +119,18 @@ data class CourseScoreSummary(
     val targetMatrix: Map<GradeLetter, String>,
     val allInternalsEntered: Boolean = false,
     val hasEndSemEntered: Boolean = false,
+    val hasAnyComponentEntered: Boolean = false,
     val isAuditOrPassFail: Boolean = false,
     val endSemRequiredByGrade: Map<GradeLetter, Int?> = emptyMap(),
     val remainingMaxPercent: Int = 0
 ) {
+    /**
+     * True only when every required internal component AND End-Sem (when present in the scheme)
+     * have been filled. Final grade is never shown unless this is true.
+     */
+    val isAllComponentsFilled: Boolean
+        get() = hasAnyComponentEntered && allInternalsEntered && (endSemMax <= 0f || hasEndSemEntered)
+
     /**
      * End-Sem target expectations are shown ONLY when:
      * - The scheme has an End-Sem component,
@@ -143,33 +151,46 @@ data class CourseScoreSummary(
         val needed = endSemRequiredByGrade[targetGrade]
         return when {
             needed == null -> "Not reachable for ${targetGrade.label}"
-            needed <= 0 -> "${targetGrade.label} secured"
+            needed <= 0 -> "Target already met in End-Sem"
             else -> "Need $needed/$endMaxLabel in End-Sem for ${targetGrade.label}"
         }
     }
 
     /**
-     * Readout message for the course score card's unrestricted Target grade selector:
-     * - Audit/Pass-Fail, Relative Grading, or finalized (End-Sem entered): delegates to [endSemNeededForAPlus].
-     * - End-Sem empty AND all other component inputs filled: shows "-- required for <Grade>".
-     * - End-Sem empty AND not all other inputs filled (blank/partial): shows total marks required
-     *   for [targetGrade], "<Grade> secured" if already met, or "Not reachable for <Grade>" if
-     *   impossible even at max remaining marks.
+     * Readout message for the course score card's target grade selector following the 4 states:
+     * - State 1 (0 components entered): "Target: <Grade>" only.
+     * - State 2 (all internals + End-Sem entered): "Final grade: <Grade> (<pct>%)".
+     * - State 3 (all internals entered, End-Sem blank): remaining End-Sem marks needed or
+     *   "Target already met in End-Sem" / "Not reachable for <Grade>".
+     * - State 4 (partial entries, including End-Sem entered while any internal is blank):
+     *   deducts currently entered marks from the target grade threshold and shows remaining
+     *   marks needed. Never displays a final grade.
      */
     fun formatTargetGradeReadout(targetGrade: GradeLetter, cutoffs: GradeCutoffs): String {
         val effectiveRelative = course.isRelativeGrading || course.relativeGradingEnabled
-        if (isAuditOrPassFail || effectiveRelative || hasEndSemEntered) {
+        if (isAuditOrPassFail || effectiveRelative) {
             return endSemNeededForAPlus
         }
-        if (endSemMax > 0f && allInternalsEntered) {
-            return "-- required for ${targetGrade.label}"
+        // State 1: no components entered
+        if (!hasAnyComponentEntered) {
+            return "Target: ${targetGrade.label}"
         }
+        // State 2: every component entered (internals + End-Sem)
+        if (isAllComponentsFilled) {
+            val roundedTotal = AcademicCalculator.roundUniversityScore(totalPercentage)
+            return "Final grade: ${resolvedGrade.label} ($roundedTotal%)"
+        }
+        // State 3: all internals entered, End-Sem blank
+        if (endSemMax > 0f && allInternalsEntered && !hasEndSemEntered) {
+            return formatEndSemTargetMessage(targetGrade) ?: "Target: ${targetGrade.label}"
+        }
+        // State 4: partial entries (including End-Sem filled while an internal is still blank)
         val roundedTotal = AcademicCalculator.roundUniversityScore(totalPercentage)
         val needed = AcademicCalculator.cutoffForGrade(targetGrade, cutoffs) - roundedTotal
         return when {
             needed <= 0 -> "${targetGrade.label} secured"
             needed > remainingMaxPercent -> "Not reachable for ${targetGrade.label}"
-            else -> "$needed required for ${targetGrade.label}"
+            else -> "$needed marks needed for ${targetGrade.label}"
         }
     }
 }
@@ -767,9 +788,24 @@ object AcademicCalculator {
             gradeForScore(total, cutoffs)
         }
 
-        // Once End-Sem is entered (only when scheme includes End-Sem), course is finalized
-        val isFinalized = endSemMax > 0f && endSemEarned > 0f
+        val hasEndSemEntered = endSemMax > 0f && endSemEarned > 0f
+        val hasAnyComponentEntered = internalEarned > 0f || endSemEarned > 0f
         val totalSchemeMax = (internalMax + endSemMax).coerceAtLeast(1f)
+        val targetGrades = listOf(GradeLetter.A_PLUS, GradeLetter.A, GradeLetter.B, GradeLetter.C, GradeLetter.D)
+        val isAuditOrPassFail = course.isAudit || gradingConfig?.isAuditOrPassFail == true
+        val allInternalsEntered = if (legacyConfig != null && !course.isLab) {
+            (legacyConfig.midSemMax <= 0 || course.midSem > 0f) &&
+                (legacyConfig.quiz1Max <= 0 || course.quiz1 > 0f) &&
+                (legacyConfig.quiz2Max <= 0 || course.quiz2 > 0f) &&
+                (legacyConfig.assignmentMax <= 0 || course.assignment > 0f)
+        } else if (legacyConfig != null && course.isLab) {
+            internalMax <= 0f || course.midSem > 0f
+        } else {
+            activeComponents
+                .filter { it.category != AssessmentCategory.END_SEM && it.maxMarks > 0.0 }
+                .all { course.scoreForComponent(it.id) > 0f }
+        }
+        val isFinalized = hasAnyComponentEntered && allInternalsEntered && (endSemMax <= 0f || hasEndSemEntered)
         val remainingMax = if (isFinalized) {
             0
         } else if (legacyConfig != null) {
@@ -791,21 +827,7 @@ object AcademicCalculator {
             kotlin.math.round((rawRem / totalSchemeMax) * 100f).toInt()
         }
 
-        val targetGrades = listOf(GradeLetter.A_PLUS, GradeLetter.A, GradeLetter.B, GradeLetter.C, GradeLetter.D)
-        val isAuditOrPassFail = course.isAudit || gradingConfig?.isAuditOrPassFail == true
-        val allInternalsEntered = if (legacyConfig != null && !course.isLab) {
-            (legacyConfig.midSemMax <= 0 || course.midSem > 0f) &&
-                (legacyConfig.quiz1Max <= 0 || course.quiz1 > 0f) &&
-                (legacyConfig.quiz2Max <= 0 || course.quiz2 > 0f) &&
-                (legacyConfig.assignmentMax <= 0 || course.assignment > 0f)
-        } else if (legacyConfig != null && course.isLab) {
-            internalMax <= 0f || course.midSem > 0f
-        } else {
-            activeComponents
-                .filter { it.category != AssessmentCategory.END_SEM && it.maxMarks > 0.0 }
-                .all { course.scoreForComponent(it.id) > 0f }
-        }
-        val canComputeEndSem = endSemMax > 0f && !isFinalized && allInternalsEntered && !isAuditOrPassFail && !effectiveRelative
+        val canComputeEndSem = endSemMax > 0f && !hasEndSemEntered && allInternalsEntered && !isAuditOrPassFail && !effectiveRelative
         val endSemRequiredByGrade = if (canComputeEndSem) {
             targetGrades.associateWith { grade ->
                 computeMinEndSemMarksNeeded(
@@ -843,21 +865,16 @@ object AcademicCalculator {
         val aPlusHelper = when {
             isAuditOrPassFail -> "Audit / Pass-Fail course"
             effectiveRelative -> "Relative grading active (${resolvedGrade.label})"
-            isFinalized -> {
-                if (resolvedGrade == GradeLetter.A_PLUS) {
-                    "Final grade: A+ achieved ($roundedTotal%)"
-                } else {
-                    "Final grade: ${resolvedGrade.label} ($roundedTotal%)"
-                }
-            }
+            isFinalized -> "Final grade: ${resolvedGrade.label} ($roundedTotal%)"
             canComputeEndSem -> {
                 val neededEndSem = endSemRequiredByGrade[GradeLetter.A_PLUS]
                 when {
                     neededEndSem == null -> "Not reachable for A+"
-                    neededEndSem <= 0 -> "A+ secured"
+                    neededEndSem <= 0 -> "Target already met in End-Sem"
                     else -> "Need $neededEndSem/${formatMark(endSemMax)} in End-Sem for A+"
                 }
             }
+            !hasAnyComponentEntered -> ""
             endSemMax > 0f && !allInternalsEntered -> ""
             aPlusNeeded <= 0 -> "A+ achieved ($roundedTotal%)"
             aPlusNeeded > remainingMax -> {
@@ -882,7 +899,8 @@ object AcademicCalculator {
             endSemNeededForAPlus = aPlusHelper,
             targetMatrix = matrix,
             allInternalsEntered = allInternalsEntered,
-            hasEndSemEntered = isFinalized,
+            hasEndSemEntered = hasEndSemEntered,
+            hasAnyComponentEntered = hasAnyComponentEntered,
             isAuditOrPassFail = isAuditOrPassFail,
             endSemRequiredByGrade = endSemRequiredByGrade,
             remainingMaxPercent = remainingMax

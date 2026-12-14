@@ -1,0 +1,46 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="140dp"
+    android:height="140dp"
+    android:viewportWidth="140"
+    android:viewportHeight="140">
+    <!-- Outer shell -->
+    <path
+        android:fillColor="@color/widget_preview_primary_container"
+        android:pathData="M28,2 H112 A26,26 0 0 1 138,28 V112 A26,26 0 0 1 112,138 H28 A26,26 0 0 1 2,112 V28 A26,26 0 0 1 28,2 Z" />
+    <!-- Label bar -->
+    <path
+        android:fillColor="@color/widget_preview_primary"
+        android:pathData="M18,22 H52 A4,4 0 0 1 56,26 V26 A4,4 0 0 1 52,30 H18 A4,4 0 0 1 14,26 V26 A4,4 0 0 1 18,22 Z" />
+    <!-- Target chip -->
+    <path
+        android:fillColor="@color/widget_preview_on_surface_variant"
+        android:fillAlpha="0.5"
+        android:pathData="M96,23 H122 A3,3 0 0 1 125,26 V26 A3,3 0 0 1 122,29 H96 A3,3 0 0 1 93,26 V26 A3,3 0 0 1 96,23 Z" />
+    <!-- Hero GPA block -->
+    <path
+        android:fillColor="@color/widget_preview_on_primary_container"
+        android:pathData="M20,44 H84 A6,6 0 0 1 90,50 V66 A6,6 0 0 1 84,72 H20 A6,6 0 0 1 14,66 V50 A6,6 0 0 1 20,44 Z" />
+    <!-- Track bar -->
+    <path
+        android:fillColor="@color/widget_preview_primary"
+        android:fillAlpha="0.25"
+        android:pathData="M18,86 H122 A4,4 0 0 1 126,90 V90 A4,4 0 0 1 122,94 H18 A4,4 0 0 1 14,90 V90 A4,4 0 0 1 18,86 Z" />
+    <!-- Active bar -->
+    <path
+        android:fillColor="@color/widget_preview_primary"
+        android:pathData="M18,86 H102 A4,4 0 0 1 106,90 V90 A4,4 0 0 1 102,94 H18 A4,4 0 0 1 14,90 V90 A4,4 0 0 1 18,86 Z" />
+    <!-- Target marker tick -->
+    <path
+        android:fillColor="@color/widget_preview_on_primary_container"
+        android:pathData="M111,83 H115 V97 H111 Z" />
+    <!-- Delta line -->
+    <path
+        android:fillColor="@color/widget_preview_on_primary_container"
+        android:fillAlpha="0.85"
+        android:pathData="M18,106 H80 A3,3 0 0 1 83,109 V109 A3,3 0 0 1 80,112 H18 A3,3 0 0 1 15,109 V109 A3,3 0 0 1 18,106 Z" />
+    <!-- Secondary line -->
+    <path
+        android:fillColor="@color/widget_preview_on_surface_variant"
+        android:fillAlpha="0.55"
+        android:pathData="M18,118 H62 A3,3 0 0 1 65,121 V121 A3,3 0 0 1 62,124 H18 A3,3 0 0 1 15,121 V121 A3,3 0 0 1 18,118 Z" />
+</vector>

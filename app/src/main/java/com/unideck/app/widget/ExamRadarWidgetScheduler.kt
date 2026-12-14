@@ -41,11 +41,8 @@ object ExamRadarWidgetScheduler {
             val examRadarIds = runCatching {
                 GlanceAppWidgetManager(appContext).getGlanceIds(ExamRadarWidget::class.java)
             }.getOrDefault(emptyList())
-            val subjectRadarIds = runCatching {
-                GlanceAppWidgetManager(appContext).getGlanceIds(SubjectExamRadarWidget::class.java)
-            }.getOrDefault(emptyList())
 
-            if (examRadarIds.isEmpty() && subjectRadarIds.isEmpty()) {
+            if (examRadarIds.isEmpty()) {
                 cancel(appContext)
                 return@withLock
             }

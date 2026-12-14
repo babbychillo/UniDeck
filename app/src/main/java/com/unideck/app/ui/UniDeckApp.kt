@@ -60,9 +60,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
@@ -1116,54 +1113,16 @@ fun UniDeckApp(
                         },
                         bottomBar = {
                             if (!isWideScreen) {
-                                val cs = MaterialTheme.colorScheme
-                                val navHaptics = rememberUniDeckHaptics()
-                                NavigationBar(
-                                    containerColor = cs.surfaceContainer,
-                                    tonalElevation = 0.dp
-                                ) {
-                                    tabs.forEachIndexed { idx, tab ->
-                                        val selected = idx == selectedTabIndex
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = {
-                                                navHaptics.tick()
-                                                selectedTabIndex = idx
-                                            },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = null
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = tab.label,
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                                    ),
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            },
-                                            alwaysShowLabel = true,
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = cs.onSecondaryContainer,
-                                                selectedTextColor = cs.onSurface,
-                                                indicatorColor = cs.secondaryContainer,
-                                                unselectedIconColor = cs.onSurfaceVariant,
-                                                unselectedTextColor = cs.onSurfaceVariant
-                                            ),
-                                            modifier = Modifier.testTag(tab.testTag)
-                                        )
-                                    }
-                                }
+                                ExpressiveFloatingNavBar(
+                                    tabs = tabs,
+                                    selectedIndex = selectedTabIndex,
+                                    onSelect = { selectedTabIndex = it }
+                                )
                             }
                         }
                     ) { innerPadding ->
                         val layoutDirection = LocalLayoutDirection.current
-                        val floatingNavBottomInset = 0.dp
+                        val floatingNavBottomInset = if (isWideScreen) 0.dp else innerPadding.calculateBottomPadding()
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1171,7 +1130,7 @@ fun UniDeckApp(
                                     start = innerPadding.calculateStartPadding(layoutDirection),
                                     top = innerPadding.calculateTopPadding(),
                                     end = innerPadding.calculateEndPadding(layoutDirection),
-                                    bottom = innerPadding.calculateBottomPadding()
+                                    bottom = if (isWideScreen) innerPadding.calculateBottomPadding() else 0.dp
                                 )
                         ) {
                             if (isWideScreen) {
@@ -1195,65 +1154,6 @@ fun UniDeckApp(
                                         ArchivedSemesterBanner(
                                             onUnlock = viewModel::unlockActiveArchivedSemester,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                                        )
-                                    }
-
-                                    // Contextual top sub-header pill control + tab-specific `+` action
-                                    if (!isWideScreen) {
-                                        LaunchedEffect(selectedTabIndex, attendanceSubTab, canAddTimetableSlot) {
-                                            isAttendanceFabMenuExpanded = false
-                                            if (hasRenderedInitialTab) {
-                                                isTabSwitchingForFab = true
-                                                kotlinx.coroutines.delay(280L)
-                                                isTabSwitchingForFab = false
-                                            } else {
-                                                hasRenderedInitialTab = true
-                                            }
-                                        }
-                                        val isEligibleAttendanceFab = selectedTabIndex == 0 && !isActiveSemesterLocked
-                                        val isEligibleTimetableFab = selectedTabIndex == 2 && canAddTimetableSlot && !isActiveSemesterLocked
-                                        val showDockedFab = when {
-                                            isEligibleAttendanceFab -> isAttendanceFabMenuExpanded || (!isAttendanceScrolling && !isTabSwitchingForFab)
-                                            isEligibleTimetableFab -> !isTimetableScrolling && !isTabSwitchingForFab
-                                            else -> false
-                                        }
-                                        val dockedFabDescription = when {
-                                            selectedTabIndex == 2 -> "Add class"
-                                            attendanceSubTab == 0 -> if (isAttendanceFabMenuExpanded) "Close quick actions" else "Quick actions"
-                                            else -> "Add course"
-                                        }
-                                        val dockedFabTestTag = when {
-                                            selectedTabIndex == 2 -> "add_schedule_fab"
-                                            attendanceSubTab == 0 -> "attendance_fab_menu"
-                                            else -> "add_subject_fab"
-                                        }
-                                        ExpressiveFloatingNavBar(
-                                            tabs = tabs,
-                                            selectedIndex = selectedTabIndex,
-                                            onSelect = { selectedTabIndex = it },
-                                            applyNavigationBarsPadding = false,
-                                            tonalElevation = 1.dp,
-                                            shadowElevation = 0.dp,
-                                            trailingAction = {
-                                                DockedBoomFabButton(
-                                                    visible = showDockedFab,
-                                                    expanded = selectedTabIndex == 0 && attendanceSubTab == 0 && isAttendanceFabMenuExpanded,
-                                                    contentDescription = dockedFabDescription,
-                                                    onClick = {
-                                                        when (selectedTabIndex) {
-                                                            2 -> addTimetableSlotTrigger++
-                                                            0 -> {
-                                                                if (attendanceSubTab == 0) {
-                                                                    isAttendanceFabMenuExpanded = !isAttendanceFabMenuExpanded
-                                                                } else {
-                                                                    showAddCourseDialog = true
-                                                                }
-                                                            }
-                                                        }
-                                                    },
-                                                    testTag = dockedFabTestTag
-                                                )
-                                            }
                                         )
                                     }
 
@@ -1407,6 +1307,57 @@ fun UniDeckApp(
                                             }
                                         }
                                     }
+                                }
+
+                                if (!isWideScreen) {
+                                    LaunchedEffect(selectedTabIndex, attendanceSubTab, canAddTimetableSlot) {
+                                        isAttendanceFabMenuExpanded = false
+                                        if (hasRenderedInitialTab) {
+                                            isTabSwitchingForFab = true
+                                            kotlinx.coroutines.delay(280L)
+                                            isTabSwitchingForFab = false
+                                        } else {
+                                            hasRenderedInitialTab = true
+                                        }
+                                    }
+                                    val isEligibleAttendanceFab = selectedTabIndex == 0 && !isActiveSemesterLocked
+                                    val isEligibleTimetableFab = selectedTabIndex == 2 && canAddTimetableSlot && !isActiveSemesterLocked
+                                    val showDockedFab = when {
+                                        isEligibleAttendanceFab -> isAttendanceFabMenuExpanded || (!isAttendanceScrolling && !isTabSwitchingForFab)
+                                        isEligibleTimetableFab -> !isTimetableScrolling && !isTabSwitchingForFab
+                                        else -> false
+                                    }
+                                    val dockedFabDescription = when {
+                                        selectedTabIndex == 2 -> "Add class"
+                                        attendanceSubTab == 0 -> if (isAttendanceFabMenuExpanded) "Close quick actions" else "Quick actions"
+                                        else -> "Add course"
+                                    }
+                                    val dockedFabTestTag = when {
+                                        selectedTabIndex == 2 -> "add_schedule_fab"
+                                        attendanceSubTab == 0 -> "attendance_fab_menu"
+                                        else -> "add_subject_fab"
+                                    }
+                                    DockedBoomFabButton(
+                                        visible = showDockedFab,
+                                        expanded = selectedTabIndex == 0 && attendanceSubTab == 0 && isAttendanceFabMenuExpanded,
+                                        contentDescription = dockedFabDescription,
+                                        onClick = {
+                                            when (selectedTabIndex) {
+                                                2 -> addTimetableSlotTrigger++
+                                                0 -> {
+                                                    if (attendanceSubTab == 0) {
+                                                        isAttendanceFabMenuExpanded = !isAttendanceFabMenuExpanded
+                                                    } else {
+                                                        showAddCourseDialog = true
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        testTag = dockedFabTestTag,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(end = 16.dp, bottom = floatingNavBottomInset + 8.dp)
+                                    )
                                 }
                             }
                         }

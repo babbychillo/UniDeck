@@ -718,12 +718,13 @@ fun ScoresScreen(
                             val isReadoutAchieved = !isReadoutHard && (
                                 targetReadout.contains("secured", ignoreCase = true) ||
                                     targetReadout.contains("achieved", ignoreCase = true) ||
+                                    targetReadout.contains("already met", ignoreCase = true) ||
                                     targetReadout.startsWith("Final grade:")
                                 )
                             val targetReadoutColor = when {
                                 isReadoutHard -> cs.error
                                 isReadoutAchieved -> ext.safe
-                                targetReadout.startsWith("--") -> cs.onSurfaceVariant
+                                targetReadout.startsWith("Target:") -> cs.onSurfaceVariant
                                 else -> cs.primary
                             }
 
@@ -1338,33 +1339,36 @@ private fun ScoresInsightsSheetContent(
                 }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.7f))
                 summaries.forEachIndexed { index, s ->
-                    val currentText = if (s.isAuditOrPassFail) {
-                        "Audit"
-                    } else {
-                        "${s.resolvedGrade.label} · ${PercentageFormatter.formatCourse(s.totalPercentage)}"
+                    val currentText = when {
+                        s.isAuditOrPassFail -> "Audit"
+                        !s.hasAnyComponentEntered -> "—"
+                        !s.isAllComponentsFilled -> PercentageFormatter.formatCourse(s.totalPercentage)
+                        else -> "${s.resolvedGrade.label} · ${PercentageFormatter.formatCourse(s.totalPercentage)}"
                     }
                     val (nextText, nextColor) = when {
                         s.isAuditOrPassFail -> "Pass / Fail" to cs.onSurfaceVariant
                         s.course.isRelativeGrading || s.course.relativeGradingEnabled ->
                             "Relative grading" to cs.onSurfaceVariant
-                        s.resolvedGrade == GradeLetter.A_PLUS -> "Top grade" to cs.primary
+                        s.isAllComponentsFilled && s.resolvedGrade == GradeLetter.A_PLUS -> "Top grade" to cs.primary
+                        s.isAllComponentsFilled -> "Final: ${s.resolvedGrade.label}" to cs.primary
                         else -> {
                             val currentIdx = gradeLadder.indexOf(s.resolvedGrade)
                             val nextGrade = gradeLadder.getOrNull(currentIdx + 1) ?: GradeLetter.A_PLUS
-                            if (s.canShowEndSemTarget) {
+                            if (!s.hasAnyComponentEntered) {
+                                "Target: ${nextGrade.label}" to cs.onSurfaceVariant
+                            } else if (s.canShowEndSemTarget) {
                                 val needed = s.endSemRequiredByGrade[nextGrade]
                                 when {
                                     needed == null -> "${nextGrade.label} out of reach" to cs.error
-                                    needed <= 0 -> "${nextGrade.label} secured" to cs.primary
+                                    needed <= 0 -> "Target already met in End-Sem" to cs.primary
                                     else -> "Need $needed/${AcademicCalculator.formatMark(s.endSemMax)} for ${nextGrade.label}" to cs.onSurface
                                 }
-                            } else if (!s.allInternalsEntered && !s.hasEndSemEntered) {
-                                "Enter internals" to cs.onSurfaceVariant
                             } else {
-                                when (s.targetMatrix[nextGrade]) {
+                                when (val raw = s.targetMatrix[nextGrade]) {
                                     "Secured" -> "${nextGrade.label} secured" to cs.primary
-                                    "Maxed", "Missed" -> "${nextGrade.label} missed" to cs.error
-                                    else -> "Next: ${nextGrade.label}" to cs.onSurfaceVariant
+                                    "Maxed", "Missed" -> "${nextGrade.label} out of reach" to cs.error
+                                    null -> "Target: ${nextGrade.label}" to cs.onSurfaceVariant
+                                    else -> "${raw.removePrefix("+")} marks needed for ${nextGrade.label}" to cs.onSurface
                                 }
                             }
                         }

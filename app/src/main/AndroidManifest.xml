@@ -750,15 +750,15 @@
             android:exported="false" />
 
         <receiver
-            android:name=".widget.SubjectExamRadarWidgetReceiver"
+            android:name=".widget.GpaTargetWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_subject_exam_radar_label">
+            android:label="@string/widget_gpa_target_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/subject_exam_radar_widget_info" />
+                android:resource="@xml/gpa_target_widget_info" />
         </receiver>
 
         <!-- FileProvider for sharing zero-personal-data single-semester .unideck files -->

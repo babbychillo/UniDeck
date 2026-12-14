@@ -46,7 +46,7 @@ object UniDeckWidgetUpdater {
             AttendanceRingWidget(),
             CourseBunkWidget(),
             ExamRadarWidget(),
-            SubjectExamRadarWidget(),
+            GpaTargetWidget(),
             SgpaCardWidget(),
             LiveClassWidget()
         )

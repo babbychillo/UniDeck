@@ -512,4 +512,89 @@ object WidgetExpressiveGraphics {
         }
         return bitmap
     }
+
+    /**
+     * Renders a single-line metric using Android Paint with OpenType tabular numerals (`tnum`)
+     * so Glance RemoteViews display non-jumping aligned digits.
+     */
+    fun renderTabularGpaTextBitmap(
+        text: String,
+        textColor: Int,
+        textSizePx: Float
+    ): Bitmap {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor
+            textSize = textSizePx
+            typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT,
+                android.graphics.Typeface.BOLD
+            )
+            fontFeatureSettings = "tnum"
+        }
+        val textWidth = paint.measureText(text).coerceAtLeast(1f)
+        val fm = paint.fontMetrics
+        val textHeight = (fm.descent - fm.ascent).coerceAtLeast(1f)
+        val padX = (textSizePx * 0.04f).coerceAtLeast(2f)
+        val width = (textWidth + padX * 2f).toInt().coerceAtLeast(1)
+        val height = textHeight.toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawText(text, padX, -fm.ascent, paint)
+        return bitmap
+    }
+
+    /**
+     * Renders a clean horizontal GPA progress track (0..10 scale) with an optional target milestone tick.
+     */
+    fun renderGpaTargetBarBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        progress: Float,
+        targetFraction: Float?,
+        activeColor: Int,
+        trackColor: Int,
+        markerColor: Int
+    ): Bitmap {
+        val w = widthPx.coerceAtLeast(80)
+        val h = heightPx.coerceAtLeast(12)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val barH = (h * 0.56f).coerceAtLeast(6f)
+        val top = (h - barH) / 2f
+        val radius = barH / 2f
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = trackColor
+            style = Paint.Style.FILL
+        }
+        val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = activeColor
+            style = Paint.Style.FILL
+        }
+
+        val trackRect = RectF(0f, top, w.toFloat(), top + barH)
+        canvas.drawRoundRect(trackRect, radius, radius, trackPaint)
+
+        val safeProgress = progress.coerceIn(0f, 1f)
+        if (safeProgress > 0f) {
+            val fillW = (w * safeProgress).coerceAtLeast(barH)
+            val fillRect = RectF(0f, top, fillW.coerceAtMost(w.toFloat()), top + barH)
+            canvas.drawRoundRect(fillRect, radius, radius, activePaint)
+        }
+
+        if (targetFraction != null) {
+            val safeTarget = targetFraction.coerceIn(0f, 1f)
+            val markerW = (barH * 0.34f).coerceAtLeast(3f)
+            val cx = (w * safeTarget).coerceIn(markerW, w - markerW)
+            val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = markerColor
+                style = Paint.Style.FILL
+            }
+            val markerRect = RectF(cx - markerW / 2f, 0f, cx + markerW / 2f, h.toFloat())
+            canvas.drawRoundRect(markerRect, markerW / 2f, markerW / 2f, markerPaint)
+        }
+
+        return bitmap
+    }
 }
