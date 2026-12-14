@@ -771,12 +771,33 @@ class UniDeckRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 val target = getTimetablePdfFile(semesterId)
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    target.outputStream().use { output ->
-                        input.copyTo(output)
+                val temp = File(target.parentFile, "${target.name}.tmp")
+                try {
+                    val bytesWritten = context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                        temp.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    } ?: error("Unable to read selected PDF")
+                    if (bytesWritten <= 0L) {
+                        error("Selected PDF file is empty")
                     }
-                } ?: error("Unable to read selected PDF")
-                target
+                    val header = ByteArray(5)
+                    val readCount = temp.inputStream().use { it.read(header) }
+                    if (readCount < 5 || String(header, Charsets.US_ASCII) != "%PDF-") {
+                        error("Selected file is not a valid PDF document")
+                    }
+                    if (target.exists()) {
+                        target.delete()
+                    }
+                    if (!temp.renameTo(target)) {
+                        temp.copyTo(target, overwrite = true)
+                        temp.delete()
+                    }
+                    target
+                } catch (e: Throwable) {
+                    temp.delete()
+                    throw e
+                }
             }
         }
 

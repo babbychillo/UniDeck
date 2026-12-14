@@ -94,6 +94,7 @@ fun GradesScreen(
     onResetWhatIf: () -> Unit,
     onSwitchSemester: (Long) -> Unit,
     onOpenAddCourse: () -> Unit,
+    onSetTargetCgpa: (Float?) -> Unit = {},
     allLogs: List<AttendanceLogEntity> = emptyList(),
     isReadOnly: Boolean = false,
     currentSemesterId: Long? = null,
@@ -444,8 +445,11 @@ fun GradesScreen(
                     AcademicCalculator.floorCgpaToTwoDecimals(maxReachableExact).toFloat()
                 }
                 val sliderMin = minOf(5.0f, maxReachableSlider)
-                var targetCgpa by remember(cumulativeCgpa) {
-                    mutableFloatStateOf(((cumulativeCgpa + 0.3).coerceIn(sliderMin.toDouble(), maxReachableSlider.toDouble())).toFloat())
+                val savedTarget = preferences.targetCgpa
+                var targetCgpa by remember(cumulativeCgpa, savedTarget) {
+                    val initial = savedTarget
+                        ?: (cumulativeCgpa + 0.3).toFloat()
+                    mutableFloatStateOf(initial.coerceIn(sliderMin, maxReachableSlider))
                 }
                 val clampedTargetCgpa = targetCgpa.coerceIn(sliderMin, maxReachableSlider)
                 val requiredSgpa = remember(earnedGradePoints, completedCredits, clampedTargetCgpa, nextCredits) {
@@ -508,7 +512,9 @@ fun GradesScreen(
                                                 fontFeatureSettings = TABULAR_NUMS
                                             ),
                                             color = badgeContent,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Clip
                                         )
                                     }
                                 }
@@ -528,7 +534,8 @@ fun GradesScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.TrackChanges,
@@ -536,32 +543,64 @@ fun GradesScreen(
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Target CGPA",
+                                            text = if (savedTarget != null) "Custom Target CGPA" else "Target CGPA",
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = cs.onSurface
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "Max reachable: ${"%.2f".format(maxReachableExact)}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                            color = cs.onSurfaceVariant
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1
                                         )
                                     }
                                 }
-                                Text(
-                                    text = "${"%.2f".format(clampedTargetCgpa)} / 10",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = cs.primary
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.wrapContentWidth()
+                                ) {
+                                    if (savedTarget != null) {
+                                        TextButton(
+                                            onClick = {
+                                                haptics.tick()
+                                                onSetTargetCgpa(null)
+                                            },
+                                            modifier = Modifier
+                                                .wrapContentWidth()
+                                                .testTag("clear_target_cgpa_button")
+                                        ) {
+                                            Text(
+                                                text = "Clear",
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Clip
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${"%.2f".format(clampedTargetCgpa)} / 10",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = cs.primary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                             Slider(
                                 value = clampedTargetCgpa,
                                 onValueChange = { raw ->
                                     targetCgpa = raw.coerceIn(sliderMin, maxReachableSlider)
+                                },
+                                onValueChangeFinished = {
+                                    onSetTargetCgpa(clampedTargetCgpa)
                                 },
                                 valueRange = sliderMin..maxReachableSlider.coerceAtLeast(sliderMin),
                                 modifier = Modifier.excludeFromDragBack("grades_target_cgpa_slider")
@@ -576,7 +615,8 @@ fun GradesScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.School,
@@ -587,7 +627,9 @@ fun GradesScreen(
                                     Text(
                                         text = "Next Sem Credits",
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = cs.onSurface
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
@@ -596,7 +638,9 @@ fun GradesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = TABULAR_NUMS
                                     ),
-                                    color = cs.primary
+                                    color = cs.primary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             Slider(
@@ -613,6 +657,9 @@ fun GradesScreen(
                                     ).toFloat()
                                     if (targetCgpa > newMax) {
                                         targetCgpa = newMax
+                                        if (savedTarget != null) {
+                                            onSetTargetCgpa(newMax)
+                                        }
                                     }
                                 },
                                 valueRange = 8f..32f,

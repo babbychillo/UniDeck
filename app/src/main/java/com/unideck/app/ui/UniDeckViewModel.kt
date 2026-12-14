@@ -1091,37 +1091,39 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         componentType: String,
         status: String
     ) {
-        viewModelScope.launch {
-            val threshold = preferences.value.minAttendanceThreshold
-            val beforeLogs = allAttendanceLogs.value.filter { it.courseId == course.id }
-            val beforeStats = AcademicCalculator.computeAttendanceStats(
-                logs = beforeLogs,
-                thresholdPercent = threshold,
-                initialAttended = course.initialAttended,
-                initialTotal = course.initialTotal
-            )
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val threshold = preferences.value.minAttendanceThreshold
+                val beforeLogs = allAttendanceLogs.value.filter { it.courseId == course.id }
+                val beforeStats = AcademicCalculator.computeAttendanceStats(
+                    logs = beforeLogs,
+                    thresholdPercent = threshold,
+                    initialAttended = course.initialAttended,
+                    initialTotal = course.initialTotal
+                )
 
-            val previousLog = repository.snapshotScheduledSlotLog(
-                courseId = course.id,
-                dateEpochDay = dateEpochDay,
-                componentType = componentType
-            )
-            repository.markScheduledAttendance(course.id, dateEpochDay, componentType, status)
-            pushTodayUndo(
-                dateEpochDay,
-                TodayUndoEntry.SingleSlot(
+                val previousLog = repository.snapshotScheduledSlotLog(
                     courseId = course.id,
                     dateEpochDay = dateEpochDay,
-                    componentType = componentType,
-                    previousLog = previousLog
+                    componentType = componentType
                 )
-            )
-            UniDeckWidgetUpdater.updateAll(app)
+                repository.markScheduledAttendance(course.id, dateEpochDay, componentType, status)
+                pushTodayUndo(
+                    dateEpochDay,
+                    TodayUndoEntry.SingleSlot(
+                        courseId = course.id,
+                        dateEpochDay = dateEpochDay,
+                        componentType = componentType,
+                        previousLog = previousLog
+                    )
+                )
+                UniDeckWidgetUpdater.updateAll(app)
 
-            if (status == AttendanceStatus.ABSENT) {
-                checkAndAlertLowAttendance(course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+                if (status == AttendanceStatus.ABSENT) {
+                    checkAndAlertLowAttendance(course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+                }
+                maybeTriggerSemesterCompletionCelebration(course.semesterId, dateEpochDay)
             }
-            maybeTriggerSemesterCompletionCelebration(course.semesterId, dateEpochDay)
         }
     }
 
@@ -1130,85 +1132,87 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         dateEpochDay: Long,
         status: String
     ) {
-        viewModelScope.launch {
-            val normalizedStatus = AttendanceStatus.normalize(status)
-            val threshold = preferences.value.minAttendanceThreshold
-            val beforeLogs = allAttendanceLogs.value.filter { it.courseId == item.course.id }
-            val beforeStats = AcademicCalculator.computeAttendanceStats(
-                logs = beforeLogs,
-                thresholdPercent = threshold,
-                initialAttended = item.course.initialAttended,
-                initialTotal = item.course.initialTotal
-            )
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val normalizedStatus = AttendanceStatus.normalize(status)
+                val threshold = preferences.value.minAttendanceThreshold
+                val beforeLogs = allAttendanceLogs.value.filter { it.courseId == item.course.id }
+                val beforeStats = AcademicCalculator.computeAttendanceStats(
+                    logs = beforeLogs,
+                    thresholdPercent = threshold,
+                    initialAttended = item.course.initialAttended,
+                    initialTotal = item.course.initialTotal
+                )
 
-            when {
-                item.oneOffClassId != null -> {
-                    val previousLog = repository.snapshotOneOffLog(item.oneOffClassId)
-                    repository.markOneOffExtraClass(item.oneOffClassId, normalizedStatus)
-                    pushTodayUndo(
-                        dateEpochDay,
-                        TodayUndoEntry.SingleSlot(
-                            courseId = item.course.id,
-                            dateEpochDay = dateEpochDay,
-                            componentType = item.componentType,
-                            previousLog = previousLog,
-                            oneOffClassId = item.oneOffClassId
+                when {
+                    item.oneOffClassId != null -> {
+                        val previousLog = repository.snapshotOneOffLog(item.oneOffClassId)
+                        repository.markOneOffExtraClass(item.oneOffClassId, normalizedStatus)
+                        pushTodayUndo(
+                            dateEpochDay,
+                            TodayUndoEntry.SingleSlot(
+                                courseId = item.course.id,
+                                dateEpochDay = dateEpochDay,
+                                componentType = item.componentType,
+                                previousLog = previousLog,
+                                oneOffClassId = item.oneOffClassId
+                            )
                         )
-                    )
-                }
-                item.legacyExtraLogId != null -> {
-                    val previousLog = repository.snapshotLogById(item.legacyExtraLogId)
-                    repository.markLegacyExtraClassLog(item.legacyExtraLogId, normalizedStatus)
-                    pushTodayUndo(
-                        dateEpochDay,
-                        TodayUndoEntry.SingleSlot(
-                            courseId = item.course.id,
-                            dateEpochDay = dateEpochDay,
-                            componentType = item.componentType,
-                            previousLog = previousLog,
-                            legacyExtraLogId = item.legacyExtraLogId
+                    }
+                    item.legacyExtraLogId != null -> {
+                        val previousLog = repository.snapshotLogById(item.legacyExtraLogId)
+                        repository.markLegacyExtraClassLog(item.legacyExtraLogId, normalizedStatus)
+                        pushTodayUndo(
+                            dateEpochDay,
+                            TodayUndoEntry.SingleSlot(
+                                courseId = item.course.id,
+                                dateEpochDay = dateEpochDay,
+                                componentType = item.componentType,
+                                previousLog = previousLog,
+                                legacyExtraLogId = item.legacyExtraLogId
+                            )
                         )
-                    )
-                }
-                else -> {
-                    val previousLog = repository.snapshotScheduledSlotLog(
-                        courseId = item.course.id,
-                        dateEpochDay = dateEpochDay,
-                        componentType = item.componentType,
-                        partStartTime = item.startTime,
-                        partEndTime = item.endTime,
-                        allowLegacyFallback = item.partIndex == 0
-                    )
-                    repository.markScheduledAttendance(
-                        courseId = item.course.id,
-                        dateEpochDay = dateEpochDay,
-                        componentType = item.componentType,
-                        status = normalizedStatus,
-                        partStartTime = item.startTime,
-                        partEndTime = item.endTime,
-                        allowLegacyFallback = item.partIndex == 0
-                    )
-                    pushTodayUndo(
-                        dateEpochDay,
-                        TodayUndoEntry.SingleSlot(
+                    }
+                    else -> {
+                        val previousLog = repository.snapshotScheduledSlotLog(
                             courseId = item.course.id,
                             dateEpochDay = dateEpochDay,
                             componentType = item.componentType,
-                            previousLog = previousLog,
                             partStartTime = item.startTime,
                             partEndTime = item.endTime,
                             allowLegacyFallback = item.partIndex == 0
                         )
-                    )
+                        repository.markScheduledAttendance(
+                            courseId = item.course.id,
+                            dateEpochDay = dateEpochDay,
+                            componentType = item.componentType,
+                            status = normalizedStatus,
+                            partStartTime = item.startTime,
+                            partEndTime = item.endTime,
+                            allowLegacyFallback = item.partIndex == 0
+                        )
+                        pushTodayUndo(
+                            dateEpochDay,
+                            TodayUndoEntry.SingleSlot(
+                                courseId = item.course.id,
+                                dateEpochDay = dateEpochDay,
+                                componentType = item.componentType,
+                                previousLog = previousLog,
+                                partStartTime = item.startTime,
+                                partEndTime = item.endTime,
+                                allowLegacyFallback = item.partIndex == 0
+                            )
+                        )
+                    }
                 }
-            }
 
-            UniDeckWidgetUpdater.updateAll(app)
+                UniDeckWidgetUpdater.updateAll(app)
 
-            if (normalizedStatus == AttendanceStatus.ABSENT) {
-                checkAndAlertLowAttendance(item.course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+                if (normalizedStatus == AttendanceStatus.ABSENT) {
+                    checkAndAlertLowAttendance(item.course, beforeStats.percentage, beforeStats.totalCounted, threshold)
+                }
+                maybeTriggerSemesterCompletionCelebration(item.course.semesterId, dateEpochDay)
             }
-            maybeTriggerSemesterCompletionCelebration(item.course.semesterId, dateEpochDay)
         }
     }
 
@@ -1748,6 +1752,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun markUndoSingleEntryHintShown() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setUndoSingleEntryHintShown(true)
+        }
+    }
+
+    fun setTargetCgpa(target: Float?) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setTargetCgpa(target)
+            UniDeckWidgetUpdater.updateAll(getApplication())
         }
     }
 

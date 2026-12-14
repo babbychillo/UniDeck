@@ -8,6 +8,7 @@ import com.unideck.app.data.prefs.CourseGradingConfig
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.GradeLetter
+import com.unideck.app.ui.screens.isValidScoreInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -246,5 +247,71 @@ class EndSemTargetCalculatorTest {
         val finalizedSummary = AcademicCalculator.summarizeCourseScore(finalized, defaultCutoffs)
         assertTrue(finalizedSummary.isAllComponentsFilled)
         assertEquals("Final grade: A+ (91%)", finalizedSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+    }
+
+    @Test
+    fun labSixtyFortyFollowsAllFourStatesAndUnreachableTargets() {
+        fun labCourse(internal: Float = 0f, endSem: Float = 0f) = CourseEntity(
+            id = 10L,
+            semesterId = 1L,
+            code = "CS101L",
+            name = "Algorithms Lab",
+            credits = 2.0,
+            isLab = true,
+            midSem = internal,
+            endSem = endSem
+        )
+
+        // State 1: 0 components entered -> Target only
+        val blank = AcademicCalculator.summarizeCourseScore(labCourse(), defaultCutoffs)
+        assertFalse(blank.hasAnyComponentEntered)
+        assertFalse(blank.isAllComponentsFilled)
+        assertEquals("Target: A+", blank.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+
+        // State 2: both internal + End-Sem Lab filled -> Final grade
+        val complete = AcademicCalculator.summarizeCourseScore(labCourse(internal = 54f, endSem = 37f), defaultCutoffs)
+        assertTrue(complete.hasAnyComponentEntered)
+        assertTrue(complete.isAllComponentsFilled)
+        assertEquals("Final grade: A+ (91%)", complete.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+
+        // State 3: internal filled, End-Sem Lab blank -> End-Sem requirement / met / unreachable
+        val state3Reachable = AcademicCalculator.summarizeCourseScore(labCourse(internal = 52f, endSem = 0f), defaultCutoffs)
+        assertTrue(state3Reachable.allInternalsEntered)
+        assertFalse(state3Reachable.hasEndSemEntered)
+        assertEquals("Need 38/40 in End-Sem for A+", state3Reachable.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+        assertEquals("Target already met in End-Sem", state3Reachable.formatTargetGradeReadout(GradeLetter.D, defaultCutoffs))
+
+        val state3Unreachable = AcademicCalculator.summarizeCourseScore(labCourse(internal = 45f, endSem = 0f), defaultCutoffs)
+        assertEquals("Not reachable for A+", state3Unreachable.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+
+        // State 4: End-Sem Lab filled while internal lab field is still blank -> NEVER final grade
+        val state4EndSemOnly = AcademicCalculator.summarizeCourseScore(labCourse(internal = 0f, endSem = 35f), defaultCutoffs)
+        assertTrue(state4EndSemOnly.hasEndSemEntered)
+        assertFalse(state4EndSemOnly.allInternalsEntered)
+        assertFalse(state4EndSemOnly.isAllComponentsFilled)
+        assertEquals("55 marks needed for A+", state4EndSemOnly.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+
+        val state4EndSemUnreachable = AcademicCalculator.summarizeCourseScore(labCourse(internal = 0f, endSem = 20f), defaultCutoffs)
+        assertEquals("Not reachable for A+", state4EndSemUnreachable.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+    }
+
+    @Test
+    fun synchronousScoreInputGuardrailEnforcesMaxAndDecimalRules() {
+        // Valid entries for Theory (25, 50) and Lab (60, 40)
+        assertTrue(isValidScoreInput("", 60f))
+        assertTrue(isValidScoreInput("0", 60f))
+        assertTrue(isValidScoreInput("59.5", 60f))
+        assertTrue(isValidScoreInput("60", 60f))
+        assertTrue(isValidScoreInput("40.0", 40f))
+        assertTrue(isValidScoreInput("24.5", 25f))
+
+        // Reject over-max, negative, >1 decimal place, non-numeric, and leading dot
+        assertFalse(isValidScoreInput("60.1", 60f))
+        assertFalse(isValidScoreInput("10999999", 10f))
+        assertFalse(isValidScoreInput("50555555", 50f))
+        assertFalse(isValidScoreInput("-5", 40f))
+        assertFalse(isValidScoreInput("12.34", 40f))
+        assertFalse(isValidScoreInput("12a", 40f))
+        assertFalse(isValidScoreInput(".5", 40f))
     }
 }

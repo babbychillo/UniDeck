@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -170,7 +171,8 @@ data class UserPreferences(
     val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
     val weekendDaySwaps: Map<Long, String> = emptyMap(),
     val hasSeenJumpToTodayTutorial: Boolean = false,
-    val undoSingleEntryHintShown: Boolean = false
+    val undoSingleEntryHintShown: Boolean = false,
+    val targetCgpa: Float? = null
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -239,6 +241,7 @@ class UserPreferencesRepository(private val context: Context) {
         val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
         val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
         val UNDO_SINGLE_ENTRY_HINT_SHOWN = booleanPreferencesKey("undo_single_entry_hint_shown")
+        val TARGET_CGPA = floatPreferencesKey("target_cgpa")
     }
 
     private val startupBootPrefs by lazy {
@@ -395,7 +398,8 @@ class UserPreferencesRepository(private val context: Context) {
             hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
             undoSingleEntryHintShown = prefs[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] ?: false,
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
-            skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439)
+            skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439),
+            targetCgpa = prefs[Keys.TARGET_CGPA]?.takeIf { it in 0.0f..10.0f }
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -499,6 +503,16 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setUndoSingleEntryHintShown(shown: Boolean = true) {
         context.dataStore.edit { it[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] = shown }
+    }
+
+    suspend fun setTargetCgpa(target: Float?) {
+        context.dataStore.edit { prefs ->
+            if (target == null || target.isNaN()) {
+                prefs.remove(Keys.TARGET_CGPA)
+            } else {
+                prefs[Keys.TARGET_CGPA] = target.coerceIn(0.0f, 10.0f)
+            }
+        }
     }
 
     suspend fun setUserProfile(

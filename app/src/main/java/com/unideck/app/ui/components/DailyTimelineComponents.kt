@@ -928,6 +928,18 @@ fun DailyClassTimelineRow(
                 }
                 val focusIdx = pressedIdx ?: pulseIdx
 
+                var optimisticStatus by remember(item.key, normalizedActiveStatus) {
+                    mutableStateOf(normalizedActiveStatus)
+                }
+                LaunchedEffect(optimisticStatus, normalizedActiveStatus) {
+                    if (optimisticStatus != normalizedActiveStatus) {
+                        delay(900L)
+                        optimisticStatus = normalizedActiveStatus
+                    }
+                }
+                val selectedShape = remember { RoundedCornerShape(18.dp) }
+                val idleShape = remember { RoundedCornerShape(14.dp) }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -936,7 +948,7 @@ fun DailyClassTimelineRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     statusPills.forEachIndexed { idx, (statusKey, label) ->
-                        val isSelected = normalizedActiveStatus == statusKey
+                        val isSelected = optimisticStatus == statusKey
                         val isPressed = pressedStates[idx]
                         val isFocused = focusIdx == idx
                         val showSemantic = isSelected || isPressed
@@ -997,15 +1009,7 @@ fun DailyClassTimelineRow(
                             ),
                             label = "statusPillScale"
                         )
-                        val pillRadius by animateDpAsState(
-                            targetValue = if (showSemantic || isFocused) 18.dp else 14.dp,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "statusPillRadius"
-                        )
-                        val pillShape = RoundedCornerShape(pillRadius.coerceAtLeast(0.dp))
+                        val pillShape = if (showSemantic || isFocused) selectedShape else idleShape
 
                         Surface(
                             shape = pillShape,
@@ -1031,6 +1035,7 @@ fun DailyClassTimelineRow(
                                     indication = LocalIndication.current,
                                     enabled = !isReadOnly,
                                     onClick = {
+                                        optimisticStatus = if (optimisticStatus == statusKey) null else statusKey
                                         pulseIdx = idx
                                         pulseTick++
                                         haptics.forAttendanceStatus(statusKey)

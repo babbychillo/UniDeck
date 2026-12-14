@@ -1388,6 +1388,7 @@ fun UniDeckApp(
                                 onResetWhatIf = viewModel::resetWhatIf,
                                 onSwitchSemester = viewModel::switchSemester,
                                 onOpenAddCourse = { showAddCourseDialog = true },
+                                onSetTargetCgpa = viewModel::setTargetCgpa,
                                 onBack = onBack,
                                 modifier = Modifier
                                     .fillMaxSize()

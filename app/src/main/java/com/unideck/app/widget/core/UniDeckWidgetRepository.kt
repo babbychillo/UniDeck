@@ -438,7 +438,8 @@ object UniDeckWidgetRepository {
         val gpaTarget = computeGpaTargetState(
             estimatedSgpa = estimatedSgpa,
             cumulativeCgpa = cumulativeCgpa,
-            hasEnteredScores = hasEnteredScores
+            hasEnteredScores = hasEnteredScores,
+            customTargetCgpa = prefs.targetCgpa
         )
 
         UniDeckWidgetSnapshot(
@@ -760,19 +761,25 @@ object UniDeckWidgetRepository {
     private fun computeGpaTargetState(
         estimatedSgpa: Double?,
         cumulativeCgpa: Double?,
-        hasEnteredScores: Boolean
+        hasEnteredScores: Boolean,
+        customTargetCgpa: Float? = null
     ): WidgetGpaTargetState {
         val primaryIsCgpa = cumulativeCgpa != null && cumulativeCgpa > 0.0
         val primaryValue = if (primaryIsCgpa) cumulativeCgpa else estimatedSgpa?.takeIf { it > 0.0 }
+        val normalizedCustomTarget = customTargetCgpa?.takeIf { it in 0.0f..10.0f }?.toDouble()
         if (!hasEnteredScores && primaryValue == null) {
             return WidgetGpaTargetState(
                 primaryLabel = "CGPA",
                 primaryValue = null,
                 secondaryLabel = "SGPA",
                 secondaryValue = null,
-                targetValue = null,
+                targetValue = normalizedCustomTarget,
                 deltaToTarget = null,
-                statusText = "Log scores to track",
+                statusText = if (normalizedCustomTarget != null) {
+                    String.format(Locale.US, "Target %.2f", normalizedCustomTarget)
+                } else {
+                    "Log scores to track"
+                },
                 progress = 0f,
                 isAheadOrOnTarget = false,
                 hasScores = false
@@ -785,16 +792,16 @@ object UniDeckWidgetRepository {
         } else {
             cumulativeCgpa?.takeIf { it > 0.0 }
         }
-        val targetValue = when {
+        val targetValue = normalizedCustomTarget ?: when {
             current >= 10.0 -> 10.0
             else -> ((kotlin.math.floor(current * 2.0) + 1.0) / 2.0).coerceIn(5.0, 10.0)
         }
         val delta = (targetValue - current).coerceAtLeast(0.0)
-        val isOnTarget = delta < 0.005
-        val statusText = if (isOnTarget) {
-            "At 10.00 peak"
-        } else {
-            String.format(Locale.US, "+%.2f to %.2f", delta, targetValue)
+        val isOnTarget = current >= targetValue - 0.005
+        val statusText = when {
+            isOnTarget && targetValue >= 9.995 -> "At 10.00 peak"
+            isOnTarget -> String.format(Locale.US, "Target %.2f met", targetValue)
+            else -> String.format(Locale.US, "+%.2f to %.2f", delta, targetValue)
         }
         val progress = (current / 10.0).toFloat().coerceIn(0f, 1f)
 

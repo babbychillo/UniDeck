@@ -4,6 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -62,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -579,6 +584,38 @@ fun ScoresScreen(
                 val courseBadge = remember(course.isLab, courseComponents) {
                     formatSchemeBadgeLabel(if (course.isLab) "Lab" else "Theory", courseComponents)
                 }
+                val draftScores = remember(
+                    course.id,
+                    course.midSem,
+                    course.quiz1,
+                    course.quiz2,
+                    course.assignment,
+                    course.endSem,
+                    course.customScoresJson
+                ) {
+                    mutableStateMapOf<String, Float>()
+                }
+                val draftCourse = remember(course, draftScores.toMap()) {
+                    draftScores.entries.fold(course) { acc, (compId, score) ->
+                        acc.withUpdatedComponentScore(compId, score)
+                    }
+                }
+                val liveSummary = remember(
+                    draftCourse,
+                    preferences.gradeCutoffs,
+                    preferences.courseGradingConfigs,
+                    preferences.theoryComponents,
+                    preferences.labComponents
+                ) {
+                    AcademicCalculator.summarizeCourseScore(
+                        course = draftCourse,
+                        cutoffs = preferences.gradeCutoffs,
+                        gradingConfig = preferences.courseGradingConfigs[draftCourse.id],
+                        theoryComponents = preferences.theoryComponents,
+                        labComponents = preferences.labComponents
+                    )
+                }
+                val isState1Blank = !liveSummary.hasAnyComponentEntered
                 ExpressiveGroupedCard(
                     index = idx,
                     count = filteredSummaries.size,
@@ -659,17 +696,17 @@ fun ScoresScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = PercentageFormatter.formatInt(summary.totalPercentage),
+                                        text = if (isState1Blank) "—" else PercentageFormatter.formatInt(liveSummary.totalPercentage),
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = if (isState1Blank) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    // 9-Sided Scalloped Organic Grade Badge
+                                    // 9-Sided Scalloped Organic Grade Badge (neutral placeholder when State 1 blank)
                                     ScallopedGradeBadge(
-                                        gradeLabel = summary.resolvedGrade.label,
+                                        gradeLabel = if (isState1Blank) "--" else liveSummary.resolvedGrade.label,
                                         size = 38.dp
                                     )
                                 }
@@ -685,9 +722,9 @@ fun ScoresScreen(
 
                             // Full-Width Material You Segmented Score Bar with Target Tick
                             SegmentedScoreProgressBar(
-                                course = course,
+                                course = draftCourse,
                                 components = courseComponents,
-                                totalPercentage = summary.totalPercentage,
+                                totalPercentage = liveSummary.totalPercentage,
                                 cutoffs = preferences.gradeCutoffs
                             )
 
@@ -708,8 +745,8 @@ fun ScoresScreen(
                                     GradeLetter.D
                                 )
                             }
-                            val targetReadout = remember(summary, selectedTargetGrade, preferences.gradeCutoffs) {
-                                summary.formatTargetGradeReadout(selectedTargetGrade, preferences.gradeCutoffs)
+                            val targetReadout = remember(liveSummary, selectedTargetGrade, preferences.gradeCutoffs) {
+                                liveSummary.formatTargetGradeReadout(selectedTargetGrade, preferences.gradeCutoffs)
                             }
                             val isReadoutHard = targetReadout.startsWith("Final grade: F") ||
                                 targetReadout.startsWith("Not reachable") ||
@@ -741,7 +778,12 @@ fun ScoresScreen(
                                 )
                             }
 
-                            AnimatedVisibility(visible = expanded) {
+                            AnimatedVisibility(
+                                visible = expanded,
+                                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                                modifier = Modifier.clipToBounds()
+                            ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -758,12 +800,12 @@ fun ScoresScreen(
                                                 val maxLabel = AcademicCalculator.formatMark(maxMarkFloat)
                                                 ScoreInputBox(
                                                     label = "${comp.label} /$maxLabel",
-                                                    value = course.scoreForComponent(comp.id),
+                                                    value = draftCourse.scoreForComponent(comp.id),
                                                     maxValue = maxMarkFloat,
                                                     enabled = !isReadOnly,
                                                     onCommit = { newVal ->
-                                                        haptics.tick()
-                                                        onUpdateCourse(course.withUpdatedComponentScore(comp.id, newVal))
+                                                        draftScores[comp.id] = newVal
+                                                        onUpdateCourse(draftCourse.withUpdatedComponentScore(comp.id, newVal))
                                                     },
                                                     modifier = Modifier.weight(1f)
                                                 )
@@ -1067,6 +1109,20 @@ private fun SegmentedScoreProgressBar(
     }
 }
 
+private val VALID_SCORE_INPUT_REGEX = Regex("^\\d+(\\.\\d?)?$")
+
+/**
+ * Synchronous guardrail for Theory and Lab score inputs.
+ * Rejects non-numeric text, negative signs, leading dots, >1 decimal place,
+ * and any parsed value exceeding [maxValue].
+ */
+internal fun isValidScoreInput(raw: String, maxValue: Float): Boolean {
+    if (raw.isEmpty()) return true
+    if (!VALID_SCORE_INPUT_REGEX.matches(raw)) return false
+    val parsed = raw.toFloatOrNull() ?: return false
+    return parsed in 0f..maxValue
+}
+
 @Composable
 private fun ScoreInputBox(
     label: String,
@@ -1076,20 +1132,21 @@ private fun ScoreInputBox(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    var text by remember(value) {
+    var text by remember {
         mutableStateOf(if (value == 0f) "" else AcademicCalculator.formatMark(value))
     }
 
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->
-            val cleaned = raw.filter { it.isDigit() || it == '.' }
-            text = cleaned
-            val parsed = cleaned.toFloatOrNull()
-            if (parsed != null) {
-                onCommit(parsed.coerceIn(0f, maxValue))
-            } else if (cleaned.isEmpty()) {
+            if (!isValidScoreInput(raw, maxValue)) {
+                return@OutlinedTextField
+            }
+            text = raw
+            if (raw.isEmpty()) {
                 onCommit(0f)
+            } else {
+                raw.toFloatOrNull()?.let(onCommit)
             }
         },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },

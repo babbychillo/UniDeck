@@ -182,9 +182,11 @@ fun ScallopedGradeBadge(
     size: Dp = 38.dp,
     useTertiary: Boolean = false
 ) {
+    val isPlaceholder = gradeLabel == "--" || gradeLabel == "—"
     val isFail = gradeLabel == "F"
     val isTopGrade = gradeLabel == "A+" || gradeLabel == "A"
     val containerColor = when {
+        isPlaceholder -> MaterialTheme.colorScheme.surfaceContainerHigh
         isFail -> MaterialTheme.colorScheme.errorContainer
         useTertiary -> MaterialTheme.colorScheme.tertiaryContainer
         isTopGrade -> MaterialTheme.colorScheme.primaryContainer
@@ -192,6 +194,7 @@ fun ScallopedGradeBadge(
         else -> MaterialTheme.colorScheme.secondaryContainer
     }
     val contentColor = when {
+        isPlaceholder -> MaterialTheme.colorScheme.onSurfaceVariant
         isFail -> MaterialTheme.colorScheme.onErrorContainer
         useTertiary -> MaterialTheme.colorScheme.onTertiaryContainer
         isTopGrade -> MaterialTheme.colorScheme.onPrimaryContainer
