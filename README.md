@@ -1,253 +1,343 @@
 <div align="center">
 
-<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" width="96" height="96" alt="UniDeck App Icon" />
+<img src="posters-unidck/banner.jpg" alt="UniDeck — Offline Academic & Attendance Manager" width="100%" />
 
-<h3>A modern, offline-first academic manager for Android.</h3>
+<br />
+
+# UniDeck
+
+### Your semester. Your data. Your device. Zero compromise.
+
+**An offline-first attendance tracker, grade target calculator, and exam planner for Android — built with Jetpack Compose & Material 3 Expressive.**
+
+<br />
+
+<a href="https://github.com/babbychillo/UniDeck/releases/latest">
+  <img src="posters-unidck/badge-github.svg" alt="Get it on GitHub" width="248" />
+</a>
+
+<br /><br />
 
 <p>
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest">
-    <img src="https://img.shields.io/badge/DOWNLOAD_LATEST_APK-GitHub_Releases-6750A4?style=for-the-badge&logo=github&logoColor=EADDFF&labelColor=211F26" height="48" alt="Download Latest APK" />
-  </a>
-  <a href="https://github.com/ImranR98/Obtainium">
-    <img src="https://img.shields.io/badge/TRACK_UPDATES-Obtainium-006874?style=for-the-badge&logo=android&logoColor=9CF0F7&labelColor=211F26" height="48" alt="Track with Obtainium" />
-  </a>
+  <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.0" height="36" /></a>&nbsp;
+  <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
+  <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=211F26" alt="Android 8.0+" />
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest">
-    <img src="https://img.shields.io/github/v/release/babbychillo/UniDeck?style=flat-square&color=6750A4&labelColor=211F26" alt="Latest Release" />
-  </a>
-  <a href="https://github.com/babbychillo/UniDeck/actions/workflows/build-apk.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/babbychillo/UniDeck/build-apk.yml?branch=main&style=flat-square&labelColor=211F26" alt="CI Build" />
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-006874?style=flat-square&labelColor=211F26" alt="MIT License" />
-  </a>
-  <img src="https://img.shields.io/badge/Storage-Local--First-7F52FF?style=flat-square&labelColor=211F26" alt="Local-First" />
-</p>
-
-<p>
-  Built with Jetpack Compose and Material 3 Expressive for fast, fluid academic tracking.<br>
-  Zero accounts, zero cloud sync, and zero ads — your semester stays completely on your device.
-</p>
-
-<p>
-  <a href="#download"><b>Download</b></a> ·
-  <a href="#features"><b>Features</b></a> ·
-  <a href="#screenshots"><b>Screenshots</b></a> ·
-  <a href="#widgets"><b>Widgets</b></a> ·
-  <a href="#license"><b>License</b></a>
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><strong>Download APK</strong></a> &nbsp;•&nbsp;
+  <a href="#app-showcase"><strong>Showcase</strong></a> &nbsp;•&nbsp;
+  <a href="#why-unideck"><strong>Why UniDeck?</strong></a> &nbsp;•&nbsp;
+  <a href="#features"><strong>Features</strong></a> &nbsp;•&nbsp;
+  <a href="#home-screen-widgets"><strong>Widgets</strong></a> &nbsp;•&nbsp;
+  <a href="#build-from-source"><strong>Build</strong></a>
 </p>
 
 </div>
+
+---
+
+## About UniDeck
+
+**UniDeck is the academic command center that lives entirely in your pocket.**
+
+It is a native Android companion engineered for college students who want instant clarity over their attendance margins, internal marks, and semester targets — without handing their schedule over to bloated portals or ad-heavy trackers.
+
+Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores your entire academic history in a local **Room (SQLite)** database. The result: sub-millisecond responsiveness, live home-screen widgets, and complete ownership of your data.
+
+> **No sign-ups. No ERP passwords. No cloud. No trackers.**
+> Just you, your timetable, and the numbers that matter.
 
 ---
 
 ## Why UniDeck?
 
-Most college attendance trackers are cluttered with ads, forced sign-ins, slow web wrappers, or break the moment you lose campus reception. Checking whether you can safely skip one lecture shouldn't require a cloud account.
-
-UniDeck fixes that. Everything lives locally on your phone in a clean Material 3 Expressive interface designed around how real semesters actually work — split labs, weekday swaps, custom marking schemes, archived terms, and home-screen widgets that update in one tap.
-
----
-
-<a id="features"></a>
-
-## Features
-
-### Attendance
-- **Smart Today Timeline** — Track daily classes with automatic `2×/3×` lab splitting, live class progress, and a quick circular rounded Undo button beside `Mark All`.
-- **Per-Subject Attendance Goals** — Default every course to `75%`, or set custom per-subject targets (`50%`–`100%`) with preset chips and fine-tuning.
-- **Interactive 12-Week Heatmap** — Tap any rounded-square day cell to inspect status meaning, session counts, and notes over a smooth blurred/scrimmed floating card.
-- **Semester Wrapped** — Generate an attendance-only recap card for any active or archived semester styled automatically from your active theme, ready to share offline as a PNG.
-- **Archived Semester Analysis** — Tap any archived semester summary card to inspect course-by-course final percentages, margins, session breakdowns, and streaks.
-- **Leave Planner & Safe-Bunk Math** — Plan absences ahead of time, track global holidays across semesters, and see exact safe-miss or recovery counts.
-
-### Timetable & Reminders
-- **In-App Timetable & Day Swaps** — Organize Monday–Saturday slots with a docked circular `+` button, one-tap Saturday/Sunday swaps, and compact card clearance.
-- **Offline Timetable PDF** — Store a private local copy of your official timetable PDF per semester with pinch-to-zoom, rotation, reset, and clean empty-state layout.
-- **Exact Local Reminders** — Hardened `AlarmManager` class reminders with a quick tester, plus long-press launcher shortcuts for Today, Scores, Timetable, and Add Extra Class.
-- **Birthday Banner & Notification** — Optional local profile storing your name and birthdate for daily greetings, a dismissible birthday banner, and a local birthday notification.
-
-### Exam Scores & Grades
-- **Customizable Marking Schemes** — Configure per-course 100-mark splits (`50/50`, `60/40`, `70/30`, or internal-only) with instant recomputation.
-- **Exam Insights Sheet** — Smooth swipe-to-dismiss bottom sheet with Internal vs. End-Sem averages, diagonal-hatched lab vs. solid theory comparison bars, and a clean 3-column `Course | Current | Next Target` table.
-- **SGPA & CGPA Planner** — What-If grade simulator, Target CGPA sliders, and accurate Cumulative CGPA excluding blank in-progress semesters.
-
-<a id="widgets"></a>
-
-### Interactive Widgets
-Four Material 3 Expressive **Jetpack Glance** home-screen widgets synced directly to your live semester:
-
-| Widget | Size | Description |
-| :--- | :--- | :--- |
-| **Today's Schedule** | `4×2` / `4×4` | Scrollable class list with compact time pills and interactive `Can / Abs / Pre` buttons. |
-| **Attendance Ring** | `2×2` | Wavy progress ring showing live semester `%` and safe-bunk / recovery buffer. |
-| **Academic Bento** | `4×4` | Date header, wavy Attendance ring + Est. SGPA squircles, and an **Up next** card. |
-| **Two-Week Calendar** | `4×2` | 14-day tonal strip highlighting today with indicator dots for exams, holidays, and logs. |
-
-### Privacy & Data
-- **Local-First Storage** — All semesters, courses, logs, and notes stay on-device in **Room (SQLite)** and **DataStore** with zero accounts, zero telemetry, and zero cloud sync.
-- **Portable Backups** — Export or schedule rolling daily `.unideck` / `.json` backups via SAF.
-- **Clean Timetable Sharing** — Share single or multiple semesters with classmates; custom per-course attendance goals automatically normalize to `75%` on import.
-- **Manual Update Check** — Optional on-demand **Settings → About → Check for Updates** queries GitHub Releases only when tapped; the core app stays offline.
-
-### Appearance
-- **Dynamic Material You** — Android 12+ wallpaper color extraction plus curated accent swatches and `Tonal Spot`, `Expressive`, and `Vibrant` palette styles.
-- **Dark-First & Pure AMOLED** — Harmonized light and dark tonal elevation hierarchies with a one-tap **True Black `#000000` AMOLED** toggle.
-- **Docked Expressive Motion** — Compact circular `+` action docked beside the floating navigation pill with a playful pop-out animation on scroll and tab switches.
-- **Companions & 40+ Icons** — Pick a study buddy (**Rabbit**, **Bee**, **Penguin**, **Cat**) and switch between 40+ adaptive launcher icons.
+| | |
+| :--- | :--- |
+| **Zero Accounts, Zero Telemetry** | No sign-ups, no college ERP credentials, no cloud sync delays, and zero analytics trackers. Everything stays on your device. |
+| **Built Around Real Buffer Math** | Forget raw percentages. UniDeck calculates the exact number of safe-to-skip classes per subject and lets you simulate `1d–7d` leaves before you take a single day off. |
+| **Grade Reverse-Engineering** | Enter your mid-sem, quiz, and assignment marks and see the exact end-semester score required to hit `A+`, `A`, `B`, or any custom threshold. |
+| **Native Material 3 Expressive Craft** | Authentic Material You shapes, dynamic wallpaper colors (Monet), 16 hand-tuned palettes, optional pure AMOLED dark mode, and 7 bundled typefaces. |
+| **Portable Offline Backups** | Export and restore full semester snapshots as `.unideck` or `.json` files through Android's Storage Access Framework (SAF). |
+| **7 Live Home Widgets** | Mark attendance, check your next class, or watch an exam countdown without ever opening the app. |
 
 ---
 
-<a id="screenshots"></a>
+## Quick Start
 
-## Screenshots
+1. **Download** the latest signed APK from the [Releases page](https://github.com/babbychillo/UniDeck/releases/latest).
+2. **Install** it (you may need to allow installs from your browser or file manager when prompted).
+3. **Set up your semester** — add your courses, set your attendance target (default `75%`), and build your weekly timetable.
+4. **Start marking** — tap `Present`, `Absent`, or `Cancelled` from your daily timetable or the home-screen widget.
+5. **Add widgets** — long-press your home screen, open the widget picker, and pick any of the 7 UniDeck widgets.
+
+> **Requires Android 8.0 (API 26) or newer.**
+
+---
+
+## App Showcase
 
 <div align="center">
 
-<table>
-  <tr>
-    <td align="center">
-      <b>Today Timeline</b><br>
-      <img src="screenshots/attendance-db.png" width="240" alt="Today Timeline & Live Class" />
-    </td>
-    <td align="center">
-      <b>Courses & Leave Planner</b><br>
-      <img src="screenshots/course.png" width="240" alt="Courses & Leave Planner" />
-    </td>
-    <td align="center">
-      <b>Subject Analytics</b><br>
-      <img src="screenshots/subject-detail.png" width="240" alt="Subject Analytics & Trend" />
-    </td>
-  </tr>
-</table>
+<p>
+  <img src="posters-unidck/unideck-poster-lime-4k.png" alt="Daily Attendance & Safe Bunk Buffer" width="640" />
+  <br />
+  <sub><strong>Daily Attendance</strong> — One-tap check-ins, safe skip limits &amp; shareable semester recaps</sub>
+</p>
 
-<details>
-<summary><b>More screenshots</b></summary>
+<br />
 
-<table>
-  <tr>
-    <td align="center">
-      <b>Exam Scores & SGPA</b><br>
-      <img src="screenshots/scores-db.png" width="240" alt="Exam Scores & SGPA" />
-    </td>
-    <td align="center">
-      <b>Weekly Timetable</b><br>
-      <img src="screenshots/timetable-db.png" width="240" alt="Weekly Timetable" />
-    </td>
-    <td align="center">
-      <b>Interactive Widgets</b><br>
-      <img src="screenshots/widgets.png" width="240" alt="Bloom Interactive Glance Widgets" />
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <b>Material 3 Theme Studio</b><br>
-      <img src="screenshots/look-n-feel.png" width="240" alt="Material 3 Theme Studio" />
-    </td>
-    <td align="center"></td>
-    <td align="center"></td>
-  </tr>
-</table>
+<p>
+  <img src="posters-unidck/unideck-poster-green-4k.png" alt="12-Week Heatmap & Day-Wise Insights" width="640" />
+  <br />
+  <sub><strong>Visual Insights</strong> — 12-week activity heatmap &amp; weekday breakdown</sub>
+</p>
 
-</details>
+<br />
+
+<p>
+  <img src="posters-unidck/unideck-poster-sky-4k.png" alt="Live SGPA & End-Sem Target Solver" width="640" />
+  <br />
+  <sub><strong>Grades &amp; Targets</strong> — Live SGPA simulation &amp; end-sem mark solver</sub>
+</p>
+
+<br />
+
+<p>
+  <img src="posters-unidck/unideck-poster-amber-4k.png" alt="Multi-Day Leave Simulator & Exam Radar" width="640" />
+  <br />
+  <sub><strong>Leave &amp; Exam Planner</strong> — 1d–7d leave impact &amp; exam countdowns</sub>
+</p>
+
+<br />
+
+<p>
+  <img src="posters-unidck/unideck-poster-violet-4k.png" alt="7 Glance Home Widgets & Material 3 Expressive" width="640" />
+  <br />
+  <sub><strong>Material 3 Expressive</strong> — 7 Glance home widgets, 16 palettes &amp; 7 custom typefaces</sub>
+</p>
 
 </div>
 
 ---
 
-<a id="download"></a>
+## Features
 
-## Download
+### Attendance & Smart Leave Planning
 
-### Latest Release
+- **One-Tap Daily Marking** — Mark classes as `Present`, `Absent`, or `Cancelled` straight from your daily timetable or home-screen widget. Extra and makeup sessions are fully supported.
+- **Per-Course Safe Skip Buffer** — Live progress rings and exact class counts show how many lectures or labs you can safely miss while staying above your target (default `75%`, customizable per semester).
+- **Recovery Guidance** — Below target? UniDeck tells you how many consecutive classes you need to attend to climb back above the line.
+- **1d–7d Multi-Day Leave Simulator** — Preview the exact attendance drop across every affected subject before planning a trip or taking consecutive days off.
+- **Shareable Semester Recap Cards** — Generate styled summary cards highlighting your overall attendance, longest streak, best-attended course, and total classes logged.
 
-<p align="center">
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest">
-    <img src="https://img.shields.io/badge/GET_UNIDECK_APK-GitHub_Releases-6750A4?style=for-the-badge&logo=github&logoColor=EADDFF&labelColor=211F26" height="48" alt="Get UniDeck APK" />
-  </a>
-  <a href="https://github.com/ImranR98/Obtainium">
-    <img src="https://img.shields.io/badge/ADD_TO-Obtainium-006874?style=for-the-badge&logo=android&logoColor=9CF0F7&labelColor=211F26" height="48" alt="Add to Obtainium" />
-  </a>
-</p>
+### Visual Insights & Drill-Down Analytics
 
-1. Download the latest APK from [**GitHub Releases**](https://github.com/babbychillo/UniDeck/releases/latest).
-2. Open the APK and allow installation from your browser or file manager.
-3. *(Optional)* Add `https://github.com/babbychillo/UniDeck` to [**Obtainium**](https://github.com/ImranR98/Obtainium) to track future releases.
+- **12-Week Activity Heatmap** — A GitHub-style contribution grid visualizing daily attendance density across the semester. Tap any square to inspect that date's exact status.
+- **Day-of-Week Breakdown** — Discover which weekdays you skip most often, then tap any day bar to audit individual course sessions.
 
-### Requirements
-- **Minimum Requirement:** Android 8.0+ (API 26)
-- **Target SDK:** Android 16 (API 36)
-- **Package ID:** `io.github.r4hulll.unideck`
+### Grades, SGPA/CGPA & Target Solver
 
-<details>
-<summary><b>Architecture & Build from Source</b></summary>
+- **Flexible Evaluation Schemes** — Built-in `Theory 50/50` (Mid-Sem, Quizzes, Assignment, End-Sem) and `Lab 60/40` templates, plus support for fully custom component weightages.
+- **End-Sem Target Mark Solver** — Pick a target grade (`A+` through `D`) on any course and instantly see the required `/50` end-semester score.
+- **Multi-Semester SGPA & CGPA Tracking** — Track credit-weighted SGPA per semester and cumulative CGPA across your whole degree.
+- **Audit / Pass-Fail & Relative Grading Overrides** — Toggle special course types so they're handled correctly in your calculations.
 
-```mermaid
-flowchart LR
-    UI["Jetpack Compose UI (Material 3 Expressive)"] --> VM["UniDeckViewModel (StateFlow)"]
-    VM --> Repo["UniDeckRepository"]
-    VM --> Prefs["UserPreferencesRepository (DataStore)"]
-    Repo --> Room["UniDeckDatabase — Room (SQLite)"]
-    Repo --> Backup["BackupManager (.unideck / .json / SAF)"]
-    VM --> Sched["AlarmManager & WorkManager"]
-    VM <--> Widget["4 Bloom Interactive Glance Widgets"]
+### Timetable & Exam Radar
+
+- **Recurring Weekly Timetable** — Organize lectures, tutorials, and labs by day and time slot, with automatic daily class generation.
+- **Exam Countdown Radar** — Upcoming mid-sem and end-sem exam dates stay pinned to the top of your dashboard with live day countdowns.
+
+---
+
+## The Math Behind It
+
+UniDeck shows its work. Here is the logic behind the headline numbers, where `a` = classes attended, `t` = total classes held, and `p` = your target percentage (as a decimal, e.g. `0.75`).
+
+**Safe-to-skip classes** — how many future classes you can miss without dropping below target:
+
+```text
+safe_skips = floor( a / p − t )
 ```
+
+**Classes needed to recover** — how many consecutive classes you must attend to get back to target:
+
+```text
+needed = ceil( (p × t − a) / (1 − p) )
+```
+
+**Example:** at `75%` target with `30` attended out of `36` held:
+
+```text
+safe_skips = floor( 30 / 0.75 − 36 ) = floor( 40 − 36 ) = 4
+```
+
+You can skip **4 more classes** and still sit at exactly `75%`.
+
+**End-sem target solver** — UniDeck sums your weighted internal marks, compares them against the cutoff for your chosen grade, and returns the minimum end-semester score (out of `50`) required to reach it.
+
+---
+
+## Home Screen Widgets
+
+UniDeck ships with **7 Jetpack Glance home-screen widgets**, kept in sync automatically via `WorkManager`.
+
+| Widget | Purpose |
+| :--- | :--- |
+| **Today's Classes** | Interactive daily schedule with quick `Pre` / `Abs` / `Can` toggles |
+| **Attendance Ring** | Overall attendance percentage and safe-skip buffer badge |
+| **Next Class Pill** | Compact glanceable card for your upcoming lecture or lab |
+| **SGPA Summary** | Live estimated SGPA gauge for the active semester |
+| **Exam Countdown** | Days remaining until your next scheduled exam |
+| **Course Spotlight** | Dedicated attendance ring for a pinned subject |
+| **Quick Check-In Bar** | Minimal one-row action strip for rapid daily marking |
+
+---
+
+## Personalization
+
+UniDeck is designed to look like *your* phone, not a generic template.
+
+- **Dynamic Color (Monet)** — Pull a palette straight from your wallpaper on supported devices.
+- **16 Hand-Tuned Palettes** — A curated set of color schemes for when you want something specific.
+- **Pure AMOLED Dark Mode** — True-black surfaces for OLED displays and late-night study sessions.
+- **7 Bundled Typefaces** — `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Outfit`, `DM Sans`, `JetBrains Mono`, and more — all bundled, no downloads needed.
+- **Material 3 Expressive Shapes** — Authentic Material You components throughout.
+
+---
+
+## Privacy & Data Ownership
+
+UniDeck is built on a simple promise: **your academic life is none of our business.**
+
+- No account or login of any kind
+- No college ERP / portal credentials requested
+- No analytics, crash reporters, or telemetry SDKs
+- No cloud sync — all data lives in a local Room (SQLite) database
+- Full export and import under your control
+- Releases are signed (SHA-256) so you can verify what you install
+- Open source under the MIT License — read every line
+
+---
+
+## Backup & Restore
+
+Your data is portable by design.
+
+- **Export** a full semester snapshot — courses, schedules, attendance logs, scores, and exam dates — to a `.unideck` or `.json` file.
+- **Restore** it on any device by importing the file.
+- Uses Android's **Storage Access Framework (SAF)**, so you choose exactly where backups are saved (local storage, SD card, or a cloud-drive app of your choice).
+
+> **Tip:** Export a backup before switching phones or reinstalling the app.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Language** | Kotlin |
+| **UI** | Jetpack Compose, Material 3 Expressive |
+| **Persistence** | Room (SQLite), Jetpack DataStore Preferences |
+| **Widgets** | Jetpack Glance |
+| **Background Work** | WorkManager |
+| **Typography** | Bundled variable/static fonts — Plus Jakarta Sans, Inter, Space Grotesk, Outfit, DM Sans, JetBrains Mono |
+| **Backups** | Android SAF + JSON serialization |
+
+---
+
+## Build from Source
+
+**Prerequisites**
+
+- Android Studio (latest stable recommended)
+- JDK 17+
+- Android SDK with API 26+ platform installed
+
+**Clone and build**
 
 ```bash
 git clone https://github.com/babbychillo/UniDeck.git
 cd UniDeck
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
+
+The generated APK will be located under `app/build/outputs/apk/release/`.
+
+> **Note:** Release builds require a signing configuration. For a quick local build, use `./gradlew assembleDebug` instead.
+
+---
+
+## FAQ
+
+<details>
+<summary><strong>Does UniDeck need an internet connection?</strong></summary>
+
+No. UniDeck is fully offline-first. Every feature works without a network connection.
+
+</details>
+
+<details>
+<summary><strong>Do I need to log in with my college credentials?</strong></summary>
+
+Never. UniDeck does not connect to any college ERP or portal. You enter your own data.
+
+</details>
+
+<details>
+<summary><strong>Can I change my attendance target?</strong></summary>
+
+Yes. The default is `75%`, and it can be customized per semester.
+
+</details>
+
+<details>
+<summary><strong>How do I move my data to a new phone?</strong></summary>
+
+Export a `.unideck` or `.json` backup from the old device, then import it on the new one.
+
+</details>
+
+<details>
+<summary><strong>Is UniDeck available on iOS?</strong></summary>
+
+No. UniDeck is a native Android app.
 
 </details>
 
 ---
 
-## 🙏 Acknowledgments
+## Contributing
 
-UniDeck builds on great open-source Android tools and design ecosystems:
+Contributions, bug reports, and feature ideas are welcome.
 
-- **[Jetpack Compose & Material 3](https://developer.android.com/compose):** Modern declarative UI and expressive Material You components.
-- **[Room & DataStore](https://developer.android.com/training/data-storage):** Fast, reliable on-device SQLite and preference persistence.
-- **[Jetpack Glance](https://developer.android.com/develop/ui/compose/glance):** Compose-based interactive home-screen widgets.
-- **[Kotlin Coroutines & Serialization](https://kotlinlang.org/docs/coroutines-overview.html):** Clean asynchronous state flows and portable `.unideck` backups.
-- **[Obtainium](https://github.com/ImranR98/Obtainium):** Direct release tracking from GitHub without third-party app stores.
-- **Gemini & Antigravity:** AI-assisted architecture, refactoring, and debugging alongside human product design and testing.
+1. **Fork** the repository
+2. **Create** a feature branch: `git checkout -b feature/your-idea`
+3. **Commit** your changes: `git commit -m "Add your idea"`
+4. **Push** the branch: `git push origin feature/your-idea`
+5. **Open** a Pull Request
 
----
-
-<a id="license"></a>
-
-## 📄 License & Copyright
-
-UniDeck is open-source software licensed under the **[MIT License](LICENSE)**.
-
-Copyright © 2026 UniDeck Contributors.
-
-> 🚨 **For Developers:**
-> Feel free to use, modify, and distribute UniDeck in accordance with the MIT License. Please preserve the copyright and license notice in copies or substantial portions of the software.
+Found a bug? [Open an issue](https://github.com/babbychillo/UniDeck/issues) with steps to reproduce and your Android version.
 
 ---
 
-## Star History
+## License
 
-<a href="https://star-history.com/#babbychillo/UniDeck&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=babbychillo/UniDeck&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=babbychillo/UniDeck&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=babbychillo/UniDeck&type=Date" width="100%" />
-  </picture>
-</a>
+<p>
+  <a href="LICENSE">
+    <img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" />
+  </a>
+</p>
 
----
+Released under the [MIT License](LICENSE).
 
 <div align="center">
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest">
-    <img src="https://img.shields.io/badge/UniDeck-Open_Source_Academic_Manager-6750A4?style=for-the-badge&logo=github&logoColor=EADDFF&labelColor=211F26" height="44" alt="UniDeck on GitHub" />
-  </a>
-  <br><br>
-  <sub>Made with ❤️ for students · <a href="LICENSE">MIT License</a> · <a href="https://github.com/babbychillo/UniDeck">GitHub</a> · <a href="https://github.com/babbychillo/UniDeck/releases/latest">Releases</a></sub>
+
+<br />
+
+**Built for students who'd rather study than stress over percentages.**
+
+*If UniDeck saved you from a shortage, consider starring the repo.*
+
 </div>
