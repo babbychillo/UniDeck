@@ -121,6 +121,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.ui.components.ArchivedSemesterBanner
+import com.unideck.app.ui.components.DockedBoomFabButton
 import com.unideck.app.ui.components.ExpressiveFloatingNavBar
 import com.unideck.app.ui.components.ExpressiveNavTab
 import com.unideck.app.ui.components.ExpressiveNavigationRail
@@ -134,6 +135,7 @@ import com.unideck.app.ui.components.predictiveDragBack
 import com.unideck.app.ui.components.rememberDragBackExclusions
 import com.unideck.app.ui.screens.AcademicSettingsScreen
 import com.unideck.app.ui.screens.AppearanceScreen
+import com.unideck.app.ui.screens.ArchivedSemesterCoursesScreen
 import com.unideck.app.ui.screens.AttendanceAnalyticsScreen
 import com.unideck.app.ui.screens.AttendanceScreen
 import com.unideck.app.ui.screens.BackupSettingsScreen
@@ -159,6 +161,9 @@ import kotlin.math.sin
 
 @Serializable
 private data object HomeRoute
+
+@Serializable
+private data class ArchivedSemesterCoursesRoute(val semesterId: Long)
 
 @Serializable
 private data class SubjectDetailRoute(val courseId: Long)
@@ -367,6 +372,13 @@ fun UniDeckApp(
     val pendingWidgetDestination by viewModel.widgetDestinationEvents.collectAsStateWithLifecycle()
     val pendingWidgetCourseId by viewModel.widgetCourseIdEvents.collectAsStateWithLifecycle()
     var openExtraClassTrigger by remember { mutableIntStateOf(0) }
+    var isAttendanceFabMenuExpanded by remember { mutableStateOf(false) }
+    var isAttendanceScrolling by remember { mutableStateOf(false) }
+    var isTimetableScrolling by remember { mutableStateOf(false) }
+    var canAddTimetableSlot by remember { mutableStateOf(false) }
+    var addTimetableSlotTrigger by remember { mutableIntStateOf(0) }
+    var isTabSwitchingForFab by remember { mutableStateOf(false) }
+    var hasRenderedInitialTab by remember { mutableStateOf(false) }
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
@@ -844,6 +856,7 @@ fun UniDeckApp(
                         navController.createGraph(startDestination = HomeRoute) {
                             composable<HomeRoute> {}
                             composable<GradesRoute> {}
+                            composable<ArchivedSemesterCoursesRoute> {}
                             composable<SubjectDetailRoute> {}
                             composable<AttendanceAnalyticsRoute> {}
                             composable<TimetableRoute> {}
@@ -1098,10 +1111,57 @@ fun UniDeckApp(
                         },
                         bottomBar = {
                             if (!isWideScreen) {
+                                LaunchedEffect(selectedTabIndex, attendanceSubTab, canAddTimetableSlot) {
+                                    isAttendanceFabMenuExpanded = false
+                                    if (hasRenderedInitialTab) {
+                                        isTabSwitchingForFab = true
+                                        kotlinx.coroutines.delay(280L)
+                                        isTabSwitchingForFab = false
+                                    } else {
+                                        hasRenderedInitialTab = true
+                                    }
+                                }
+                                val isEligibleAttendanceFab = selectedTabIndex == 0 && !isActiveSemesterLocked
+                                val isEligibleTimetableFab = selectedTabIndex == 2 && canAddTimetableSlot && !isActiveSemesterLocked
+                                val showDockedFab = when {
+                                    isEligibleAttendanceFab -> isAttendanceFabMenuExpanded || (!isAttendanceScrolling && !isTabSwitchingForFab)
+                                    isEligibleTimetableFab -> !isTimetableScrolling && !isTabSwitchingForFab
+                                    else -> false
+                                }
+                                val dockedFabDescription = when {
+                                    selectedTabIndex == 2 -> "Add class"
+                                    attendanceSubTab == 0 -> if (isAttendanceFabMenuExpanded) "Close quick actions" else "Quick actions"
+                                    else -> "Add course"
+                                }
+                                val dockedFabTestTag = when {
+                                    selectedTabIndex == 2 -> "add_schedule_fab"
+                                    attendanceSubTab == 0 -> "attendance_fab_menu"
+                                    else -> "add_subject_fab"
+                                }
                                 ExpressiveFloatingNavBar(
                                     tabs = tabs,
                                     selectedIndex = selectedTabIndex,
-                                    onSelect = { selectedTabIndex = it }
+                                    onSelect = { selectedTabIndex = it },
+                                    trailingAction = {
+                                        DockedBoomFabButton(
+                                            visible = showDockedFab,
+                                            expanded = selectedTabIndex == 0 && attendanceSubTab == 0 && isAttendanceFabMenuExpanded,
+                                            contentDescription = dockedFabDescription,
+                                            onClick = {
+                                                when (selectedTabIndex) {
+                                                    2 -> addTimetableSlotTrigger++
+                                                    0 -> {
+                                                        if (attendanceSubTab == 0) {
+                                                            isAttendanceFabMenuExpanded = !isAttendanceFabMenuExpanded
+                                                        } else {
+                                                            showAddCourseDialog = true
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            testTag = dockedFabTestTag
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -1170,6 +1230,11 @@ fun UniDeckApp(
                                                 preferences = preferences,
                                                 isReadOnly = isActiveSemesterLocked,
                                                 isArchivedSemester = isActiveSemesterArchived,
+                                                onOpenArchivedSemesterCourses = { semId ->
+                                                    navController.navigate(ArchivedSemesterCoursesRoute(semId)) {
+                                                        launchSingleTop = true
+                                                    }
+                                                },
                                                 canUndo = canUndoSelectedDay,
                                                 onUndoLastAttendanceMark = viewModel::undoLastAttendanceMarkForSelectedDay,
                                                 onSelectSubTab = { attendanceSubTab = it },
@@ -1221,6 +1286,9 @@ fun UniDeckApp(
                                                 allLogs = allLogs,
                                                 holidays = activeHolidays,
                                                 isScreenActive = selectedTabIndex == 0,
+                                                fabMenuExpanded = isAttendanceFabMenuExpanded,
+                                                onFabMenuExpandedChange = { isAttendanceFabMenuExpanded = it },
+                                                onScrollActiveChanged = { isAttendanceScrolling = it },
                                                 bottomBarInset = floatingNavBottomInset
                                             )
                                         }
@@ -1268,6 +1336,9 @@ fun UniDeckApp(
                                                     pdfVersion = pdfVersion,
                                                     isReadOnly = isActiveSemesterLocked,
                                                     isEmbeddedInHome = true,
+                                                    addScheduleTrigger = addTimetableSlotTrigger,
+                                                    onInAppTimetableVisibilityChanged = { canAddTimetableSlot = it },
+                                                    onScrollActiveChanged = { isTimetableScrolling = it },
                                                     bottomBarInset = floatingNavBottomInset,
                                                     onUnlockArchived = viewModel::unlockActiveArchivedSemester,
                                                     onBack = { selectedTabIndex = 0 },
@@ -1317,6 +1388,25 @@ fun UniDeckApp(
                             )
                         }
                     }
+            }
+
+                            dest.hasRoute<ArchivedSemesterCoursesRoute>() -> {
+                val route = entry.toRoute<ArchivedSemesterCoursesRoute>()
+                val targetSemester = semesters.firstOrNull { it.id == route.semesterId }
+                    ArchivedSemesterCoursesScreen(
+                        semester = targetSemester,
+                        allCourses = allCourses,
+                        allLogs = allLogs,
+                        minAttendanceThreshold = preferences.minAttendanceThreshold,
+                        isReadOnly = isActiveSemesterLocked,
+                        onUnlockArchived = viewModel::unlockActiveArchivedSemester,
+                        onOpenCourseDetail = { courseId ->
+                            navController.navigate(SubjectDetailRoute(courseId)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onBack = onBack
+                    )
             }
 
                             dest.hasRoute<SubjectDetailRoute>() -> {
@@ -1481,6 +1571,7 @@ fun UniDeckApp(
                         minAttendanceThreshold = preferences.minAttendanceThreshold,
                         allExamDates = allExamDates,
                         allCourses = allCourses,
+                        allAttendanceLogs = allLogs,
                         onBack = onBack,
                         onAdd = viewModel::addSemester,
                         onUpdate = viewModel::updateSemester,

@@ -13,6 +13,7 @@ import com.unideck.app.data.local.ClassNoteEntity
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.DEFAULT_ATTENDANCE_TARGET_PERCENT
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.HolidayEntity
@@ -724,7 +725,9 @@ class BackupManager(
                     name = c.name,
                     professorName = c.professorName,
                     credits = c.credits,
-                    isLab = c.isLab
+                    isLab = c.isLab,
+                    // Shared timetables always normalize per-course attendance goals to 75%.
+                    attendanceTargetPercent = DEFAULT_ATTENDANCE_TARGET_PERCENT
                 )
             }
             val scheduleEntities = payload.schedules.map { s ->

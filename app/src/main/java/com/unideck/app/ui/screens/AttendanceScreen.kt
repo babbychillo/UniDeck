@@ -13,6 +13,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -173,6 +175,8 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.DEFAULT_ATTENDANCE_TARGET_PERCENT
+import com.unideck.app.data.local.resolvedAttendanceTarget
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidaySpan
 import com.unideck.app.data.local.SemesterEntity
@@ -210,6 +214,7 @@ import com.unideck.app.ui.components.SemesterCompleteBanner
 import com.unideck.app.ui.components.SemesterCompleteConfettiOverlay
 import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.OptionalDatePickerRow
+import com.unideck.app.ui.components.UndoRoundedLoopIcon
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
@@ -420,6 +425,7 @@ fun AttendanceScreen(
     isScreenActive: Boolean = true,
     isReadOnly: Boolean = false,
     isArchivedSemester: Boolean = false,
+    onOpenArchivedSemesterCourses: (Long) -> Unit = {},
     canUndo: Boolean = false,
     onUndoLastAttendanceMark: () -> Unit = {},
     onMarkTimelineItem: (DailyTimelineItem, Long, String) -> Unit = { item, epochDay, status ->
@@ -431,6 +437,9 @@ fun AttendanceScreen(
     onSaveHolidayRange: (Long, Long, String) -> Unit = { _, _, _ -> },
     onClearHolidayRange: (Long, Long) -> Unit = { _, _ -> },
     openExtraClassTrigger: Int = 0,
+    fabMenuExpanded: Boolean = false,
+    onFabMenuExpandedChange: (Boolean) -> Unit = {},
+    onScrollActiveChanged: (Boolean) -> Unit = {},
     bottomBarInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
@@ -456,16 +465,28 @@ fun AttendanceScreen(
         }
     }
     var showLeavePlannerDialog by remember { mutableStateOf(false) }
-    var fabMenuExpanded by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
     val isScrollingDown = rememberIsScrollingDown(listState = listState, resetKey = selectedSubTab)
 
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .collect { scrolling ->
+                if (scrolling) {
+                    onFabMenuExpandedChange(false)
+                    onScrollActiveChanged(true)
+                } else {
+                    delay(220L)
+                    onScrollActiveChanged(false)
+                }
+            }
+    }
+
     LaunchedEffect(selectedSubTab, isReadOnly) {
-        fabMenuExpanded = false
+        onFabMenuExpandedChange(false)
     }
     BackHandler(enabled = fabMenuExpanded) {
-        fabMenuExpanded = false
+        onFabMenuExpandedChange(false)
     }
 
     val logsByDate = projection.logsByDate
@@ -833,6 +854,10 @@ fun AttendanceScreen(
                         PercentageFormatter.formatOverall(finalStats.present, finalStats.totalCounted)
                     }
                     Surface(
+                        onClick = {
+                            haptics.tick()
+                            onOpenArchivedSemesterCourses(activeSemester.id)
+                        },
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
@@ -848,7 +873,7 @@ fun AttendanceScreen(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -870,6 +895,12 @@ fun AttendanceScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = "View archived courses",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                             Text(
                                 text = activeSemester.formatDateRange(),
@@ -1304,7 +1335,7 @@ fun AttendanceScreen(
                                             shape = CircleShape,
                                             color = undoBg,
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(36.dp)
                                                 .alpha(if (canUndo) 1f else 0.38f)
                                                 .clip(CircleShape)
                                                 .clickable(
@@ -1318,10 +1349,10 @@ fun AttendanceScreen(
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                                    imageVector = UndoRoundedLoopIcon,
                                                     contentDescription = "Undo last attendance mark",
                                                     tint = undoFg,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }
@@ -2114,7 +2145,7 @@ fun AttendanceScreen(
 
         val activeSubTab = selectedSubTab.coerceIn(0, 1)
 
-        // Subtle scrim when Expressive FAB Menu is expanded on Today tab
+        // Subtle scrim when docked quick-action menu is expanded on Today tab
         AnimatedVisibility(
             visible = !isReadOnly && activeSubTab == 0 && fabMenuExpanded,
             enter = fadeIn(tween(150)),
@@ -2131,82 +2162,110 @@ fun AttendanceScreen(
                     .clickable(
                         interactionSource = scrimInteractionSource,
                         indication = null
-                    ) { fabMenuExpanded = false }
+                    ) { onFabMenuExpandedChange(false) }
             )
         }
 
-        // Today Tab: Expressive Expanding FAB Action Stack | Courses Tab: Direct Squircle Add Course FAB
-        if (!isReadOnly) {
-            if (activeSubTab == 0) {
-                val fabItems = buildList {
-                    if (activeSemester != null) {
-                        add(
-                            ExpressiveFabMenuItem(
-                                key = "fab_exam",
-                                label = "Schedule exam",
-                                icon = Icons.Filled.EventNote,
-                                testTag = "fab_action_exam",
-                                onClick = {
-                                    editingExamDate = null
-                                    showExamSheet = true
-                                }
-                            )
-                        )
-                        add(
-                            ExpressiveFabMenuItem(
-                                key = "fab_holiday",
-                                label = if (selectedHoliday != null) "Edit holiday" else "Mark holiday",
-                                icon = Icons.Filled.EventBusy,
-                                testTag = "fab_action_holiday",
-                                onClick = { showHolidayDialog = true }
-                            )
-                        )
-                    }
+        // Stacked quick-action pills rendered directly above the docked circular `+` button on Today tab
+        if (!isReadOnly && activeSubTab == 0) {
+            val fabItems = buildList {
+                if (activeSemester != null) {
                     add(
                         ExpressiveFabMenuItem(
-                            key = "fab_timetable",
-                            label = "Edit timetable",
-                            icon = Icons.Filled.Schedule,
-                            testTag = "fab_action_timetable",
-                            onClick = onOpenTimetable
+                            key = "fab_exam",
+                            label = "Schedule exam",
+                            icon = Icons.Filled.EventNote,
+                            testTag = "fab_action_exam",
+                            onClick = {
+                                editingExamDate = null
+                                showExamSheet = true
+                            }
+                        )
+                    )
+                    add(
+                        ExpressiveFabMenuItem(
+                            key = "fab_holiday",
+                            label = if (selectedHoliday != null) "Edit holiday" else "Mark holiday",
+                            icon = Icons.Filled.EventBusy,
+                            testTag = "fab_action_holiday",
+                            onClick = { showHolidayDialog = true }
                         )
                     )
                 }
-                AnimatedVisibility(
-                    visible = fabMenuExpanded || !isScrollingDown || !listState.canScrollBackward || courses.isEmpty(),
-                    enter = fadeIn(tween(150)),
-                    exit = fadeOut(tween(130)),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = bottomBarInset + 16.dp)
-                        .zIndex(6f)
-                ) {
-                    ExpressiveFabMenu(
-                        expanded = fabMenuExpanded,
-                        onExpandedChange = { fabMenuExpanded = it },
-                        items = fabItems,
-                        fabTestTag = "attendance_fab_menu"
+                add(
+                    ExpressiveFabMenuItem(
+                        key = "fab_timetable",
+                        label = "Edit timetable",
+                        icon = Icons.Filled.Schedule,
+                        testTag = "fab_action_timetable",
+                        onClick = onOpenTimetable
                     )
-                }
-            } else {
-                FloatingActionButton(
-                    onClick = {
-                        haptics.tick()
-                        onOpenAddCourse()
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = bottomBarInset + 16.dp)
-                        .zIndex(6f)
-                        .testTag("add_subject_fab")
+                )
+            }
+            AnimatedVisibility(
+                visible = fabMenuExpanded,
+                enter = fadeIn(tween(150)) +
+                    expandVertically(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        expandFrom = Alignment.Bottom
+                    ),
+                exit = fadeOut(tween(120)) +
+                    shrinkVertically(
+                        animationSpec = tween(140, easing = FastOutSlowInEasing),
+                        shrinkTowards = Alignment.Bottom
+                    ),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = bottomBarInset + 8.dp)
+                    .zIndex(6f)
+            ) {
+                val cs = MaterialTheme.colorScheme
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Add course"
-                    )
+                    fabItems.forEach { item ->
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primaryContainer,
+                            shadowElevation = 4.dp,
+                            tonalElevation = 3.dp,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptics.tick()
+                                    onFabMenuExpandedChange(false)
+                                    item.onClick()
+                                }
+                                .testTag(item.testTag)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = cs.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -3519,6 +3578,10 @@ fun CourseEditorDialog(
         mutableStateOf(if (!matchesPreset) AcademicCalculator.formatCredits(initialCreditsVal) else "")
     }
     var isLab by remember(initialCourse) { mutableStateOf(initialCourse?.isLab ?: false) }
+    var attendanceTargetPercent by remember(initialCourse) {
+        mutableIntStateOf(initialCourse?.resolvedAttendanceTarget() ?: DEFAULT_ATTENDANCE_TARGET_PERCENT)
+    }
+    val goalPresets = remember { listOf(65, 70, 75, 80, 85, 90) }
     var initialAttendedText by remember(initialCourse) {
         mutableStateOf(
             if ((initialCourse?.initialAttended ?: 0) == 0 && (initialCourse?.initialTotal ?: 0) == 0) ""
@@ -3834,6 +3897,112 @@ fun CourseEditorDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Attendance Goal",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = "$attendanceTargetPercent%",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("course_goal_value_label")
+                        )
+                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(goalPresets) { pct ->
+                            val selected = attendanceTargetPercent == pct
+                            FilterChip(
+                                selected = selected,
+                                onClick = { attendanceTargetPercent = pct },
+                                label = {
+                                    Text(
+                                        text = "$pct%",
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                },
+                                modifier = Modifier.testTag("course_goal_chip_$pct")
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Fine-tune (50%–100%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                onClick = {
+                                    attendanceTargetPercent = (attendanceTargetPercent - 1).coerceAtLeast(50)
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .testTag("course_goal_decrement")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "−",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "$attendanceTargetPercent%",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                onClick = {
+                                    attendanceTargetPercent = (attendanceTargetPercent + 1).coerceAtMost(100)
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .testTag("course_goal_increment")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "+",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Subject Exam Dates (Optional)",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
@@ -3896,7 +4065,8 @@ fun CourseEditorDialog(
                             initialAttended = parsedInitAttended,
                             initialTotal = parsedInitTotal,
                             midSemExamEpochDay = midSemExamEpochDay,
-                            endSemExamEpochDay = endSemExamEpochDay
+                            endSemExamEpochDay = endSemExamEpochDay,
+                            attendanceTargetPercent = attendanceTargetPercent.coerceIn(50, 100)
                         )
                         onSave(updated)
                         onDismiss()

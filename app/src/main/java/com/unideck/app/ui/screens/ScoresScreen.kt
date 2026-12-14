@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -59,9 +60,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +72,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +96,7 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.PercentageFormatter
+import kotlinx.coroutines.launch
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
@@ -152,16 +161,37 @@ fun ScoresScreen(
     }
 
     if (showInsightsSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { true }
+        )
+        val scope = rememberCoroutineScope()
+        var isDismissing by remember { mutableStateOf(false) }
+        val dismissSheet: () -> Unit = {
+            if (!isDismissing) {
+                isDismissing = true
+                scope.launch {
+                    sheetState.hide()
+                }.invokeOnCompletion {
+                    showInsightsSheet = false
+                }
+            }
+        }
         ModalBottomSheet(
-            onDismissRequest = { showInsightsSheet = false },
+            onDismissRequest = {
+                isDismissing = true
+                showInsightsSheet = false
+            },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
             contentWindowInsets = { WindowInsets.statusBars },
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
-            ScoresInsightsSheetContent(summaries = allSummaries)
+            ScoresInsightsSheetContent(
+                summaries = allSummaries,
+                onRequestDismiss = dismissSheet
+            )
         }
     }
 
@@ -1040,26 +1070,92 @@ private fun ScoreInputBox(
 }
 
 @Composable
-private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
+private fun ScoresInsightsSheetContent(
+    summaries: List<CourseScoreSummary>,
+    onRequestDismiss: () -> Unit
+) {
     val ext = LocalUniDeckColors.current
     val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    val dismissDistancePx = remember(density) { with(density) { 88.dp.toPx() } }
+    val dismissVelocityPx = remember(density) { with(density) { 650.dp.toPx() } }
+    var overscrollDownPx by remember { mutableFloatStateOf(0f) }
+
+    // Ensures a single downward swipe or flick from the top of the content dismisses
+    // the ModalBottomSheet cleanly instead of being swallowed by verticalScroll / snapping back.
+    val dismissNestedScroll = remember(scrollState, dismissDistancePx, dismissVelocityPx, onRequestDismiss) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y < 0f && overscrollDownPx > 0f) {
+                    overscrollDownPx = (overscrollDownPx + available.y).coerceAtLeast(0f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && scrollState.value == 0) {
+                    if (available.y > 0f) {
+                        overscrollDownPx += available.y
+                    } else if (available.y < 0f) {
+                        overscrollDownPx = 0f
+                    }
+                } else if (scrollState.value > 0) {
+                    overscrollDownPx = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (scrollState.value == 0 && (available.y > dismissVelocityPx || overscrollDownPx > dismissDistancePx)) {
+                    overscrollDownPx = 0f
+                    onRequestDismiss()
+                    return available
+                }
+                overscrollDownPx = 0f
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (scrollState.value == 0 && (available.y > dismissVelocityPx || overscrollDownPx > dismissDistancePx)) {
+                    overscrollDownPx = 0f
+                    onRequestDismiss()
+                } else {
+                    overscrollDownPx = 0f
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     val avgInternalPct = remember(summaries) {
-        if (summaries.isEmpty()) 0.0
-        else summaries.map { (it.internalEarned / it.internalMax) * 100.0 }.average()
+        val valid = summaries.filter { it.internalMax > 0f }
+        if (valid.isEmpty()) 0.0
+        else valid.map { (it.internalEarned / it.internalMax) * 100.0 }.average()
     }
     val avgEndSemPct = remember(summaries) {
-        if (summaries.isEmpty()) 0.0
-        else summaries.map { (it.endSemEarned / it.endSemMax) * 100.0 }.average()
+        val valid = summaries.filter { it.endSemMax > 0f }
+        if (valid.isEmpty()) 0.0
+        else valid.map { (it.endSemEarned / it.endSemMax) * 100.0 }.average()
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Non-scrolling header so dragging down on "Exam Insights" always drives sheet dismissal directly.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+        ) {
             Icon(Icons.Filled.Analytics, contentDescription = null, tint = cs.primary)
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -1068,6 +1164,15 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                 color = cs.onSurface
             )
         }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .nestedScroll(dismissNestedScroll)
+                .verticalScroll(scrollState)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
 
         // Compact 2-Column Internal vs End-Sem Split
         Row(
@@ -1137,13 +1242,28 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
             }
         }
 
-        // Clean Grade Target Matrix
+        // Clean 3-Column Grade Targets: Course | Current | Next Target
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = ext.cardSurface,
+            color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val gradeLadder = remember {
+                listOf(
+                    GradeLetter.F,
+                    GradeLetter.E,
+                    GradeLetter.D,
+                    GradeLetter.C,
+                    GradeLetter.B,
+                    GradeLetter.A,
+                    GradeLetter.A_PLUS
+                )
+            }
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = "Overall Grade Targets",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -1151,72 +1271,143 @@ private fun ScoresInsightsSheetContent(summaries: List<CourseScoreSummary>) {
                 )
                 if (summaries.any { it.canShowEndSemTarget }) {
                     Text(
-                        text = "Shows minimum End-Sem marks required for courses with all internals entered",
+                        text = "Shows the next grade milestone from your entered scores",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant
                     )
                 }
-                val matrixGrades = listOf(
-                    GradeLetter.A_PLUS,
-                    GradeLetter.A,
-                    GradeLetter.B,
-                    GradeLetter.C,
-                    GradeLetter.D
-                )
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = "Course",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.primary,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.weight(1.25f)
+                        modifier = Modifier.weight(1.1f)
                     )
-                    matrixGrades.forEach { g ->
-                        Text(
-                            text = g.label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.primary,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    Text(
+                        text = "Current",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(0.95f)
+                    )
+                    Text(
+                        text = "Next Target",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(1.35f)
+                    )
                 }
-                HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
-                summaries.forEach { s ->
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.7f))
+                summaries.forEachIndexed { index, s ->
+                    val currentText = if (s.isAuditOrPassFail) {
+                        "Audit"
+                    } else {
+                        "${s.resolvedGrade.label} · ${PercentageFormatter.formatCourse(s.totalPercentage)}"
+                    }
+                    val (nextText, nextColor) = when {
+                        s.isAuditOrPassFail -> "Pass / Fail" to cs.onSurfaceVariant
+                        s.course.isRelativeGrading || s.course.relativeGradingEnabled ->
+                            "Relative grading" to cs.onSurfaceVariant
+                        s.resolvedGrade == GradeLetter.A_PLUS -> "Top grade" to cs.primary
+                        else -> {
+                            val currentIdx = gradeLadder.indexOf(s.resolvedGrade)
+                            val nextGrade = gradeLadder.getOrNull(currentIdx + 1) ?: GradeLetter.A_PLUS
+                            if (s.canShowEndSemTarget) {
+                                val needed = s.endSemRequiredByGrade[nextGrade]
+                                when {
+                                    needed == null -> "${nextGrade.label} out of reach" to cs.error
+                                    needed <= 0 -> "${nextGrade.label} secured" to cs.primary
+                                    else -> "Need $needed/${AcademicCalculator.formatMark(s.endSemMax)} for ${nextGrade.label}" to cs.onSurface
+                                }
+                            } else if (!s.allInternalsEntered && !s.hasEndSemEntered) {
+                                "Enter internals" to cs.onSurfaceVariant
+                            } else {
+                                when (s.targetMatrix[nextGrade]) {
+                                    "Secured" -> "${nextGrade.label} secured" to cs.primary
+                                    "Maxed", "Missed" -> "${nextGrade.label} missed" to cs.error
+                                    else -> "Next: ${nextGrade.label}" to cs.onSurfaceVariant
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1.1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = s.course.code,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (s.course.isLab) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = cs.tertiaryContainer
+                                ) {
+                                    Text(
+                                        text = "LAB",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 9.sp,
+                                            letterSpacing = 0.3.sp
+                                        ),
+                                        color = cs.onTertiaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
-                            text = s.course.code,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            text = currentText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1.25f)
+                            modifier = Modifier.weight(0.95f)
                         )
-                        matrixGrades.forEach { g ->
-                            val txt = s.targetMatrix[g] ?: "--"
-                            val col = when (txt) {
-                                "Secured" -> ext.safe
-                                "Maxed", "Missed" -> ext.danger
-                                else -> cs.onSurface
-                            }
-                            Text(
-                                text = txt,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp,
-                                    fontFeatureSettings = TABULAR_NUMS
-                                ),
-                                color = col,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        Text(
+                            text = nextText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = nextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1.35f)
+                        )
+                    }
+                    if (index < summaries.lastIndex) {
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.3f))
                     }
                 }
             }
+        }
         }
     }
 }

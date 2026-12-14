@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,7 +40,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -423,27 +426,37 @@ fun WeekdayBreakdownChart(
 }
 
 /**
- * Horizontal bar chart comparing course totals in Scores Insights (Theory vs Lab color-coded).
+ * Horizontal bar chart comparing course totals in Scores Insights (Theory solid vs Lab hatched).
  */
 @Composable
 fun SubjectComparisonBarChart(
     summaries: List<CourseScoreSummary>,
     modifier: Modifier = Modifier
 ) {
-    val theoryColor = MaterialTheme.colorScheme.primary
-    val labColor = MaterialTheme.colorScheme.tertiary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val cs = MaterialTheme.colorScheme
+    val theoryColor = cs.primary
+    val labColor = cs.tertiary
+    val labHatchColor = cs.onTertiary.copy(alpha = 0.42f)
+    val trackColor = cs.surfaceContainerHighest
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            LegendDot(color = theoryColor, label = "Theory (50/50)")
-            LegendDot(color = labColor, label = "Lab (60/40)")
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LegendDot(color = theoryColor, label = "Theory")
+            HatchedLegendSwatch(
+                baseColor = labColor,
+                stripeColor = labHatchColor,
+                label = "Lab (hatched)"
+            )
         }
         summaries.forEach { summary ->
-            val barColor = if (summary.course.isLab) labColor else theoryColor
+            val isLab = summary.course.isLab
+            val barColor = if (isLab) labColor else theoryColor
             val frac by animateFloatAsState(
                 targetValue = (summary.totalPercentage / 100f).coerceIn(0f, 1f),
                 animationSpec = tween(500),
@@ -452,16 +465,42 @@ fun SubjectComparisonBarChart(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${summary.course.code} • ${summary.course.name}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${summary.course.code} • ${summary.course.name}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isLab) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = cs.tertiaryContainer
+                            ) {
+                                Text(
+                                    text = "LAB",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 9.sp,
+                                        letterSpacing = 0.4.sp
+                                    ),
+                                    color = cs.onTertiaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "${PercentageFormatter.formatCourse(summary.totalPercentage)} (${summary.resolvedGrade.label})",
@@ -469,7 +508,9 @@ fun SubjectComparisonBarChart(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
-                        color = barColor
+                        color = barColor,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 Canvas(
@@ -479,15 +520,96 @@ fun SubjectComparisonBarChart(
                 ) {
                     val r = CornerRadius(size.height / 2f, size.height / 2f)
                     drawRoundRect(color = trackColor, size = size, cornerRadius = r)
-                    if (frac > 0f) {
+                    val fillWidth = size.width * frac
+                    if (fillWidth > 0f) {
+                        val fillSize = Size(fillWidth, size.height)
                         drawRoundRect(
                             color = barColor,
-                            size = Size(size.width * frac, size.height),
+                            size = fillSize,
                             cornerRadius = r
                         )
+                        if (isLab) {
+                            drawDiagonalHatchOverlay(
+                                width = fillWidth,
+                                height = size.height,
+                                cornerRadius = r,
+                                stripeColor = labHatchColor,
+                                spacingPx = 5.5.dp.toPx(),
+                                strokeWidthPx = 1.6.dp.toPx()
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HatchedLegendSwatch(
+    baseColor: Color,
+    stripeColor: Color,
+    label: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(width = 16.dp, height = 10.dp)
+        ) {
+            val r = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            drawRoundRect(color = baseColor, size = size, cornerRadius = r)
+            drawDiagonalHatchOverlay(
+                width = size.width,
+                height = size.height,
+                cornerRadius = r,
+                stripeColor = stripeColor,
+                spacingPx = 4.dp.toPx(),
+                strokeWidthPx = 1.3.dp.toPx()
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+private fun DrawScope.drawDiagonalHatchOverlay(
+    width: Float,
+    height: Float,
+    cornerRadius: CornerRadius,
+    stripeColor: Color,
+    spacingPx: Float,
+    strokeWidthPx: Float
+) {
+    val clip = Path().apply {
+        addRoundRect(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = width,
+                bottom = height,
+                cornerRadius = cornerRadius
+            )
+        )
+    }
+    clipPath(clip) {
+        var x = -height
+        while (x < width + height) {
+            drawLine(
+                color = stripeColor,
+                start = Offset(x, height),
+                end = Offset(x + height, 0f),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round
+            )
+            x += spacingPx
         }
     }
 }

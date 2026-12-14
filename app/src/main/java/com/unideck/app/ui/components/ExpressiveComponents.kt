@@ -5,6 +5,8 @@ import android.os.PowerManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -45,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +110,9 @@ import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import com.unideck.app.ui.theme.UniDeckExtendedColors
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -853,7 +858,8 @@ fun ExpressiveFloatingNavBar(
     tabs: List<ExpressiveNavTab>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingAction: (@Composable () -> Unit)? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -862,28 +868,32 @@ fun ExpressiveFloatingNavBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = cs.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp,
-            modifier = Modifier.widthIn(max = 420.dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .animateContentSize(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = CircleShape,
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
+                modifier = Modifier.widthIn(max = 420.dp)
             ) {
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 tabs.forEachIndexed { idx, tab ->
                     val selected = idx == selectedIndex
                     val interactionSource = remember { MutableInteractionSource() }
@@ -937,7 +947,7 @@ fun ExpressiveFloatingNavBar(
                     ) {
                         Row(
                             modifier = Modifier
-                                .padding(horizontal = if (selected) 18.dp else 16.dp)
+                                .padding(horizontal = if (selected) 16.dp else 14.dp)
                                 .animateContentSize(
                                     animationSpec = spring(
                                         dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -988,6 +998,130 @@ fun ExpressiveFloatingNavBar(
                             }
                         }
                     }
+                }
+            }
+            }
+            trailingAction?.invoke()
+        }
+    }
+}
+
+/**
+ * Compact circular `+` action button docked beside [ExpressiveFloatingNavBar].
+ * Animates out with a quick "boom" pop burst (1.0f -> 1.2f -> 0f + fade) when scrolling
+ * or switching tabs, and springs back in cleanly when settled. Hidden/fading states
+ * never intercept taps on underlying controls.
+ */
+@Composable
+fun DockedBoomFabButton(
+    visible: Boolean,
+    expanded: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "docked_boom_fab"
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val scale = remember { Animatable(if (visible) 1f else 0f) }
+    val alpha = remember { Animatable(if (visible) 1f else 0f) }
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            coroutineScope {
+                launch {
+                    alpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    scale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.58f,
+                            stiffness = 480f
+                        )
+                    )
+                }
+            }
+        } else {
+            // Quick "boom" burst upward before shrinking & fading cleanly away.
+            scale.animateTo(
+                targetValue = 1.2f,
+                animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing)
+            )
+            coroutineScope {
+                launch {
+                    scale.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 145, easing = FastOutLinearInEasing)
+                    )
+                }
+                launch {
+                    alpha.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 125, easing = FastOutLinearInEasing)
+                    )
+                }
+            }
+        }
+    }
+
+    val iconRotation by animateFloatAsState(
+        targetValue = if (expanded) 45f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "dockedFabRotation"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (expanded) cs.primaryContainer else cs.primary,
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "dockedFabBg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (expanded) cs.onPrimaryContainer else cs.onPrimary,
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "dockedFabFg"
+    )
+
+    val isInteractive = visible && alpha.value > 0.05f
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                this.alpha = alpha.value
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (isInteractive) {
+            Surface(
+                shape = CircleShape,
+                color = bgColor,
+                shadowElevation = 6.dp,
+                tonalElevation = 4.dp,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) {
+                        haptics.tick()
+                        onClick()
+                    }
+                    .testTag(testTag)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = contentDescription,
+                        tint = fgColor,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .graphicsLayer { rotationZ = iconRotation }
+                    )
                 }
             }
         }

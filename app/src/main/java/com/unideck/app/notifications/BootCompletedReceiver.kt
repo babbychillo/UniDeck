@@ -5,11 +5,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.widget.ExamRadarWidgetScheduler
 import com.unideck.app.widget.LiveClassWidgetScheduler
 import com.unideck.app.widget.UniDeckWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BootCompletedReceiver : BroadcastReceiver() {
@@ -34,6 +36,18 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 ReminderScheduler.scheduleNextReminder(appContext)
                 SkipTomorrowAlertScheduler.createNotificationChannel(appContext)
                 SkipTomorrowAlertScheduler.scheduleNextCheck(appContext)
+                val prefs = runCatching {
+                    UserPreferencesRepository(appContext).preferencesFlow.first()
+                }.getOrNull()
+                if (prefs?.birthMonth != null && prefs.birthDay != null) {
+                    BirthdayNotificationScheduler.scheduleNextBirthday(
+                        appContext,
+                        prefs.birthMonth,
+                        prefs.birthDay
+                    )
+                } else {
+                    BirthdayNotificationScheduler.cancelBirthdayNotification(appContext)
+                }
                 LiveClassWidgetScheduler.scheduleNextTick(appContext)
                 ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
                 if (action == Intent.ACTION_DATE_CHANGED ||

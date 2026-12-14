@@ -21,6 +21,7 @@ import com.unideck.app.data.local.ClassNoteEntity
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.resolvedAttendanceTarget
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.HolidayEntity
@@ -49,6 +50,7 @@ import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.SemesterStateResolver
 import com.unideck.app.domain.UpcomingExamCountdown
+import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.components.DailyTimelineItem
@@ -425,7 +427,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val cLogs = logsByCourse[course.id].orEmpty()
             course.id to AcademicCalculator.computeAttendanceStats(
                 logs = cLogs,
-                thresholdPercent = threshold,
+                thresholdPercent = course.resolvedAttendanceTarget(),
                 initialAttended = course.initialAttended,
                 initialTotal = course.initialTotal
             )
@@ -1901,6 +1903,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     ) = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setUserProfile(userName, birthMonth, birthDay)
+            if (birthMonth != null && birthDay != null) {
+                BirthdayNotificationScheduler.scheduleNextBirthday(app, birthMonth, birthDay)
+                if (BirthdayNotificationScheduler.isUserBirthday(birthMonth, birthDay, LocalDate.now())) {
+                    _birthdayCelebrationEvents.tryEmit(Unit)
+                }
+            } else {
+                BirthdayNotificationScheduler.cancelBirthdayNotification(app)
+            }
             if (showConfirmation) {
                 emitMessage("Profile saved")
             }
@@ -1909,6 +1919,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun clearBirthdate() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.clearBirthdate()
+            BirthdayNotificationScheduler.cancelBirthdayNotification(app)
             emitMessage("Birthdate cleared")
         }
     }

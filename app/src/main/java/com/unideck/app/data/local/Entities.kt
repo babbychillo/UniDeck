@@ -88,6 +88,8 @@ fun SemesterEntity.formatDateRange(): String {
     }
 }
 
+const val DEFAULT_ATTENDANCE_TARGET_PERCENT = 75
+
 @Immutable
 @Serializable
 @Entity(
@@ -129,8 +131,13 @@ data class CourseEntity(
     val customScoresJson: String = "",
     val customSchemeJson: String = "",
     val midSemExamEpochDay: Long? = null,
-    val endSemExamEpochDay: Long? = null
+    val endSemExamEpochDay: Long? = null,
+    val attendanceTargetPercent: Int? = DEFAULT_ATTENDANCE_TARGET_PERCENT
 )
+
+/** Resolves a course's attendance goal percentage, defaulting to 75% if unset. */
+fun CourseEntity.resolvedAttendanceTarget(): Int =
+    (attendanceTargetPercent ?: DEFAULT_ATTENDANCE_TARGET_PERCENT).coerceIn(50, 100)
 
 private val courseScoreJson = Json { ignoreUnknownKeys = true }
 

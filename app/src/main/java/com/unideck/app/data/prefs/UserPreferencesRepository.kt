@@ -514,7 +514,12 @@ class UserPreferencesRepository(private val context: Context) {
             if (validMonth != null && validDay != null) {
                 prefs[Keys.BIRTH_MONTH] = validMonth
                 prefs[Keys.BIRTH_DAY] = validDay
-                if (oldMonth != validMonth || oldDay != validDay) {
+                val isToday = com.unideck.app.notifications.BirthdayNotificationScheduler.isUserBirthday(
+                    birthMonth = validMonth,
+                    birthDay = validDay,
+                    date = java.time.LocalDate.now()
+                )
+                if (oldMonth != validMonth || oldDay != validDay || isToday) {
                     prefs.remove(Keys.DISMISSED_BIRTHDAY_YEAR)
                 }
             } else {

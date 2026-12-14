@@ -120,6 +120,7 @@ import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.resolvedAttendanceTarget
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.SemesterEntity
@@ -237,10 +238,13 @@ fun SubjectDetailScreen(
     val courseLogs = remember(logs, course.id) { logs.filter { it.courseId == course.id } }
     val courseSchedules = remember(schedules, course.id) { schedules.filter { it.courseId == course.id } }
 
-    val stats = remember(course, courseLogs, preferences.minAttendanceThreshold) {
+    val effectiveThreshold = remember(course, preferences.minAttendanceThreshold) {
+        course.resolvedAttendanceTarget()
+    }
+    val stats = remember(course, courseLogs, effectiveThreshold) {
         AcademicCalculator.computeAttendanceStats(
             logs = courseLogs,
-            thresholdPercent = preferences.minAttendanceThreshold,
+            thresholdPercent = effectiveThreshold,
             initialAttended = course.initialAttended,
             initialTotal = course.initialTotal
         )
@@ -525,7 +529,7 @@ fun SubjectDetailScreen(
                                     color = cs.onSurface
                                 )
                                 Text(
-                                    text = "Required: ${preferences.minAttendanceThreshold}%",
+                                    text = "Required: $effectiveThreshold%",
                                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
                                     color = cs.onSurfaceVariant
                                 )
@@ -822,7 +826,7 @@ fun SubjectDetailScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             AttendanceTrendSparkline(
                                 points = trendPoints,
-                                thresholdPercent = preferences.minAttendanceThreshold
+                                thresholdPercent = effectiveThreshold
                             )
 
                             Spacer(modifier = Modifier.height(14.dp))
@@ -832,7 +836,7 @@ fun SubjectDetailScreen(
                             WhatIfAttendanceSlider(
                                 present = stats.present,
                                 total = stats.totalCounted,
-                                thresholdPercent = preferences.minAttendanceThreshold,
+                                thresholdPercent = effectiveThreshold,
                                 maxRange = if (remainingProjection.remainingClasses > 0) {
                                     remainingProjection.remainingClasses.coerceIn(5, 15)
                                 } else {

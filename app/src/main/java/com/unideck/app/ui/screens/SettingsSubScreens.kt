@@ -123,6 +123,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
@@ -134,6 +135,7 @@ import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.SemesterWrappedCalculator
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.UniDeckViewModel
@@ -145,6 +147,8 @@ import com.unideck.app.ui.components.ExpressiveTimeBlockTile
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.SemesterEditorDialog
+import com.unideck.app.ui.components.SemesterWrappedBottomSheet
+import com.unideck.app.ui.components.SemesterWrappedIcon
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -1316,6 +1320,7 @@ fun ManageSemestersScreen(
     minAttendanceThreshold: Int = 75,
     allExamDates: List<ExamDateEntity> = emptyList(),
     allCourses: List<CourseEntity> = emptyList(),
+    allAttendanceLogs: List<AttendanceLogEntity> = emptyList(),
     onBack: () -> Unit,
     onAdd: (String, Long?, Long?) -> Unit,
     onUpdate: (SemesterEntity) -> Unit,
@@ -1330,6 +1335,7 @@ fun ManageSemestersScreen(
     var showAddEditor by remember { mutableStateOf(false) }
     var editingSemester by remember { mutableStateOf<SemesterEntity?>(null) }
     var examSheetSemesterId by remember { mutableStateOf<Long?>(null) }
+    var wrappedSemesterId by remember { mutableStateOf<Long?>(null) }
     var semesterToDelete by remember { mutableStateOf<SemesterEntity?>(null) }
 
     if (showAddEditor) {
@@ -1401,6 +1407,25 @@ fun ManageSemestersScreen(
                 onDismiss = { examSheetSemesterId = null },
                 onSaveExamDate = onSaveExamDate,
                 onDeleteExamDate = onDeleteExamDate
+            )
+        }
+    }
+
+    val targetWrappedSemId = wrappedSemesterId
+    if (targetWrappedSemId != null) {
+        val targetSem = semesters.firstOrNull { it.id == targetWrappedSemId }
+        if (targetSem != null) {
+            val wrappedSummary = remember(targetSem, allCourses, allAttendanceLogs, minAttendanceThreshold) {
+                SemesterWrappedCalculator.compute(
+                    semester = targetSem,
+                    allCourses = allCourses,
+                    allLogs = allAttendanceLogs,
+                    thresholdPercent = minAttendanceThreshold
+                )
+            }
+            SemesterWrappedBottomSheet(
+                summary = wrappedSummary,
+                onDismiss = { wrappedSemesterId = null }
             )
         }
     }
@@ -1541,24 +1566,66 @@ fun ManageSemestersScreen(
                                     }
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = activeSem.formatDateRange(),
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFeatureSettings = TABULAR_NUMS
-                                        ),
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "$courseCount ${if (courseCount == 1) "course" else "courses"} · $examCount ${if (examCount == 1) "exam entry" else "exam entries"} · ${minAttendanceThreshold}% target",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = activeSem.formatDateRange(),
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "$courseCount ${if (courseCount == 1) "course" else "courses"} · $examCount ${if (examCount == 1) "exam entry" else "exam entries"} · ${minAttendanceThreshold}% target",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Surface(
+                                        onClick = {
+                                            haptics.tick()
+                                            wrappedSemesterId = activeSem.id
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        color = cs.primaryContainer.copy(alpha = 0.75f),
+                                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                                        modifier = Modifier.testTag("active_semester_wrapped_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = SemesterWrappedIcon,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Wrapped",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = cs.primary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
                                 }
 
                                 Row(
@@ -1726,6 +1793,16 @@ fun ManageSemestersScreen(
                                                             expanded = menuExpanded,
                                                             onDismissRequest = { menuExpanded = false }
                                                         ) {
+                                                            DropdownMenuItem(
+                                                                text = { Text("Semester Wrapped") },
+                                                                leadingIcon = {
+                                                                    Icon(SemesterWrappedIcon, contentDescription = null)
+                                                                },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    wrappedSemesterId = sem.id
+                                                                }
+                                                            )
                                                             DropdownMenuItem(
                                                                 text = { Text("Exams") },
                                                                 leadingIcon = {
@@ -2393,7 +2470,7 @@ private fun ProfileEditorDialog(
                 )
 
                 Text(
-                    text = "Stored 100% locally for daily greetings and an in-app birthday banner.",
+                    text = "Stored 100% locally for daily greetings, an in-app birthday banner, and a birthday notification.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -75,6 +75,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -102,6 +103,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,6 +135,7 @@ import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.IconAnimationType
+import com.unideck.app.ui.components.MinimalPdfIcon
 import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
@@ -142,6 +145,7 @@ import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -163,6 +167,9 @@ fun TimetableScreen(
     pdfVersion: Int,
     isReadOnly: Boolean = false,
     isEmbeddedInHome: Boolean = false,
+    addScheduleTrigger: Int = 0,
+    onInAppTimetableVisibilityChanged: (Boolean) -> Unit = {},
+    onScrollActiveChanged: (Boolean) -> Unit = {},
     bottomBarInset: Dp = 0.dp,
     snackbarHostState: SnackbarHostState? = null,
     onUnlockArchived: () -> Unit = {},
@@ -187,8 +194,32 @@ fun TimetableScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
-    val isScrollingDown = rememberIsScrollingDown(listState = listState, resetKey = selectedDay)
-    val fabExpanded = !isScrollingDown || !listState.canScrollBackward
+    var handledAddScheduleTrigger by remember { mutableIntStateOf(addScheduleTrigger) }
+
+    LaunchedEffect(addScheduleTrigger, isReadOnly, selectedTab, courses.isNotEmpty()) {
+        if (addScheduleTrigger > handledAddScheduleTrigger) {
+            handledAddScheduleTrigger = addScheduleTrigger
+            if (!isReadOnly && selectedTab == 0 && courses.isNotEmpty()) {
+                showAddDialog = true
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab, isReadOnly, courses.isNotEmpty()) {
+        onInAppTimetableVisibilityChanged(!isReadOnly && selectedTab == 0 && courses.isNotEmpty())
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .collect { scrolling ->
+                if (scrolling) {
+                    onScrollActiveChanged(true)
+                } else {
+                    delay(220L)
+                    onScrollActiveChanged(false)
+                }
+            }
+    }
 
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -284,32 +315,31 @@ fun TimetableScreen(
             }
         },
         floatingActionButton = {
-            if (!isReadOnly && selectedTab == 0 && courses.isNotEmpty()) {
+            if (!isEmbeddedInHome && !isReadOnly && selectedTab == 0 && courses.isNotEmpty()) {
                 val fabInteractionSource = remember { MutableInteractionSource() }
-                ExtendedFloatingActionButton(
+                FloatingActionButton(
                     onClick = {
                         haptics.tick()
                         showAddDialog = true
                     },
-                    expanded = fabExpanded,
+                    shape = CircleShape,
                     interactionSource = fabInteractionSource,
-                    icon = {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = "Add class",
-                            modifier = Modifier.expressiveIconTap(
-                                type = IconAnimationType.CLOCK_TICK,
-                                interactionSource = fabInteractionSource
-                            )
-                        )
-                    },
-                    text = { Text("Add class") },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier
+                        .size(48.dp)
                         .padding(bottom = bottomBarInset)
                         .testTag("add_schedule_fab")
-                )
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "Add class",
+                        modifier = Modifier.expressiveIconTap(
+                            type = IconAnimationType.CLOCK_TICK,
+                            interactionSource = fabInteractionSource
+                        )
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -759,11 +789,13 @@ private fun OfflinePdfViewerTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.PictureAsPdf,
+                        imageVector = MinimalPdfIcon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp)
@@ -772,13 +804,17 @@ private fun OfflinePdfViewerTab(
                     Text(
                         text = "Offline Timetable PDF",
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Import your official semester timetable PDF. UniDeck saves a private local copy per semester with pinch-to-zoom viewing.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(18.dp))
                     Button(
@@ -893,21 +929,38 @@ private fun OfflinePdfViewerTab(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onPickPdf, enabled = !isReadOnly) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalButton(
+                    onClick = onPickPdf,
+                    enabled = !isReadOnly,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp)
+                ) {
                     Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Replace")
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Replace", maxLines = 1, softWrap = false)
                 }
-                OutlinedButton(onClick = onRemovePdf, enabled = !isReadOnly) {
+                OutlinedButton(
+                    onClick = onRemovePdf,
+                    enabled = !isReadOnly,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp)
+                ) {
                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Remove")
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Remove", maxLines = 1, softWrap = false)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 FilledTonalIconButton(
-                    onClick = { rotationQuarterTurns = (rotationQuarterTurns + 1) % 4 }
+                    onClick = { rotationQuarterTurns = (rotationQuarterTurns + 1) % 4 },
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(Icons.Filled.RotateRight, contentDescription = "Rotate PDF")
                 }
@@ -918,11 +971,24 @@ private fun OfflinePdfViewerTab(
                             offset = Offset.Zero
                             rotationQuarterTurns = 0
                         },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(40.dp)
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Reset view", modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Refresh,
+                                contentDescription = "Reset view",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Reset",
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

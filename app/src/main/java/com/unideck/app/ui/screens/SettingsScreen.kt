@@ -1,5 +1,10 @@
 package com.unideck.app.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,12 +19,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -29,7 +37,10 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,23 +48,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.unideck.app.BuildConfig
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.system.ReleaseInfo
+import com.unideck.app.system.UpdateCheckResult
+import com.unideck.app.system.UpdateChecker
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.theme.TABULAR_NUMS
+import kotlinx.coroutines.launch
 
 private data class SettingsHubItem(
     val key: String,
@@ -239,6 +261,175 @@ fun SettingsScreen(
         )
     }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVersionName = BuildConfig.VERSION_NAME
+    var isCheckingUpdates by remember { mutableStateOf(false) }
+    var updateStatusText by remember { mutableStateOf("v$currentVersionName") }
+    var updateHighlight by remember { mutableStateOf(false) }
+    var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var updateSubtitle by remember { mutableStateOf("Current version v$currentVersionName") }
+
+    availableRelease?.let { release ->
+        val cs = MaterialTheme.colorScheme
+        AlertDialog(
+            onDismissRequest = { availableRelease = null },
+            containerColor = cs.surfaceContainerHigh,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = cs.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Update Available",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = cs.onSurface
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = cs.primaryContainer
+                        ) {
+                            Text(
+                                text = release.tagName,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        Text(
+                            text = "Installed: v$currentVersionName",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 200.dp)
+                    ) {
+                        Text(
+                            text = release.releaseNotes.ifBlank { "View release notes and download on GitHub." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        availableRelease = null
+                        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))
+                        try {
+                            context.startActivity(viewIntent)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(
+                                context,
+                                "No browser app found to open the release page",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    modifier = Modifier.testTag("update_dialog_open_release")
+                ) {
+                    Text("Open Release")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { availableRelease = null },
+                    modifier = Modifier.testTag("update_dialog_later")
+                ) {
+                    Text("Later")
+                }
+            }
+        )
+    }
+
+    val aboutItems = remember(
+        isCheckingUpdates,
+        updateStatusText,
+        updateHighlight,
+        updateSubtitle,
+        haptics
+    ) {
+        listOf(
+            SettingsHubItem(
+                key = "settings_row_check_updates",
+                icon = Icons.Rounded.SystemUpdate,
+                iconAnimationType = IconAnimationType.SHIELD_PULSE,
+                title = "Check for Updates",
+                subtitle = updateSubtitle,
+                statusText = updateStatusText,
+                highlightStatus = updateHighlight,
+                testTag = "settings_row_check_updates",
+                onClick = {
+                    if (isCheckingUpdates) return@SettingsHubItem
+                    haptics.tick()
+                    isCheckingUpdates = true
+                    updateStatusText = "Checking…"
+                    updateSubtitle = "Checking GitHub Releases…"
+                    updateHighlight = false
+                    scope.launch {
+                        when (val result = UpdateChecker.checkLatestRelease(currentVersionName)) {
+                            is UpdateCheckResult.UpdateAvailable -> {
+                                updateStatusText = result.release.tagName
+                                updateSubtitle = "New version available on GitHub"
+                                updateHighlight = true
+                                availableRelease = result.release
+                            }
+                            is UpdateCheckResult.UpToDate -> {
+                                updateStatusText = "Up to date"
+                                updateSubtitle = "Current version v${result.currentVersion} (latest)"
+                                updateHighlight = false
+                                Toast.makeText(
+                                    context,
+                                    "You're up to date (v${result.currentVersion})",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            is UpdateCheckResult.Error -> {
+                                updateStatusText = "Offline"
+                                updateSubtitle = result.message
+                                updateHighlight = false
+                                Toast.makeText(
+                                    context,
+                                    result.message,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        isCheckingUpdates = false
+                    }
+                }
+            )
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -390,6 +581,13 @@ fun SettingsScreen(
                 SettingsGroupCard(
                     title = "Setup & Companion",
                     items = setupItems
+                )
+            }
+
+            item(key = "settings_group_about") {
+                SettingsGroupCard(
+                    title = "About",
+                    items = aboutItems
                 )
             }
         }
