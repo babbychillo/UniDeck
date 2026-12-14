@@ -691,6 +691,7 @@ fun ScoresScreen(
                                 cutoffs = preferences.gradeCutoffs
                             )
 
+                            val cs = MaterialTheme.colorScheme
                             val ext = LocalUniDeckColors.current
                             val selectedTargetGrade = remember(course.targetGrade) {
                                 GradeLetter.entries.firstOrNull {
@@ -698,102 +699,45 @@ fun ScoresScreen(
                                         it.label.equals(course.targetGrade, ignoreCase = true)
                                 } ?: GradeLetter.A_PLUS
                             }
-                            if (summary.canShowEndSemTarget) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                val targetGrades = listOf(
+                            val targetGrades = remember {
+                                listOf(
                                     GradeLetter.A_PLUS,
                                     GradeLetter.A,
                                     GradeLetter.B,
                                     GradeLetter.C,
                                     GradeLetter.D
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Target grade",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    targetGrades.forEach { grade ->
-                                        val isSelected = grade == selectedTargetGrade
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isSelected) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
-                                            },
-                                            modifier = Modifier
-                                                .clickable(enabled = !isReadOnly) {
-                                                    haptics.tick()
-                                                    onUpdateCourse(course.copy(targetGrade = grade.name))
-                                                }
-                                                .testTag("target_grade_${course.id}_${grade.label}")
-                                        ) {
-                                            Text(
-                                                text = grade.label,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
-                                                ),
-                                                color = if (isSelected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                val targetMessage = summary.formatEndSemTargetMessage(selectedTargetGrade).orEmpty()
-                                if (targetMessage.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    val targetColor = when {
-                                        targetMessage.startsWith("Not reachable") -> ext.danger
-                                        targetMessage.contains("secured", ignoreCase = true) -> ext.safe
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
-                                    Text(
-                                        text = targetMessage,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontFeatureSettings = TABULAR_NUMS
-                                        ),
-                                        color = targetColor,
-                                        modifier = Modifier.testTag("target_grade_message_${course.id}")
-                                    )
-                                }
-                            } else {
-                                val guidanceText = summary.endSemNeededForAPlus
-                                if (guidanceText.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    val isFailFinal = guidanceText.startsWith("Final grade: F")
-                                    val guidanceIsHard = isFailFinal ||
-                                        guidanceText.contains("unreachable", ignoreCase = true) ||
-                                        guidanceText.contains("Not reachable", ignoreCase = true) ||
-                                        guidanceText.contains("Maxed", ignoreCase = true)
-                                    val guidanceIsAchieved = !isFailFinal && (
-                                        guidanceText.contains("achieved", ignoreCase = true) ||
-                                            guidanceText.contains("secured", ignoreCase = true) ||
-                                            guidanceText.startsWith("Final grade:")
-                                        )
-                                    val guidanceColor = when {
-                                        guidanceIsHard -> ext.danger
-                                        guidanceIsAchieved -> ext.safe
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
-                                    Text(
-                                        text = guidanceText,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontFeatureSettings = TABULAR_NUMS
-                                        ),
-                                        color = guidanceColor
-                                    )
-                                }
+                            }
+                            val targetReadout = remember(summary, selectedTargetGrade, preferences.gradeCutoffs) {
+                                summary.formatTargetGradeReadout(selectedTargetGrade, preferences.gradeCutoffs)
+                            }
+                            val isReadoutHard = targetReadout.startsWith("Final grade: F") ||
+                                targetReadout.startsWith("Not reachable") ||
+                                targetReadout.contains("unreachable", ignoreCase = true) ||
+                                targetReadout.contains("Maxed", ignoreCase = true)
+                            val isReadoutAchieved = !isReadoutHard && (
+                                targetReadout.contains("secured", ignoreCase = true) ||
+                                    targetReadout.contains("achieved", ignoreCase = true) ||
+                                    targetReadout.startsWith("Final grade:")
+                                )
+                            val targetReadoutColor = when {
+                                isReadoutHard -> cs.error
+                                isReadoutAchieved -> ext.safe
+                                targetReadout.startsWith("--") -> cs.onSurfaceVariant
+                                else -> cs.primary
+                            }
+
+                            if (!expanded && targetReadout.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = targetReadout,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = targetReadoutColor,
+                                    modifier = Modifier.testTag("target_grade_message_${course.id}")
+                                )
                             }
 
                             AnimatedVisibility(visible = expanded) {
@@ -828,6 +772,93 @@ fun ScoresScreen(
                                             }
                                         }
                                     }
+
+                                    // Unrestricted Target grade selector placed cleanly below score inputs
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 6.dp, bottom = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Target grade",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = cs.onSurfaceVariant
+                                            )
+                                            if (targetReadout.isNotBlank()) {
+                                                Text(
+                                                    text = targetReadout,
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFeatureSettings = TABULAR_NUMS
+                                                    ),
+                                                    color = targetReadoutColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .padding(start = 8.dp)
+                                                        .testTag("target_grade_message_${course.id}")
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            targetGrades.forEach { grade ->
+                                                val isSelected = grade == selectedTargetGrade
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = if (isSelected) {
+                                                        cs.primaryContainer
+                                                    } else {
+                                                        cs.surfaceContainerHigh
+                                                    },
+                                                    border = if (isSelected) {
+                                                        BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f))
+                                                    } else {
+                                                        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))
+                                                    },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(CircleShape)
+                                                        .clickable(enabled = !isReadOnly) {
+                                                            haptics.tick()
+                                                            onUpdateCourse(course.copy(targetGrade = grade.name))
+                                                        }
+                                                        .testTag("target_grade_${course.id}_${grade.label}")
+                                                ) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier.padding(vertical = 8.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = grade.label,
+                                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                            ),
+                                                            color = if (isSelected) {
+                                                                cs.onPrimaryContainer
+                                                            } else {
+                                                                cs.onSurfaceVariant
+                                                            },
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
 
                                     val cfg = preferences.courseGradingConfigs[course.id] ?: CourseGradingConfig(
                                         midSemMax = if (course.isLab) 60 else 25,

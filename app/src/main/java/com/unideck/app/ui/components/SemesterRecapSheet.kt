@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
-import com.unideck.app.domain.SemesterWrappedSummary
+import com.unideck.app.domain.SemesterRecapSummary
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.io.File
 import java.io.FileOutputStream
@@ -78,11 +78,11 @@ import kotlinx.coroutines.withContext
 
 /**
  * Snapshot of the user's active [MaterialTheme.colorScheme] used to render the
- * shareable Wrapped PNG off the main thread so the exported card always matches
+ * shareable Recap PNG off the main thread so the exported card always matches
  * the active theme (dynamic Material You, custom accent, dark M3, or pure AMOLED).
  */
 @Immutable
-private data class WrappedThemePalette(
+private data class RecapThemePalette(
     val background: Int,
     val surfaceContainer: Int,
     val surfaceContainerHigh: Int,
@@ -95,8 +95,8 @@ private data class WrappedThemePalette(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SemesterWrappedBottomSheet(
-    summary: SemesterWrappedSummary,
+fun SemesterRecapBottomSheet(
+    summary: SemesterRecapSummary,
     onDismiss: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -116,7 +116,7 @@ fun SemesterWrappedBottomSheet(
         cs.onSurfaceVariant,
         cs.outlineVariant
     ) {
-        WrappedThemePalette(
+        RecapThemePalette(
             background = cs.background.toArgb(),
             surfaceContainer = cs.surfaceContainer.toArgb(),
             surfaceContainerHigh = cs.surfaceContainerHigh.toArgb(),
@@ -157,7 +157,7 @@ fun SemesterWrappedBottomSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = SemesterWrappedIcon,
+                            imageVector = SemesterRecapIcon,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp)
@@ -166,14 +166,14 @@ fun SemesterWrappedBottomSheet(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${summary.semesterName} Wrapped",
+                        text = "${summary.semesterName} Recap",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Attendance recap · Styled with your active theme",
+                        text = "Attendance summary · Styled with your active theme",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -182,11 +182,11 @@ fun SemesterWrappedBottomSheet(
                 }
             }
 
-            SemesterWrappedCard(
+            SemesterRecapCard(
                 summary = summary,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("semester_wrapped_card")
+                    .testTag("semester_recap_card")
             )
 
             Row(
@@ -214,7 +214,7 @@ fun SemesterWrappedBottomSheet(
                         haptics.confirm()
                         isExporting = true
                         scope.launch {
-                            val result = SemesterWrappedExporter.renderAndShare(
+                            val result = SemesterRecapExporter.renderAndShare(
                                 context = context,
                                 summary = summary,
                                 palette = themePalette
@@ -223,7 +223,7 @@ fun SemesterWrappedBottomSheet(
                             if (result.isFailure) {
                                 Toast.makeText(
                                     context,
-                                    "Could not export Wrapped image",
+                                    "Could not export Recap image",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -234,7 +234,7 @@ fun SemesterWrappedBottomSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("share_wrapped_button")
+                        .testTag("share_recap_button")
                 ) {
                     if (isExporting) {
                         CircularProgressIndicator(
@@ -256,7 +256,7 @@ fun SemesterWrappedBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Share Wrapped",
+                            text = "Share Recap",
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
@@ -269,8 +269,8 @@ fun SemesterWrappedBottomSheet(
 }
 
 @Composable
-fun SemesterWrappedCard(
-    summary: SemesterWrappedSummary,
+fun SemesterRecapCard(
+    summary: SemesterRecapSummary,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -314,7 +314,7 @@ fun SemesterWrappedCard(
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header pill + Semester name
+                // Header pill + Date range
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -331,13 +331,13 @@ fun SemesterWrappedCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = SemesterWrappedIcon,
+                                imageVector = SemesterRecapIcon,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "SEMESTER WRAPPED",
+                                text = "SEMESTER RECAP",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.9.sp
@@ -422,13 +422,13 @@ fun SemesterWrappedCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        WrappedStatPill(
+                        RecapStatPill(
                             label = "BEST STREAK",
                             value = if (summary.bestStreak > 0) "${summary.bestStreak}" else "0",
                             supporting = if (summary.bestStreak == 1) "class in a row" else "classes in a row",
                             modifier = Modifier.weight(1f)
                         )
-                        WrappedStatPill(
+                        RecapStatPill(
                             label = "MOST MISSED",
                             value = summary.mostMissedWeekdayLabel,
                             supporting = if (summary.mostMissedWeekdayAbsences > 0) {
@@ -443,13 +443,13 @@ fun SemesterWrappedCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        WrappedStatPill(
+                        RecapStatPill(
                             label = "BEST COURSE",
                             value = summary.bestCourse?.displayName ?: "--",
                             supporting = summary.bestCourse?.percentageLabel ?: "no logs yet",
                             modifier = Modifier.weight(1f)
                         )
-                        WrappedStatPill(
+                        RecapStatPill(
                             label = "CLASSES",
                             value = "${summary.attendedClasses} / ${summary.totalCountedClasses}",
                             supporting = if (summary.cancelledClasses > 0) {
@@ -462,20 +462,15 @@ fun SemesterWrappedCard(
                     }
                 }
 
-                // Footer
+                // Footer with classic two-tone UniDeck wordmark + Target pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Generated offline with UniDeck",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    UniDeckWordmark(
+                        fontSize = 15.sp,
+                        weight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "Target ${summary.thresholdPercent}%",
@@ -494,7 +489,7 @@ fun SemesterWrappedCard(
 }
 
 @Composable
-private fun WrappedStatPill(
+private fun RecapStatPill(
     label: String,
     value: String,
     supporting: String,
@@ -546,15 +541,15 @@ private fun WrappedStatPill(
     }
 }
 
-private object SemesterWrappedExporter {
+private object SemesterRecapExporter {
     private const val CARD_WIDTH = 1080
     private const val CARD_HEIGHT = 1350
-    private const val CACHE_SUBDIR = "shared_wrapped"
+    private const val CACHE_SUBDIR = "shared_recap"
 
     suspend fun renderAndShare(
         context: Context,
-        summary: SemesterWrappedSummary,
-        palette: WrappedThemePalette
+        summary: SemesterRecapSummary,
+        palette: RecapThemePalette
     ): Result<Unit> {
         val pngFileResult = withContext(Dispatchers.Default) {
             var cardBitmap: Bitmap? = null
@@ -582,7 +577,7 @@ private object SemesterWrappedExporter {
                 glowCanvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), CARD_HEIGHT.toFloat(), radialPaint)
 
                 val canvas = Canvas(cardBitmap)
-                drawWrappedCard(canvas, glowBitmap, summary, palette)
+                drawRecapCard(canvas, glowBitmap, summary, palette)
 
                 val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
                 // Clean up older exported cards to keep cache lean
@@ -595,7 +590,7 @@ private object SemesterWrappedExporter {
                     .replace(Regex("[^a-z0-9]+"), "_")
                     .trim('_')
                     .ifBlank { "semester" }
-                val outFile = File(dir, "unideck_wrapped_${safeSlug}.png")
+                val outFile = File(dir, "semester_recap_${safeSlug}.png")
 
                 FileOutputStream(outFile).use { stream ->
                     check(cardBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
@@ -625,22 +620,22 @@ private object SemesterWrappedExporter {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "${summary.semesterName} — ${summary.overallPercentageLabel} attendance (${summary.totalSummaryLabel})"
+                    "${summary.semesterName} Recap — ${summary.overallPercentageLabel} attendance (${summary.totalSummaryLabel})"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(shareIntent, "Share Semester Wrapped").apply {
+            val chooser = Intent.createChooser(shareIntent, "Share Semester Recap").apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(chooser)
         }
     }
 
-    private fun drawWrappedCard(
+    private fun drawRecapCard(
         canvas: Canvas,
         glowLayer: Bitmap,
-        summary: SemesterWrappedSummary,
-        palette: WrappedThemePalette
+        summary: SemesterRecapSummary,
+        palette: RecapThemePalette
     ) {
         val pad = 72f
         val cardRadius = 64f
@@ -683,8 +678,8 @@ private object SemesterWrappedExporter {
         val boldTypeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         val regularTypeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
 
-        // Top badge pill: icon + "SEMESTER WRAPPED"
-        val badgeRect = RectF(pad, 84f, pad + 390f, 150f)
+        // Top badge pill: icon + "SEMESTER RECAP"
+        val badgeRect = RectF(pad, 84f, pad + 360f, 150f)
         val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, 200)
         }
@@ -696,7 +691,7 @@ private object SemesterWrappedExporter {
         canvas.drawRoundRect(badgeRect, 33f, 33f, badgeFill)
         canvas.drawRoundRect(badgeRect, 33f, 33f, badgeBorder)
 
-        drawWrappedGlyph(canvas, pad + 38f, 117f, 18f, palette.primary)
+        drawRecapGlyph(canvas, pad + 38f, 117f, 18f, palette.primary)
 
         val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.primary
@@ -704,7 +699,7 @@ private object SemesterWrappedExporter {
             typeface = boldTypeface
             letterSpacing = 0.08f
         }
-        canvas.drawText("SEMESTER WRAPPED", pad + 72f, 125f, badgeTextPaint)
+        canvas.drawText("SEMESTER RECAP", pad + 72f, 125f, badgeTextPaint)
 
         // Date range on top right
         val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -842,13 +837,22 @@ private object SemesterWrappedExporter {
         }
         canvas.drawLine(pad, 1218f, CARD_WIDTH - pad, 1218f, dividerPaint)
 
-        // Footer
-        val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.onSurfaceVariant
-            textSize = 28f
-            typeface = regularTypeface
+        // Footer: classic two-tone "UniDeck" wordmark ("Uni" in white/onSurface + "Deck" in primary)
+        val uniPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.onSurface
+            textSize = 36f
+            typeface = boldTypeface
+            letterSpacing = -0.02f
         }
-        canvas.drawText("Generated offline with UniDeck", pad, 1278f, footerPaint)
+        val deckPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.primary
+            textSize = 36f
+            typeface = boldTypeface
+            letterSpacing = -0.02f
+        }
+        canvas.drawText("Uni", pad, 1280f, uniPaint)
+        val uniWidth = uniPaint.measureText("Uni")
+        canvas.drawText("Deck", pad + uniWidth, 1280f, deckPaint)
 
         val targetPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.primary
@@ -868,7 +872,7 @@ private object SemesterWrappedExporter {
         label: String,
         value: String,
         supporting: String,
-        palette: WrappedThemePalette,
+        palette: RecapThemePalette,
         boldTypeface: Typeface,
         regularTypeface: Typeface
     ) {
@@ -924,7 +928,7 @@ private object SemesterWrappedExporter {
         canvas.drawText(clippedSupport, innerLeft, rect.top + 206f, supportingPaint)
     }
 
-    private fun drawWrappedGlyph(
+    private fun drawRecapGlyph(
         canvas: Canvas,
         cx: Float,
         cy: Float,

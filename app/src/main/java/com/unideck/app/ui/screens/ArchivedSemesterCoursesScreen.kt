@@ -55,7 +55,7 @@ import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceStats
 import com.unideck.app.domain.PercentageFormatter
-import com.unideck.app.domain.SemesterWrappedCalculator
+import com.unideck.app.domain.SemesterRecapCalculator
 import com.unideck.app.domain.SubjectNameFormatter
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -151,7 +151,7 @@ fun ArchivedSemesterCoursesScreen(
                 displayTitle = displayTitle,
                 shortCode = shortCode,
                 stats = stats,
-                bestStreak = SemesterWrappedCalculator.computeBestStreak(logs),
+                bestStreak = SemesterRecapCalculator.computeBestStreak(logs),
                 lectureCount = countedLogs.count { it.componentType.equals(ComponentType.LECTURE, ignoreCase = true) },
                 labCount = countedLogs.count { it.componentType.equals(ComponentType.LAB, ignoreCase = true) },
                 tutorialCount = countedLogs.count { it.componentType.equals(ComponentType.TUTORIAL, ignoreCase = true) }

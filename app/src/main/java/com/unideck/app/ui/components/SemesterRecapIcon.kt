@@ -9,16 +9,16 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Custom Material 3 Expressive vector icon for Semester Wrapped:
+ * Custom Material 3 Expressive vector icon for Semester Recap:
  * a soft rounded recap card containing ascending attendance bars
  * crowned with a crisp 4-point sparkle burst.
  */
-val SemesterWrappedIcon: ImageVector
+val SemesterRecapIcon: ImageVector
     get() {
-        val existing = _semesterWrappedIcon
+        val existing = _semesterRecapIcon
         if (existing != null) return existing
         val icon = ImageVector.Builder(
-            name = "SemesterWrapped",
+            name = "SemesterRecap",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
@@ -85,8 +85,8 @@ val SemesterWrappedIcon: ImageVector
                 close()
             }
         }.build()
-        _semesterWrappedIcon = icon
+        _semesterRecapIcon = icon
         return icon
     }
 
-private var _semesterWrappedIcon: ImageVector? = null
+private var _semesterRecapIcon: ImageVector? = null

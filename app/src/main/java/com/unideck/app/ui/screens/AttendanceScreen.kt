@@ -397,6 +397,7 @@ fun AttendanceScreen(
     onSelectDate: (Long) -> Unit,
     onJumpToToday: () -> Unit,
     onMarkJumpToTodayTutorialSeen: () -> Unit = {},
+    onMarkUndoSingleEntryHintShown: () -> Unit = {},
     onMarkScheduledClass: (CourseEntity, Long, String, String) -> Unit,
     onBulkMarkDay: (String, String?) -> Unit,
     onSaveClassNote: (DailyTimelineItem, Long, String) -> Unit,
@@ -1331,29 +1332,126 @@ fun AttendanceScreen(
                                     if (!isArchivedSemester) {
                                         val undoBg = if (canUndo) cs.secondaryContainer else cs.surfaceContainerHigh
                                         val undoFg = if (canUndo) cs.onSecondaryContainer else cs.onSurfaceVariant
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = undoBg,
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .alpha(if (canUndo) 1f else 0.38f)
-                                                .clip(CircleShape)
-                                                .clickable(
-                                                    enabled = canUndo && !isReadOnly,
-                                                    onClick = {
-                                                        haptics.tick()
-                                                        onUndoLastAttendanceMark()
+                                        var showUndoHintPopup by remember { mutableStateOf(false) }
+                                        val undoDensity = LocalDensity.current
+                                        val undoPopupOffset = remember(undoDensity) {
+                                            with(undoDensity) { IntOffset(x = 0, y = 42.dp.roundToPx()) }
+                                        }
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = undoBg,
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .alpha(if (canUndo) 1f else 0.38f)
+                                                    .clip(CircleShape)
+                                                    .clickable(
+                                                        enabled = canUndo && !isReadOnly,
+                                                        onClick = {
+                                                            haptics.tick()
+                                                            if (!preferences.undoSingleEntryHintShown) {
+                                                                showUndoHintPopup = true
+                                                                onMarkUndoSingleEntryHintShown()
+                                                            }
+                                                            onUndoLastAttendanceMark()
+                                                        }
+                                                    )
+                                                    .testTag("today_undo_attendance_button")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = UndoRoundedLoopIcon,
+                                                        contentDescription = "Undo last attendance mark",
+                                                        tint = undoFg,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            if (showUndoHintPopup) {
+                                                Popup(
+                                                    alignment = Alignment.TopEnd,
+                                                    offset = undoPopupOffset,
+                                                    onDismissRequest = { showUndoHintPopup = false },
+                                                    properties = PopupProperties(
+                                                        focusable = false,
+                                                        dismissOnBackPress = true,
+                                                        dismissOnClickOutside = true
+                                                    )
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(16.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        tonalElevation = 6.dp,
+                                                        shadowElevation = 6.dp,
+                                                        border = BorderStroke(
+                                                            width = 1.dp,
+                                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                                        ),
+                                                        modifier = Modifier
+                                                            .widthIn(max = 256.dp)
+                                                            .testTag("undo_single_entry_hint_tooltip")
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.padding(
+                                                                start = 14.dp,
+                                                                end = 10.dp,
+                                                                top = 12.dp,
+                                                                bottom = 6.dp
+                                                            )
+                                                        ) {
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
+                                                                Surface(
+                                                                    shape = CircleShape,
+                                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                                    modifier = Modifier.size(24.dp)
+                                                                ) {
+                                                                    Box(contentAlignment = Alignment.Center) {
+                                                                        Icon(
+                                                                            imageVector = UndoRoundedLoopIcon,
+                                                                            contentDescription = null,
+                                                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                            modifier = Modifier.size(14.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                                Text(
+                                                                    text = "One entry at a time",
+                                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                                    color = MaterialTheme.colorScheme.onSurface
+                                                                )
+                                                            }
+                                                            Spacer(modifier = Modifier.height(6.dp))
+                                                            Text(
+                                                                text = "Undo reverts one entry at a time.",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.End
+                                                            ) {
+                                                                TextButton(
+                                                                    onClick = {
+                                                                        haptics.tick()
+                                                                        showUndoHintPopup = false
+                                                                    },
+                                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                                    modifier = Modifier.testTag("undo_single_entry_hint_got_it")
+                                                                ) {
+                                                                    Text(
+                                                                        text = "Got it",
+                                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                                        color = MaterialTheme.colorScheme.primary
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
                                                     }
-                                                )
-                                                .testTag("today_undo_attendance_button")
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = UndoRoundedLoopIcon,
-                                                    contentDescription = "Undo last attendance mark",
-                                                    tint = undoFg,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
+                                                }
                                             }
                                         }
                                     }

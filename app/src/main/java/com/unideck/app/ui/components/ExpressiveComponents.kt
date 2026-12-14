@@ -859,6 +859,9 @@ fun ExpressiveFloatingNavBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    applyNavigationBarsPadding: Boolean = true,
+    tonalElevation: Dp = 4.dp,
+    shadowElevation: Dp = 6.dp,
     trailingAction: (@Composable () -> Unit)? = null
 ) {
     val cs = MaterialTheme.colorScheme
@@ -867,8 +870,11 @@ fun ExpressiveFloatingNavBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
+            .padding(
+                horizontal = 16.dp,
+                vertical = if (applyNavigationBarsPadding) 10.dp else 6.dp
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -877,9 +883,10 @@ fun ExpressiveFloatingNavBar(
         ) {
             Surface(
                 shape = CircleShape,
-                color = cs.surfaceContainerHigh,
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
+                color = if (applyNavigationBarsPadding) cs.surfaceContainerHigh else cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = if (applyNavigationBarsPadding) 0.25f else 0.45f)),
+                tonalElevation = tonalElevation,
+                shadowElevation = shadowElevation,
                 modifier = Modifier.widthIn(max = 420.dp)
             ) {
                 Row(

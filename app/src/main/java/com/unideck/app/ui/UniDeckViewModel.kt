@@ -1745,6 +1745,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markUndoSingleEntryHintShown() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setUndoSingleEntryHintShown(true)
+        }
+    }
+
     fun refreshDetectedOnboardingBackup() = viewModelScope.launch(Dispatchers.IO) {
         refreshDetectedOnboardingBackupSync()
     }

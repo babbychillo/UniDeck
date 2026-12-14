@@ -135,7 +135,7 @@ import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
-import com.unideck.app.domain.SemesterWrappedCalculator
+import com.unideck.app.domain.SemesterRecapCalculator
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.UniDeckViewModel
@@ -147,8 +147,8 @@ import com.unideck.app.ui.components.ExpressiveTimeBlockTile
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.SemesterEditorDialog
-import com.unideck.app.ui.components.SemesterWrappedBottomSheet
-import com.unideck.app.ui.components.SemesterWrappedIcon
+import com.unideck.app.ui.components.SemesterRecapBottomSheet
+import com.unideck.app.ui.components.SemesterRecapIcon
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -1335,7 +1335,7 @@ fun ManageSemestersScreen(
     var showAddEditor by remember { mutableStateOf(false) }
     var editingSemester by remember { mutableStateOf<SemesterEntity?>(null) }
     var examSheetSemesterId by remember { mutableStateOf<Long?>(null) }
-    var wrappedSemesterId by remember { mutableStateOf<Long?>(null) }
+    var recapSemesterId by remember { mutableStateOf<Long?>(null) }
     var semesterToDelete by remember { mutableStateOf<SemesterEntity?>(null) }
 
     if (showAddEditor) {
@@ -1411,21 +1411,21 @@ fun ManageSemestersScreen(
         }
     }
 
-    val targetWrappedSemId = wrappedSemesterId
-    if (targetWrappedSemId != null) {
-        val targetSem = semesters.firstOrNull { it.id == targetWrappedSemId }
+    val targetRecapSemId = recapSemesterId
+    if (targetRecapSemId != null) {
+        val targetSem = semesters.firstOrNull { it.id == targetRecapSemId }
         if (targetSem != null) {
-            val wrappedSummary = remember(targetSem, allCourses, allAttendanceLogs, minAttendanceThreshold) {
-                SemesterWrappedCalculator.compute(
+            val recapSummary = remember(targetSem, allCourses, allAttendanceLogs, minAttendanceThreshold) {
+                SemesterRecapCalculator.compute(
                     semester = targetSem,
                     allCourses = allCourses,
                     allLogs = allAttendanceLogs,
                     thresholdPercent = minAttendanceThreshold
                 )
             }
-            SemesterWrappedBottomSheet(
-                summary = wrappedSummary,
-                onDismiss = { wrappedSemesterId = null }
+            SemesterRecapBottomSheet(
+                summary = recapSummary,
+                onDismiss = { recapSemesterId = null }
             )
         }
     }
@@ -1597,12 +1597,12 @@ fun ManageSemestersScreen(
                                     Surface(
                                         onClick = {
                                             haptics.tick()
-                                            wrappedSemesterId = activeSem.id
+                                            recapSemesterId = activeSem.id
                                         },
                                         shape = RoundedCornerShape(50),
                                         color = cs.primaryContainer.copy(alpha = 0.75f),
                                         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
-                                        modifier = Modifier.testTag("active_semester_wrapped_button")
+                                        modifier = Modifier.testTag("active_semester_recap_button")
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1610,13 +1610,13 @@ fun ManageSemestersScreen(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
-                                                imageVector = SemesterWrappedIcon,
+                                                imageVector = SemesterRecapIcon,
                                                 contentDescription = null,
                                                 tint = cs.primary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = "Wrapped",
+                                                text = "Recap",
                                                 style = MaterialTheme.typography.labelMedium.copy(
                                                     fontWeight = FontWeight.Bold
                                                 ),
@@ -1794,13 +1794,13 @@ fun ManageSemestersScreen(
                                                             onDismissRequest = { menuExpanded = false }
                                                         ) {
                                                             DropdownMenuItem(
-                                                                text = { Text("Semester Wrapped") },
+                                                                text = { Text("Semester Recap") },
                                                                 leadingIcon = {
-                                                                    Icon(SemesterWrappedIcon, contentDescription = null)
+                                                                    Icon(SemesterRecapIcon, contentDescription = null)
                                                                 },
                                                                 onClick = {
                                                                     menuExpanded = false
-                                                                    wrappedSemesterId = sem.id
+                                                                    recapSemesterId = sem.id
                                                                 }
                                                             )
                                                             DropdownMenuItem(

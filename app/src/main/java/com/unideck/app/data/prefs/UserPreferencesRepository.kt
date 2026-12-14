@@ -169,7 +169,8 @@ data class UserPreferences(
     val theoryComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_THEORY_COMPONENTS,
     val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
     val weekendDaySwaps: Map<Long, String> = emptyMap(),
-    val hasSeenJumpToTodayTutorial: Boolean = false
+    val hasSeenJumpToTodayTutorial: Boolean = false,
+    val undoSingleEntryHintShown: Boolean = false
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -237,6 +238,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAB_COMPONENTS_JSON = stringPreferencesKey("lab_components_json")
         val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
         val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
+        val UNDO_SINGLE_ENTRY_HINT_SHOWN = booleanPreferencesKey("undo_single_entry_hint_shown")
     }
 
     private val startupBootPrefs by lazy {
@@ -391,6 +393,7 @@ class UserPreferencesRepository(private val context: Context) {
                     .getOrDefault(emptyMap())
             } ?: emptyMap(),
             hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
+            undoSingleEntryHintShown = prefs[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] ?: false,
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
             skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439)
         )
@@ -492,6 +495,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setJumpToTodayTutorialSeen(seen: Boolean = true) {
         context.dataStore.edit { it[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] = seen }
+    }
+
+    suspend fun setUndoSingleEntryHintShown(shown: Boolean = true) {
+        context.dataStore.edit { it[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] = shown }
     }
 
     suspend fun setUserProfile(

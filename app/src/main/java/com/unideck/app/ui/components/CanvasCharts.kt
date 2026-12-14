@@ -1,12 +1,17 @@
 package com.unideck.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +48,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.PercentageFormatter
@@ -364,16 +373,24 @@ fun InteractiveAttendanceTrendChart(
 fun WeekdayBreakdownChart(
     stats: List<WeekdayAttendanceStat>,
     thresholdPercent: Int,
+    selectedDay: DayOfWeek? = null,
+    onSelectDay: ((DayOfWeek) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val ext = LocalUniDeckColors.current
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val haptics = rememberUniDeckHaptics()
+    val trackColor = cs.surfaceContainerHighest
+    val rowShape = remember { RoundedCornerShape(10.dp) }
+    val hasSelection = selectedDay != null
+    val isInteractive = onSelectDay != null
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         stats.forEach { day ->
+            val isSelected = selectedDay == day.dayOfWeek
             val barColor = when {
                 day.total == 0 -> trackColor
                 day.percentage < thresholdPercent -> ext.danger
@@ -385,14 +402,70 @@ fun WeekdayBreakdownChart(
                 animationSpec = tween(480),
                 label = "dayBar"
             )
+            val rowScale by animateFloatAsState(
+                targetValue = if (isSelected) 1.02f else 1f,
+                animationSpec = spring(dampingRatio = 0.7f, stiffness = 440f),
+                label = "weekday_row_scale"
+            )
+            val rowAlpha by animateFloatAsState(
+                targetValue = when {
+                    isSelected -> 1f
+                    hasSelection -> 0.55f
+                    else -> 1f
+                },
+                animationSpec = tween(durationMillis = 160),
+                label = "weekday_row_alpha"
+            )
+            val rowBg by animateColorAsState(
+                targetValue = if (isSelected) cs.primaryContainer.copy(alpha = 0.5f) else Color.Transparent,
+                animationSpec = tween(durationMillis = 180),
+                label = "weekday_row_bg"
+            )
+            val rowBorder by animateColorAsState(
+                targetValue = if (isSelected) cs.primary.copy(alpha = 0.5f) else Color.Transparent,
+                animationSpec = tween(durationMillis = 180),
+                label = "weekday_row_border"
+            )
+            val interactionSource = remember { MutableInteractionSource() }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = rowScale
+                        scaleY = rowScale
+                        alpha = rowAlpha
+                    }
+                    .clip(rowShape)
+                    .background(rowBg)
+                    .border(
+                        width = if (isSelected) 1.dp else 0.dp,
+                        color = rowBorder,
+                        shape = rowShape
+                    )
+                    .then(
+                        if (isInteractive) {
+                            Modifier.clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.Button
+                            ) {
+                                haptics.tick()
+                                onSelectDay(day.dayOfWeek)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .testTag("weekday_row_${day.shortLabel.lowercase()}"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = day.shortLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium
+                    ),
+                    color = if (isSelected) cs.primary else cs.onSurface,
                     modifier = Modifier.width(36.dp)
                 )
                 Canvas(
@@ -417,7 +490,7 @@ fun WeekdayBreakdownChart(
                         fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = TABULAR_NUMS
                     ),
-                    color = if (day.total == 0) MaterialTheme.colorScheme.onSurfaceVariant else barColor,
+                    color = if (day.total == 0) cs.onSurfaceVariant else barColor,
                     modifier = Modifier.width(40.dp)
                 )
             }

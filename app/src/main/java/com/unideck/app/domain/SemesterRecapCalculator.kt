@@ -26,7 +26,7 @@ data class BestCourseMetric(
 }
 
 @Immutable
-data class SemesterWrappedSummary(
+data class SemesterRecapSummary(
     val semesterId: Long,
     val semesterName: String,
     val dateRangeLabel: String,
@@ -59,10 +59,10 @@ data class SemesterWrappedSummary(
 }
 
 /**
- * Pure, offline, attendance-only calculator for the Semester Wrapped recap card.
+ * Pure, offline, attendance-only calculator for the Semester Recap card.
  * Intentionally excludes SGPA, CGPA, end-sem grade estimates, and date-trigger logic.
  */
-object SemesterWrappedCalculator {
+object SemesterRecapCalculator {
 
     fun compute(
         semester: SemesterEntity,
@@ -70,7 +70,7 @@ object SemesterWrappedCalculator {
         allLogs: List<AttendanceLogEntity>,
         thresholdPercent: Int = 75,
         locale: Locale = Locale.getDefault()
-    ): SemesterWrappedSummary {
+    ): SemesterRecapSummary {
         val semesterCourses = allCourses.filter { it.semesterId == semester.id }
         val courseIds = semesterCourses.map { it.id }.toSet()
         val semesterLogs = if (courseIds.isEmpty()) {
@@ -89,7 +89,7 @@ object SemesterWrappedCalculator {
         val (mostMissedWeekday, mostMissedCount) = computeMostMissedWeekday(semesterLogs, locale)
         val bestCourse = computeBestCourse(semesterCourses, semesterLogs, thresholdPercent)
 
-        return SemesterWrappedSummary(
+        return SemesterRecapSummary(
             semesterId = semester.id,
             semesterName = semester.name,
             dateRangeLabel = semester.formatDateRange(),

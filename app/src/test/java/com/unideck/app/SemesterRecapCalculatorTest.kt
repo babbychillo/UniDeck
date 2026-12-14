@@ -4,7 +4,7 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
-import com.unideck.app.domain.SemesterWrappedCalculator
+import com.unideck.app.domain.SemesterRecapCalculator
 import java.time.LocalDate
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -14,14 +14,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SemesterWrappedCalculatorTest {
+class SemesterRecapCalculatorTest {
 
     private val semester = SemesterEntity(id = 1L, name = "Sem 5", isCurrent = true)
     private val otherSemester = SemesterEntity(id = 2L, name = "Sem 4", isCurrent = false)
 
     @Test
     fun emptySemester_returnsCleanFallbacks() {
-        val summary = SemesterWrappedCalculator.compute(
+        val summary = SemesterRecapCalculator.compute(
             semester = semester,
             allCourses = emptyList(),
             allLogs = emptyList(),
@@ -69,7 +69,7 @@ class SemesterWrappedCalculatorTest {
             AttendanceLogEntity(id = 8, courseId = 99L, dateEpochDay = tue1, status = AttendanceStatus.ABSENT)
         )
 
-        val summary = SemesterWrappedCalculator.compute(
+        val summary = SemesterRecapCalculator.compute(
             semester = semester,
             allCourses = listOf(math, dbms, oldCourse),
             allLogs = logs,
@@ -106,7 +106,7 @@ class SemesterWrappedCalculatorTest {
             AttendanceLogEntity(id = 3, courseId = 10L, dateEpochDay = day, status = AttendanceStatus.PRESENT, customStartTime = 660)
         )
 
-        val summary = SemesterWrappedCalculator.compute(
+        val summary = SemesterRecapCalculator.compute(
             semester = semester,
             allCourses = listOf(course),
             allLogs = logs,
@@ -131,7 +131,7 @@ class SemesterWrappedCalculatorTest {
             initialTotal = 10
         )
 
-        val summary = SemesterWrappedCalculator.compute(
+        val summary = SemesterRecapCalculator.compute(
             semester = semester,
             allCourses = listOf(course),
             allLogs = emptyList(),

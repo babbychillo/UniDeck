@@ -168,4 +168,61 @@ class EndSemTargetCalculatorTest {
         assertFalse(relativeSummary.canShowEndSemTarget)
         assertTrue(relativeSummary.endSemNeededForAPlus.startsWith("Relative grading active"))
     }
+
+    @Test
+    fun targetGradeReadoutShowsTotalRequiredFromBlankAndPartialStates() {
+        val blank = theoryCourse()
+        val blankSummary = AcademicCalculator.summarizeCourseScore(blank, defaultCutoffs)
+        assertEquals("90 required for A+", blankSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+        assertEquals("80 required for A", blankSummary.formatTargetGradeReadout(GradeLetter.A, defaultCutoffs))
+        assertEquals("70 required for B", blankSummary.formatTargetGradeReadout(GradeLetter.B, defaultCutoffs))
+        assertEquals("60 required for C", blankSummary.formatTargetGradeReadout(GradeLetter.C, defaultCutoffs))
+        assertEquals("50 required for D", blankSummary.formatTargetGradeReadout(GradeLetter.D, defaultCutoffs))
+
+        // Mid-Sem 20/25 filled, others blank -> remaining max = 75, max possible = 95
+        val partialReachable = theoryCourse(midSem = 20f)
+        val partialSummary = AcademicCalculator.summarizeCourseScore(partialReachable, defaultCutoffs)
+        assertEquals("70 required for A+", partialSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+        assertEquals("60 required for A", partialSummary.formatTargetGradeReadout(GradeLetter.A, defaultCutoffs))
+
+        // Mid-Sem 10/25 filled, others blank -> remaining max = 75, max possible = 85 (A+ unreachable)
+        val partialUnreachable = theoryCourse(midSem = 10f)
+        val unreachableSummary = AcademicCalculator.summarizeCourseScore(partialUnreachable, defaultCutoffs)
+        assertEquals("Not reachable for A+", unreachableSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+        assertEquals("70 required for A", unreachableSummary.formatTargetGradeReadout(GradeLetter.A, defaultCutoffs))
+    }
+
+    @Test
+    fun targetGradeReadoutShowsDashOnlyWhenAllNonEndSemFilledAndEndSemEmpty() {
+        val allInternalsFilled = theoryCourse(midSem = 24f, quiz1 = 10f, quiz2 = 10f, assignment = 5f, endSem = 0f)
+        val filledSummary = AcademicCalculator.summarizeCourseScore(allInternalsFilled, defaultCutoffs)
+        assertTrue(filledSummary.allInternalsEntered)
+        assertFalse(filledSummary.hasEndSemEntered)
+        assertEquals("-- required for A+", filledSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+        assertEquals("-- required for B", filledSummary.formatTargetGradeReadout(GradeLetter.B, defaultCutoffs))
+
+        // One internal still missing -> must NOT show "--"
+        val oneMissing = theoryCourse(midSem = 24f, quiz1 = 10f, quiz2 = 10f, assignment = 0f, endSem = 0f)
+        val oneMissingSummary = AcademicCalculator.summarizeCourseScore(oneMissing, defaultCutoffs)
+        assertEquals("46 required for A+", oneMissingSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+
+        // Lab with internal filled and End-Sem empty -> "--"
+        val labFilled = CourseEntity(
+            id = 2L,
+            semesterId = 1L,
+            code = "CS101L",
+            name = "Algorithms Lab",
+            credits = 2.0,
+            isLab = true,
+            midSem = 52f,
+            endSem = 0f
+        )
+        val labSummary = AcademicCalculator.summarizeCourseScore(labFilled, defaultCutoffs)
+        assertEquals("-- required for A+", labSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+
+        // Finalized (End-Sem entered) -> final grade message
+        val finalized = theoryCourse(midSem = 24f, quiz1 = 10f, quiz2 = 10f, assignment = 5f, endSem = 42f)
+        val finalizedSummary = AcademicCalculator.summarizeCourseScore(finalized, defaultCutoffs)
+        assertEquals("Final grade: A+ achieved (91%)", finalizedSummary.formatTargetGradeReadout(GradeLetter.A_PLUS, defaultCutoffs))
+    }
 }

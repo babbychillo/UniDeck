@@ -4,6 +4,6 @@
         name="shared_timetables"
         path="shared_timetables/" />
     <cache-path
-        name="shared_wrapped"
-        path="shared_wrapped/" />
+        name="shared_recap"
+        path="shared_recap/" />
 </paths>

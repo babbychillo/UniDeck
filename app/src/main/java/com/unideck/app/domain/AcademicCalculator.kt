@@ -120,7 +120,8 @@ data class CourseScoreSummary(
     val allInternalsEntered: Boolean = false,
     val hasEndSemEntered: Boolean = false,
     val isAuditOrPassFail: Boolean = false,
-    val endSemRequiredByGrade: Map<GradeLetter, Int?> = emptyMap()
+    val endSemRequiredByGrade: Map<GradeLetter, Int?> = emptyMap(),
+    val remainingMaxPercent: Int = 0
 ) {
     /**
      * End-Sem target expectations are shown ONLY when:
@@ -144,6 +145,31 @@ data class CourseScoreSummary(
             needed == null -> "Not reachable for ${targetGrade.label}"
             needed <= 0 -> "${targetGrade.label} secured"
             else -> "Need $needed/$endMaxLabel in End-Sem for ${targetGrade.label}"
+        }
+    }
+
+    /**
+     * Readout message for the course score card's unrestricted Target grade selector:
+     * - Audit/Pass-Fail, Relative Grading, or finalized (End-Sem entered): delegates to [endSemNeededForAPlus].
+     * - End-Sem empty AND all other component inputs filled: shows "-- required for <Grade>".
+     * - End-Sem empty AND not all other inputs filled (blank/partial): shows total marks required
+     *   for [targetGrade], "<Grade> secured" if already met, or "Not reachable for <Grade>" if
+     *   impossible even at max remaining marks.
+     */
+    fun formatTargetGradeReadout(targetGrade: GradeLetter, cutoffs: GradeCutoffs): String {
+        val effectiveRelative = course.isRelativeGrading || course.relativeGradingEnabled
+        if (isAuditOrPassFail || effectiveRelative || hasEndSemEntered) {
+            return endSemNeededForAPlus
+        }
+        if (endSemMax > 0f && allInternalsEntered) {
+            return "-- required for ${targetGrade.label}"
+        }
+        val roundedTotal = AcademicCalculator.roundUniversityScore(totalPercentage)
+        val needed = AcademicCalculator.cutoffForGrade(targetGrade, cutoffs) - roundedTotal
+        return when {
+            needed <= 0 -> "${targetGrade.label} secured"
+            needed > remainingMaxPercent -> "Not reachable for ${targetGrade.label}"
+            else -> "$needed required for ${targetGrade.label}"
         }
     }
 }
@@ -858,7 +884,8 @@ object AcademicCalculator {
             allInternalsEntered = allInternalsEntered,
             hasEndSemEntered = isFinalized,
             isAuditOrPassFail = isAuditOrPassFail,
-            endSemRequiredByGrade = endSemRequiredByGrade
+            endSemRequiredByGrade = endSemRequiredByGrade,
+            remainingMaxPercent = remainingMax
         )
     }
 

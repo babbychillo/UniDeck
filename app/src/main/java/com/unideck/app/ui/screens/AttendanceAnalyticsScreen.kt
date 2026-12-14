@@ -27,13 +27,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -87,6 +91,7 @@ import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.abs
@@ -98,7 +103,8 @@ fun AttendanceAnalyticsScreen(
     course: CourseEntity?,
     logs: List<AttendanceLogEntity>,
     preferences: UserPreferences,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    allCourses: List<CourseEntity> = emptyList()
 ) {
     val ext = LocalUniDeckColors.current
     val filteredLogs = remember(logs, course) {
@@ -153,30 +159,49 @@ fun AttendanceAnalyticsScreen(
         }
     }
 
+    val courseById = remember(allCourses, course) {
+        buildMap {
+            allCourses.forEach { put(it.id, it) }
+            if (course != null) put(course.id, course)
+        }
+    }
+
     var selectedHeatmapEpochDay by remember { mutableStateOf<Long?>(null) }
     var lastDisplayedHeatmapEpochDay by remember { mutableStateOf<Long?>(null) }
     if (selectedHeatmapEpochDay != null) {
         lastDisplayedHeatmapEpochDay = selectedHeatmapEpochDay
     }
+    var selectedWeekday by remember { mutableStateOf<DayOfWeek?>(null) }
+    var lastDisplayedWeekday by remember { mutableStateOf<DayOfWeek?>(null) }
+    if (selectedWeekday != null) {
+        lastDisplayedWeekday = selectedWeekday
+    }
     val isHeatmapOverlayVisible = selectedHeatmapEpochDay != null
+    val isWeekdayOverlayVisible = selectedWeekday != null
+    val isAnyOverlayVisible = isHeatmapOverlayVisible || isWeekdayOverlayVisible
     val supportsOsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val backdropBlurRadius by animateDpAsState(
-        targetValue = if (isHeatmapOverlayVisible && supportsOsBlur) 12.dp else 0.dp,
+        targetValue = if (isAnyOverlayVisible && supportsOsBlur) 12.dp else 0.dp,
         animationSpec = tween(durationMillis = 220),
-        label = "heatmap_backdrop_blur"
+        label = "analytics_backdrop_blur"
     )
     val backdropScrimAlpha by animateFloatAsState(
-        targetValue = if (isHeatmapOverlayVisible) {
+        targetValue = if (isAnyOverlayVisible) {
             if (supportsOsBlur) 0.42f else 0.6f
         } else {
             0f
         },
         animationSpec = tween(durationMillis = 220),
-        label = "heatmap_backdrop_scrim"
+        label = "analytics_backdrop_scrim"
     )
 
-    BackHandler(enabled = isHeatmapOverlayVisible) {
+    val dismissOverlays: () -> Unit = {
         selectedHeatmapEpochDay = null
+        selectedWeekday = null
+    }
+
+    BackHandler(enabled = isAnyOverlayVisible) {
+        dismissOverlays()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -437,14 +462,19 @@ fun AttendanceAnalyticsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Spot which weekdays get missed most often",
+                            text = "Spot which weekdays get missed most often • Tap a day for classes",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         WeekdayBreakdownChart(
                             stats = weekdayStats,
-                            thresholdPercent = preferences.minAttendanceThreshold
+                            thresholdPercent = preferences.minAttendanceThreshold,
+                            selectedDay = selectedWeekday,
+                            onSelectDay = { day ->
+                                selectedHeatmapEpochDay = null
+                                selectedWeekday = if (selectedWeekday == day) null else day
+                            }
                         )
                     }
                 }
@@ -456,6 +486,7 @@ fun AttendanceAnalyticsScreen(
                     logs = filteredLogs,
                     selectedEpochDay = selectedHeatmapEpochDay,
                     onSelectEpochDay = { epoch ->
+                        selectedWeekday = null
                         selectedHeatmapEpochDay = if (selectedHeatmapEpochDay == epoch) null else epoch
                     }
                 )
@@ -473,7 +504,7 @@ fun AttendanceAnalyticsScreen(
                     .clickable(
                         interactionSource = scrimInteraction,
                         indication = null
-                    ) { selectedHeatmapEpochDay = null }
+                    ) { dismissOverlays() }
                     .testTag("heatmap_overlay_scrim")
             )
         }
@@ -510,6 +541,41 @@ fun AttendanceAnalyticsScreen(
                 status = status,
                 dayLogs = dayLogs,
                 onDismiss = { selectedHeatmapEpochDay = null }
+            )
+        }
+
+        // Floating Material 3 Expressive Weekday Detail Card
+        AnimatedVisibility(
+            visible = isWeekdayOverlayVisible,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                scaleIn(
+                    initialScale = 0.86f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                ),
+            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
+                scaleOut(
+                    targetScale = 0.9f,
+                    animationSpec = tween(durationMillis = 160)
+                ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp)
+        ) {
+            val activeDay = lastDisplayedWeekday ?: return@AnimatedVisibility
+            val dayStat = weekdayStats.firstOrNull { it.dayOfWeek == activeDay }
+            val dayLogs = remember(filteredLogs, activeDay) {
+                filteredLogs
+                    .filter { LocalDate.ofEpochDay(it.dateEpochDay).dayOfWeek == activeDay }
+                    .sortedWith(compareByDescending<AttendanceLogEntity> { it.dateEpochDay }.thenByDescending { it.id })
+            }
+            WeekdayDetailFloatingCard(
+                dayOfWeek = activeDay,
+                presentCount = dayStat?.present ?: 0,
+                countedTotal = dayStat?.total ?: 0,
+                thresholdPercent = effectiveThreshold,
+                dayLogs = dayLogs,
+                courseById = courseById,
+                onDismiss = { selectedWeekday = null }
             )
         }
     }
@@ -680,6 +746,285 @@ private fun HeatmapDayDetailFloatingCard(
 }
 
 @Composable
+private fun WeekdayDetailFloatingCard(
+    dayOfWeek: DayOfWeek,
+    presentCount: Int,
+    countedTotal: Int,
+    thresholdPercent: Int,
+    dayLogs: List<AttendanceLogEntity>,
+    courseById: Map<Long, CourseEntity>,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val dayTitle = remember(dayOfWeek) {
+        dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()) }
+    val percentage = if (countedTotal == 0) 0.0 else (presentCount * 100.0) / countedTotal
+    val cancelledCount = remember(dayLogs) {
+        dayLogs.count { AttendanceStatus.normalize(it.status) == AttendanceStatus.CANCELLED }
+    }
+
+    val summaryContainer = when {
+        countedTotal == 0 -> cs.secondaryContainer
+        percentage < thresholdPercent -> ext.danger.copy(alpha = 0.18f)
+        percentage < thresholdPercent + 5 -> ext.margin.copy(alpha = 0.18f)
+        else -> ext.safe.copy(alpha = 0.18f)
+    }
+    val summaryContent = when {
+        countedTotal == 0 -> cs.onSecondaryContainer
+        percentage < thresholdPercent -> ext.danger
+        percentage < thresholdPercent + 5 -> ext.margin
+        else -> ext.safe
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        shadowElevation = 10.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 380.dp)
+            .testTag("weekday_detail_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = dayTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("weekday_detail_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close details",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = summaryContainer
+                ) {
+                    Text(
+                        text = if (countedTotal == 0) "--" else PercentageFormatter.formatInt(presentCount, countedTotal),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = summaryContent,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                val countSummary = buildList {
+                    if (countedTotal > 0) add("$presentCount/$countedTotal attended")
+                    if (cancelledCount > 0) add("$cancelledCount cancelled")
+                }.joinToString(" · ")
+                if (countSummary.isNotEmpty()) {
+                    Text(
+                        text = countSummary,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (dayLogs.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.surfaceContainer,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "No classes recorded on this day",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp)
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dayLogs.forEach { log ->
+                        val normalized = AttendanceStatus.normalize(log.status)
+                        val isAttended = AttendanceStatus.isAttended(normalized)
+                        val (badgeLabel, badgeContainer, badgeContent) = when {
+                            normalized == AttendanceStatus.ABSENT -> Triple(
+                                "Absent",
+                                ext.danger.copy(alpha = 0.16f),
+                                ext.danger
+                            )
+                            normalized == AttendanceStatus.CANCELLED -> Triple(
+                                "Can",
+                                ext.cancelledSelected.copy(alpha = 0.18f),
+                                ext.cancelledSelected
+                            )
+                            isAttended -> Triple(
+                                "Present",
+                                ext.safe.copy(alpha = 0.16f),
+                                ext.safe
+                            )
+                            else -> Triple(
+                                "None",
+                                cs.secondaryContainer,
+                                cs.onSecondaryContainer
+                            )
+                        }
+                        val logDate = LocalDate.ofEpochDay(log.dateEpochDay)
+                        val courseInfo = courseById[log.courseId]
+                        val titleText = if (courseInfo != null) {
+                            "${courseInfo.code} · ${log.componentType}"
+                        } else {
+                            log.componentType
+                        }
+                        val noteText = log.note.trim()
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = cs.surfaceContainer,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = titleText,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = logDate.format(dateFormatter),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    if (noteText.isNotEmpty()) {
+                                        Text(
+                                            text = noteText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = badgeContainer
+                                ) {
+                                    Text(
+                                        text = badgeLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = badgeContent,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun computeHeatmapMonthTicks(
+    startMonday: LocalDate,
+    weekCount: Int = 12,
+    minGapColumns: Int = 2
+): Map<Int, String> {
+    val formatter = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+    val ticks = mutableMapOf<Int, String>()
+    var lastTickWeek = -minGapColumns
+
+    for (week in 0 until weekCount) {
+        val weekStart = startMonday.plusWeeks(week.toLong())
+        val weekEnd = weekStart.plusDays(6)
+        val firstOfNextMonth = weekStart.withDayOfMonth(1).plusMonths(1)
+        val monthStartsInWeek = !firstOfNextMonth.isBefore(weekStart) && !firstOfNextMonth.isAfter(weekEnd)
+
+        val candidateLabel: String? = when {
+            week == 0 -> weekStart.format(formatter)
+            monthStartsInWeek -> firstOfNextMonth.format(formatter)
+            weekStart.dayOfMonth == 1 -> weekStart.format(formatter)
+            else -> null
+        }
+
+        if (candidateLabel != null && (week - lastTickWeek) >= minGapColumns) {
+            ticks[week] = candidateLabel
+            lastTickWeek = week
+        }
+    }
+    return ticks
+}
+
+private fun formatHeatmapDateSpan(startDate: LocalDate, endDate: LocalDate): String {
+    val sameYear = startDate.year == endDate.year
+    val startFmt = DateTimeFormatter.ofPattern(if (sameYear) "MMM d" else "MMM d, yyyy", Locale.getDefault())
+    val endFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+    return "${startDate.format(startFmt)} – ${endDate.format(endFmt)}"
+}
+
+@Composable
 private fun AttendanceHeatmapCard(
     logs: List<AttendanceLogEntity>,
     selectedEpochDay: Long?,
@@ -706,8 +1051,42 @@ private fun AttendanceHeatmapCard(
     val startMonday = remember(today) {
         today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(11)
     }
+    val gridEndDate = remember(startMonday) {
+        startMonday.plusWeeks(11).plusDays(6)
+    }
+    val dateSpanLabel = remember(startMonday, gridEndDate) {
+        formatHeatmapDateSpan(startMonday, gridEndDate)
+    }
+    val monthTicks = remember(startMonday) {
+        computeHeatmapMonthTicks(startMonday = startMonday, weekCount = 12, minGapColumns = 2)
+    }
+    val readoutDateFormatter = remember {
+        DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
+    }
     val dayLabels = remember { listOf("M", "T", "W", "T", "F", "S", "S") }
     val cellShape = remember { RoundedCornerShape(5.dp) }
+
+    val selectedStatusInfo = remember(selectedEpochDay, dayStatusByEpoch, today, readoutDateFormatter) {
+        if (selectedEpochDay == null) {
+            null
+        } else {
+            val selectedDate = LocalDate.ofEpochDay(selectedEpochDay)
+            val isFuture = selectedDate.isAfter(today)
+            val status = if (isFuture) {
+                HeatmapDayStatus.NONE
+            } else {
+                dayStatusByEpoch[selectedEpochDay] ?: HeatmapDayStatus.NONE
+            }
+            val label = when (status) {
+                HeatmapDayStatus.PRESENT -> "Present"
+                HeatmapDayStatus.ABSENT -> "Absent"
+                HeatmapDayStatus.CANCELLED -> "Can"
+                HeatmapDayStatus.NONE -> if (isFuture) "Upcoming" else "None"
+            }
+            val text = "${selectedDate.format(readoutDateFormatter)} · $label"
+            Triple(text, status, isFuture)
+        }
+    }
 
     Surface(
         shape = UniformCardShape,
@@ -727,15 +1106,96 @@ private fun AttendanceHeatmapCard(
                         color = cs.onSurface
                     )
                     Text(
-                        text = "Last 12 weeks • Tap any day for details",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "$dateSpanLabel · Tap any square for details",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Compact live selection readout directly above the grid
+            val readoutDotColor = when (selectedStatusInfo?.second) {
+                HeatmapDayStatus.PRESENT -> ext.safe
+                HeatmapDayStatus.ABSENT -> ext.danger
+                HeatmapDayStatus.CANCELLED -> ext.cancelledSelected
+                HeatmapDayStatus.NONE -> cs.outlineVariant
+                null -> cs.outlineVariant.copy(alpha = 0.6f)
+            }
+            val readoutTextColor = when (selectedStatusInfo?.second) {
+                HeatmapDayStatus.PRESENT -> ext.safe
+                HeatmapDayStatus.ABSENT -> ext.danger
+                HeatmapDayStatus.CANCELLED -> ext.cancelledSelected
+                HeatmapDayStatus.NONE -> cs.onSurface
+                null -> cs.onSurfaceVariant
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("heatmap_live_readout")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(readoutDotColor)
+                    )
+                    Text(
+                        text = selectedStatusInfo?.first ?: "Select a square to see date and status",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selectedStatusInfo != null) FontWeight.Bold else FontWeight.Medium,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = readoutTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Sparse top axis month ticks aligned above month-start columns
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(modifier = Modifier.width(12.dp))
+                for (week in 0 until 12) {
+                    val tickLabel = monthTicks[week]
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (tickLabel != null) {
+                            Text(
+                                text = tickLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.sp
+                                ),
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.wrapContentWidth(unbounded = true, align = Alignment.Start)
+                            )
+                        }
+                    }
+                }
+            }
 
             val hasSelection = selectedEpochDay != null
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {

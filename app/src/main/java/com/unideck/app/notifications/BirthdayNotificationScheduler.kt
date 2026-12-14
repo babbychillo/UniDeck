@@ -187,6 +187,6 @@ object BirthdayNotificationScheduler {
         val trimmed = userName.trim()
         val greetingPrefix = if (trimmed.isNotEmpty()) "Happy Birthday, $trimmed!" else "Happy Birthday!"
         return "$greetingPrefix \uD83C\uDF89" to
-            "Wishing you a fantastic year ahead with great grades, smooth semesters, and zero attendance stress!"
+            "Wishing you a great year ahead with strong grades and smooth semesters."
     }
 }
