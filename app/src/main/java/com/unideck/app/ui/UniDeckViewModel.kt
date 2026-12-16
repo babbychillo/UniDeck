@@ -113,7 +113,8 @@ data class AttendanceUiProjection(
     val holidayEpochDays: Set<Long> = emptySet(),
     val selectedHolidaySpan: HolidaySpan? = null,
     val selectedDayExams: List<ExamDateEntity> = emptyList(),
-    val selectedWeekendSwap: DayOfWeek? = null
+    val selectedWeekendSwap: DayOfWeek? = null,
+    val oneOffClasses: List<OneOffClassEntity> = emptyList()
 )
 
 @Immutable
@@ -573,7 +574,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             holidayEpochDays = holidayEpochDays,
             selectedHolidaySpan = selectedHolidaySpan,
             selectedDayExams = selectedDayExams,
-            selectedWeekendSwap = selectedWeekendSwap
+            selectedWeekendSwap = selectedWeekendSwap,
+            oneOffClasses = oneOffClasses
         )
     }
         .flowOn(Dispatchers.Default)
@@ -1118,6 +1120,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     )
                 )
                 UniDeckWidgetUpdater.updateAll(app)
+                com.unideck.app.notifications.ReminderScheduler.cancelActiveClassNotifications(
+                    context = app,
+                    courseId = course.id,
+                    epochDay = dateEpochDay
+                )
+                com.unideck.app.notifications.ReminderScheduler.scheduleNextReminder(app)
 
                 if (status == AttendanceStatus.ABSENT) {
                     checkAndAlertLowAttendance(course, beforeStats.percentage, beforeStats.totalCounted, threshold)
@@ -1207,6 +1215,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 UniDeckWidgetUpdater.updateAll(app)
+                ReminderScheduler.cancelActiveClassNotifications(
+                    context = app,
+                    courseId = item.course.id,
+                    epochDay = dateEpochDay
+                )
+                ReminderScheduler.scheduleNextReminder(app)
 
                 if (normalizedStatus == AttendanceStatus.ABSENT) {
                     checkAndAlertLowAttendance(item.course, beforeStats.percentage, beforeStats.totalCounted, threshold)

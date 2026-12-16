@@ -26,6 +26,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -50,6 +51,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -148,6 +150,7 @@ import com.unideck.app.ui.theme.UniDeckFontOptions
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import com.unideck.app.ui.theme.resolveUniDeckPalette
+import com.unideck.app.ui.theme.uniDeckFontScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -205,10 +208,24 @@ fun OnboardingScreen(
     var draftCourseCode by rememberSaveable { mutableStateOf("") }
     var draftInitialStatus by rememberSaveable { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = isReplay || pagerState.currentPage > 0) {
-        if (pagerState.currentPage > 0) {
+    val activeStage = pagerState.targetPage.coerceIn(0, ONBOARDING_STAGE_COUNT - 1)
+    val navigateToStage: (Int) -> Unit = { target ->
+        val clamped = target.coerceIn(0, ONBOARDING_STAGE_COUNT - 1)
+        val canNavigate = clamped == 0 || hasChosenCompanion
+        if (canNavigate && clamped != pagerState.targetPage) {
+            scope.launch {
+                pagerState.animateScrollToPage(
+                    page = clamped,
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f)
+                )
+            }
+        }
+    }
+
+    BackHandler(enabled = isReplay || activeStage > 0) {
+        if (activeStage > 0) {
             haptics.tick()
-            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+            navigateToStage(activeStage - 1)
         } else if (isReplay) {
             haptics.tick()
             onFinishReplay()
@@ -243,7 +260,7 @@ fun OnboardingScreen(
                         color = cs.primaryContainer
                     ) {
                         Text(
-                            text = "Stage ${pagerState.currentPage + 1} of $ONBOARDING_STAGE_COUNT",
+                            text = "Stage ${activeStage + 1} of $ONBOARDING_STAGE_COUNT",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = TABULAR_NUMS
@@ -293,7 +310,8 @@ fun OnboardingScreen(
 
                 HorizontalPager(
                     state = pagerState,
-                    userScrollEnabled = pagerState.currentPage > 0 || hasChosenCompanion,
+                    flingBehavior = PagerDefaults.flingBehavior(state = pagerState),
+                    userScrollEnabled = activeStage > 0 || hasChosenCompanion,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -381,11 +399,11 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (pagerState.currentPage > 0) {
+                    if (activeStage > 0) {
                         OutlinedButton(
                             onClick = {
                                 haptics.tick()
-                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                navigateToStage(activeStage - 1)
                             },
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.testTag("onboarding_back_button")
@@ -418,7 +436,8 @@ fun OnboardingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         repeat(ONBOARDING_STAGE_COUNT) { idx ->
-                            val isSelected = idx == pagerState.currentPage
+                            val isSelected = idx == activeStage
+                            val canTapDot = idx == 0 || hasChosenCompanion
                             val width by animateDpAsState(
                                 targetValue = if (isSelected) 20.dp else 7.dp,
                                 animationSpec = tween(durationMillis = 160),
@@ -435,16 +454,21 @@ fun OnboardingScreen(
                                     .width(width)
                                     .clip(CircleShape)
                                     .background(dotColor)
+                                    .clickable(enabled = canTapDot) {
+                                        haptics.tick()
+                                        navigateToStage(idx)
+                                    }
+                                    .testTag("onboarding_stage_dot_$idx")
                             )
                         }
                     }
 
-                    val isLastStage = pagerState.currentPage == ONBOARDING_STAGE_COUNT - 1
-                    val canAdvance = pagerState.currentPage != 0 || hasChosenCompanion
+                    val isLastStage = activeStage == ONBOARDING_STAGE_COUNT - 1
+                    val canAdvance = activeStage != 0 || hasChosenCompanion
                     Button(
                         enabled = canAdvance,
                         onClick = {
-                            if (pagerState.currentPage == 1) {
+                            if (activeStage == 1) {
                                 onSaveUserName(draftName.trim())
                             }
                             if (isLastStage) {
@@ -470,7 +494,7 @@ fun OnboardingScreen(
                                 )
                             } else {
                                 haptics.tick()
-                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                navigateToStage(activeStage + 1)
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
@@ -720,6 +744,7 @@ private fun StageThemeAndAccent(
     onSetPaletteStyle: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
     val systemDark = isSystemInDarkTheme()
     val isDarkPreview = when (preferences.themeMode) {
         ThemeMode.DARK -> true
@@ -802,6 +827,33 @@ private fun StageThemeAndAccent(
                     Icons.Filled.DarkMode
                 )
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Dark is easier on the eyes with sharper contrast.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primaryContainer,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.testTag("onboarding_dark_recommended_badge")
+                ) {
+                    Text(
+                        text = "Dark · Recommended",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onPrimaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
         }
     }
 
@@ -932,24 +984,70 @@ private fun StageThemeAndAccent(
                     )
                 }
                 val styles = listOf(
-                    "TonalSpot" to "Tonal Spot",
-                    "Expressive" to "Expressive",
-                    "Vibrant" to "Vibrant"
+                    Triple("TonalSpot", "Tonal Spot", Icons.Filled.Palette),
+                    Triple("Expressive", "Expressive", Icons.Filled.AutoAwesome),
+                    Triple("Vibrant", "Vibrant", Icons.Filled.Bolt)
                 )
                 val activeStyleKey = if (preferences.paletteStyle == "Neutral") "Vibrant" else preferences.paletteStyle
-                val selectedStyleIndex = styles.indexOfFirst { it.first == activeStyleKey }.coerceAtLeast(0)
-                ExpressiveSegmentedPillGroup(
-                    items = styles.map { it.second },
-                    selectedIndex = selectedStyleIndex,
-                    onSelect = { idx -> onSetPaletteStyle(styles[idx].first) },
-                    testTags = styles.map { "onboarding_palette_style_${it.first.lowercase()}" },
-                    showCheckmarkOnSelected = false,
-                    icons = listOf(
-                        Icons.Filled.Palette,
-                        Icons.Filled.AutoAwesome,
-                        Icons.Filled.Bolt
-                    )
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    styles.forEach { (styleKey, label, icon) ->
+                        val isSelected = styleKey == activeStyleKey
+                        val pillBg by animateColorAsState(
+                            targetValue = if (isSelected) cs.primary else cs.surfaceContainerHigh,
+                            animationSpec = tween(durationMillis = 170),
+                            label = "paletteStyleBg_$styleKey"
+                        )
+                        val pillFg by animateColorAsState(
+                            targetValue = if (isSelected) cs.onPrimary else cs.onSurface.copy(alpha = 0.85f),
+                            animationSpec = tween(durationMillis = 170),
+                            label = "paletteStyleFg_$styleKey"
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = pillBg,
+                            border = if (!isSelected) {
+                                BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.8f))
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptics.tick()
+                                    onSetPaletteStyle(styleKey)
+                                }
+                                .testTag("onboarding_palette_style_${styleKey.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = pillFg,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold
+                                    ),
+                                    color = pillFg,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -972,6 +1070,8 @@ private fun StageFontSelection(
     )
 
     // Live Font Preview Card
+    val previewHeadingScale = uniDeckFontScale(activeOption.key, isHeading = true)
+    val previewBodyScale = uniDeckFontScale(activeOption.key, isHeading = false)
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = cs.primaryContainer,
@@ -987,7 +1087,9 @@ private fun StageFontSelection(
                 text = "LIVE PREVIEW • ${activeOption.label.uppercase()}",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = activeOption.family
+                    fontFamily = activeOption.family,
+                    fontSize = (11f * previewBodyScale).sp,
+                    lineHeight = (14f * previewBodyScale).sp
                 ),
                 color = cs.onPrimaryContainer.copy(alpha = 0.8f)
             )
@@ -995,14 +1097,20 @@ private fun StageFontSelection(
                 text = "CS 204 • Data Structures",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = activeOption.family
+                    fontFamily = activeOption.family,
+                    fontSize = (17f * previewHeadingScale).sp,
+                    lineHeight = (22f * previewHeadingScale).sp,
+                    fontFeatureSettings = TABULAR_NUMS
                 ),
                 color = cs.onPrimaryContainer
             )
             Text(
                 text = "84.5% Attendance • 3 safe skips ahead",
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = activeOption.family
+                    fontFamily = activeOption.family,
+                    fontSize = (14f * previewBodyScale).sp,
+                    lineHeight = (20f * previewBodyScale).sp,
+                    fontFeatureSettings = TABULAR_NUMS
                 ),
                 color = cs.onPrimaryContainer
             )
@@ -1053,11 +1161,14 @@ private fun StageFontSelection(
                                 tint = if (isSelected) cs.onSecondaryContainer else cs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
+                            val optionScale = uniDeckFontScale(option.key, isHeading = false)
                             Text(
                                 text = option.label,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    fontFamily = option.family
+                                    fontFamily = option.family,
+                                    fontSize = (13.5f * optionScale).sp,
+                                    lineHeight = (18f * optionScale).sp
                                 ),
                                 color = if (isSelected) cs.onSecondaryContainer else cs.onSurface
                             )
@@ -1246,13 +1357,20 @@ private fun StageCompanionWalkthrough(
                         label = "tour_coach_bubble"
                     ) { (stepLabel, msg) ->
                         Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = stepLabel.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = bubbleFg.copy(alpha = 0.85f)
+                                color = bubbleFg.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 4.dp)
                             )
                             Text(
                                 text = msg,

@@ -333,24 +333,25 @@ fun darkExtendedColors(
 
 fun lightExtendedColors(
     surfaceContainerLow: Color,
-    primary: Color
+    primary: Color,
+    borderOverride: Color? = null
 ): UniDeckExtendedColors {
-    val tintedCard = lerp(surfaceContainerLow, primary, 0.015f)
+    val tintedCard = lerp(surfaceContainerLow, primary, 0.01f)
     return UniDeckExtendedColors(
         isDark = false,
         isPitchBlack = false,
         cardSurface = tintedCard,
-        cardBorder = LightBorder,
-        safe = Color(0xFF00B85C),
-        margin = Color(0xFFC47B00),
-        danger = Color(0xFFE51943),
-        presentFill = Color(0xFFD2FCE6),
-        presentContent = Color(0xFF007A3D),
-        absentFill = Color(0xFFFFDCE3),
-        absentContent = Color(0xFFCC143A),
-        cancelledFill = Color(0xFFDBEAFE),
-        cancelledContent = Color(0xFF1D4ED8),
-        cancelledSelected = Color(0xFF1D4ED8),
+        cardBorder = borderOverride ?: LightBorder,
+        safe = Color(0xFF009448),
+        margin = Color(0xFFB36200),
+        danger = Color(0xFFD9143B),
+        presentFill = Color(0xFFCFF7E2),
+        presentContent = Color(0xFF006D36),
+        absentFill = Color(0xFFFFD6DF),
+        absentContent = Color(0xFFBD1135),
+        cancelledFill = Color(0xFFD6E6FF),
+        cancelledContent = Color(0xFF1A46C7),
+        cancelledSelected = Color(0xFF1A46C7),
         wordmarkLeading = Color(0xFF10131C)
     )
 }

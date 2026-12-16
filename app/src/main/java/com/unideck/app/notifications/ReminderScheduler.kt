@@ -249,6 +249,40 @@ object ReminderScheduler {
         return 100_000 + (key.hashCode() and 0x0FFFFFFF)
     }
 
+    internal fun cancelActiveClassNotifications(
+        context: Context,
+        courseId: Long,
+        epochDay: Long
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        runCatching {
+            nm.activeNotifications.forEach { sbn ->
+                if (sbn.id == ATTENDANCE_SUMMARY_NOTIFICATION_ID) return@forEach
+                if (sbn.notification.group != GROUP_ATTENDANCE_REMINDERS) return@forEach
+                val extras = sbn.notification.extras
+                val notifCourseId = extras?.getLong(EXTRA_COURSE_ID, -1L) ?: -1L
+                val notifEpochDay = extras?.getLong(EXTRA_EPOCH_DAY, -1L) ?: -1L
+                if (notifCourseId == courseId && (epochDay < 0L || notifEpochDay == epochDay)) {
+                    nm.cancel(sbn.id)
+                }
+            }
+        }
+        cancelSummaryIfNoChildren(context)
+    }
+
+    internal fun cancelSummaryIfNoChildren(context: Context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val remainingChildren = runCatching {
+            nm.activeNotifications.count { sbn ->
+                sbn.id != ATTENDANCE_SUMMARY_NOTIFICATION_ID &&
+                    sbn.notification.group == GROUP_ATTENDANCE_REMINDERS
+            }
+        }.getOrDefault(0)
+        if (remainingChildren == 0) {
+            runCatching { nm.cancel(ATTENDANCE_SUMMARY_NOTIFICATION_ID) }
+        }
+    }
+
     internal fun formatReminderDetailLine(
         time: String,
         room: String?,

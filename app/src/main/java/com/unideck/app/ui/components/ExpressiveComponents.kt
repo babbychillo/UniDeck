@@ -444,7 +444,8 @@ fun HeroTintCard(
             .fillMaxWidth()
             .clip(shape),
         shape = shape,
-        color = ext.cardSurface
+        color = ext.cardSurface,
+        border = if (!ext.isDark) BorderStroke(1.dp, ext.cardBorder) else null
     ) {
         Column(
             modifier = Modifier
@@ -485,7 +486,8 @@ fun ExpressiveGroupedCard(
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
-        color = ext.cardSurface
+        color = ext.cardSurface,
+        border = if (!ext.isDark) BorderStroke(1.dp, ext.cardBorder) else null
     ) {
         Column(
             modifier = Modifier
@@ -766,6 +768,7 @@ private fun TonalStatusButton(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val isHighlighted = selected || flashing
     val isMorphExpanded = isHighlighted || isPressed || isFocused
 
@@ -795,6 +798,7 @@ private fun TonalStatusButton(
     val fg = when {
         isHighlighted -> semanticSolidOnContent
         isPressed -> semanticContent
+        !ext.isDark -> cs.onSurface.copy(alpha = 0.84f)
         else -> cs.onSurfaceVariant
     }
 
@@ -817,7 +821,7 @@ private fun TonalStatusButton(
         shape = shape,
         color = bg,
         border = if (!isHighlighted && !isPressed) {
-            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = if (ext.isDark) 0.45f else 0.9f))
         } else {
             null
         },

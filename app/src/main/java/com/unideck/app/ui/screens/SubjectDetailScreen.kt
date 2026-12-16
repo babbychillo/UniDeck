@@ -457,7 +457,7 @@ fun SubjectDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .clipToBounds(),
-            contentPadding = PaddingValues(vertical = 16.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (isReadOnly) {
@@ -565,7 +565,7 @@ fun SubjectDetailScreen(
                                 .height(12.dp)
                                 .clip(RoundedCornerShape(6.dp)),
                             color = accent,
-                            trackColor = cs.outline.copy(alpha = 0.35f)
+                            trackColor = cs.outline.copy(alpha = if (ext.isDark) 0.35f else 0.45f)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
@@ -660,6 +660,7 @@ fun SubjectDetailScreen(
                     Surface(
                         shape = UniformCardShape,
                         color = ext.cardSurface,
+                        border = if (!ext.isDark) BorderStroke(1.dp, ext.cardBorder) else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -758,6 +759,7 @@ fun SubjectDetailScreen(
                     Surface(
                         shape = UniformCardShape,
                         color = ext.cardSurface,
+                        border = if (!ext.isDark) BorderStroke(1.dp, ext.cardBorder) else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)

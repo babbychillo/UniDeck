@@ -136,6 +136,7 @@ fun AnimalCompanionView(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     showBackdrop: Boolean = true,
+    enableIdleMotion: Boolean = true,
     hapticsEnabled: Boolean = true,
     onTap: () -> Unit = {},
     onMoodChange: (CompanionMood) -> Unit = {}
@@ -159,7 +160,7 @@ fun AnimalCompanionView(
         isAmoled = isAmoled
     )
 
-    val shouldAnimate = rememberShouldAnimateInTab()
+    val shouldAnimate = rememberShouldAnimateInTab() && enableIdleMotion
     val view = LocalView.current
     val globalHapticsEnabled = LocalHapticsEnabled.current
     val haptics = remember(view, hapticsEnabled, globalHapticsEnabled) {

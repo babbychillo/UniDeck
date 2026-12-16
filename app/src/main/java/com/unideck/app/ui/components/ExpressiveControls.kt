@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -184,6 +185,7 @@ fun ExpressiveSegmentedPillGroup(
     iconAnimationTypes: List<IconAnimationType>? = null
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
 
     Row(
@@ -226,7 +228,11 @@ fun ExpressiveSegmentedPillGroup(
                 label = "segBg_$idx"
             )
             val fgColor by animateColorAsState(
-                targetValue = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                targetValue = when {
+                    selected -> cs.onPrimary
+                    !ext.isDark -> cs.onSurface.copy(alpha = 0.84f)
+                    else -> cs.onSurfaceVariant
+                },
                 animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
                 label = "segFg_$idx"
             )
@@ -242,6 +248,11 @@ fun ExpressiveSegmentedPillGroup(
             Surface(
                 shape = shape,
                 color = bgColor,
+                border = if (!selected) {
+                    BorderStroke(1.dp, cs.outlineVariant.copy(alpha = if (ext.isDark) 0.35f else 0.85f))
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .weight(if (selected) 1.12f else 1f)
                     .fillMaxHeight()
@@ -334,6 +345,7 @@ fun ExpressiveActionToolbar(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
 
     Surface(
@@ -444,6 +456,7 @@ fun ExpressiveFabMenu(
     fabTestTag: String = "expressive_fab_menu_toggle"
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
 
     val iconRotation by animateFloatAsState(
@@ -594,6 +607,7 @@ fun ExpressiveNavigationRail(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
     val haptics = rememberUniDeckHaptics()
     val itemHeight = 68.dp
     val itemSpacing = 8.dp

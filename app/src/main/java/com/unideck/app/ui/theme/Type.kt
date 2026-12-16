@@ -1,10 +1,13 @@
 package com.unideck.app.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.unideck.app.R
@@ -17,11 +20,39 @@ private fun staticFontFamily(resId: Int): FontFamily = FontFamily(
     Font(resId = resId, weight = FontWeight.Normal)
 )
 
+@OptIn(ExperimentalTextApi::class)
+private fun variableFontFamily(resId: Int): FontFamily = FontFamily(
+    listOf(
+        FontWeight.Normal,
+        FontWeight.Medium,
+        FontWeight.SemiBold,
+        FontWeight.Bold,
+        FontWeight.ExtraBold
+    ).map { w ->
+        Font(
+            resId = resId,
+            weight = w,
+            variationSettings = FontVariation.Settings(FontVariation.weight(w.weight))
+        )
+    }
+)
+
+val GoogleSansFamily: FontFamily = FontFamily(
+    Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.Normal),
+    Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.Medium),
+    Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.SemiBold),
+    Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.Bold),
+    Font(resId = R.font.plus_jakarta_sans, weight = FontWeight.Normal)
+)
+
 val PlusJakartaSansFamily = staticFontFamily(R.font.plus_jakarta_sans)
 val InterFamily = staticFontFamily(R.font.inter)
 val SpaceGroteskFamily = staticFontFamily(R.font.space_grotesk)
 val OutfitFamily = staticFontFamily(R.font.outfit)
 val DmSansFamily = staticFontFamily(R.font.dm_sans)
+val LexendFamily = variableFontFamily(R.font.lexend)
+val ManropeFamily = variableFontFamily(R.font.manrope)
+val BricolageGrotesqueFamily = variableFontFamily(R.font.bricolage_grotesque)
 val JetBrainsMonoFamily = staticFontFamily(R.font.jetbrains_mono)
 
 data class UniDeckFontOption(
@@ -32,8 +63,12 @@ data class UniDeckFontOption(
 
 val UniDeckFontOptions: List<UniDeckFontOption> = listOf(
     UniDeckFontOption(key = "system", label = "System Default", family = FontFamily.Default),
+    UniDeckFontOption(key = "google_sans", label = "Google Sans", family = GoogleSansFamily),
     UniDeckFontOption(key = "plus_jakarta", label = "Plus Jakarta Sans", family = PlusJakartaSansFamily),
     UniDeckFontOption(key = "inter", label = "Inter", family = InterFamily),
+    UniDeckFontOption(key = "lexend", label = "Lexend", family = LexendFamily),
+    UniDeckFontOption(key = "manrope", label = "Manrope", family = ManropeFamily),
+    UniDeckFontOption(key = "bricolage_grotesque", label = "Bricolage Grotesque", family = BricolageGrotesqueFamily),
     UniDeckFontOption(key = "space_grotesk", label = "Space Grotesk", family = SpaceGroteskFamily),
     UniDeckFontOption(key = "outfit", label = "Outfit", family = OutfitFamily),
     UniDeckFontOption(key = "dm_sans", label = "DM Sans", family = DmSansFamily),
@@ -46,6 +81,13 @@ fun resolveUniDeckFontOption(fontKey: String): UniDeckFontOption =
 fun resolveUniDeckFontFamily(fontKey: String): FontFamily =
     resolveUniDeckFontOption(fontKey).family
 
+fun uniDeckFontScale(fontKey: String, isHeading: Boolean = false): Float =
+    if (fontKey == "jetbrains_mono") {
+        if (isHeading) 0.86f else 0.92f
+    } else {
+        1.0f
+    }
+
 const val TABULAR_NUMS = "tnum"
 
 fun buildUniDeckTypography(useSystemFont: Boolean): Typography =
@@ -53,33 +95,36 @@ fun buildUniDeckTypography(useSystemFont: Boolean): Typography =
 
 fun buildUniDeckTypography(fontKey: String = "system"): Typography {
     val activeFamily = resolveUniDeckFontFamily(fontKey)
+    val headingScale = uniDeckFontScale(fontKey, isHeading = true)
+    val bodyScale = uniDeckFontScale(fontKey, isHeading = false)
+    val isMono = fontKey == "jetbrains_mono"
     return Typography(
         // Hero Metrics (100.00%, 2.73, 27.3%): ExtraBold (800) + tnum
         displayLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 44.sp,
-            lineHeight = 50.sp,
-            letterSpacing = (-0.8).sp,
+            fontSize = (44f * headingScale).sp,
+            lineHeight = (50f * headingScale).sp,
+            letterSpacing = if (isMono) (-0.4).sp else (-0.8).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         displayMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 34.sp,
-            lineHeight = 40.sp,
-            letterSpacing = (-0.75).sp,
+            fontSize = (34f * headingScale).sp,
+            lineHeight = (40f * headingScale).sp,
+            letterSpacing = if (isMono) (-0.35).sp else (-0.75).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         displaySmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            letterSpacing = (-0.5).sp,
+            fontSize = (28f * headingScale).sp,
+            lineHeight = (34f * headingScale).sp,
+            letterSpacing = if (isMono) (-0.25).sp else (-0.5).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         // Headings & Top Bar Wordmark: ExtraBold (800)
@@ -87,94 +132,94 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 24.sp,
-            lineHeight = 30.sp,
-            letterSpacing = (-0.35).sp
+            fontSize = (24f * headingScale).sp,
+            lineHeight = (30f * headingScale).sp,
+            letterSpacing = if (isMono) (-0.15).sp else (-0.35).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            letterSpacing = (-0.25).sp
+            fontSize = (20f * headingScale).sp,
+            lineHeight = (26f * headingScale).sp,
+            letterSpacing = if (isMono) (-0.1).sp else (-0.25).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 18.sp,
-            lineHeight = 24.sp,
-            letterSpacing = (-0.2).sp
+            fontSize = (18f * headingScale).sp,
+            lineHeight = (24f * headingScale).sp,
+            letterSpacing = if (isMono) (-0.1).sp else (-0.2).sp
         ),
         // Section Headers & Course Titles: ExtraBold (800)
         titleLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 17.sp,
-            lineHeight = 22.sp,
-            letterSpacing = (-0.15).sp
+            fontSize = (17f * headingScale).sp,
+            lineHeight = (22f * headingScale).sp,
+            letterSpacing = if (isMono) (-0.05).sp else (-0.15).sp
         ),
         titleMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 15.sp,
-            lineHeight = 20.sp
+            fontSize = (15f * headingScale).sp,
+            lineHeight = (20f * headingScale).sp
         ),
         titleSmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 13.5.sp,
-            lineHeight = 18.sp
+            fontSize = (13.5f * headingScale).sp,
+            lineHeight = (18f * headingScale).sp
         ),
         // Body, Chips & Buttons: Bold (700)
         bodyLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 15.sp,
-            lineHeight = 22.sp
+            fontSize = (15f * bodyScale).sp,
+            lineHeight = (22f * bodyScale).sp
         ),
         bodyMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+            fontSize = (14f * bodyScale).sp,
+            lineHeight = (20f * bodyScale).sp
         ),
         // Subtitles & Metadata: SemiBold (600) so static TTFs trigger FontSynthesis.All
         bodySmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
+            fontSize = (12f * bodyScale).sp,
+            lineHeight = (17f * bodyScale).sp
         ),
         labelLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            fontSize = (13f * bodyScale).sp,
+            lineHeight = (18f * bodyScale).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         labelMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            fontSize = (12f * bodyScale).sp,
+            lineHeight = (16f * bodyScale).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         labelSmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontSize = (11f * bodyScale).sp,
+            lineHeight = (14f * bodyScale).sp,
             fontFeatureSettings = TABULAR_NUMS
         )
     )

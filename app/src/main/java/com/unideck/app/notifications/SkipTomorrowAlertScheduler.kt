@@ -103,6 +103,7 @@ object SkipTomorrowAlertScheduler {
         val oneOffs = dao.getAllOneOffClassesSync()
         val logs = dao.getAllAttendanceLogsSync()
         val holidays = dao.getAllHolidaysSync()
+        val examDates = dao.getExamDatesBySemesterSync(activeSemester.id)
 
         val evaluation = SkipTomorrowEvaluator.evaluate(
             activeSemester = activeSemester,
@@ -112,7 +113,9 @@ object SkipTomorrowAlertScheduler {
             allLogs = logs,
             holidays = holidays,
             preferences = prefs,
-            today = today
+            selectedDate = today,
+            referenceToday = today,
+            examDates = examDates
         )
 
         if (!evaluation.shouldNotify) return@withContext

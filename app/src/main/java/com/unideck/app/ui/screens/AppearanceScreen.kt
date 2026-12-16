@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,8 +44,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -128,6 +131,7 @@ import com.unideck.app.ui.theme.buildDarkScheme
 import com.unideck.app.ui.theme.buildLightScheme
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import com.unideck.app.ui.theme.resolveUniDeckPalette
+import com.unideck.app.ui.theme.uniDeckFontScale
 
 @Composable
 internal fun FlatSettingsSectionHeader(
@@ -1135,6 +1139,7 @@ private fun FontFamilyPickerSheet(
         )
 
         // Live Preview Box
+        val previewScale = uniDeckFontScale(selectedOption.key, isHeading = false)
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = cs.surfaceContainerLowest,
@@ -1149,8 +1154,9 @@ private fun FontFamilyPickerSheet(
                     fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
                     textDecoration = if (isUnderline) TextDecoration.Underline else TextDecoration.None,
                     fontSynthesis = FontSynthesis.All,
-                    fontSize = 16.sp,
-                    lineHeight = 23.sp
+                    fontSize = (16f * previewScale).sp,
+                    lineHeight = (23f * previewScale).sp,
+                    fontFeatureSettings = TABULAR_NUMS
                 ),
                 color = cs.onSurface,
                 modifier = Modifier
@@ -1247,7 +1253,10 @@ private fun FontFamilyPickerSheet(
 
         // Selectable Font List (connected vertical stack)
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 340.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             UniDeckFontOptions.forEachIndexed { idx, option ->
@@ -1295,10 +1304,13 @@ private fun FontFamilyPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        val optionScale = uniDeckFontScale(option.key, isHeading = false)
                         Text(
                             text = option.label,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontFamily = option.family,
+                                fontSize = (13.5f * optionScale).sp,
+                                lineHeight = (18f * optionScale).sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                 fontSynthesis = FontSynthesis.All
                             ),

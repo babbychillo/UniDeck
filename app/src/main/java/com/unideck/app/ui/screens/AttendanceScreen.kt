@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateContentSize
@@ -142,6 +143,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -187,7 +189,10 @@ import com.unideck.app.data.prefs.AcademicTaskItem
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.PercentageFormatter
+import com.unideck.app.domain.SkipTomorrowCourseRisk
+import com.unideck.app.domain.SkipTomorrowEvaluation
 import com.unideck.app.domain.SkipTomorrowEvaluator
+import com.unideck.app.domain.SkipTomorrowSeverity
 import com.unideck.app.domain.SkipTomorrowSuppressReason
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
@@ -204,6 +209,7 @@ import com.unideck.app.ui.components.ExpressiveConnectedButtonGroup
 import com.unideck.app.ui.components.ExpressiveFabMenu
 import com.unideck.app.ui.components.ExpressiveFabMenuItem
 import com.unideck.app.ui.components.ExpressiveGroupedCard
+import com.unideck.app.ui.components.FloatingMainCompanionOverlay
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.HolidayVacationBottomSheet
 import com.unideck.app.ui.components.IconAnimationType
@@ -466,6 +472,9 @@ fun AttendanceScreen(
         }
     }
     var showLeavePlannerDialog by remember { mutableStateOf(false) }
+    var leavePlannerStartDate by remember { mutableStateOf<LocalDate?>(null) }
+    var leavePlannerInitialDays by remember { mutableIntStateOf(3) }
+    var showSkipTomorrowModal by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
     val isScrollingDown = rememberIsScrollingDown(listState = listState, resetKey = selectedSubTab)
@@ -736,12 +745,78 @@ fun AttendanceScreen(
         AcademicCalculator.computeAttendanceStats(emptyList(), preferences.minAttendanceThreshold)
     }
 
+    val skipForecast = remember(
+        isArchivedSemester,
+        activeSemester,
+        courses,
+        schedules,
+        projection.oneOffClasses,
+        allLogs,
+        holidays,
+        projection.examDates,
+        preferences,
+        selectedDate,
+        today
+    ) {
+        if (isArchivedSemester || activeSemester == null || courses.isEmpty()) {
+            null
+        } else {
+            SkipTomorrowEvaluator.evaluate(
+                activeSemester = activeSemester,
+                courses = courses,
+                schedules = schedules,
+                oneOffClasses = projection.oneOffClasses,
+                allLogs = allLogs,
+                holidays = holidays,
+                preferences = preferences,
+                selectedDate = selectedDate,
+                referenceToday = today,
+                examDates = projection.examDates
+            )
+        }
+    }
+    var lastDisplayedSkipForecast by remember { mutableStateOf<SkipTomorrowEvaluation?>(null) }
+    if (skipForecast != null && skipForecast.isVisible) {
+        lastDisplayedSkipForecast = skipForecast
+    }
+    val isSkipModalVisible = showSkipTomorrowModal && skipForecast?.isVisible == true
+    LaunchedEffect(skipForecast?.isVisible) {
+        if (skipForecast?.isVisible != true && showSkipTomorrowModal) {
+            showSkipTomorrowModal = false
+        }
+    }
+    val supportsOsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val skipModalBlurRadius by animateDpAsState(
+        targetValue = if (isSkipModalVisible && supportsOsBlur) 12.dp else 0.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "skip_modal_backdrop_blur"
+    )
+    val skipModalScrimAlpha by animateFloatAsState(
+        targetValue = if (isSkipModalVisible) {
+            if (supportsOsBlur) 0.42f else 0.6f
+        } else {
+            0f
+        },
+        animationSpec = tween(durationMillis = 220),
+        label = "skip_modal_backdrop_scrim"
+    )
+    BackHandler(enabled = isSkipModalVisible) {
+        showSkipTomorrowModal = false
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .then(
+                    if (supportsOsBlur && skipModalBlurRadius > 0.dp) {
+                        Modifier.blur(skipModalBlurRadius)
+                    } else {
+                        Modifier
+                    }
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -1215,6 +1290,39 @@ fun AttendanceScreen(
                     }
 
                     if (timelineItems.isEmpty()) {
+                        if (skipForecast?.isVisible == true && selectedWeekendSwap == null) {
+                            item(key = "day_schedule_header_empty_skip", contentType = "day_schedule_header") {
+                                val dateLabel = remember(selectedDate, today) {
+                                    if (selectedDate == today) "Today" else selectedDate.format(DAY_LABEL_FORMATTER)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp, bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = dateLabel,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp)
+                                    )
+                                    SkipTomorrowTriggerButton(
+                                        evaluation = skipForecast,
+                                        onClick = {
+                                            haptics.tick()
+                                            showSkipTomorrowModal = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         if (selectedWeekendSwap == null) {
                             val primaryExam = selectedDayExams.firstOrNull() ?: selectedDayExam
                             val dateHeadingPrefix = selectedDate.format(DAY_LABEL_FORMATTER)
@@ -1329,6 +1437,15 @@ fun AttendanceScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    if (skipForecast?.isVisible == true) {
+                                        SkipTomorrowTriggerButton(
+                                            evaluation = skipForecast,
+                                            onClick = {
+                                                haptics.tick()
+                                                showSkipTomorrowModal = true
+                                            }
+                                        )
+                                    }
                                     if (!isArchivedSemester) {
                                         val undoBg = if (canUndo) cs.secondaryContainer else cs.surfaceContainerHigh
                                         val undoFg = if (canUndo) cs.onSecondaryContainer else cs.onSurfaceVariant
@@ -1711,90 +1828,6 @@ fun AttendanceScreen(
                         }
                     }
 
-                    if (!isArchivedSemester && activeSemester != null && courses.isNotEmpty()) {
-                        item(key = "skip_tomorrow_forecast_card", contentType = "skip_tomorrow_forecast") {
-                            val forecast = remember(
-                                activeSemester,
-                                courses,
-                                schedules,
-                                allLogs,
-                                holidays,
-                                preferences,
-                                today
-                            ) {
-                                SkipTomorrowEvaluator.evaluate(
-                                    activeSemester = activeSemester,
-                                    courses = courses,
-                                    schedules = schedules,
-                                    oneOffClasses = emptyList(),
-                                    allLogs = allLogs,
-                                    holidays = holidays,
-                                    preferences = preferences,
-                                    today = today
-                                )
-                            }
-                            val isAtRisk = forecast.shouldNotify
-                            val ext = LocalUniDeckColors.current
-                            val cs = MaterialTheme.colorScheme
-                            val summaryText = when (forecast.suppressReason) {
-                                SkipTomorrowSuppressReason.HOLIDAY -> "Holiday tomorrow — no classes affected."
-                                SkipTomorrowSuppressReason.ALL_CANCELLED -> "All classes tomorrow are marked Can."
-                                SkipTomorrowSuppressReason.NO_CLASSES -> "No classes scheduled tomorrow."
-                                SkipTomorrowSuppressReason.OUTSIDE_SEMESTER -> "Tomorrow is outside the semester dates."
-                                SkipTomorrowSuppressReason.NO_ACTIVE_SEMESTER -> "No active semester for tomorrow."
-                                SkipTomorrowSuppressReason.NONE -> {
-                                    if (isAtRisk) {
-                                        val atRisk = forecast.atRiskCourses
-                                        if (atRisk.size == 1) {
-                                            val item = atRisk.first()
-                                            "Missing tomorrow drops ${item.displayLabel} to ${PercentageFormatter.formatCourse(item.projectedPercent)} (target ${item.targetPercent}%)."
-                                        } else {
-                                            val names = atRisk.joinToString(", ") { it.displayLabel }
-                                            "Missing tomorrow drops ${atRisk.size} courses below target: $names."
-                                        }
-                                    } else {
-                                        "Safe to miss tomorrow — all ${forecast.courseRisks.size} scheduled ${if (forecast.courseRisks.size == 1) "course stays" else "courses stay"} above ${preferences.minAttendanceThreshold}%."
-                                    }
-                                }
-                            }
-                            val accentColor = when {
-                                isAtRisk -> ext.danger
-                                forecast.suppressReason == SkipTomorrowSuppressReason.NONE -> ext.safe
-                                else -> cs.onSurfaceVariant
-                            }
-                            val containerBg = when {
-                                isAtRisk -> ext.absentFill.copy(alpha = 0.55f)
-                                forecast.suppressReason == SkipTomorrowSuppressReason.NONE -> ext.presentFill.copy(alpha = 0.45f)
-                                else -> cs.surfaceContainerLow
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = containerBg,
-                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .testTag("skip_tomorrow_forecast_card")
-                            ) {
-                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                    Text(
-                                        text = "Skip tomorrow?",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = accentColor
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = summaryText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     if (!isReadOnly && courses.isNotEmpty()) {
                         item(key = "today_add_extra_class_row", contentType = "today_add_extra_class") {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -2119,7 +2152,13 @@ fun AttendanceScreen(
                                     },
                                     examDates = projection.examDates,
                                     weekendDaySwaps = preferences.weekendDaySwaps,
-                                    onDismiss = { showLeavePlannerDialog = false }
+                                    initialStartDate = leavePlannerStartDate ?: LocalDate.now().plusDays(1),
+                                    initialLeaveDays = leavePlannerInitialDays,
+                                    onDismiss = {
+                                        showLeavePlannerDialog = false
+                                        leavePlannerStartDate = null
+                                        leavePlannerInitialDays = 3
+                                    }
                                 )
                             }
                         }
@@ -2242,6 +2281,46 @@ fun AttendanceScreen(
         }
 
         val activeSubTab = selectedSubTab.coerceIn(0, 1)
+        val isAnyCompanionBlockingModalOpen = isSkipModalVisible ||
+            showLeavePlannerDialog ||
+            showHolidayDialog ||
+            pendingRemoveHolidaySpan != null ||
+            showExamSheet ||
+            showExtraClassSheet ||
+            showDatePicker ||
+            editingNoteItem != null ||
+            fabMenuExpanded
+
+        if (preferences.companionEnabled && activeSubTab == 0 && !isAnyCompanionBlockingModalOpen) {
+            val reactionMessages = remember(
+                preferences.selectedCompanion,
+                overallStats.present,
+                overallStats.totalCounted
+            ) {
+                val statsLine = if (overallStats.totalCounted > 0) {
+                    "${PercentageFormatter.formatInt(overallStats.present, overallStats.totalCounted)} overall · Keep it up!"
+                } else {
+                    "Ready for today's classes!"
+                }
+                val speciesLine = when (preferences.selectedCompanion.trim().lowercase()) {
+                    "bee" -> "Bzzz! Every class counts!"
+                    "penguin" -> "Glide steady through today!"
+                    "cat" -> "Purr-fect pace—drag me anywhere!"
+                    else -> "Hop-hop! Drag me anywhere!"
+                }
+                listOf(statsLine, speciesLine)
+            }
+            FloatingMainCompanionOverlay(
+                speciesKey = preferences.selectedCompanion,
+                enabled = true,
+                hapticsEnabled = preferences.hapticsEnabled,
+                bottomBarInset = bottomBarInset,
+                reactionMessages = reactionMessages,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(4f)
+            )
+        }
 
         // Subtle scrim when docked quick-action menu is expanded on Today tab
         AnimatedVisibility(
@@ -2368,6 +2447,56 @@ fun AttendanceScreen(
             }
         }
 
+        if (skipModalScrimAlpha > 0.01f) {
+            val scrimInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(10f)
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = skipModalScrimAlpha))
+                    .clickable(
+                        interactionSource = scrimInteraction,
+                        indication = null
+                    ) { showSkipTomorrowModal = false }
+                    .testTag("skip_tomorrow_modal_scrim")
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isSkipModalVisible,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                scaleIn(
+                    initialScale = 0.86f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                ),
+            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
+                scaleOut(
+                    targetScale = 0.9f,
+                    animationSpec = tween(durationMillis = 160)
+                ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp)
+                .zIndex(11f)
+        ) {
+            val activeEval = lastDisplayedSkipForecast ?: return@AnimatedVisibility
+            SkipTomorrowBreakdownModal(
+                evaluation = activeEval,
+                targetPercent = preferences.minAttendanceThreshold,
+                onOpenLeaveSimulator = { targetDate ->
+                    haptics.tick()
+                    showSkipTomorrowModal = false
+                    leavePlannerStartDate = targetDate
+                    leavePlannerInitialDays = 1
+                    showLeavePlannerDialog = true
+                },
+                onDismiss = {
+                    haptics.tick()
+                    showSkipTomorrowModal = false
+                }
+            )
+        }
+
         // Pure-Canvas, non-blocking semester-complete confetti burst overlay
         SemesterCompleteConfettiOverlay(
             burstTrigger = semesterCelebrationPulse,
@@ -2375,6 +2504,353 @@ fun AttendanceScreen(
                 .fillMaxSize()
                 .zIndex(9f)
         )
+    }
+}
+
+@Composable
+private fun SkipTomorrowTriggerButton(
+    evaluation: SkipTomorrowEvaluation,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalUniDeckColors.current
+    val cs = MaterialTheme.colorScheme
+    val targetContainer = when (evaluation.severity) {
+        SkipTomorrowSeverity.DANGER -> ext.absentFill.copy(alpha = 0.78f)
+        SkipTomorrowSeverity.TIGHT_BUFFER -> ext.margin.copy(alpha = 0.18f)
+        SkipTomorrowSeverity.SAFE -> ext.presentFill.copy(alpha = 0.58f)
+    }
+    val targetAccent = when (evaluation.severity) {
+        SkipTomorrowSeverity.DANGER -> ext.danger
+        SkipTomorrowSeverity.TIGHT_BUFFER -> ext.margin
+        SkipTomorrowSeverity.SAFE -> ext.safe
+    }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = tween(durationMillis = 220),
+        label = "skip_trigger_bg"
+    )
+    val accentColor by animateColorAsState(
+        targetValue = targetAccent,
+        animationSpec = tween(durationMillis = 220),
+        label = "skip_trigger_fg"
+    )
+    val badgeCount = when (evaluation.severity) {
+        SkipTomorrowSeverity.DANGER -> evaluation.atRiskCourses.size
+        SkipTomorrowSeverity.TIGHT_BUFFER -> evaluation.tightBufferCourses.size
+        SkipTomorrowSeverity.SAFE -> evaluation.totalScheduledClasses
+    }
+    val contentDesc = if (evaluation.isActualTomorrow) {
+        "Skip tomorrow forecast"
+    } else {
+        "Skip next day forecast"
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+        modifier = modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .animateContentSize()
+            .testTag("skip_tomorrow_trigger")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.EventBusy,
+                contentDescription = contentDesc,
+                tint = accentColor,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = badgeCount.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = accentColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkipTomorrowBreakdownModal(
+    evaluation: SkipTomorrowEvaluation,
+    targetPercent: Int,
+    onOpenLeaveSimulator: (LocalDate) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()) }
+    val formattedTargetDate = remember(evaluation.targetDate) { evaluation.targetDate.format(dateFormatter) }
+
+    val titleText = if (evaluation.isActualTomorrow) {
+        "Skip tomorrow?"
+    } else {
+        "Skip next day ($formattedTargetDate)?"
+    }
+    val missingPrefix = if (evaluation.isActualTomorrow) {
+        "Missing tomorrow"
+    } else {
+        "Missing $formattedTargetDate"
+    }
+    val summaryText = when (evaluation.severity) {
+        SkipTomorrowSeverity.DANGER -> {
+            val count = evaluation.atRiskCourses.size
+            "$missingPrefix drops $count ${if (count == 1) "course" else "courses"} below $targetPercent%."
+        }
+        SkipTomorrowSeverity.TIGHT_BUFFER -> {
+            val count = evaluation.tightBufferCourses.size
+            "$missingPrefix leaves $count ${if (count == 1) "course" else "courses"} with 0 safe skips."
+        }
+        SkipTomorrowSeverity.SAFE -> {
+            val count = evaluation.courseRisks.size
+            "$missingPrefix keeps all $count ${if (count == 1) "course" else "courses"} safely above $targetPercent%."
+        }
+    }
+    val severityColor = when (evaluation.severity) {
+        SkipTomorrowSeverity.DANGER -> ext.danger
+        SkipTomorrowSeverity.TIGHT_BUFFER -> ext.margin
+        SkipTomorrowSeverity.SAFE -> ext.safe
+    }
+    val severityLabel = when (evaluation.severity) {
+        SkipTomorrowSeverity.DANGER -> "At Risk"
+        SkipTomorrowSeverity.TIGHT_BUFFER -> "Tight Buffer"
+        SkipTomorrowSeverity.SAFE -> "Safe"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        shadowElevation = 10.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 380.dp)
+            .testTag("skip_tomorrow_breakdown_modal")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = severityColor.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = severityLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = severityColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.secondaryContainer
+                        ) {
+                            Text(
+                                text = "Target $targetPercent%",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("skip_tomorrow_modal_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = cs.onSurfaceVariant
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                evaluation.courseRisks.forEach { risk ->
+                    SkipTomorrowCourseRow(risk = risk)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { onOpenLeaveSimulator(evaluation.targetDate) },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("skip_modal_open_leave_simulator")
+                ) {
+                    Text(
+                        text = "Leave Simulator",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("skip_modal_dismiss")
+                ) {
+                    Text(
+                        text = "Dismiss",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkipTomorrowCourseRow(risk: SkipTomorrowCourseRisk) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val rowAccent = when {
+        risk.dropsBelowTarget -> ext.danger
+        risk.reachesZeroSafeSkips -> ext.margin
+        else -> ext.safe
+    }
+    val deltaText = "${PercentageFormatter.formatCourse(risk.deltaPercent)}"
+    val statusText = when {
+        risk.dropsBelowTarget -> "Below ${risk.targetPercent}% · Need ${risk.classesNeededAfter} to recover"
+        risk.reachesZeroSafeSkips -> "0 safe skips left"
+        else -> "${risk.safeSkipsAfter} safe ${if (risk.safeSkipsAfter == 1) "skip" else "skips"} left"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, rowAccent.copy(alpha = 0.24f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = risk.displayLabel,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = cs.secondaryContainer
+                    ) {
+                        Text(
+                            text = "-${risk.tomorrowClassCount}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = cs.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = deltaText,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = rowAccent
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${PercentageFormatter.formatCourse(risk.currentPercent)} \u2192 ${PercentageFormatter.formatCourse(risk.projectedPercent)}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = cs.onSurface
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = rowAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

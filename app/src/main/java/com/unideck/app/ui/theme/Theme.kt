@@ -202,14 +202,17 @@ fun boostDynamicColorScheme(
     } else {
         val bg = when {
             pureTheme -> PureWhiteBackground
-            isVibrant -> hsvColor(hue, 0.10f, 0.985f)
-            else -> lerp(Color(0xFFF9FAFD), primary, 0.03f)
+            isVibrant -> hsvColor(hue, 0.06f, 0.955f)
+            else -> lerp(Color(0xFFF2F4F9), primary, 0.03f)
         }
         val surfaceLow = when {
             pureTheme -> PureWhiteCard
-            isVibrant -> hsvColor(hue, 0.14f, 0.96f)
-            else -> lerp(Color(0xFFF1F4FA), primary, 0.045f)
+            isVibrant -> hsvColor(hue, 0.02f, 0.998f)
+            else -> Color.White
         }
+        val lightOutline = if (isVibrant) hsvColor(hue, 0.26f, 0.62f) else lerp(Color(0xFF94A0B8), primary, 0.18f)
+        val lightOutlineVariant = if (isVibrant) hsvColor(hue, 0.18f, 0.79f) else lerp(Color(0xFFC5CEE0), primary, 0.12f)
+        val lightOnSurfaceVariant = if (isVibrant) hsvColor(hue, 0.22f, 0.28f) else lerp(Color(0xFF394256), primary, 0.10f)
         if (isVibrant) {
             base.copy(
                 primary = primary,
@@ -226,21 +229,24 @@ fun boostDynamicColorScheme(
                 onTertiaryContainer = lerp(tertiary, Color.Black, 0.45f),
                 background = bg,
                 surface = bg,
-                surfaceVariant = hsvColor(hue, 0.18f, 0.935f),
-                onSurfaceVariant = hsvColor(hue, 0.22f, 0.36f),
+                surfaceVariant = hsvColor(hue, 0.11f, 0.93f),
+                onSurfaceVariant = lightOnSurfaceVariant,
                 surfaceContainerLowest = PureWhiteBackground,
                 surfaceContainerLow = surfaceLow,
-                surfaceContainer = hsvColor(hue, 0.18f, 0.935f),
-                surfaceContainerHigh = hsvColor(hue, 0.22f, 0.905f),
-                surfaceContainerHighest = hsvColor(hue, 0.26f, 0.875f),
-                outline = hsvColor(hue, 0.28f, 0.72f),
-                outlineVariant = hsvColor(hue, 0.20f, 0.84f),
-                error = Color(0xFFE51943),
+                surfaceContainer = hsvColor(hue, 0.11f, 0.93f),
+                surfaceContainerHigh = hsvColor(hue, 0.15f, 0.89f),
+                surfaceContainerHighest = hsvColor(hue, 0.19f, 0.85f),
+                outline = lightOutline,
+                outlineVariant = lightOutlineVariant,
+                error = Color(0xFFD9143B),
                 onError = Color.White,
-                errorContainer = Color(0xFFFFDCE3),
+                errorContainer = Color(0xFFFFD6DF),
                 onErrorContainer = Color(0xFF8C0924)
             )
         } else {
+            val nonVibrantContainer = lerp(Color(0xFFEBEFF7), primary, 0.05f)
+            val nonVibrantHigh = lerp(Color(0xFFE1E6F2), primary, 0.08f)
+            val nonVibrantHighest = lerp(Color(0xFFD5DCEC), primary, 0.11f)
             base.copy(
                 primary = primary,
                 onPrimary = Color.White,
@@ -256,8 +262,15 @@ fun boostDynamicColorScheme(
                 onTertiaryContainer = lerp(tertiary, Color.Black, 0.45f),
                 background = bg,
                 surface = bg,
+                surfaceVariant = nonVibrantContainer,
+                onSurfaceVariant = lightOnSurfaceVariant,
                 surfaceContainerLowest = PureWhiteBackground,
                 surfaceContainerLow = surfaceLow,
+                surfaceContainer = nonVibrantContainer,
+                surfaceContainerHigh = nonVibrantHigh,
+                surfaceContainerHighest = nonVibrantHighest,
+                outline = lightOutline,
+                outlineVariant = lightOutlineVariant,
                 error = Color(0xFFE51943),
                 onError = Color.White,
                 errorContainer = Color(0xFFFFDCE3),
@@ -471,17 +484,17 @@ fun buildLightScheme(
 
     val bg = when {
         pureTheme -> PureWhiteBackground
-        isVibrant -> hsvColor(hue, 0.10f, 0.985f)
-        else -> lerp(Color(0xFFF9F8FE), primary, 0.042f)
+        isVibrant -> hsvColor(hue, 0.06f, 0.955f)
+        else -> lerp(Color(0xFFF2F4F9), primary, 0.03f)
     }
     val surfaceLow = when {
         pureTheme -> PureWhiteCard
-        isVibrant -> hsvColor(hue, 0.14f, 0.96f)
-        else -> lerp(Color(0xFFF2F1FA), primary, 0.062f)
+        isVibrant -> hsvColor(hue, 0.02f, 0.998f)
+        else -> Color.White
     }
-    val surfaceContainer = if (isVibrant) hsvColor(hue, 0.18f, 0.935f) else lerp(surfaceLow, primary, 0.048f)
-    val surfaceContainerHigh = if (isVibrant) hsvColor(hue, 0.22f, 0.905f) else lerp(surfaceLow, primary, 0.095f)
-    val surfaceContainerHighest = if (isVibrant) hsvColor(hue, 0.26f, 0.875f) else lerp(surfaceLow, primary, 0.145f)
+    val surfaceContainer = if (isVibrant) hsvColor(hue, 0.11f, 0.93f) else lerp(Color(0xFFEBEFF7), primary, 0.05f)
+    val surfaceContainerHigh = if (isVibrant) hsvColor(hue, 0.15f, 0.89f) else lerp(Color(0xFFE1E6F2), primary, 0.08f)
+    val surfaceContainerHighest = if (isVibrant) hsvColor(hue, 0.19f, 0.85f) else lerp(Color(0xFFD5DCEC), primary, 0.11f)
 
     val primaryContainer = lerp(Color.White, primary, if (isVibrant) 0.30f else 0.24f)
     val secondaryContainer = lerp(Color.White, secondary, if (isVibrant) 0.26f else 0.20f)
@@ -505,14 +518,14 @@ fun buildLightScheme(
         surface = bg,
         onSurface = Color(0xFF11131C),
         surfaceVariant = surfaceContainer,
-        onSurfaceVariant = if (isVibrant) hsvColor(hue, 0.22f, 0.36f) else lerp(Color(0xFF4D556A), primary, 0.12f),
+        onSurfaceVariant = if (isVibrant) hsvColor(hue, 0.22f, 0.28f) else lerp(Color(0xFF394256), primary, 0.10f),
         surfaceContainerLowest = PureWhiteBackground,
         surfaceContainerLow = surfaceLow,
         surfaceContainer = surfaceContainer,
         surfaceContainerHigh = surfaceContainerHigh,
         surfaceContainerHighest = surfaceContainerHighest,
-        outline = if (isVibrant) hsvColor(hue, 0.28f, 0.72f) else lerp(LightBorder, primary, 0.18f),
-        outlineVariant = if (isVibrant) hsvColor(hue, 0.20f, 0.84f) else LightBorder.copy(alpha = 0.75f),
+        outline = if (isVibrant) hsvColor(hue, 0.26f, 0.62f) else lerp(Color(0xFF94A0B8), primary, 0.18f),
+        outlineVariant = if (isVibrant) hsvColor(hue, 0.18f, 0.79f) else lerp(Color(0xFFC5CEE0), primary, 0.12f),
         error = Color(0xFFE51943),
         onError = Color.White,
         errorContainer = Color(0xFFFFDCE3),
@@ -588,7 +601,11 @@ fun UniDeckTheme(
                 borderOverride = colorScheme.outlineVariant
             )
         } else {
-            lightExtendedColors(colorScheme.surfaceContainerLow, colorScheme.primary)
+            lightExtendedColors(
+                surfaceContainerLow = colorScheme.surfaceContainerLow,
+                primary = colorScheme.primary,
+                borderOverride = colorScheme.outlineVariant
+            )
         }
     }
 

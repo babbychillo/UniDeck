@@ -4,21 +4,32 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.containsEpochDay
 import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.prefs.UserPreferences
 import java.time.LocalDate
+import kotlin.math.ceil
+import kotlin.math.floor
 
 enum class SkipTomorrowSuppressReason {
     NONE,
     NO_ACTIVE_SEMESTER,
     OUTSIDE_SEMESTER,
     HOLIDAY,
+    EXAM_DAY,
     NO_CLASSES,
     ALL_CANCELLED
+}
+
+enum class SkipTomorrowSeverity {
+    SAFE,
+    TIGHT_BUFFER,
+    DANGER
 }
 
 data class SkipTomorrowCourseRisk(
@@ -27,26 +38,40 @@ data class SkipTomorrowCourseRisk(
     val tomorrowClassCount: Int,
     val currentPercent: Double,
     val projectedPercent: Double,
+    val deltaPercent: Double,
     val targetPercent: Int,
-    val dropsBelowTarget: Boolean
+    val safeSkipsAfter: Int,
+    val classesNeededAfter: Int,
+    val dropsBelowTarget: Boolean,
+    val reachesZeroSafeSkips: Boolean
 )
 
 data class SkipTomorrowEvaluation(
+    val selectedDate: LocalDate,
     val targetDate: LocalDate,
+    val isActualTomorrow: Boolean,
     val suppressReason: SkipTomorrowSuppressReason,
     val totalScheduledClasses: Int,
-    val courseRisks: List<SkipTomorrowCourseRisk>
+    val courseRisks: List<SkipTomorrowCourseRisk>,
+    val severity: SkipTomorrowSeverity
 ) {
+    val isVisible: Boolean
+        get() = suppressReason == SkipTomorrowSuppressReason.NONE && courseRisks.isNotEmpty()
+
     val atRiskCourses: List<SkipTomorrowCourseRisk>
         get() = courseRisks.filter { it.dropsBelowTarget }
+
+    val tightBufferCourses: List<SkipTomorrowCourseRisk>
+        get() = courseRisks.filter { it.reachesZeroSafeSkips }
 
     val shouldNotify: Boolean
         get() = suppressReason == SkipTomorrowSuppressReason.NONE && atRiskCourses.isNotEmpty()
 }
 
 /**
- * Pure-Kotlin evaluator for the "Skip tomorrow?" evening alert and inline Today screen forecast.
- * Strictly evaluates tomorrow against the provided real active semester only.
+ * Pure-Kotlin evaluator for the "Skip tomorrow?" evening alert and Today screen forecast.
+ * Reactively evaluates targetDate = selectedDate.plusDays(1) against activeSemester, timetable,
+ * holidays, exam dates, and attendance logs.
  */
 object SkipTomorrowEvaluator {
 
@@ -58,52 +83,64 @@ object SkipTomorrowEvaluator {
         allLogs: List<AttendanceLogEntity>,
         holidays: List<HolidayEntity>,
         preferences: UserPreferences,
-        today: LocalDate = LocalDate.now()
+        selectedDate: LocalDate = LocalDate.now(),
+        referenceToday: LocalDate = LocalDate.now(),
+        examDates: List<ExamDateEntity> = emptyList()
     ): SkipTomorrowEvaluation {
-        val tomorrow = today.plusDays(1)
+        val selectedEpoch = selectedDate.toEpochDay()
+        val tomorrow = selectedDate.plusDays(1)
         val tomorrowEpoch = tomorrow.toEpochDay()
+        val isActualTomorrow = selectedDate == referenceToday
+
+        fun suppressed(
+            reason: SkipTomorrowSuppressReason,
+            totalScheduled: Int = 0
+        ) = SkipTomorrowEvaluation(
+            selectedDate = selectedDate,
+            targetDate = tomorrow,
+            isActualTomorrow = isActualTomorrow,
+            suppressReason = reason,
+            totalScheduledClasses = totalScheduled,
+            courseRisks = emptyList(),
+            severity = SkipTomorrowSeverity.SAFE
+        )
 
         if (activeSemester == null) {
-            return SkipTomorrowEvaluation(
-                targetDate = tomorrow,
-                suppressReason = SkipTomorrowSuppressReason.NO_ACTIVE_SEMESTER,
-                totalScheduledClasses = 0,
-                courseRisks = emptyList()
-            )
+            return suppressed(SkipTomorrowSuppressReason.NO_ACTIVE_SEMESTER)
         }
 
-        if (!activeSemester.isDateWithinSemester(tomorrowEpoch)) {
-            return SkipTomorrowEvaluation(
-                targetDate = tomorrow,
-                suppressReason = SkipTomorrowSuppressReason.OUTSIDE_SEMESTER,
-                totalScheduledClasses = 0,
-                courseRisks = emptyList()
-            )
+        if (!activeSemester.isDateWithinSemester(selectedEpoch) ||
+            !activeSemester.isDateWithinSemester(tomorrowEpoch)
+        ) {
+            return suppressed(SkipTomorrowSuppressReason.OUTSIDE_SEMESTER)
         }
 
-        val isHoliday = holidays.any { it.semesterId == activeSemester.id && it.dateEpochDay == tomorrowEpoch }
+        val isHoliday = holidays.any {
+            it.semesterId == activeSemester.id && it.dateEpochDay == tomorrowEpoch
+        }
         if (isHoliday) {
-            return SkipTomorrowEvaluation(
-                targetDate = tomorrow,
-                suppressReason = SkipTomorrowSuppressReason.HOLIDAY,
-                totalScheduledClasses = 0,
-                courseRisks = emptyList()
-            )
+            return suppressed(SkipTomorrowSuppressReason.HOLIDAY)
         }
 
         val coursesById = courses.filter { it.semesterId == activeSemester.id }.associateBy { it.id }
+        val isExamDay = examDates.any {
+            it.semesterId == activeSemester.id && it.containsEpochDay(tomorrowEpoch)
+        }
         val effectiveDow = preferences.effectiveDayOfWeek(tomorrowEpoch).value
 
         // Count scheduled units per course (recurring split by weight + one-off classes).
+        // Regular recurring classes are paused on exam days.
         val scheduledCounts = LinkedHashMap<Long, Int>()
-        val recurringTomorrow = schedules.filter {
-            it.semesterId == activeSemester.id &&
-                it.dayOfWeek == effectiveDow &&
-                it.courseId in coursesById
-        }
-        recurringTomorrow.forEach { slot ->
-            val parts = slot.splitByWeight().size.coerceAtLeast(1)
-            scheduledCounts[slot.courseId] = (scheduledCounts[slot.courseId] ?: 0) + parts
+        if (!isExamDay) {
+            val recurringTomorrow = schedules.filter {
+                it.semesterId == activeSemester.id &&
+                    it.dayOfWeek == effectiveDow &&
+                    it.courseId in coursesById
+            }
+            recurringTomorrow.forEach { slot ->
+                val parts = slot.splitByWeight().size.coerceAtLeast(1)
+                scheduledCounts[slot.courseId] = (scheduledCounts[slot.courseId] ?: 0) + parts
+            }
         }
 
         val oneOffsTomorrow = oneOffClasses.filter {
@@ -117,15 +154,12 @@ object SkipTomorrowEvaluator {
 
         val totalScheduled = scheduledCounts.values.sum()
         if (totalScheduled == 0) {
-            return SkipTomorrowEvaluation(
-                targetDate = tomorrow,
-                suppressReason = SkipTomorrowSuppressReason.NO_CLASSES,
-                totalScheduledClasses = 0,
-                courseRisks = emptyList()
+            return suppressed(
+                if (isExamDay) SkipTomorrowSuppressReason.EXAM_DAY else SkipTomorrowSuppressReason.NO_CLASSES
             )
         }
 
-        // Subtract any classes on tomorrow already marked CANCELLED.
+        // Subtract any classes on targetDate already marked CANCELLED.
         val tomorrowLogs = allLogs.filter { it.dateEpochDay == tomorrowEpoch && it.courseId in coursesById }
         val cancelledCounts = HashMap<Long, Int>()
         tomorrowLogs.forEach { log ->
@@ -144,16 +178,15 @@ object SkipTomorrowEvaluator {
 
         val totalRemaining = effectiveCounts.values.sum()
         if (totalRemaining == 0) {
-            return SkipTomorrowEvaluation(
-                targetDate = tomorrow,
-                suppressReason = SkipTomorrowSuppressReason.ALL_CANCELLED,
-                totalScheduledClasses = totalScheduled,
-                courseRisks = emptyList()
+            return suppressed(
+                reason = SkipTomorrowSuppressReason.ALL_CANCELLED,
+                totalScheduled = totalScheduled
             )
         }
 
         val logsByCourse = allLogs.groupBy { it.courseId }
         val targetPercent = preferences.minAttendanceThreshold
+        val targetRatio = targetPercent / 100.0
         val risks = effectiveCounts.mapNotNull { (courseId, missCount) ->
             val course = coursesById[courseId] ?: return@mapNotNull null
             val stats = AcademicCalculator.computeAttendanceStats(
@@ -162,11 +195,25 @@ object SkipTomorrowEvaluator {
                 initialAttended = course.initialAttended,
                 initialTotal = course.initialTotal
             )
+            val afterTotal = stats.totalCounted + missCount
             val projected = AcademicCalculator.projectAttendance(
                 present = stats.present,
                 total = stats.totalCounted,
                 deltaClasses = -missCount
             )
+            val dropsBelow = afterTotal > 0 && projected < targetPercent.toDouble()
+            val safeSkipsAfter = if (afterTotal > 0 && !dropsBelow && targetRatio > 0.0) {
+                floor((stats.present / targetRatio) - afterTotal).toInt().coerceAtLeast(0)
+            } else {
+                0
+            }
+            val classesNeededAfter = if (dropsBelow && targetRatio < 1.0) {
+                ceil((targetRatio * afterTotal - stats.present) / (1.0 - targetRatio)).toInt().coerceAtLeast(1)
+            } else {
+                0
+            }
+            val reachesZeroSafeSkips = !dropsBelow && safeSkipsAfter == 0
+
             SkipTomorrowCourseRisk(
                 course = course,
                 displayLabel = SubjectNameFormatter.resolveDisplayShortName(
@@ -177,16 +224,33 @@ object SkipTomorrowEvaluator {
                 tomorrowClassCount = missCount,
                 currentPercent = stats.percentage,
                 projectedPercent = projected,
+                deltaPercent = projected - stats.percentage,
                 targetPercent = targetPercent,
-                dropsBelowTarget = projected < targetPercent.toDouble()
+                safeSkipsAfter = safeSkipsAfter,
+                classesNeededAfter = classesNeededAfter,
+                dropsBelowTarget = dropsBelow,
+                reachesZeroSafeSkips = reachesZeroSafeSkips
             )
+        }.sortedWith(
+            compareByDescending<SkipTomorrowCourseRisk> { it.dropsBelowTarget }
+                .thenByDescending { it.reachesZeroSafeSkips }
+                .thenBy { it.projectedPercent }
+        )
+
+        val severity = when {
+            risks.any { it.dropsBelowTarget } -> SkipTomorrowSeverity.DANGER
+            risks.any { it.reachesZeroSafeSkips } -> SkipTomorrowSeverity.TIGHT_BUFFER
+            else -> SkipTomorrowSeverity.SAFE
         }
 
         return SkipTomorrowEvaluation(
+            selectedDate = selectedDate,
             targetDate = tomorrow,
+            isActualTomorrow = isActualTomorrow,
             suppressReason = SkipTomorrowSuppressReason.NONE,
             totalScheduledClasses = totalRemaining,
-            courseRisks = risks
+            courseRisks = risks,
+            severity = severity
         )
     }
 }

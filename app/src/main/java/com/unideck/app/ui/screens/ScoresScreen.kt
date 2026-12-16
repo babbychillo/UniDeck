@@ -236,7 +236,7 @@ fun ScoresScreen(
             start = 16.dp,
             end = 16.dp,
             top = 6.dp,
-            bottom = maxOf(96.dp, bottomBarInset + 24.dp)
+            bottom = maxOf(168.dp, bottomBarInset + 76.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

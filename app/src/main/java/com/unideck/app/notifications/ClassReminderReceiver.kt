@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.unideck.app.MainActivity
@@ -13,13 +14,13 @@ import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.domain.AcademicCalculator
-import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.widget.core.EXTRA_WIDGET_DESTINATION
 import com.unideck.app.widget.core.WidgetDestination
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.Objects
 
 class ClassReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -108,28 +109,32 @@ class ClassReminderReceiver : BroadcastReceiver() {
                             ReminderScheduler.notificationIdForOccurrence(occurrenceKey)
                         }
 
-                        val insightText = buildAttendanceInsight(
+                        val formatted = buildNotificationContentFromRoom(
                             appContext = appContext,
-                            courseId = courseId,
-                            componentShortLabel = componentShortLabel(component),
-                            fallbackTime = time,
-                            fallbackRoom = room
-                        )
-
-                        postClassAttendanceNotification(
-                            appContext = appContext,
-                            notificationId = notificationId,
                             courseId = courseId,
                             courseName = courseName,
                             epochDay = epochDay,
-                            slotId = slotId,
                             startTime = startTime,
                             endTime = endTime,
                             component = component,
                             professor = professor,
                             timeWindow = time,
-                            insightText = insightText
+                            room = room
                         )
+
+                        if (formatted != null) {
+                            postClassAttendanceNotification(
+                                appContext = appContext,
+                                notificationId = notificationId,
+                                courseId = courseId,
+                                epochDay = epochDay,
+                                slotId = slotId,
+                                startTime = startTime,
+                                endTime = endTime,
+                                component = component,
+                                formatted = formatted
+                            )
+                        }
                     }
                 }
 
@@ -143,84 +148,91 @@ class ClassReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun buildAttendanceInsight(
+    private suspend fun buildNotificationContentFromRoom(
         appContext: Context,
         courseId: Long,
-        componentShortLabel: String,
-        fallbackTime: String,
-        fallbackRoom: String
-    ): String {
-        if (courseId <= 0L) {
-            return ReminderScheduler.formatReminderDetailLine(
-                time = fallbackTime,
-                room = fallbackRoom,
-                professor = null
-            )
-        }
-        val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
+        courseName: String,
+        epochDay: Long,
+        startTime: Int,
+        endTime: Int,
+        component: String,
+        professor: String,
+        timeWindow: String,
+        room: String
+    ): FormattedClassNotification? {
         val prefs = UserPreferencesRepository(appContext).getPreferencesSync()
-        val course = dao.getAllCoursesSync().firstOrNull { it.id == courseId }
-            ?: return ReminderScheduler.formatReminderDetailLine(
-                time = fallbackTime,
-                room = fallbackRoom,
-                professor = null
-            )
-        val logs = dao.getAllAttendanceLogsSync().filter { it.courseId == courseId }
         val target = prefs.minAttendanceThreshold
-        val stats = AcademicCalculator.computeAttendanceStats(
-            logs = logs,
-            thresholdPercent = target,
-            initialAttended = course.initialAttended,
-            initialTotal = course.initialTotal
-        )
-        if (stats.totalCounted == 0) {
-            return "First class • Mark attendance to start tracking"
+        if (courseId <= 0L) {
+            val emptyStats = AcademicCalculator.computeAttendanceStats(emptyList(), target)
+            return ClassNotificationFormatter.buildNotificationContent(
+                shortName = null,
+                courseName = courseName,
+                courseCode = "",
+                component = component,
+                professor = professor,
+                startTime = startTime,
+                use24Hour = prefs.use24HourFormat,
+                timeWindow = timeWindow,
+                room = room,
+                stats = emptyStats,
+                targetPercent = target
+            )
         }
-        val pct = PercentageFormatter.roundToInt(stats.present, stats.totalCounted)
-        val bunkBudget = stats.safeBunks
-        val mustAttend = stats.classesNeeded
-        return when {
-            bunkBudget > 0 ->
-                "Can miss up to $bunkBudget $componentShortLabel(s) • Currently $pct%"
-            pct >= target ->
-                "Right on $target% — don't miss this one"
-            mustAttend > 0 ->
-                "Attend next $mustAttend class(es) to reach $target% • Currently $pct%"
-            else ->
-                "Currently $pct% (target $target%)"
-        }
-    }
 
-    private fun componentShortLabel(component: String): String = when (component.uppercase()) {
-        ComponentType.LECTURE -> "Lec"
-        ComponentType.TUTORIAL -> "Tut"
-        ComponentType.LAB -> "Lab"
-        else -> component.lowercase().replaceFirstChar { it.uppercase() }
+        val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
+        val course = dao.getAllCoursesSync().firstOrNull { it.id == courseId }
+        val allLogs = dao.getAllAttendanceLogsSync()
+        val courseLogs = allLogs.filter { it.courseId == courseId }
+
+        if (epochDay >= 0L) {
+            val alreadyMarked = courseLogs.any { log ->
+                log.dateEpochDay == epochDay &&
+                    log.componentType.equals(component, ignoreCase = true) &&
+                    !log.isManualEntry &&
+                    (
+                        (startTime >= 0 && log.customStartTime == startTime && (endTime < 0 || log.customEndTime == endTime)) ||
+                            (log.customStartTime == null && log.customEndTime == null)
+                        )
+            }
+            if (alreadyMarked) {
+                return null
+            }
+        }
+
+        val stats = AcademicCalculator.computeAttendanceStats(
+            logs = courseLogs,
+            thresholdPercent = target,
+            initialAttended = course?.initialAttended ?: 0,
+            initialTotal = course?.initialTotal ?: 0
+        )
+
+        return ClassNotificationFormatter.buildNotificationContent(
+            shortName = course?.shortName,
+            courseName = course?.name ?: courseName,
+            courseCode = course?.code.orEmpty(),
+            component = component,
+            professor = professor,
+            startTime = startTime,
+            use24Hour = prefs.use24HourFormat,
+            timeWindow = timeWindow,
+            room = room,
+            stats = stats,
+            targetPercent = target
+        )
     }
 
     private fun postClassAttendanceNotification(
         appContext: Context,
         notificationId: Int,
         courseId: Long,
-        courseName: String,
         epochDay: Long,
         slotId: Long,
         startTime: Int,
         endTime: Int,
         component: String,
-        professor: String,
-        timeWindow: String,
-        insightText: String
+        formatted: FormattedClassNotification
     ) {
         if (!ReminderScheduler.hasNotificationPermission(appContext)) return
-
-        val shortComp = componentShortLabel(component)
-        val cleanProfessor = professor.trim().takeIf {
-            it.isNotEmpty() && !it.equals("Instructor TBA", ignoreCase = true)
-        }
-        val professorSuffix = if (cleanProfessor != null) " by $cleanProfessor" else ""
-        val title = "$courseName - $shortComp$professorSuffix"
-        val subText = if (timeWindow.isNotBlank()) "Mark attendance • $timeWindow" else "Mark attendance"
 
         val openIntent = Intent(appContext, MainActivity::class.java).apply {
             putExtra(EXTRA_WIDGET_DESTINATION, WidgetDestination.TODAY.routeKey)
@@ -235,12 +247,21 @@ class ClassReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val notifExtras = Bundle().apply {
+            putLong(ReminderScheduler.EXTRA_COURSE_ID, courseId)
+            putLong(ReminderScheduler.EXTRA_EPOCH_DAY, epochDay)
+            putInt(ReminderScheduler.EXTRA_START_TIME, startTime)
+            putInt(ReminderScheduler.EXTRA_END_TIME, endTime)
+            putString(ReminderScheduler.EXTRA_COMPONENT, component)
+        }
+
         val builder = NotificationCompat.Builder(appContext, ReminderScheduler.CHANNEL_CLASS_REMINDERS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setSubText(subText)
-            .setContentTitle(title)
-            .setContentText(insightText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(insightText))
+            .setSubText(formatted.subText)
+            .setContentTitle(formatted.title)
+            .setContentText(formatted.contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(formatted.bigText))
+            .addExtras(notifExtras)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setGroup(ReminderScheduler.GROUP_ATTENDANCE_REMINDERS)
@@ -250,11 +271,11 @@ class ClassReminderReceiver : BroadcastReceiver() {
 
         if (courseId > 0L && epochDay >= 0L) {
             val actions = listOf(
-                Triple(1, "Cancelled", AttendanceStatus.CANCELLED),
-                Triple(2, "Absent", AttendanceStatus.ABSENT),
-                Triple(3, "Present", AttendanceStatus.PRESENT)
+                "Cancelled" to AttendanceStatus.CANCELLED,
+                "Absent" to AttendanceStatus.ABSENT,
+                "Present" to AttendanceStatus.PRESENT
             )
-            actions.forEach { (actionOffset, label, status) ->
+            actions.forEach { (label, status) ->
                 val actionIntent = Intent(appContext, AttendanceNotificationActionReceiver::class.java).apply {
                     action = "com.unideck.app.action.MARK_ATTENDANCE_$status"
                     putExtra(ReminderScheduler.EXTRA_COURSE_ID, courseId)
@@ -266,7 +287,7 @@ class ClassReminderReceiver : BroadcastReceiver() {
                     putExtra(ReminderScheduler.EXTRA_STATUS, status)
                     putExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, notificationId)
                 }
-                val actionRequestCode = notificationId * 4 + actionOffset
+                val actionRequestCode = Objects.hash(courseId, epochDay, slotId, startTime, status) and 0x7FFFFFFF
                 val actionPendingIntent = PendingIntent.getBroadcast(
                     appContext,
                     actionRequestCode,

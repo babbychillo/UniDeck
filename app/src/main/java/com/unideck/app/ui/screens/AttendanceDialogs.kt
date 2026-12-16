@@ -55,10 +55,12 @@ internal fun LeavePlannerDialog(
     holidayEpochDays: Set<Long>,
     examDates: List<ExamDateEntity>,
     weekendDaySwaps: Map<Long, String> = emptyMap(),
+    initialStartDate: LocalDate = LocalDate.now().plusDays(1),
+    initialLeaveDays: Int = 3,
     onDismiss: () -> Unit
 ) {
-    var leaveDays by remember { mutableIntStateOf(3) }
-    val startDate = remember { LocalDate.now().plusDays(1) }
+    var leaveDays by remember(initialStartDate, initialLeaveDays) { mutableIntStateOf(initialLeaveDays) }
+    val startDate = initialStartDate
     val endDate = remember(startDate, leaveDays) { startDate.plusDays((leaveDays - 1).toLong().coerceAtLeast(0L)) }
     val impacts = remember(
         courses,
