@@ -20,6 +20,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -35,10 +37,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +54,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
@@ -109,6 +114,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -153,6 +160,7 @@ import com.unideck.app.ui.theme.resolveUniDeckPalette
 import com.unideck.app.ui.theme.uniDeckFontScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -195,9 +203,11 @@ fun OnboardingScreen(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { ONBOARDING_STAGE_COUNT })
 
     var hasChosenCompanion by rememberSaveable(isReplay) { mutableStateOf(isReplay) }
+    var noCompanionSelected by rememberSaveable { mutableStateOf(false) }
     var selectedCompanionKey by rememberSaveable(preferences.selectedCompanion) {
         mutableStateOf(AnimalCompanionSpecies.fromKey(preferences.selectedCompanion).key)
     }
+    val canProceedFromStage1 = hasChosenCompanion || noCompanionSelected
     var draftName by rememberSaveable { mutableStateOf(preferences.userName) }
 
     var draftSemesterName by rememberSaveable { mutableStateOf(initialSemester?.name ?: "Sem 1") }
@@ -211,7 +221,7 @@ fun OnboardingScreen(
     val activeStage = pagerState.targetPage.coerceIn(0, ONBOARDING_STAGE_COUNT - 1)
     val navigateToStage: (Int) -> Unit = { target ->
         val clamped = target.coerceIn(0, ONBOARDING_STAGE_COUNT - 1)
-        val canNavigate = clamped == 0 || hasChosenCompanion
+        val canNavigate = clamped == 0 || canProceedFromStage1
         if (canNavigate && clamped != pagerState.targetPage) {
             scope.launch {
                 pagerState.animateScrollToPage(
@@ -222,13 +232,39 @@ fun OnboardingScreen(
         }
     }
 
-    BackHandler(enabled = isReplay || activeStage > 0) {
-        if (activeStage > 0) {
-            haptics.tick()
-            navigateToStage(activeStage - 1)
-        } else if (isReplay) {
-            haptics.tick()
-            onFinishReplay()
+    var activeTourItem by remember { mutableStateOf<BentoTourItem?>(null) }
+    var lastDisplayedTourItem by remember { mutableStateOf<BentoTourItem?>(null) }
+    if (activeTourItem != null) {
+        lastDisplayedTourItem = activeTourItem
+    }
+    val isTourModalVisible = activeTourItem != null
+    val supportsOsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val tourBlurRadius by animateDpAsState(
+        targetValue = if (isTourModalVisible && supportsOsBlur) 12.dp else 0.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "onboarding_tour_backdrop_blur"
+    )
+    val tourScrimAlpha by animateFloatAsState(
+        targetValue = if (isTourModalVisible) {
+            if (supportsOsBlur) 0.42f else 0.6f
+        } else {
+            0f
+        },
+        animationSpec = tween(durationMillis = 220),
+        label = "onboarding_tour_backdrop_scrim"
+    )
+
+    BackHandler(enabled = isTourModalVisible || isReplay || activeStage > 0) {
+        when {
+            isTourModalVisible -> activeTourItem = null
+            activeStage > 0 -> {
+                haptics.tick()
+                navigateToStage(activeStage - 1)
+            }
+            isReplay -> {
+                haptics.tick()
+                onFinishReplay()
+            }
         }
     }
 
@@ -236,9 +272,17 @@ fun OnboardingScreen(
         modifier = Modifier.fillMaxSize(),
         color = cs.background
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (supportsOsBlur && tourBlurRadius > 0.dp) {
+                        Modifier.blur(tourBlurRadius)
+                    } else {
+                        Modifier
+                    }
+                )
                 .statusBarsPadding()
                 .navigationBarsPadding(),
             contentAlignment = Alignment.TopCenter
@@ -311,12 +355,26 @@ fun OnboardingScreen(
                 HorizontalPager(
                     state = pagerState,
                     flingBehavior = PagerDefaults.flingBehavior(state = pagerState),
-                    userScrollEnabled = activeStage > 0 || hasChosenCompanion,
+                    userScrollEnabled = activeStage > 0 || canProceedFromStage1,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .excludeFromDragBack("onboarding_wizard_pager")
                 ) { page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .graphicsLayer {
+                                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                    .absoluteValue
+                                    .coerceIn(0f, 1f)
+                                alpha = (1f - pageOffset * 1.35f).coerceIn(0f, 1f)
+                                val s = 0.96f + 0.04f * (1f - pageOffset)
+                                scaleX = s
+                                scaleY = s
+                            }
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -328,11 +386,22 @@ fun OnboardingScreen(
                             0 -> StageCompanionSelect(
                                 selectedKey = selectedCompanionKey,
                                 hasSelected = hasChosenCompanion,
+                                noCompanion = noCompanionSelected,
                                 onSelect = { speciesKey ->
                                     selectedCompanionKey = speciesKey
                                     hasChosenCompanion = true
+                                    noCompanionSelected = false
                                     onSetCompanionEnabled(true)
                                     onSelectCompanion(speciesKey)
+                                },
+                                onToggleNoCompanion = { enabled ->
+                                    noCompanionSelected = enabled
+                                    if (enabled) {
+                                        hasChosenCompanion = false
+                                        onSetCompanionEnabled(false)
+                                    } else {
+                                        onSetCompanionEnabled(true)
+                                    }
                                 }
                             )
 
@@ -358,7 +427,8 @@ fun OnboardingScreen(
                             4 -> StageCompanionWalkthrough(
                                 speciesKey = selectedCompanionKey,
                                 userName = draftName.trim(),
-                                hapticsEnabled = preferences.hapticsEnabled
+                                hapticsEnabled = preferences.hapticsEnabled,
+                                onOpenTourDetail = { activeTourItem = it }
                             )
 
                             5 -> StageBackupAndNotifications(
@@ -386,6 +456,7 @@ fun OnboardingScreen(
                                 onImportBackupClick = onImportBackupClick
                             )
                         }
+                    }
                     }
                 }
 
@@ -437,7 +508,7 @@ fun OnboardingScreen(
                     ) {
                         repeat(ONBOARDING_STAGE_COUNT) { idx ->
                             val isSelected = idx == activeStage
-                            val canTapDot = idx == 0 || hasChosenCompanion
+                            val canTapDot = idx == 0 || canProceedFromStage1
                             val width by animateDpAsState(
                                 targetValue = if (isSelected) 20.dp else 7.dp,
                                 animationSpec = tween(durationMillis = 160),
@@ -464,7 +535,7 @@ fun OnboardingScreen(
                     }
 
                     val isLastStage = activeStage == ONBOARDING_STAGE_COUNT - 1
-                    val canAdvance = activeStage != 0 || hasChosenCompanion
+                    val canAdvance = activeStage != 0 || canProceedFromStage1
                     Button(
                         enabled = canAdvance,
                         onClick = {
@@ -518,6 +589,165 @@ fun OnboardingScreen(
                 }
             }
         }
+
+        if (tourScrimAlpha > 0.01f) {
+            val scrimInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(cs.scrim.copy(alpha = tourScrimAlpha))
+                    .clickable(
+                        interactionSource = scrimInteraction,
+                        indication = null
+                    ) { activeTourItem = null }
+                    .testTag("onboarding_tour_modal_scrim")
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isTourModalVisible,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                scaleIn(
+                    initialScale = 0.86f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                ),
+            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
+                scaleOut(
+                    targetScale = 0.9f,
+                    animationSpec = tween(durationMillis = 160)
+                ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp)
+        ) {
+            val detailItem = lastDisplayedTourItem ?: return@AnimatedVisibility
+            BentoTourDetailModal(
+                item = detailItem,
+                onDismiss = {
+                    haptics.tick()
+                    activeTourItem = null
+                }
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun BentoTourDetailModal(
+    item: BentoTourItem,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        shadowElevation = 10.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 380.dp)
+            .testTag("onboarding_tour_detail_modal_${item.key}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.secondaryContainer
+                        ) {
+                            Text(
+                                text = item.badge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("onboarding_tour_modal_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item.details.forEach { bullet ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = bullet,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = cs.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("onboarding_tour_modal_got_it")
+                ) {
+                    Text(
+                        text = "Got it",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -545,7 +775,9 @@ private fun StageHeader(
 private fun StageCompanionSelect(
     selectedKey: String,
     hasSelected: Boolean,
-    onSelect: (String) -> Unit
+    noCompanion: Boolean,
+    onSelect: (String) -> Unit,
+    onToggleNoCompanion: (Boolean) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -556,22 +788,28 @@ private fun StageCompanionSelect(
         subtitle = "Pick a companion to guide your setup and cheer you on during breaks."
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.alpha(if (noCompanion) 0.45f else 1f)
+    ) {
         companions.chunked(2).forEach { rowItems ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 rowItems.forEach { companion ->
-                    val isSelected = hasSelected && selectedKey == companion.key
+                    val isSelected = !noCompanion && hasSelected && selectedKey == companion.key
                     val cardBg = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = cardBg,
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .clip(RoundedCornerShape(24.dp))
-                            .clickable {
+                            .clickable(enabled = !noCompanion) {
                                 haptics.confirm()
                                 onSelect(companion.key)
                             }
@@ -579,7 +817,7 @@ private fun StageCompanionSelect(
                     ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxSize()
                                 .padding(horizontal = 12.dp, vertical = 14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -626,6 +864,7 @@ private fun StageCompanionSelect(
                                     cs.onSurfaceVariant
                                 },
                                 textAlign = TextAlign.Center,
+                                minLines = 2,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -636,14 +875,62 @@ private fun StageCompanionSelect(
         }
     }
 
-    if (!hasSelected) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+                haptics.tick()
+                onToggleNoCompanion(!noCompanion)
+            }
+            .testTag("onboarding_no_companion_row")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "No companion",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Skip the study buddy and keep a minimal workspace",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+            ExpressiveSwitch(
+                checked = noCompanion,
+                onCheckedChange = { checked ->
+                    haptics.tick()
+                    onToggleNoCompanion(checked)
+                },
+                modifier = Modifier.testTag("onboarding_no_companion_switch")
+            )
+        }
+    }
+
+    if (!hasSelected && !noCompanion) {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = cs.secondaryContainer,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Tap any character card above to lock in your buddy and continue.",
+                text = "Tap any character card above to lock in your buddy, or toggle \"No companion\".",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = cs.onSecondaryContainer,
                 textAlign = TextAlign.Center,
@@ -989,14 +1276,24 @@ private fun StageThemeAndAccent(
                     Triple("Vibrant", "Vibrant", Icons.Filled.Bolt)
                 )
                 val activeStyleKey = if (preferences.paletteStyle == "Neutral") "Vibrant" else preferences.paletteStyle
-                Row(
+                val selectedStyleIndex = styles.indexOfFirst { it.first == activeStyleKey }.coerceAtLeast(0)
+                val styleListState = rememberLazyListState()
+                LaunchedEffect(selectedStyleIndex) {
+                    styleListState.animateScrollToItem(selectedStyleIndex)
+                }
+                LazyRow(
+                    state = styleListState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .excludeFromDragBack("onboarding_palette_style_row"),
+                    contentPadding = PaddingValues(end = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    styles.forEach { (styleKey, label, icon) ->
+                    items(
+                        items = styles,
+                        key = { it.first }
+                    ) { (styleKey, label, icon) ->
                         val isSelected = styleKey == activeStyleKey
                         val pillBg by animateColorAsState(
                             targetValue = if (isSelected) cs.primary else cs.surfaceContainerHigh,
@@ -1189,16 +1486,20 @@ private fun StageFontSelection(
 }
 
 private data class BentoTourItem(
+    val key: String,
     val title: String,
+    val badge: String,
     val icon: ImageVector,
-    val summary: String
+    val summary: String,
+    val details: List<String>
 )
 
 @Composable
 private fun StageCompanionWalkthrough(
     speciesKey: String,
     userName: String,
-    hapticsEnabled: Boolean
+    hapticsEnabled: Boolean,
+    onOpenTourDetail: (BentoTourItem) -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalUniDeckColors.current
@@ -1270,24 +1571,52 @@ private fun StageCompanionWalkthrough(
     val bentoItems = remember {
         listOf(
             BentoTourItem(
+                key = "buffer_targets",
                 title = "Buffer & Targets",
+                badge = "Attendance Engine",
                 icon = Icons.Rounded.TrendingUp,
-                summary = "Know safe skips or classes needed."
+                summary = "Know safe skips or classes needed.",
+                details = listOf(
+                    "Tracks each course against your target threshold (default 75%).",
+                    "Computes exact safe-skip buffer and classes needed to recover when below target.",
+                    "Includes Skip Tomorrow forecasts, Multi-Day Leave Simulator, and 12-week heatmap analytics."
+                )
             ),
             BentoTourItem(
+                key = "scores_sgpa",
                 title = "Scores & SGPA",
+                badge = "Academic Calculator",
                 icon = Icons.Rounded.School,
-                summary = "Track exams & what-if grades."
+                summary = "Track exams & what-if grades.",
+                details = listOf(
+                    "Supports Theory (50/50) & Lab (60/40) schemes or custom component weights per course.",
+                    "Calculates credit-weighted SGPA/CGPA and exact marks needed for your target grade.",
+                    "Includes interactive What-If score sliders before finals."
+                )
             ),
             BentoTourItem(
+                key = "timetable",
                 title = "Timetable",
+                badge = "Weekly Schedule",
                 icon = Icons.Rounded.Schedule,
-                summary = "Weekly slots, notes & holidays."
+                summary = "Weekly slots, notes & holidays.",
+                details = listOf(
+                    "Manages Mon–Sun recurring slots, multi-hour labs (2x/3x), rooms, and one-off extra classes.",
+                    "Attach class notes directly to sessions and mark holidays or Mid-Sem / End-Sem exam windows.",
+                    "Syncs automatically with home-screen widgets and smart class reminders."
+                )
             ),
             BentoTourItem(
+                key = "offline_first",
                 title = "Offline-First",
+                badge = "100% Private",
                 icon = Icons.Rounded.Security,
-                summary = "100% private on your device."
+                summary = "100% private on your device.",
+                details = listOf(
+                    "All attendance, scores, and notes live locally in Room & DataStore—zero accounts or tracking.",
+                    "Export or restore full semesters anytime using portable .unideck and .json backups.",
+                    "Share clean, zero-personal-data timetable files with classmates."
+                )
             )
         )
     }
@@ -1669,7 +1998,14 @@ private fun StageCompanionWalkthrough(
                         shape = RoundedCornerShape(20.dp),
                         color = cs.surfaceContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                haptics.tick()
+                                onOpenTourDetail(item)
+                            }
+                            .testTag("onboarding_bento_${item.key}")
                     ) {
                         Column(
                             modifier = Modifier

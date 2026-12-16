@@ -2281,6 +2281,7 @@ fun AttendanceScreen(
         }
 
         val activeSubTab = selectedSubTab.coerceIn(0, 1)
+        val isEmptyOrBreakDay = !isWithinSemester || isReadOnly || timelineItems.isEmpty()
         val isAnyCompanionBlockingModalOpen = isSkipModalVisible ||
             showLeavePlannerDialog ||
             showHolidayDialog ||
@@ -2291,7 +2292,11 @@ fun AttendanceScreen(
             editingNoteItem != null ||
             fabMenuExpanded
 
-        if (preferences.companionEnabled && activeSubTab == 0 && !isAnyCompanionBlockingModalOpen) {
+        if (preferences.companionEnabled &&
+            activeSubTab == 0 &&
+            isEmptyOrBreakDay &&
+            !isAnyCompanionBlockingModalOpen
+        ) {
             val reactionMessages = remember(
                 preferences.selectedCompanion,
                 overallStats.present,
