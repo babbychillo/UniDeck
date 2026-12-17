@@ -209,7 +209,6 @@ import com.unideck.app.ui.components.ExpressiveConnectedButtonGroup
 import com.unideck.app.ui.components.ExpressiveFabMenu
 import com.unideck.app.ui.components.ExpressiveFabMenuItem
 import com.unideck.app.ui.components.ExpressiveGroupedCard
-import com.unideck.app.ui.components.FloatingMainCompanionOverlay
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.HolidayVacationBottomSheet
 import com.unideck.app.ui.components.IconAnimationType
@@ -472,8 +471,9 @@ fun AttendanceScreen(
         }
     }
     var showLeavePlannerDialog by remember { mutableStateOf(false) }
-    var leavePlannerStartDate by remember { mutableStateOf<LocalDate?>(null) }
-    var leavePlannerInitialDays by remember { mutableIntStateOf(3) }
+    var showLeaveSimulatorDialog by remember { mutableStateOf(false) }
+    var leaveSimulatorStartDate by remember { mutableStateOf<LocalDate?>(null) }
+    var leaveSimulatorInitialDays by remember { mutableIntStateOf(1) }
     var showSkipTomorrowModal by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
@@ -494,6 +494,9 @@ fun AttendanceScreen(
 
     LaunchedEffect(selectedSubTab, isReadOnly) {
         onFabMenuExpandedChange(false)
+        if (selectedSubTab != 1) {
+            showLeavePlannerDialog = false
+        }
     }
     BackHandler(enabled = fabMenuExpanded) {
         onFabMenuExpandedChange(false)
@@ -713,6 +716,42 @@ fun AttendanceScreen(
             onSave = { course, componentType, startTime, endTime, note ->
                 onCreateExtraClass(course, componentType, startTime, endTime, note)
                 showExtraClassSheet = false
+            }
+        )
+    }
+
+    if (showLeaveSimulatorDialog || showLeavePlannerDialog) {
+        val isSimulator = showLeaveSimulatorDialog
+        val dialogStartDate = if (isSimulator) {
+            leaveSimulatorStartDate ?: today.plusDays(1)
+        } else {
+            today.plusDays(1)
+        }
+        val dialogInitialDays = if (isSimulator) leaveSimulatorInitialDays else 3
+        LeavePlannerDialog(
+            courses = courses,
+            schedules = schedules,
+            allLogs = allLogs,
+            thresholdPercent = preferences.minAttendanceThreshold,
+            semesterStartEpochDay = activeSemester?.startDateEpochDay,
+            semesterEndEpochDay = activeSemester?.endDateEpochDay,
+            holidayEpochDays = remember(projection.holidayEpochDays, holidays) {
+                projection.holidayEpochDays.ifEmpty {
+                    holidays.mapTo(HashSet()) { it.dateEpochDay }
+                }
+            },
+            examDates = projection.examDates,
+            weekendDaySwaps = preferences.weekendDaySwaps,
+            initialStartDate = dialogStartDate,
+            initialLeaveDays = dialogInitialDays,
+            onDismiss = {
+                if (isSimulator) {
+                    showLeaveSimulatorDialog = false
+                    leaveSimulatorStartDate = null
+                    leaveSimulatorInitialDays = 1
+                } else {
+                    showLeavePlannerDialog = false
+                }
             }
         )
     }
@@ -2136,33 +2175,6 @@ fun AttendanceScreen(
                             }
                         }
 
-                        if (showLeavePlannerDialog) {
-                            item(key = "leave_planner_dialog_host") {
-                                LeavePlannerDialog(
-                                    courses = courses,
-                                    schedules = schedules,
-                                    allLogs = allLogs,
-                                    thresholdPercent = preferences.minAttendanceThreshold,
-                                    semesterStartEpochDay = activeSemester?.startDateEpochDay,
-                                    semesterEndEpochDay = activeSemester?.endDateEpochDay,
-                                    holidayEpochDays = remember(projection.holidayEpochDays, holidays) {
-                                        projection.holidayEpochDays.ifEmpty {
-                                            holidays.mapTo(HashSet()) { it.dateEpochDay }
-                                        }
-                                    },
-                                    examDates = projection.examDates,
-                                    weekendDaySwaps = preferences.weekendDaySwaps,
-                                    initialStartDate = leavePlannerStartDate ?: LocalDate.now().plusDays(1),
-                                    initialLeaveDays = leavePlannerInitialDays,
-                                    onDismiss = {
-                                        showLeavePlannerDialog = false
-                                        leavePlannerStartDate = null
-                                        leavePlannerInitialDays = 3
-                                    }
-                                )
-                            }
-                        }
-
                         itemsIndexed(
                             items = courses,
                             key = { _, course -> course.id },
@@ -2281,51 +2293,6 @@ fun AttendanceScreen(
         }
 
         val activeSubTab = selectedSubTab.coerceIn(0, 1)
-        val isEmptyOrBreakDay = !isWithinSemester || isReadOnly || timelineItems.isEmpty()
-        val isAnyCompanionBlockingModalOpen = isSkipModalVisible ||
-            showLeavePlannerDialog ||
-            showHolidayDialog ||
-            pendingRemoveHolidaySpan != null ||
-            showExamSheet ||
-            showExtraClassSheet ||
-            showDatePicker ||
-            editingNoteItem != null ||
-            fabMenuExpanded
-
-        if (preferences.companionEnabled &&
-            activeSubTab == 0 &&
-            isEmptyOrBreakDay &&
-            !isAnyCompanionBlockingModalOpen
-        ) {
-            val reactionMessages = remember(
-                preferences.selectedCompanion,
-                overallStats.present,
-                overallStats.totalCounted
-            ) {
-                val statsLine = if (overallStats.totalCounted > 0) {
-                    "${PercentageFormatter.formatInt(overallStats.present, overallStats.totalCounted)} overall · Keep it up!"
-                } else {
-                    "Ready for today's classes!"
-                }
-                val speciesLine = when (preferences.selectedCompanion.trim().lowercase()) {
-                    "bee" -> "Bzzz! Every class counts!"
-                    "penguin" -> "Glide steady through today!"
-                    "cat" -> "Purr-fect pace—drag me anywhere!"
-                    else -> "Hop-hop! Drag me anywhere!"
-                }
-                listOf(statsLine, speciesLine)
-            }
-            FloatingMainCompanionOverlay(
-                speciesKey = preferences.selectedCompanion,
-                enabled = true,
-                hapticsEnabled = preferences.hapticsEnabled,
-                bottomBarInset = bottomBarInset,
-                reactionMessages = reactionMessages,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(4f)
-            )
-        }
 
         // Subtle scrim when docked quick-action menu is expanded on Today tab
         AnimatedVisibility(
@@ -2491,9 +2458,9 @@ fun AttendanceScreen(
                 onOpenLeaveSimulator = { targetDate ->
                     haptics.tick()
                     showSkipTomorrowModal = false
-                    leavePlannerStartDate = targetDate
-                    leavePlannerInitialDays = 1
-                    showLeavePlannerDialog = true
+                    leaveSimulatorStartDate = targetDate
+                    leaveSimulatorInitialDays = 1
+                    showLeaveSimulatorDialog = true
                 },
                 onDismiss = {
                     haptics.tick()

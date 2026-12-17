@@ -42,18 +42,18 @@ val GoogleSansFamily: FontFamily = FontFamily(
     Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.Medium),
     Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.SemiBold),
     Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.Bold),
-    Font(resId = R.font.plus_jakarta_sans, weight = FontWeight.Normal)
+    Font(resId = R.font.inter, weight = FontWeight.Normal)
 )
 
-val PlusJakartaSansFamily = staticFontFamily(R.font.plus_jakarta_sans)
 val InterFamily = staticFontFamily(R.font.inter)
-val SpaceGroteskFamily = staticFontFamily(R.font.space_grotesk)
-val OutfitFamily = staticFontFamily(R.font.outfit)
-val DmSansFamily = staticFontFamily(R.font.dm_sans)
-val LexendFamily = variableFontFamily(R.font.lexend)
+val GeistFamily = variableFontFamily(R.font.geist)
+val InstrumentSansFamily = variableFontFamily(R.font.instrument_sans)
 val ManropeFamily = variableFontFamily(R.font.manrope)
 val BricolageGrotesqueFamily = variableFontFamily(R.font.bricolage_grotesque)
-val JetBrainsMonoFamily = staticFontFamily(R.font.jetbrains_mono)
+val SyneFamily = variableFontFamily(R.font.syne)
+val FamiljenGroteskFamily = variableFontFamily(R.font.familjen_grotesk)
+val SpaceGroteskFamily = staticFontFamily(R.font.space_grotesk)
+val OutfitFamily = staticFontFamily(R.font.outfit)
 
 data class UniDeckFontOption(
     val key: String,
@@ -64,15 +64,15 @@ data class UniDeckFontOption(
 val UniDeckFontOptions: List<UniDeckFontOption> = listOf(
     UniDeckFontOption(key = "system", label = "System Default", family = FontFamily.Default),
     UniDeckFontOption(key = "google_sans", label = "Google Sans", family = GoogleSansFamily),
-    UniDeckFontOption(key = "plus_jakarta", label = "Plus Jakarta Sans", family = PlusJakartaSansFamily),
     UniDeckFontOption(key = "inter", label = "Inter", family = InterFamily),
-    UniDeckFontOption(key = "lexend", label = "Lexend", family = LexendFamily),
+    UniDeckFontOption(key = "geist", label = "Geist", family = GeistFamily),
+    UniDeckFontOption(key = "instrument_sans", label = "Instrument Sans", family = InstrumentSansFamily),
     UniDeckFontOption(key = "manrope", label = "Manrope", family = ManropeFamily),
     UniDeckFontOption(key = "bricolage_grotesque", label = "Bricolage Grotesque", family = BricolageGrotesqueFamily),
+    UniDeckFontOption(key = "syne", label = "Syne", family = SyneFamily),
+    UniDeckFontOption(key = "familjen_grotesk", label = "Familjen Grotesk", family = FamiljenGroteskFamily),
     UniDeckFontOption(key = "space_grotesk", label = "Space Grotesk", family = SpaceGroteskFamily),
-    UniDeckFontOption(key = "outfit", label = "Outfit", family = OutfitFamily),
-    UniDeckFontOption(key = "dm_sans", label = "DM Sans", family = DmSansFamily),
-    UniDeckFontOption(key = "jetbrains_mono", label = "JetBrains Mono", family = JetBrainsMonoFamily)
+    UniDeckFontOption(key = "outfit", label = "Outfit", family = OutfitFamily)
 )
 
 fun resolveUniDeckFontOption(fontKey: String): UniDeckFontOption =
@@ -81,23 +81,17 @@ fun resolveUniDeckFontOption(fontKey: String): UniDeckFontOption =
 fun resolveUniDeckFontFamily(fontKey: String): FontFamily =
     resolveUniDeckFontOption(fontKey).family
 
-fun uniDeckFontScale(fontKey: String, isHeading: Boolean = false): Float =
-    if (fontKey == "jetbrains_mono") {
-        if (isHeading) 0.86f else 0.92f
-    } else {
-        1.0f
-    }
+fun uniDeckFontScale(fontKey: String, isHeading: Boolean = false): Float = 1.0f
 
 const val TABULAR_NUMS = "tnum"
 
 fun buildUniDeckTypography(useSystemFont: Boolean): Typography =
-    buildUniDeckTypography(if (useSystemFont) "system" else "plus_jakarta")
+    buildUniDeckTypography(if (useSystemFont) "system" else "google_sans")
 
 fun buildUniDeckTypography(fontKey: String = "system"): Typography {
     val activeFamily = resolveUniDeckFontFamily(fontKey)
     val headingScale = uniDeckFontScale(fontKey, isHeading = true)
     val bodyScale = uniDeckFontScale(fontKey, isHeading = false)
-    val isMono = fontKey == "jetbrains_mono"
     return Typography(
         // Hero Metrics (100.00%, 2.73, 27.3%): ExtraBold (800) + tnum
         displayLarge = TextStyle(
@@ -106,7 +100,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontSynthesis = FontSynthesis.All,
             fontSize = (44f * headingScale).sp,
             lineHeight = (50f * headingScale).sp,
-            letterSpacing = if (isMono) (-0.4).sp else (-0.8).sp,
+            letterSpacing = (-0.8).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         displayMedium = TextStyle(
@@ -115,7 +109,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontSynthesis = FontSynthesis.All,
             fontSize = (34f * headingScale).sp,
             lineHeight = (40f * headingScale).sp,
-            letterSpacing = if (isMono) (-0.35).sp else (-0.75).sp,
+            letterSpacing = (-0.75).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         displaySmall = TextStyle(
@@ -124,7 +118,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontSynthesis = FontSynthesis.All,
             fontSize = (28f * headingScale).sp,
             lineHeight = (34f * headingScale).sp,
-            letterSpacing = if (isMono) (-0.25).sp else (-0.5).sp,
+            letterSpacing = (-0.5).sp,
             fontFeatureSettings = TABULAR_NUMS
         ),
         // Headings & Top Bar Wordmark: ExtraBold (800)
@@ -134,7 +128,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontSynthesis = FontSynthesis.All,
             fontSize = (24f * headingScale).sp,
             lineHeight = (30f * headingScale).sp,
-            letterSpacing = if (isMono) (-0.15).sp else (-0.35).sp
+            letterSpacing = (-0.35).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = activeFamily,
@@ -142,7 +136,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontSynthesis = FontSynthesis.All,
             fontSize = (20f * headingScale).sp,
             lineHeight = (26f * headingScale).sp,
-            letterSpacing = if (isMono) (-0.1).sp else (-0.25).sp
+            letterSpacing = (-0.25).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = activeFamily,
@@ -150,7 +144,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontSynthesis = FontSynthesis.All,
             fontSize = (18f * headingScale).sp,
             lineHeight = (24f * headingScale).sp,
-            letterSpacing = if (isMono) (-0.1).sp else (-0.2).sp
+            letterSpacing = (-0.2).sp
         ),
         // Section Headers & Course Titles: ExtraBold (800)
         titleLarge = TextStyle(
@@ -159,7 +153,7 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontSynthesis = FontSynthesis.All,
             fontSize = (17f * headingScale).sp,
             lineHeight = (22f * headingScale).sp,
-            letterSpacing = if (isMono) (-0.05).sp else (-0.15).sp
+            letterSpacing = (-0.15).sp
         ),
         titleMedium = TextStyle(
             fontFamily = activeFamily,

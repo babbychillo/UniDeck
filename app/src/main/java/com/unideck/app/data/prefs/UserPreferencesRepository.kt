@@ -263,10 +263,11 @@ class UserPreferencesRepository(private val context: Context) {
         val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.SYSTEM)
         val palette = resolveUniDeckPalette(startupBootPrefs.getString("accent_key", "blue"))
         val bootUseSystemFont = startupBootPrefs.getBoolean("use_system_font", true)
-        val bootFontFamily = startupBootPrefs.getString(
+        val rawBootFontFamily = startupBootPrefs.getString(
             "font_family",
-            if (bootUseSystemFont) "system" else "plus_jakarta"
+            if (bootUseSystemFont) "system" else "google_sans"
         ) ?: "system"
+        val bootFontFamily = resolveUniDeckFontOption(rawBootFontFamily).key
         return UserPreferences(
             themeMode = themeMode,
             pitchBlackEnabled = startupBootPrefs.getBoolean("pitch_black", false),
@@ -334,8 +335,9 @@ class UserPreferencesRepository(private val context: Context) {
             runCatching { hubJson.decodeFromString<List<AcademicMilestoneItem>>(raw) }.getOrNull()
         } ?: emptyList()
 
-        val resolvedFontFamily = prefs[Keys.FONT_FAMILY]
-            ?: if (prefs[Keys.USE_SYSTEM_FONT] == false) "plus_jakarta" else "system"
+        val rawFontFamily = prefs[Keys.FONT_FAMILY]
+            ?: if (prefs[Keys.USE_SYSTEM_FONT] == false) "google_sans" else "system"
+        val resolvedFontFamily = resolveUniDeckFontOption(rawFontFamily).key
         val resolved = UserPreferences(
             themeMode = themeMode,
             pitchBlackEnabled = prefs[Keys.PITCH_BLACK] ?: false,
@@ -464,7 +466,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setUseSystemFont(useSystem: Boolean) {
-        val fontKey = if (useSystem) "system" else "plus_jakarta"
+        val fontKey = if (useSystem) "system" else "google_sans"
         mirrorThemeToBootCache(useSystemFont = useSystem, fontFamily = fontKey)
         context.dataStore.edit {
             it[Keys.USE_SYSTEM_FONT] = useSystem
@@ -743,9 +745,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun applyBackupPreferences(prefs: UserPreferences) {
         val resolvedPalette = resolveUniDeckPalette(prefs.accentKey)
-        val resolvedFontFamily = prefs.fontFamily.ifBlank {
-            if (prefs.useSystemFont) "system" else "plus_jakarta"
+        val rawFontFamily = prefs.fontFamily.ifBlank {
+            if (prefs.useSystemFont) "system" else "google_sans"
         }
+        val resolvedFontFamily = resolveUniDeckFontOption(rawFontFamily).key
         mirrorThemeToBootCache(
             themeMode = prefs.themeMode,
             pitchBlack = prefs.pitchBlackEnabled,

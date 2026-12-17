@@ -24,6 +24,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +74,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -84,6 +87,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
@@ -104,6 +109,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.PercentageFormatter
@@ -113,6 +119,7 @@ import com.unideck.app.ui.theme.UniDeckExtendedColors
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -873,6 +880,10 @@ fun ExpressiveFloatingNavBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
+    val scope = rememberCoroutineScope()
+    val tabBounds = remember(tabs.size) { arrayOfNulls<Rect>(tabs.size) }
+    val pillDragOffsetX = remember { Animatable(0f) }
+    var isDraggingActivePill by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -939,12 +950,87 @@ fun ExpressiveFloatingNavBar(
                         modifier = Modifier
                             .height(48.dp)
                             .defaultMinSize(minWidth = 56.dp)
+                            .zIndex(if (selected && isDraggingActivePill) 1f else 0f)
+                            .onGloballyPositioned { coords ->
+                                tabBounds[idx] = coords.boundsInParent()
+                            }
                             .graphicsLayer {
                                 val s = pressScaleState.value
                                 scaleX = s
                                 scaleY = s
+                                if (selected) {
+                                    translationX = pillDragOffsetX.value
+                                }
                             }
                             .clip(CircleShape)
+                            .then(
+                                if (selected && tabs.size > 1) {
+                                    Modifier.pointerInput(selectedIndex, tabs.size) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                haptics.tick()
+                                                isDraggingActivePill = true
+                                                scope.launch { pillDragOffsetX.snapTo(0f) }
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val activeRect = tabBounds.getOrNull(selectedIndex)
+                                                    ?: return@detectDragGesturesAfterLongPress
+                                                val firstLeft = tabBounds.firstOrNull()?.left ?: activeRect.left
+                                                val lastRight = tabBounds.lastOrNull()?.right ?: activeRect.right
+                                                val minX = firstLeft - activeRect.left
+                                                val maxX = (lastRight - activeRect.right).coerceAtLeast(minX)
+                                                val nextOffset = (pillDragOffsetX.value + dragAmount.x).coerceIn(minX, maxX)
+                                                scope.launch { pillDragOffsetX.snapTo(nextOffset) }
+                                            },
+                                            onDragEnd = {
+                                                val activeRect = tabBounds.getOrNull(selectedIndex)
+                                                val currentCenterX = activeRect?.let {
+                                                    (it.left + it.width / 2f) + pillDragOffsetX.value
+                                                }
+                                                val nearestIdx = if (currentCenterX != null) {
+                                                    tabBounds.indices.minByOrNull { i ->
+                                                        val b = tabBounds[i] ?: return@minByOrNull Float.MAX_VALUE
+                                                        abs((b.left + b.width / 2f) - currentCenterX)
+                                                    } ?: selectedIndex
+                                                } else {
+                                                    selectedIndex
+                                                }
+                                                isDraggingActivePill = false
+                                                if (nearestIdx != selectedIndex) {
+                                                    haptics.tick()
+                                                    scope.launch { pillDragOffsetX.snapTo(0f) }
+                                                    onSelect(nearestIdx)
+                                                } else {
+                                                    scope.launch {
+                                                        pillDragOffsetX.animateTo(
+                                                            targetValue = 0f,
+                                                            animationSpec = spring(
+                                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                                stiffness = Spring.StiffnessMedium
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                isDraggingActivePill = false
+                                                scope.launch {
+                                                    pillDragOffsetX.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                            stiffness = Spring.StiffnessMedium
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .semantics {
                                 semanticsSelected = selected
                                 contentDescription = tab.label

@@ -13,8 +13,8 @@ android {
     applicationId = "io.github.r4hulll.unideck"
     minSdk = 26
     targetSdk = 36
-    versionCode = 14
-    versionName = "2.0.2"
+    versionCode = 15
+    versionName = "2.0.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
