@@ -50,7 +50,7 @@ val GeistFamily = variableFontFamily(R.font.geist)
 val InstrumentSansFamily = variableFontFamily(R.font.instrument_sans)
 val ManropeFamily = variableFontFamily(R.font.manrope)
 val BricolageGrotesqueFamily = variableFontFamily(R.font.bricolage_grotesque)
-val SyneFamily = variableFontFamily(R.font.syne)
+val SoraFamily = variableFontFamily(R.font.sora)
 val FamiljenGroteskFamily = variableFontFamily(R.font.familjen_grotesk)
 val SpaceGroteskFamily = staticFontFamily(R.font.space_grotesk)
 val OutfitFamily = staticFontFamily(R.font.outfit)
@@ -69,14 +69,16 @@ val UniDeckFontOptions: List<UniDeckFontOption> = listOf(
     UniDeckFontOption(key = "instrument_sans", label = "Instrument Sans", family = InstrumentSansFamily),
     UniDeckFontOption(key = "manrope", label = "Manrope", family = ManropeFamily),
     UniDeckFontOption(key = "bricolage_grotesque", label = "Bricolage Grotesque", family = BricolageGrotesqueFamily),
-    UniDeckFontOption(key = "syne", label = "Syne", family = SyneFamily),
+    UniDeckFontOption(key = "sora", label = "Sora", family = SoraFamily),
     UniDeckFontOption(key = "familjen_grotesk", label = "Familjen Grotesk", family = FamiljenGroteskFamily),
     UniDeckFontOption(key = "space_grotesk", label = "Space Grotesk", family = SpaceGroteskFamily),
     UniDeckFontOption(key = "outfit", label = "Outfit", family = OutfitFamily)
 )
 
-fun resolveUniDeckFontOption(fontKey: String): UniDeckFontOption =
-    UniDeckFontOptions.firstOrNull { it.key == fontKey } ?: UniDeckFontOptions.first()
+fun resolveUniDeckFontOption(fontKey: String): UniDeckFontOption {
+    val normalizedKey = if (fontKey == "syne") "sora" else fontKey
+    return UniDeckFontOptions.firstOrNull { it.key == normalizedKey } ?: UniDeckFontOptions.first()
+}
 
 fun resolveUniDeckFontFamily(fontKey: String): FontFamily =
     resolveUniDeckFontOption(fontKey).family

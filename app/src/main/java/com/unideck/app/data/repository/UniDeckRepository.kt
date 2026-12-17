@@ -828,6 +828,11 @@ class UniDeckRepository(
     ): Result<com.unideck.app.backup.SharedTimetableExportFile> =
         backupManager.createSharedTimetableFile(semesterIds)
 
+    suspend fun createSharedTimetableCode(
+        semesterIds: List<Long>? = null
+    ): Result<String> =
+        backupManager.createSharedTimetableCode(semesterIds)
+
     suspend fun importSharedTimetablePayload(
         payload: com.unideck.app.backup.SharedTimetablePayload
     ): Result<com.unideck.app.data.local.SharedSemesterImportResult> =

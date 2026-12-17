@@ -21,7 +21,7 @@ class UniDeckTypographyTest {
             "instrument_sans",
             "manrope",
             "bricolage_grotesque",
-            "syne",
+            "sora",
             "familjen_grotesk",
             "space_grotesk",
             "outfit"
@@ -33,7 +33,8 @@ class UniDeckTypographyTest {
     }
 
     @Test
-    fun `removed fonts safely fall back to system default`() {
+    fun `removed fonts safely fall back to expected defaults`() {
+        assertEquals("sora", resolveUniDeckFontOption("syne").key)
         listOf("dm_sans", "jetbrains_mono", "plus_jakarta", "lexend", "unknown_font").forEach { oldKey ->
             assertEquals("system", resolveUniDeckFontOption(oldKey).key)
         }

@@ -1615,6 +1615,12 @@ fun UniDeckApp(
                         onBack = onBack,
                         onShareSemesters = { ids ->
                             viewModel.shareTimetableForSemesters(ids)
+                        },
+                        onGenerateShareCode = { ids ->
+                            viewModel.generateShareCodeForSemesters(ids)
+                        },
+                        onImportShareCode = { rawCode ->
+                            viewModel.inspectTimetableShareCode(rawCode)
                         }
                     )
             }

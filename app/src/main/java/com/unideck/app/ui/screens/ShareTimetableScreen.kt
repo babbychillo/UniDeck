@@ -1,5 +1,9 @@
 package com.unideck.app.ui.screens
 
+import android.content.ClipData
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,20 +27,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -45,12 +58,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,11 +75,15 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.ui.components.ThemedQrCodeBox
+import com.unideck.app.ui.components.createThemedQrShareUri
+import com.unideck.app.ui.components.decodeQrFromUri
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -83,10 +104,17 @@ fun ShareTimetableScreen(
     isSharingSemester: Boolean,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
-    onShareSemesters: (List<Long>) -> Unit
+    onShareSemesters: (List<Long>) -> Unit,
+    onGenerateShareCode: suspend (List<Long>) -> Result<String> = {
+        Result.failure(IllegalStateException("Share code unavailable"))
+    },
+    onImportShareCode: (String) -> Boolean = { false }
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val shortDateFormatter = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
 
     var selectedModeIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -129,6 +157,17 @@ fun ShareTimetableScreen(
         allSchedules.count { it.semesterId in targetIdSet }
     }
 
+    var generatedShareCode by remember { mutableStateOf<String?>(null) }
+    var showImportCodeDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(targetSemesterIds, allCourses, allSchedules) {
+        generatedShareCode = if (targetSemesterIds.isNotEmpty()) {
+            onGenerateShareCode(targetSemesterIds).getOrNull()
+        } else {
+            null
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = cs.background,
@@ -160,7 +199,27 @@ fun ShareTimetableScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background),
+                actions = {
+                    TextButton(
+                        onClick = {
+                            haptics.tick()
+                            showImportCodeDialog = true
+                        },
+                        modifier = Modifier.testTag("import_share_code_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCodeScanner,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Import Code",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
             )
         },
         bottomBar = {
@@ -489,6 +548,135 @@ fun ShareTimetableScreen(
                 }
             }
 
+            val currentShareCode = generatedShareCode
+            if (currentShareCode != null) {
+                item(key = "share_qr_code_card") {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = cs.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Offline Code & QR",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onSurface
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = cs.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "100% Offline",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            ThemedQrCodeBox(
+                                content = currentShareCode,
+                                modifier = Modifier
+                                    .size(216.dp)
+                                    .testTag("themed_share_qr_box")
+                            )
+
+                            Text(
+                                text = "Classmates can scan or import this QR image or paste the copied code to get all courses and timetable slots.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptics.confirm()
+                                        clipboard.setText(AnnotatedString(currentShareCode))
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Share code copied")
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("copy_share_code_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Copy Code",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        haptics.confirm()
+                                        scope.launch {
+                                            val qrUri = createThemedQrShareUri(
+                                                context = context,
+                                                content = currentShareCode,
+                                                filePrefix = semesters.firstOrNull { it.id in targetIdSet }?.name ?: "unideck",
+                                                backgroundColor = cs.surfaceContainerLowest,
+                                                moduleColor = cs.onSurface,
+                                                eyeColor = cs.primary
+                                            )
+                                            if (qrUri != null) {
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "image/png"
+                                                    putExtra(Intent.EXTRA_STREAM, qrUri)
+                                                    putExtra(Intent.EXTRA_TEXT, currentShareCode)
+                                                    clipData = ClipData.newRawUri("UniDeck QR", qrUri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(Intent.createChooser(sendIntent, "Share Timetable QR"))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("share_qr_image_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.QrCode2,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Share QR",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "share_privacy_card") {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -517,5 +705,107 @@ fun ShareTimetableScreen(
                 }
             }
         }
+    }
+
+    if (showImportCodeDialog) {
+        var codeInput by remember { mutableStateOf("") }
+        var decodeError by remember { mutableStateOf<String?>(null) }
+        val qrImagePicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent()
+        ) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val decoded = decodeQrFromUri(context, uri)
+                    if (decoded == null) {
+                        decodeError = "No QR code found in that image"
+                    } else if (onImportShareCode(decoded)) {
+                        showImportCodeDialog = false
+                    } else {
+                        decodeError = "QR code is not a valid UniDeck timetable"
+                    }
+                }
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showImportCodeDialog = false },
+            title = {
+                Text(
+                    text = "Import Timetable Code",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Paste a UniDeck share code (UNIDECK1:...) or pick a shared QR image from your gallery.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = codeInput,
+                        onValueChange = {
+                            codeInput = it
+                            decodeError = null
+                        },
+                        label = { Text("Share code") },
+                        placeholder = { Text("UNIDECK1:...") },
+                        maxLines = 4,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("import_share_code_input")
+                    )
+                    if (decodeError != null) {
+                        Text(
+                            text = decodeError!!,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.error
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tick()
+                            qrImagePicker.launch("image/*")
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pick_qr_image_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Image,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Pick QR Image from Gallery",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        if (onImportShareCode(codeInput)) {
+                            showImportCodeDialog = false
+                        } else {
+                            decodeError = "Invalid UniDeck share code"
+                        }
+                    },
+                    enabled = codeInput.isNotBlank(),
+                    modifier = Modifier.testTag("confirm_import_share_code_button")
+                ) {
+                    Text("Import")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportCodeDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

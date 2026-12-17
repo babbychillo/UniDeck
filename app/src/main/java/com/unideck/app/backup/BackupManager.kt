@@ -32,11 +32,15 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Base64
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 @Serializable
 data class UniDeckBackupPayload(
@@ -186,6 +190,91 @@ class BackupManager(
         }
     }
 
+    private suspend fun buildPayloadForSemesters(
+        semesterIds: List<Long>? = null
+    ): SharedTimetablePayload {
+        val allSemesters = dao.getAllSemestersSync()
+        val targetSemesters = if (!semesterIds.isNullOrEmpty()) {
+            val idSet = semesterIds.toSet()
+            allSemesters.filter { it.id in idSet }
+        } else {
+            listOfNotNull(dao.getCurrentSemesterSync() ?: allSemesters.firstOrNull())
+        }
+        require(targetSemesters.isNotEmpty()) { "No semester available to share" }
+
+        return if (targetSemesters.size == 1) {
+            val sem = targetSemesters.first()
+            buildSharedTimetablePayload(
+                semester = sem,
+                courses = dao.getCoursesBySemesterSync(sem.id),
+                schedules = dao.getSchedulesBySemesterSync(sem.id),
+                examDates = dao.getExamDatesBySemesterSync(sem.id)
+            )
+        } else {
+            val combinedCourses = targetSemesters.flatMap { dao.getCoursesBySemesterSync(it.id) }
+            val combinedSchedules = targetSemesters.flatMap { dao.getSchedulesBySemesterSync(it.id) }
+            val combinedExams = targetSemesters.flatMap { dao.getExamDatesBySemesterSync(it.id) }
+            val minStart = targetSemesters.mapNotNull { it.startDateEpochDay }.minOrNull()
+            val maxEnd = targetSemesters.mapNotNull { it.endDateEpochDay }.maxOrNull()
+            val label = if (targetSemesters.size == allSemesters.size) {
+                "All Semesters (${targetSemesters.size})"
+            } else {
+                "${targetSemesters.size} Semesters"
+            }
+            val allowedCourseIds = combinedCourses.mapTo(HashSet()) { it.id }
+            SharedTimetablePayload(
+                type = TYPE_TIMETABLE_SHARE,
+                version = 2,
+                exportedAtEpochMs = System.currentTimeMillis(),
+                semester = SharedSemesterMeta(
+                    name = label,
+                    startDateEpochDay = minStart,
+                    endDateEpochDay = maxEnd
+                ),
+                courses = combinedCourses.map { c ->
+                    SharedCourseItem(
+                        localId = c.id,
+                        code = c.code,
+                        name = c.name,
+                        credits = c.credits,
+                        professorName = c.professorName,
+                        isLab = c.isLab
+                    )
+                },
+                schedules = combinedSchedules
+                    .filter { it.courseId in allowedCourseIds }
+                    .map { s ->
+                        SharedTimetableSlot(
+                            courseLocalId = s.courseId,
+                            dayOfWeek = s.dayOfWeek,
+                            startTime = s.startTime,
+                            endTime = s.endTime,
+                            roomNumber = s.roomNumber,
+                            componentType = s.componentType,
+                            weight = s.weight
+                        )
+                    },
+                examDates = combinedExams.map { ex ->
+                    SharedExamDateItem(
+                        startDateEpochDay = minOf(ex.startDateEpochDay, ex.endDateEpochDay),
+                        endDateEpochDay = maxOf(ex.startDateEpochDay, ex.endDateEpochDay),
+                        type = ExamType.fromStorage(ex.type).name,
+                        label = ex.label.trim()
+                    )
+                }
+            )
+        }
+    }
+
+    suspend fun createSharedTimetableCode(
+        semesterIds: List<Long>? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = buildPayloadForSemesters(semesterIds)
+            encodeSharedTimetableCode(payload)
+        }
+    }
+
     /**
      * Creates a temporary `.unideck` file in app cache containing ONLY the currently active
      * semester's metadata, courses, and weekly timetable slots — with zero personal data.
@@ -194,83 +283,7 @@ class BackupManager(
         semesterIds: List<Long>? = null
     ): Result<SharedTimetableExportFile> = withContext(Dispatchers.IO) {
         runCatching {
-            val allSemesters = dao.getAllSemestersSync()
-            val targetSemesters = if (!semesterIds.isNullOrEmpty()) {
-                val idSet = semesterIds.toSet()
-                allSemesters.filter { it.id in idSet }
-            } else {
-                listOfNotNull(dao.getCurrentSemesterSync() ?: allSemesters.firstOrNull())
-            }
-            require(targetSemesters.isNotEmpty()) { "No semester available to share" }
-
-            val payload = if (targetSemesters.size == 1) {
-                val sem = targetSemesters.first()
-                buildSharedTimetablePayload(
-                    semester = sem,
-                    courses = dao.getCoursesBySemesterSync(sem.id),
-                    schedules = dao.getSchedulesBySemesterSync(sem.id),
-                    examDates = dao.getExamDatesBySemesterSync(sem.id)
-                )
-            } else {
-                val combinedCourses = targetSemesters.flatMap { dao.getCoursesBySemesterSync(it.id) }
-                val combinedSchedules = targetSemesters.flatMap { dao.getSchedulesBySemesterSync(it.id) }
-                val combinedExams = targetSemesters.flatMap { dao.getExamDatesBySemesterSync(it.id) }
-                val minStart = targetSemesters.mapNotNull { it.startDateEpochDay }.minOrNull()
-                val maxEnd = targetSemesters.mapNotNull { it.endDateEpochDay }.maxOrNull()
-                val label = if (targetSemesters.size == allSemesters.size) {
-                    "All Semesters (${targetSemesters.size})"
-                } else {
-                    "${targetSemesters.size} Semesters"
-                }
-                val combinedSemester = SemesterEntity(
-                    id = targetSemesters.first().id,
-                    name = label,
-                    startDateEpochDay = minStart,
-                    endDateEpochDay = maxEnd
-                )
-                val allowedCourseIds = combinedCourses.mapTo(HashSet()) { it.id }
-                SharedTimetablePayload(
-                    type = TYPE_TIMETABLE_SHARE,
-                    version = 2,
-                    exportedAtEpochMs = System.currentTimeMillis(),
-                    semester = SharedSemesterMeta(
-                        name = label,
-                        startDateEpochDay = minStart,
-                        endDateEpochDay = maxEnd
-                    ),
-                    courses = combinedCourses.map { c ->
-                        SharedCourseItem(
-                            localId = c.id,
-                            code = c.code,
-                            name = c.name,
-                            credits = c.credits,
-                            professorName = c.professorName,
-                            isLab = c.isLab
-                        )
-                    },
-                    schedules = combinedSchedules
-                        .filter { it.courseId in allowedCourseIds }
-                        .map { s ->
-                            SharedTimetableSlot(
-                                courseLocalId = s.courseId,
-                                dayOfWeek = s.dayOfWeek,
-                                startTime = s.startTime,
-                                endTime = s.endTime,
-                                roomNumber = s.roomNumber,
-                                componentType = s.componentType,
-                                weight = s.weight
-                            )
-                        },
-                    examDates = combinedExams.map { ex ->
-                        SharedExamDateItem(
-                            startDateEpochDay = minOf(ex.startDateEpochDay, ex.endDateEpochDay),
-                            endDateEpochDay = maxOf(ex.startDateEpochDay, ex.endDateEpochDay),
-                            type = ExamType.fromStorage(ex.type).name,
-                            label = ex.label.trim()
-                        )
-                    }
-                )
-            }
+            val payload = buildPayloadForSemesters(semesterIds)
             val serialized = encodeSharedTimetableJson(payload)
 
             val shareDir = File(context.cacheDir, SHARED_TIMETABLES_CACHE_DIR).apply {
@@ -835,6 +848,8 @@ class BackupManager(
         const val MAX_ROLLING_DAILY_BACKUPS = 3
         const val MAX_BACKUP_BYTES = 10 * 1024 * 1024 // 10 MB upper bound for untrusted files
         const val TYPE_TIMETABLE_SHARE = "TIMETABLE_SHARE"
+        const val SHARE_CODE_PREFIX = "UNIDECK1:"
+        const val MAX_SHARE_CODE_DECOMPRESSED_BYTES = 2 * 1024 * 1024
         const val SHARED_TIMETABLES_CACHE_DIR = "shared_timetables"
         const val EXTENSION_UNIDECK = "unideck"
         const val EXTENSION_JSON = "json"
@@ -856,6 +871,66 @@ class BackupManager(
             ignoreUnknownKeys = true
             encodeDefaults = true
             isLenient = true
+        }
+
+        private val compactJson: Json = Json {
+            prettyPrint = false
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            isLenient = true
+        }
+
+        fun encodeSharedTimetableCode(payload: SharedTimetablePayload): String {
+            val rawJson = compactJson.encodeToString(payload)
+            val compressed = ByteArrayOutputStream().use { baos ->
+                GZIPOutputStream(baos).use { gzip ->
+                    gzip.write(rawJson.toByteArray(Charsets.UTF_8))
+                }
+                baos.toByteArray()
+            }
+            val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(compressed)
+            return "$SHARE_CODE_PREFIX$encoded"
+        }
+
+        fun decodeSharedTimetableCode(rawInput: String): Result<PendingBackupImport.TimetableShare> = runCatching {
+            val trimmed = rawInput.trim()
+            require(trimmed.isNotEmpty()) { "Share code is empty" }
+            val jsonText = if (trimmed.startsWith("{")) {
+                trimmed
+            } else {
+                val payloadToken = if (trimmed.startsWith(SHARE_CODE_PREFIX, ignoreCase = true)) {
+                    trimmed.substring(SHARE_CODE_PREFIX.length)
+                } else {
+                    trimmed
+                }.replace("\\s+".toRegex(), "")
+                require(payloadToken.isNotEmpty()) { "Invalid share code" }
+                val compressedBytes = runCatching {
+                    Base64.getUrlDecoder().decode(payloadToken)
+                }.recoverCatching {
+                    Base64.getDecoder().decode(payloadToken)
+                }.getOrThrow()
+
+                GZIPInputStream(ByteArrayInputStream(compressedBytes)).use { gzip ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(4096)
+                    var total = 0
+                    while (true) {
+                        val read = gzip.read(buf)
+                        if (read == -1) break
+                        total += read
+                        require(total <= MAX_SHARE_CODE_DECOMPRESSED_BYTES) {
+                            "Share code exceeds maximum size"
+                        }
+                        out.write(buf, 0, read)
+                    }
+                    out.toString(Charsets.UTF_8.name())
+                }
+            }
+            val parsed = parseAndValidateImportJson(jsonText).getOrThrow()
+            require(parsed is PendingBackupImport.TimetableShare) {
+                "Code is not a valid UniDeck timetable share"
+            }
+            parsed.copy(displayName = "Shared Code (${parsed.payload.semester.name})")
         }
 
         fun decodeBackupPayload(rawJson: String): UniDeckBackupPayload {
