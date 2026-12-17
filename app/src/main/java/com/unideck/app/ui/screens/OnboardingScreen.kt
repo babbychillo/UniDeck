@@ -390,7 +390,6 @@ fun OnboardingScreen(
                                 selectedKey = selectedCompanionKey,
                                 hasSelected = hasChosenCompanion,
                                 noCompanion = noCompanionSelected,
-                                onImportShareCode = onImportShareCode,
                                 onSelect = { speciesKey ->
                                     selectedCompanionKey = speciesKey
                                     hasChosenCompanion = true
@@ -457,7 +456,8 @@ fun OnboardingScreen(
                                 onCourseCodeChange = { draftCourseCode = it },
                                 initialStatus = draftInitialStatus,
                                 onInitialStatusChange = { draftInitialStatus = it },
-                                onImportBackupClick = onImportBackupClick
+                                onImportBackupClick = onImportBackupClick,
+                                onImportShareCode = onImportShareCode
                             )
                         }
                     }
@@ -780,14 +780,12 @@ private fun StageCompanionSelect(
     selectedKey: String,
     hasSelected: Boolean,
     noCompanion: Boolean,
-    onImportShareCode: (String) -> Boolean,
     onSelect: (String) -> Unit,
     onToggleNoCompanion: (Boolean) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
     val companions = AnimalCompanionSpecies.entries
-    var showImportCodeDialog by remember { mutableStateOf(false) }
 
     StageHeader(
         title = "Choose Your Study Buddy",
@@ -927,53 +925,6 @@ private fun StageCompanionSelect(
                 modifier = Modifier.testTag("onboarding_no_companion_switch")
             )
         }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.secondaryContainer.copy(alpha = 0.65f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable {
-                haptics.tick()
-                showImportCodeDialog = true
-            }
-            .testTag("onboarding_scan_qr_button")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Filled.QrCodeScanner,
-                contentDescription = null,
-                tint = cs.onSecondaryContainer,
-                modifier = Modifier.size(22.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Have a classmate's QR or code?",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = cs.onSecondaryContainer
-                )
-                Text(
-                    text = "Scan or paste to import courses & timetable instantly",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSecondaryContainer.copy(alpha = 0.85f)
-                )
-            }
-        }
-    }
-
-    if (showImportCodeDialog) {
-        ImportTimetableCodeDialog(
-            onDismiss = { showImportCodeDialog = false },
-            onImportShareCode = onImportShareCode
-        )
     }
 
     if (!hasSelected && !noCompanion) {
@@ -2424,7 +2375,8 @@ private fun StageInteractiveSemesterSetup(
     onCourseCodeChange: (String) -> Unit,
     initialStatus: String?,
     onInitialStatusChange: (String?) -> Unit,
-    onImportBackupClick: () -> Unit
+    onImportBackupClick: () -> Unit,
+    onImportShareCode: (String) -> Boolean
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalUniDeckColors.current
@@ -2701,6 +2653,55 @@ private fun StageInteractiveSemesterSetup(
                 }
             }
         }
+    }
+
+    var showImportCodeDialog by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.secondaryContainer.copy(alpha = 0.65f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+                haptics.tick()
+                showImportCodeDialog = true
+            }
+            .testTag("onboarding_scan_qr_button")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.QrCodeScanner,
+                contentDescription = null,
+                tint = cs.onSecondaryContainer,
+                modifier = Modifier.size(22.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Have a classmate's QR or code?",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSecondaryContainer
+                )
+                Text(
+                    text = "Scan or paste to import courses & timetable instantly",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSecondaryContainer.copy(alpha = 0.85f)
+                )
+            }
+        }
+    }
+
+    if (showImportCodeDialog) {
+        ImportTimetableCodeDialog(
+            onDismiss = { showImportCodeDialog = false },
+            onImportShareCode = onImportShareCode
+        )
     }
 
     // Secondary Returning-User Backup Import Action

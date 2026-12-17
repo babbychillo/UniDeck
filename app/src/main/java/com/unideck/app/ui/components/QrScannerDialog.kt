@@ -11,6 +11,16 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +38,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Image
@@ -59,8 +71,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +93,8 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import com.unideck.app.backup.BackupManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -230,6 +248,12 @@ fun ImportTimetableCodeDialog(
     }
 }
 
+private enum class QrScanState {
+    SCANNING,
+    VALID_FOUND,
+    INVALID_QR
+}
+
 @Composable
 fun QrScannerDialog(
     onDismiss: () -> Unit,
@@ -275,11 +299,54 @@ fun QrScannerDialog(
             if (hasCameraPermission) {
                 var torchEnabled by remember { mutableStateOf(false) }
                 var boundCamera by remember { mutableStateOf<Camera?>(null) }
-                val hasDeliveredResult = remember { AtomicBoolean(false) }
+                var scanState by remember { mutableStateOf(QrScanState.SCANNING) }
+                var pendingValidQr by remember { mutableStateOf<String?>(null) }
+                val isLockedOn = remember { AtomicBoolean(false) }
+                val frameScale = remember { Animatable(1f) }
+                val frameShakeX = remember { Animatable(0f) }
                 val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
                 val previewView = remember {
                     PreviewView(context).apply {
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    }
+                }
+
+                LaunchedEffect(scanState, pendingValidQr) {
+                    when (scanState) {
+                        QrScanState.VALID_FOUND -> {
+                            val validText = pendingValidQr ?: return@LaunchedEffect
+                            haptics.confirm()
+                            launch {
+                                frameScale.animateTo(
+                                    targetValue = 1.06f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.55f,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
+                                frameScale.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.7f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                            delay(320L)
+                            onQrScanned(validText)
+                        }
+                        QrScanState.INVALID_QR -> {
+                            haptics.reject()
+                            val shakeOffsets = listOf(18f, -18f, 12f, -12f, 6f, 0f)
+                            for (dx in shakeOffsets) {
+                                frameShakeX.animateTo(dx, animationSpec = tween(durationMillis = 40))
+                            }
+                            delay(660L)
+                            pendingValidQr = null
+                            scanState = QrScanState.SCANNING
+                            isLockedOn.set(false)
+                        }
+                        QrScanState.SCANNING -> Unit
                     }
                 }
 
@@ -301,12 +368,17 @@ fun QrScannerDialog(
                                 .apply {
                                     setAnalyzer(analysisExecutor) { imageProxy ->
                                         try {
-                                            if (!hasDeliveredResult.get()) {
+                                            if (!isLockedOn.get()) {
                                                 val decoded = decodeQrFromImageProxy(imageProxy)
-                                                if (decoded != null && hasDeliveredResult.compareAndSet(false, true)) {
+                                                if (decoded != null && isLockedOn.compareAndSet(false, true)) {
+                                                    val isValid = BackupManager.decodeSharedTimetableCode(decoded).isSuccess
                                                     mainExecutor.execute {
-                                                        haptics.confirm()
-                                                        onQrScanned(decoded)
+                                                        if (isValid) {
+                                                            pendingValidQr = decoded
+                                                            scanState = QrScanState.VALID_FOUND
+                                                        } else {
+                                                            scanState = QrScanState.INVALID_QR
+                                                        }
                                                     }
                                                 }
                                             }
@@ -332,15 +404,22 @@ fun QrScannerDialog(
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                ) {
                     AndroidView(
                         factory = { previewView },
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // Dimmed scrim with transparent rounded viewfinder cutout & themed corner brackets
-                    val frameColor = cs.primary
-                    Canvas(modifier = Modifier.fillMaxSize()) {
+                    // Dimmed scrim with Offscreen compositing so BlendMode.Clear reveals only the camera preview
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    ) {
                         drawRect(color = Color.Black.copy(alpha = 0.52f))
                         val boxSize = size.minDimension * 0.66f
                         val left = (size.width - boxSize) / 2f
@@ -354,13 +433,67 @@ fun QrScannerDialog(
                             cornerRadius = CornerRadius(corner, corner),
                             blendMode = BlendMode.Clear
                         )
-                        drawRoundRect(
-                            color = frameColor,
-                            topLeft = Offset(left, top),
-                            size = Size(boxSize, boxSize),
-                            cornerRadius = CornerRadius(corner, corner),
-                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                        )
+                    }
+
+                    // Animated rounded-rectangle viewfinder border
+                    val targetFrameColor = when (scanState) {
+                        QrScanState.SCANNING -> cs.primary
+                        QrScanState.VALID_FOUND -> Color(0xFF4CAF50)
+                        QrScanState.INVALID_QR -> cs.error
+                    }
+                    val frameColor by animateColorAsState(
+                        targetValue = targetFrameColor,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "qrFrameColor"
+                    )
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val boxSize = size.minDimension * 0.66f
+                        val left = (size.width - boxSize) / 2f
+                        val top = (size.height - boxSize) / 2f
+                        val corner = 24.dp.toPx()
+                        val centerPivot = Offset(left + boxSize / 2f, top + boxSize / 2f)
+
+                        translate(left = frameShakeX.value) {
+                            scale(scale = frameScale.value, pivot = centerPivot) {
+                                drawRoundRect(
+                                    color = frameColor,
+                                    topLeft = Offset(left, top),
+                                    size = Size(boxSize, boxSize),
+                                    cornerRadius = CornerRadius(corner, corner),
+                                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+                    }
+
+                    // Centered spring-scaled checkmark badge on valid QR detection
+                    AnimatedVisibility(
+                        visible = scanState == QrScanState.VALID_FOUND,
+                        enter = fadeIn(tween(120)) + scaleIn(
+                            initialScale = 0.5f,
+                            animationSpec = spring(
+                                dampingRatio = 0.55f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ),
+                        exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.8f),
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF4CAF50),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Timetable found",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+                        }
                     }
 
                     // Top controls: Close + Torch
@@ -430,14 +563,29 @@ fun QrScannerDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val pillIcon = when (scanState) {
+                                QrScanState.SCANNING -> Icons.Filled.QrCodeScanner
+                                QrScanState.VALID_FOUND -> Icons.Filled.CheckCircle
+                                QrScanState.INVALID_QR -> Icons.Filled.ErrorOutline
+                            }
+                            val pillTint = when (scanState) {
+                                QrScanState.SCANNING -> cs.primary
+                                QrScanState.VALID_FOUND -> Color(0xFF4CAF50)
+                                QrScanState.INVALID_QR -> cs.error
+                            }
+                            val pillText = when (scanState) {
+                                QrScanState.SCANNING -> "Point at a classmate's UniDeck QR"
+                                QrScanState.VALID_FOUND -> "Timetable found"
+                                QrScanState.INVALID_QR -> "Not a UniDeck QR"
+                            }
                             Icon(
-                                imageVector = Icons.Filled.QrCodeScanner,
+                                imageVector = pillIcon,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = pillTint,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Point at a classmate's UniDeck QR",
+                                text = pillText,
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = cs.onSurface
                             )

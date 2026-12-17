@@ -30,8 +30,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -726,7 +734,8 @@ class BackupManager(
      * Inserts a brand-new semester with freshly generated IDs without altering existing records or settings.
      */
     suspend fun importSharedTimetablePayload(
-        payload: SharedTimetablePayload
+        payload: SharedTimetablePayload,
+        targetSemesterId: Long? = null
     ): Result<SharedSemesterImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             require(payload.semester.name.isNotBlank()) { "Shared semester has no name" }
@@ -766,14 +775,23 @@ class BackupManager(
                     label = ex.label
                 )
             }
-            dao.importSharedSemester(
-                semesterName = payload.semester.name,
-                startDateEpochDay = payload.semester.startDateEpochDay,
-                endDateEpochDay = payload.semester.endDateEpochDay,
-                courses = courseEntities,
-                schedules = scheduleEntities,
-                examDates = examEntities
-            )
+            if (targetSemesterId != null) {
+                dao.importSharedIntoExistingSemester(
+                    targetSemesterId = targetSemesterId,
+                    courses = courseEntities,
+                    schedules = scheduleEntities,
+                    examDates = examEntities
+                )
+            } else {
+                dao.importSharedSemester(
+                    semesterName = payload.semester.name,
+                    startDateEpochDay = payload.semester.startDateEpochDay,
+                    endDateEpochDay = payload.semester.endDateEpochDay,
+                    courses = courseEntities,
+                    schedules = scheduleEntities,
+                    examDates = examEntities
+                )
+            }
         }
     }
 
@@ -881,7 +899,60 @@ class BackupManager(
         }
 
         fun encodeSharedTimetableCode(payload: SharedTimetablePayload): String {
-            val rawJson = compactJson.encodeToString(payload)
+            val courseIndexById = LinkedHashMap<Long, Int>()
+            payload.courses.forEachIndexed { idx, c -> courseIndexById[c.localId] = idx }
+            val compactArray = buildJsonArray {
+                add(JsonPrimitive(2))
+                add(JsonPrimitive(payload.semester.name))
+                add(payload.semester.startDateEpochDay?.let { JsonPrimitive(it) } ?: JsonNull)
+                add(payload.semester.endDateEpochDay?.let { JsonPrimitive(it) } ?: JsonNull)
+                add(buildJsonArray {
+                    payload.courses.forEach { c ->
+                        add(buildJsonArray {
+                            add(JsonPrimitive(c.code))
+                            add(JsonPrimitive(c.name))
+                            add(JsonPrimitive(c.credits))
+                            add(JsonPrimitive(c.professorName))
+                            add(JsonPrimitive(if (c.isLab) 1 else 0))
+                        })
+                    }
+                })
+                add(buildJsonArray {
+                    payload.schedules.forEach { s ->
+                        val cIdx = courseIndexById[s.courseLocalId] ?: return@forEach
+                        val compShort = when (s.componentType.uppercase()) {
+                            ComponentType.LAB -> "B"
+                            ComponentType.TUTORIAL -> "T"
+                            else -> "L"
+                        }
+                        add(buildJsonArray {
+                            add(JsonPrimitive(cIdx))
+                            add(JsonPrimitive(s.dayOfWeek))
+                            add(JsonPrimitive(s.startTime))
+                            add(JsonPrimitive(s.endTime))
+                            add(JsonPrimitive(s.roomNumber))
+                            add(JsonPrimitive(compShort))
+                            add(JsonPrimitive(s.weight))
+                        })
+                    }
+                })
+                add(buildJsonArray {
+                    payload.examDates.forEach { ex ->
+                        val typeShort = when (ExamType.fromStorage(ex.type)) {
+                            ExamType.MID_SEM -> "M"
+                            ExamType.END_SEM -> "E"
+                            ExamType.OTHER -> "O"
+                        }
+                        add(buildJsonArray {
+                            add(JsonPrimitive(ex.startDateEpochDay))
+                            add(JsonPrimitive(ex.endDateEpochDay))
+                            add(JsonPrimitive(typeShort))
+                            add(JsonPrimitive(ex.label))
+                        })
+                    }
+                })
+            }
+            val rawJson = compactJson.encodeToString(JsonElement.serializer(), compactArray)
             val compressed = ByteArrayOutputStream().use { baos ->
                 GZIPOutputStream(baos).use { gzip ->
                     gzip.write(rawJson.toByteArray(Charsets.UTF_8))
@@ -892,10 +963,86 @@ class BackupManager(
             return "$SHARE_CODE_PREFIX$encoded"
         }
 
+        private fun parseCompactTimetableArray(rawJson: String): SharedTimetablePayload {
+            val root = compactJson.parseToJsonElement(rawJson).jsonArray
+            require(root.size >= 6) { "Invalid compact share code" }
+            val semName = root[1].jsonPrimitive.content
+            require(semName.isNotBlank()) { "Shared semester has no name" }
+            val startEpoch = (root[2] as? JsonPrimitive)?.longOrNull
+            val endEpoch = (root[3] as? JsonPrimitive)?.longOrNull
+
+            val coursesArr = root[4].jsonArray
+            val courses = coursesArr.mapIndexed { idx, el ->
+                val arr = el.jsonArray
+                SharedCourseItem(
+                    localId = (idx + 1).toLong(),
+                    code = arr[0].jsonPrimitive.content,
+                    name = arr[1].jsonPrimitive.content,
+                    credits = arr[2].jsonPrimitive.doubleOrNull ?: 0.0,
+                    professorName = arr.getOrNull(3)?.jsonPrimitive?.content.orEmpty(),
+                    isLab = (arr.getOrNull(4)?.jsonPrimitive?.intOrNull ?: 0) == 1
+                )
+            }
+
+            val schedulesArr = root[5].jsonArray
+            val schedules = schedulesArr.mapNotNull { el ->
+                val arr = el.jsonArray
+                val cIdx = arr[0].jsonPrimitive.intOrNull ?: return@mapNotNull null
+                if (cIdx !in courses.indices) return@mapNotNull null
+                val compShort = arr.getOrNull(5)?.jsonPrimitive?.content.orEmpty()
+                val compType = when (compShort) {
+                    "B" -> ComponentType.LAB
+                    "T" -> ComponentType.TUTORIAL
+                    else -> ComponentType.LECTURE
+                }
+                SharedTimetableSlot(
+                    courseLocalId = courses[cIdx].localId,
+                    dayOfWeek = arr[1].jsonPrimitive.intOrNull ?: 1,
+                    startTime = arr[2].jsonPrimitive.intOrNull ?: 0,
+                    endTime = arr[3].jsonPrimitive.intOrNull ?: 0,
+                    roomNumber = arr.getOrNull(4)?.jsonPrimitive?.content.orEmpty(),
+                    componentType = compType,
+                    weight = arr.getOrNull(6)?.jsonPrimitive?.intOrNull ?: 1
+                )
+            }
+
+            val examsArr = root.getOrNull(6)?.jsonArray
+            val examDates = examsArr?.mapNotNull { el ->
+                val arr = el.jsonArray
+                val startDay = arr[0].jsonPrimitive.longOrNull ?: return@mapNotNull null
+                val endDay = arr[1].jsonPrimitive.longOrNull ?: startDay
+                val typeShort = arr.getOrNull(2)?.jsonPrimitive?.content.orEmpty()
+                val type = when (typeShort) {
+                    "E" -> ExamType.END_SEM.name
+                    "O" -> ExamType.OTHER.name
+                    else -> ExamType.MID_SEM.name
+                }
+                SharedExamDateItem(
+                    startDateEpochDay = startDay,
+                    endDateEpochDay = endDay,
+                    type = type,
+                    label = arr.getOrNull(3)?.jsonPrimitive?.content.orEmpty()
+                )
+            }.orEmpty()
+
+            return SharedTimetablePayload(
+                type = TYPE_TIMETABLE_SHARE,
+                version = 2,
+                semester = SharedSemesterMeta(
+                    name = semName,
+                    startDateEpochDay = startEpoch,
+                    endDateEpochDay = endEpoch
+                ),
+                courses = courses,
+                schedules = schedules,
+                examDates = examDates
+            )
+        }
+
         fun decodeSharedTimetableCode(rawInput: String): Result<PendingBackupImport.TimetableShare> = runCatching {
             val trimmed = rawInput.trim()
             require(trimmed.isNotEmpty()) { "Share code is empty" }
-            val jsonText = if (trimmed.startsWith("{")) {
+            val jsonText = if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
                 trimmed
             } else {
                 val payloadToken = if (trimmed.startsWith(SHARE_CODE_PREFIX, ignoreCase = true)) {
@@ -926,9 +1073,15 @@ class BackupManager(
                     out.toString(Charsets.UTF_8.name())
                 }
             }
-            val parsed = parseAndValidateImportJson(jsonText).getOrThrow()
-            require(parsed is PendingBackupImport.TimetableShare) {
-                "Code is not a valid UniDeck timetable share"
+            val parsed = if (jsonText.trimStart().startsWith("[")) {
+                val compactPayload = parseCompactTimetableArray(jsonText)
+                PendingBackupImport.TimetableShare(payload = compactPayload)
+            } else {
+                val legacy = parseAndValidateImportJson(jsonText).getOrThrow()
+                require(legacy is PendingBackupImport.TimetableShare) {
+                    "Code is not a valid UniDeck timetable share"
+                }
+                legacy
             }
             parsed.copy(displayName = "Shared Code (${parsed.payload.semester.name})")
         }

@@ -2126,7 +2126,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun confirmPendingBackupImport(mode: ImportMode = ImportMode.MERGE) = viewModelScope.launch(Dispatchers.IO) {
+    fun confirmPendingBackupImport(
+        mode: ImportMode = ImportMode.MERGE,
+        targetSemesterId: Long? = null
+    ) = viewModelScope.launch(Dispatchers.IO) {
         val pending = _pendingBackupImport.value ?: return@launch
         if (_isImportingBackup.value) return@launch
         _isImportingBackup.value = true
@@ -2171,7 +2174,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 is PendingBackupImport.TimetableShare -> {
-                    repository.importSharedTimetablePayload(pending.payload)
+                    repository.importSharedTimetablePayload(pending.payload, targetSemesterId)
                         .onSuccess { result ->
                             _pendingImportUri.value = null
                             _pendingBackupImport.value = null

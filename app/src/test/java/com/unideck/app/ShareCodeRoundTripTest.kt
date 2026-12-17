@@ -40,5 +40,12 @@ class ShareCodeRoundTripTest {
         val matrix = encodeQrBitMatrix(code)
         assertNotNull(matrix)
         assertTrue(matrix!!.width > 20)
+
+        // Verify backward compatibility with legacy v1 full-object UNIDECK1 JSON
+        val legacyJson = BackupManager.encodeSharedTimetableJson(payload)
+        val legacyDecoded = BackupManager.decodeSharedTimetableCode(legacyJson).getOrThrow()
+        assertEquals("Spring 2026", legacyDecoded.payload.semester.name)
+        assertEquals(2, legacyDecoded.payload.courses.size)
+        assertEquals(2, legacyDecoded.payload.schedules.size)
     }
 }

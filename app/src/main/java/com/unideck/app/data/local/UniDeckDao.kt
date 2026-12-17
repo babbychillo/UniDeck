@@ -773,34 +773,101 @@ interface UniDeckDao {
             )
         )
 
+        val (coursesAdded, schedulesAdded, examDatesAdded) = mergeSharedItemsIntoSemester(
+            targetSemesterId = newSemesterId,
+            courses = courses,
+            schedules = schedules,
+            examDates = examDates
+        )
+
+        if (coursesAdded > 0 || schedulesAdded > 0 || examDatesAdded > 0) {
+            pruneEmptySemesters()
+            val remaining = getAllSemestersSync()
+            if (remaining.none { it.isCurrent }) {
+                setActiveSemester(newSemesterId)
+            }
+        }
+
+        return SharedSemesterImportResult(
+            semesterId = newSemesterId,
+            semesterName = resolvedName,
+            coursesAdded = coursesAdded,
+            schedulesAdded = schedulesAdded,
+            examDatesAdded = examDatesAdded
+        )
+    }
+
+    @Transaction
+    suspend fun importSharedIntoExistingSemester(
+        targetSemesterId: Long,
+        courses: List<CourseEntity>,
+        schedules: List<ClassScheduleEntity>,
+        examDates: List<ExamDateEntity> = emptyList()
+    ): SharedSemesterImportResult {
+        val sem = getAllSemestersSync().firstOrNull { it.id == targetSemesterId }
+            ?: error("Current semester not found")
+        val (coursesAdded, schedulesAdded, examDatesAdded) = mergeSharedItemsIntoSemester(
+            targetSemesterId = targetSemesterId,
+            courses = courses,
+            schedules = schedules,
+            examDates = examDates
+        )
+        return SharedSemesterImportResult(
+            semesterId = targetSemesterId,
+            semesterName = sem.name,
+            coursesAdded = coursesAdded,
+            schedulesAdded = schedulesAdded,
+            examDatesAdded = examDatesAdded
+        )
+    }
+
+    private suspend fun mergeSharedItemsIntoSemester(
+        targetSemesterId: Long,
+        courses: List<CourseEntity>,
+        schedules: List<ClassScheduleEntity>,
+        examDates: List<ExamDateEntity>
+    ): Triple<Int, Int, Int> {
+        val existingCourses = getCoursesBySemesterSync(targetSemesterId)
+        val existingByKey = existingCourses.associateBy {
+            "${it.code.trim().lowercase()}|${it.name.trim().lowercase()}"
+        }
         val courseIdMap = LinkedHashMap<Long, Long>()
         var coursesAdded = 0
         for (course in courses) {
-            val freshCourse = CourseEntity(
-                id = 0,
-                semesterId = newSemesterId,
-                code = course.code.trim(),
-                name = course.name.trim(),
-                professorName = course.professorName.trim(),
-                credits = course.credits.coerceAtLeast(0.0),
-                isLab = course.isLab,
-                // Strictly zero personal marks / overrides / attendance offsets
-                midSem = 0f,
-                quiz1 = 0f,
-                quiz2 = 0f,
-                assignment = 0f,
-                endSem = 0f,
-                relativeGradingEnabled = false,
-                customGradeOverride = null,
-                initialAttended = 0,
-                initialTotal = 0
-            )
-            val newCourseId = insertCourse(freshCourse)
-            courseIdMap[course.id] = newCourseId
-            coursesAdded++
+            val matchKey = "${course.code.trim().lowercase()}|${course.name.trim().lowercase()}"
+            val matched = existingByKey[matchKey]
+            if (matched != null) {
+                courseIdMap[course.id] = matched.id
+            } else {
+                val freshCourse = CourseEntity(
+                    id = 0,
+                    semesterId = targetSemesterId,
+                    code = course.code.trim(),
+                    name = course.name.trim(),
+                    professorName = course.professorName.trim(),
+                    credits = course.credits.coerceAtLeast(0.0),
+                    isLab = course.isLab,
+                    // Strictly zero personal marks / overrides / attendance offsets
+                    midSem = 0f,
+                    quiz1 = 0f,
+                    quiz2 = 0f,
+                    assignment = 0f,
+                    endSem = 0f,
+                    relativeGradingEnabled = false,
+                    customGradeOverride = null,
+                    initialAttended = 0,
+                    initialTotal = 0
+                )
+                val newCourseId = insertCourse(freshCourse)
+                courseIdMap[course.id] = newCourseId
+                coursesAdded++
+            }
         }
 
-        val insertedSlotKeys = HashSet<String>()
+        val existingSchedules = getSchedulesBySemesterSync(targetSemesterId)
+        val insertedSlotKeys = existingSchedules.mapTo(HashSet()) { s ->
+            "${s.courseId}|${s.dayOfWeek}|${s.startTime}|${s.endTime}|${s.componentType.uppercase()}"
+        }
         var schedulesAdded = 0
         for (slot in schedules) {
             val mappedCourseId = courseIdMap[slot.courseId] ?: continue
@@ -819,7 +886,7 @@ interface UniDeckDao {
                     ClassScheduleEntity(
                         id = 0,
                         courseId = mappedCourseId,
-                        semesterId = newSemesterId,
+                        semesterId = targetSemesterId,
                         dayOfWeek = safeDay,
                         startTime = safeStart,
                         endTime = safeEnd,
@@ -832,7 +899,12 @@ interface UniDeckDao {
             }
         }
 
-        val insertedExamKeys = HashSet<String>()
+        val existingExams = getExamDatesBySemesterSync(targetSemesterId)
+        val insertedExamKeys = existingExams.mapTo(HashSet()) { ex ->
+            val lo = minOf(ex.startDateEpochDay, ex.endDateEpochDay)
+            val hi = maxOf(ex.startDateEpochDay, ex.endDateEpochDay)
+            "$lo|$hi|${ExamType.fromStorage(ex.type).name}"
+        }
         var examDatesAdded = 0
         for (exam in examDates) {
             val lo = minOf(exam.startDateEpochDay, exam.endDateEpochDay)
@@ -843,7 +915,7 @@ interface UniDeckDao {
                 insertExamDate(
                     ExamDateEntity(
                         id = 0,
-                        semesterId = newSemesterId,
+                        semesterId = targetSemesterId,
                         startDateEpochDay = lo,
                         endDateEpochDay = hi,
                         type = safeType,
@@ -853,22 +925,7 @@ interface UniDeckDao {
                 examDatesAdded++
             }
         }
-
-        if (coursesAdded > 0 || schedulesAdded > 0 || examDatesAdded > 0) {
-            pruneEmptySemesters()
-            val remaining = getAllSemestersSync()
-            if (remaining.none { it.isCurrent }) {
-                setActiveSemester(newSemesterId)
-            }
-        }
-
-        return SharedSemesterImportResult(
-            semesterId = newSemesterId,
-            semesterName = resolvedName,
-            coursesAdded = coursesAdded,
-            schedulesAdded = schedulesAdded,
-            examDatesAdded = examDatesAdded
-        )
+        return Triple(coursesAdded, schedulesAdded, examDatesAdded)
     }
 
     /**

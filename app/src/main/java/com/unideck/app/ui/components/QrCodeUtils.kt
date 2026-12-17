@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -20,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -33,6 +31,7 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.EncodeHintType
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.BitMatrix
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
@@ -42,25 +41,20 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-private fun isFinderEyeModule(x: Int, y: Int, matrixSize: Int): Boolean {
-    val inTopLeft = x < 7 && y < 7
-    val inTopRight = x >= matrixSize - 7 && y < 7
-    val inBottomLeft = x < 7 && y >= matrixSize - 7
-    return inTopLeft || inTopRight || inBottomLeft
-}
+private val QR_MODULE_DARK = Color(0xFF111111)
 
 fun encodeQrBitMatrix(content: String): BitMatrix? = runCatching {
     val hints = mapOf(
-        EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-        EncodeHintType.MARGIN to 0,
+        EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L,
+        EncodeHintType.MARGIN to 4,
         EncodeHintType.CHARACTER_SET to "UTF-8"
     )
     QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, hints)
 }.getOrNull()
 
 /**
- * Renders a Material 3 appearance-themed QR code using the active [MaterialTheme.colorScheme]
- * (`surfaceContainerLowest` quiet zone, `onSurface` data modules, and `primary` finder eyes).
+ * Renders a high-contrast, Google-Lens-friendly QR code:
+ * solid dark square modules on a solid pure-white background with a generous white quiet zone.
  */
 @Composable
 fun ThemedQrCodeBox(
@@ -69,20 +63,17 @@ fun ThemedQrCodeBox(
 ) {
     val cs = MaterialTheme.colorScheme
     val matrix = remember(content) { encodeQrBitMatrix(content) }
-    val bgColor: Color = cs.surfaceContainerLowest
-    val moduleColor: Color = cs.onSurface
-    val eyeColor: Color = cs.primary
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White,
+        border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.35f)),
         modifier = modifier
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(12.dp),
             contentAlignment = Alignment.Center
         ) {
             if (matrix != null) {
@@ -93,24 +84,21 @@ fun ThemedQrCodeBox(
                 ) {
                     val count = matrix.width
                     val moduleSize = size.minDimension / count.toFloat()
-                    val dotRadius = CornerRadius(moduleSize * 0.28f, moduleSize * 0.28f)
-                    val dotGap = moduleSize * 0.08f
-                    val drawSize = Size(moduleSize - dotGap, moduleSize - dotGap)
                     val startX = (size.width - moduleSize * count) / 2f
                     val startY = (size.height - moduleSize * count) / 2f
+                    // Slight 0.5px overlap prevents sub-pixel hairline gaps between adjacent squares
+                    val drawSize = Size(moduleSize + 0.5f, moduleSize + 0.5f)
 
                     for (y in 0 until count) {
                         for (x in 0 until count) {
                             if (matrix.get(x, y)) {
-                                val color = if (isFinderEyeModule(x, y, count)) eyeColor else moduleColor
-                                drawRoundRect(
-                                    color = color,
+                                drawRect(
+                                    color = QR_MODULE_DARK,
                                     topLeft = Offset(
-                                        x = startX + x * moduleSize + dotGap / 2f,
-                                        y = startY + y * moduleSize + dotGap / 2f
+                                        x = startX + x * moduleSize,
+                                        y = startY + y * moduleSize
                                     ),
-                                    size = drawSize,
-                                    cornerRadius = dotRadius
+                                    size = drawSize
                                 )
                             }
                         }
@@ -123,43 +111,38 @@ fun ThemedQrCodeBox(
 
 fun renderThemedQrBitmap(
     content: String,
-    backgroundColor: Color,
-    moduleColor: Color,
-    eyeColor: Color,
+    @Suppress("UNUSED_PARAMETER") backgroundColor: Color = Color.White,
+    @Suppress("UNUSED_PARAMETER") moduleColor: Color = QR_MODULE_DARK,
+    @Suppress("UNUSED_PARAMETER") eyeColor: Color = QR_MODULE_DARK,
     sizePx: Int = 1024
 ): Bitmap? {
     val matrix = encodeQrBitMatrix(content) ?: return null
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
-    canvas.drawColor(backgroundColor.toArgb())
+    canvas.drawColor(Color.White.toArgb())
 
-    val quietPadding = sizePx * 0.08f
+    val quietPadding = sizePx * 0.04f
     val drawArea = sizePx - quietPadding * 2f
     val count = matrix.width
     val moduleSize = drawArea / count.toFloat()
-    val dotGap = moduleSize * 0.08f
-    val radius = moduleSize * 0.28f
 
-    val modulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = moduleColor.toArgb()
+    val modulePaint = Paint().apply {
+        color = QR_MODULE_DARK.toArgb()
         style = Paint.Style.FILL
-    }
-    val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = eyeColor.toArgb()
-        style = Paint.Style.FILL
+        isAntiAlias = false
     }
 
     for (y in 0 until count) {
         for (x in 0 until count) {
             if (matrix.get(x, y)) {
-                val left = quietPadding + x * moduleSize + dotGap / 2f
-                val top = quietPadding + y * moduleSize + dotGap / 2f
-                val rect = RectF(left, top, left + moduleSize - dotGap, top + moduleSize - dotGap)
-                canvas.drawRoundRect(
-                    rect,
-                    radius,
-                    radius,
-                    if (isFinderEyeModule(x, y, count)) eyePaint else modulePaint
+                val left = quietPadding + x * moduleSize
+                val top = quietPadding + y * moduleSize
+                canvas.drawRect(
+                    left,
+                    top,
+                    left + moduleSize + 0.5f,
+                    top + moduleSize + 0.5f,
+                    modulePaint
                 )
             }
         }
@@ -171,9 +154,9 @@ suspend fun createThemedQrShareUri(
     context: Context,
     content: String,
     filePrefix: String,
-    backgroundColor: Color,
-    moduleColor: Color,
-    eyeColor: Color
+    backgroundColor: Color = Color.White,
+    moduleColor: Color = QR_MODULE_DARK,
+    eyeColor: Color = QR_MODULE_DARK
 ): Uri? = withContext(Dispatchers.IO) {
     val bitmap = renderThemedQrBitmap(
         content = content,
@@ -194,20 +177,24 @@ suspend fun createThemedQrShareUri(
     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
 }
 
-fun decodeQrFromBitmap(bitmap: Bitmap): String? = runCatching {
+fun decodeQrFromBitmap(bitmap: Bitmap): String? {
     val width = bitmap.width
     val height = bitmap.height
-    if (width <= 0 || height <= 0) return@runCatching null
+    if (width <= 0 || height <= 0) return null
     val pixels = IntArray(width * height)
     bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
     val source = RGBLuminanceSource(width, height, pixels)
-    val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
     val hints = mapOf(
         DecodeHintType.TRY_HARDER to true,
+        DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
         DecodeHintType.CHARACTER_SET to "UTF-8"
     )
-    QRCodeReader().decode(binaryBitmap, hints).text
-}.getOrNull()
+    return runCatching {
+        QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
+    }.recoverCatching {
+        QRCodeReader().decode(BinaryBitmap(GlobalHistogramBinarizer(source)), hints).text
+    }.getOrNull()
+}
 
 suspend fun decodeQrFromUri(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
     runCatching {

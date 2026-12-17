@@ -568,22 +568,37 @@ fun UniDeckApp(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "This will be added as a brand-new semester with fresh local IDs. Existing semesters, attendance logs, marks, and settings will remain untouched.",
+                            text = "Choose whether to add this as a new semester or merge into your current semester. Existing attendance logs and marks stay untouched.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            appHaptics.confirm()
-                            viewModel.confirmPendingBackupImport()
-                        },
-                        enabled = !isImportingBackup,
-                        modifier = Modifier.testTag("import_shared_confirm")
-                    ) {
-                        Text(if (isImportingBackup) "Importing…" else "Import")
+                    val currentSem = activeSemester
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (currentSem != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    appHaptics.confirm()
+                                    viewModel.confirmPendingBackupImport(targetSemesterId = currentSem.id)
+                                },
+                                enabled = !isImportingBackup,
+                                modifier = Modifier.testTag("import_shared_current_semester")
+                            ) {
+                                Text(if (isImportingBackup) "Importing…" else "Current Sem")
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                appHaptics.confirm()
+                                viewModel.confirmPendingBackupImport(targetSemesterId = null)
+                            },
+                            enabled = !isImportingBackup,
+                            modifier = Modifier.testTag("import_shared_confirm")
+                        ) {
+                            Text(if (isImportingBackup) "Importing…" else "New Sem")
+                        }
                     }
                 },
                 dismissButton = {
