@@ -1459,12 +1459,27 @@ fun UniDeckApp(
                             dest.hasRoute<AttendanceAnalyticsRoute>() -> {
                 val route = entry.toRoute<AttendanceAnalyticsRoute>()
                 val course = allCourses.firstOrNull { it.id == route.courseId }
+                val targetSemester = if (course != null) {
+                    semesters.firstOrNull { it.id == course.semesterId } ?: activeSemester
+                } else {
+                    activeSemester
+                }
+                val semesterLogs = if (course == null && targetSemester != null) {
+                    val semesterCourseIds = allCourses
+                        .filter { it.semesterId == targetSemester.id }
+                        .mapTo(HashSet()) { it.id }
+                    allLogs.filter { it.courseId in semesterCourseIds }
+                } else {
+                    allLogs
+                }
                     AttendanceAnalyticsScreen(
                         course = course,
-                        logs = allLogs,
+                        logs = semesterLogs,
                         preferences = preferences,
                         onBack = onBack,
-                        allCourses = allCourses
+                        allCourses = allCourses,
+                        isSemesterCompleted = targetSemester?.id?.let { it in preferences.completedSemesterIds } == true,
+                        semesterEndEpochDay = targetSemester?.endDateEpochDay
                     )
             }
 

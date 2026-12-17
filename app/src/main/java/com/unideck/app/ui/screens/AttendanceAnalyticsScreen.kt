@@ -104,7 +104,9 @@ fun AttendanceAnalyticsScreen(
     logs: List<AttendanceLogEntity>,
     preferences: UserPreferences,
     onBack: () -> Unit,
-    allCourses: List<CourseEntity> = emptyList()
+    allCourses: List<CourseEntity> = emptyList(),
+    isSemesterCompleted: Boolean = false,
+    semesterEndEpochDay: Long? = null
 ) {
     val ext = LocalUniDeckColors.current
     val filteredLogs = remember(logs, course) {
@@ -485,6 +487,8 @@ fun AttendanceAnalyticsScreen(
                 AttendanceHeatmapCard(
                     logs = filteredLogs,
                     selectedEpochDay = selectedHeatmapEpochDay,
+                    isSemesterCompleted = isSemesterCompleted,
+                    semesterEndEpochDay = semesterEndEpochDay,
                     onSelectEpochDay = { epoch ->
                         selectedWeekday = null
                         selectedHeatmapEpochDay = if (selectedHeatmapEpochDay == epoch) null else epoch
@@ -1024,12 +1028,32 @@ private fun formatHeatmapDateSpan(startDate: LocalDate, endDate: LocalDate): Str
     return "${startDate.format(startFmt)} – ${endDate.format(endFmt)}"
 }
 
+internal fun resolveHeatmapAnchorDate(
+    logs: List<AttendanceLogEntity>,
+    today: LocalDate = LocalDate.now(),
+    isSemesterCompleted: Boolean = false,
+    semesterEndEpochDay: Long? = null
+): LocalDate {
+    val latestLogDate = logs.maxOfOrNull { it.dateEpochDay }?.let { LocalDate.ofEpochDay(it) }
+    val semesterEndDate = semesterEndEpochDay?.let { LocalDate.ofEpochDay(it) }
+    val hasLogsNearToday = latestLogDate != null && !latestLogDate.isBefore(today.minusWeeks(11))
+
+    return when {
+        isSemesterCompleted -> latestLogDate ?: semesterEndDate ?: today
+        latestLogDate != null && !hasLogsNearToday -> latestLogDate
+        semesterEndDate != null && semesterEndDate.isBefore(today) -> semesterEndDate
+        else -> today
+    }
+}
+
 @Composable
 private fun AttendanceHeatmapCard(
     logs: List<AttendanceLogEntity>,
     selectedEpochDay: Long?,
     onSelectEpochDay: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSemesterCompleted: Boolean = false,
+    semesterEndEpochDay: Long? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalUniDeckColors.current
@@ -1048,8 +1072,16 @@ private fun AttendanceHeatmapCard(
             }
         }
     }
-    val startMonday = remember(today) {
-        today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(11)
+    val anchorDate = remember(logs, today, isSemesterCompleted, semesterEndEpochDay) {
+        resolveHeatmapAnchorDate(
+            logs = logs,
+            today = today,
+            isSemesterCompleted = isSemesterCompleted,
+            semesterEndEpochDay = semesterEndEpochDay
+        )
+    }
+    val startMonday = remember(anchorDate) {
+        anchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(11)
     }
     val gridEndDate = remember(startMonday) {
         startMonday.plusWeeks(11).plusDays(6)

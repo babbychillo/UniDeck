@@ -75,7 +75,6 @@ import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.TABULAR_NUMS
-import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import kotlinx.coroutines.launch
 
 private data class SettingsHubItem(
@@ -107,20 +106,16 @@ fun SettingsScreen(
 
     val themeSummary = remember(
         preferences.themeMode,
-        preferences.dynamicMonetEnabled,
-        preferences.fontFamily
+        preferences.dynamicMonetEnabled
     ) {
         val modeLabel = when (preferences.themeMode) {
             ThemeMode.DARK -> "Dark"
             ThemeMode.LIGHT -> "Light"
             ThemeMode.SYSTEM -> "Auto"
         }
-        val fontLabel = resolveUniDeckFontOption(preferences.fontFamily).label
         buildString {
             append(modeLabel)
             if (preferences.dynamicMonetEnabled) append(" · Dynamic")
-            append(" · ")
-            append(fontLabel)
         }
     }
 
