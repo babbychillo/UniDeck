@@ -236,6 +236,14 @@ data class UpcomingExamCountdown(
     val isUrgent: Boolean
 )
 
+data class WhatIfScoreTargetResult(
+    val requiredMarksOnRemaining: Float,
+    val requiredPercentOnRemaining: Float,
+    val maxPossiblePercent: Float,
+    val isAchievable: Boolean,
+    val isAlreadySecured: Boolean
+)
+
 object AcademicCalculator {
 
     private data class CandidateSlot(
@@ -1185,6 +1193,31 @@ object AcademicCalculator {
                 classesNeededAfter = neededAfter
             )
         }.sortedWith(compareByDescending<CourseLeaveImpact> { it.dropsBelowTarget }.thenBy { it.afterPct })
+    }
+
+    fun computeWhatIfScoreTarget(
+        earnedMarks: Float,
+        completedWeightMax: Float,
+        remainingWeightMax: Float,
+        targetOverallPercent: Float
+    ): WhatIfScoreTargetResult {
+        val safeEarned = earnedMarks.coerceAtLeast(0f)
+        val safeCompleted = completedWeightMax.coerceAtLeast(0f)
+        val safeRemaining = remainingWeightMax.coerceAtLeast(0f)
+        val totalCap = (safeCompleted + safeRemaining).coerceAtLeast(1f)
+        val targetTotalMarks = (targetOverallPercent.coerceIn(0f, 100f) / 100f) * totalCap
+        val needed = (targetTotalMarks - safeEarned).coerceAtLeast(0f)
+        val maxPossible = (((safeEarned + safeRemaining) / totalCap) * 100f).coerceIn(0f, 100f)
+        val alreadySecured = needed <= 0.001f
+        val achievable = safeRemaining > 0f && needed <= safeRemaining + 0.001f
+        val reqPct = if (safeRemaining > 0f) (needed / safeRemaining) * 100f else 0f
+        return WhatIfScoreTargetResult(
+            requiredMarksOnRemaining = needed,
+            requiredPercentOnRemaining = reqPct,
+            maxPossiblePercent = maxPossible,
+            isAchievable = alreadySecured || achievable,
+            isAlreadySecured = alreadySecured
+        )
     }
 
     fun formatCredits(credits: Double): String {

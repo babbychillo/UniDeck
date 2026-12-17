@@ -832,6 +832,9 @@ fun UniDeckApp(
                                 onSetLiveClassNotificationEnabled = viewModel::setLiveClassNotificationEnabled,
                                 onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
                                 onImportBackupClick = { importBackupLauncher.launch(arrayOf("*/*")) },
+                                onImportShareCode = { rawCode ->
+                                    viewModel.inspectTimetableShareCode(rawCode)
+                                },
                                 onCompleteSetup = { semName, startEpoch, endEpoch, minAtt, courseName, courseCode, initialStatus ->
                                     viewModel.completeOnboardingSetup(
                                         semesterName = semName,
@@ -1621,6 +1624,9 @@ fun UniDeckApp(
                         },
                         onImportShareCode = { rawCode ->
                             viewModel.inspectTimetableShareCode(rawCode)
+                        },
+                        onExportCalendarIcs = { ids ->
+                            viewModel.exportCalendarIcsForSemesters(ids)
                         }
                     )
             }

@@ -2,8 +2,6 @@ package com.unideck.app.ui.screens
 
 import android.content.ClipData
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,12 +26,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -75,9 +71,9 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.ui.components.ImportTimetableCodeDialog
 import com.unideck.app.ui.components.ThemedQrCodeBox
 import com.unideck.app.ui.components.createThemedQrShareUri
-import com.unideck.app.ui.components.decodeQrFromUri
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
@@ -108,7 +104,10 @@ fun ShareTimetableScreen(
     onGenerateShareCode: suspend (List<Long>) -> Result<String> = {
         Result.failure(IllegalStateException("Share code unavailable"))
     },
-    onImportShareCode: (String) -> Boolean = { false }
+    onImportShareCode: (String) -> Boolean = { false },
+    onExportCalendarIcs: suspend (List<Long>) -> Result<Pair<android.net.Uri, Int>> = {
+        Result.failure(IllegalStateException("Calendar export unavailable"))
+    }
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -672,6 +671,44 @@ fun ShareTimetableScreen(
                                     )
                                 }
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    haptics.tick()
+                                    scope.launch {
+                                        onExportCalendarIcs(targetSemesterIds)
+                                            .onSuccess { (icsUri, _) ->
+                                                val calIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/calendar"
+                                                    putExtra(Intent.EXTRA_STREAM, icsUri)
+                                                    clipData = ClipData.newRawUri("UniDeck Calendar", icsUri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(Intent.createChooser(calIntent, "Export Exams & Extra Classes (.ics)"))
+                                                }
+                                            }
+                                            .onFailure { err ->
+                                                snackbarHostState.showSnackbar(err.localizedMessage ?: "No exams or extra classes to export")
+                                            }
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("export_ics_calendar_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EventNote,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Export Exams & Extra Classes (.ics)",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -708,104 +745,9 @@ fun ShareTimetableScreen(
     }
 
     if (showImportCodeDialog) {
-        var codeInput by remember { mutableStateOf("") }
-        var decodeError by remember { mutableStateOf<String?>(null) }
-        val qrImagePicker = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent()
-        ) { uri ->
-            if (uri != null) {
-                scope.launch {
-                    val decoded = decodeQrFromUri(context, uri)
-                    if (decoded == null) {
-                        decodeError = "No QR code found in that image"
-                    } else if (onImportShareCode(decoded)) {
-                        showImportCodeDialog = false
-                    } else {
-                        decodeError = "QR code is not a valid UniDeck timetable"
-                    }
-                }
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = { showImportCodeDialog = false },
-            title = {
-                Text(
-                    text = "Import Timetable Code",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Paste a UniDeck share code (UNIDECK1:...) or pick a shared QR image from your gallery.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = codeInput,
-                        onValueChange = {
-                            codeInput = it
-                            decodeError = null
-                        },
-                        label = { Text("Share code") },
-                        placeholder = { Text("UNIDECK1:...") },
-                        maxLines = 4,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("import_share_code_input")
-                    )
-                    if (decodeError != null) {
-                        Text(
-                            text = decodeError!!,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.error
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            haptics.tick()
-                            qrImagePicker.launch("image/*")
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pick_qr_image_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Image,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Pick QR Image from Gallery",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        haptics.confirm()
-                        if (onImportShareCode(codeInput)) {
-                            showImportCodeDialog = false
-                        } else {
-                            decodeError = "Invalid UniDeck share code"
-                        }
-                    },
-                    enabled = codeInput.isNotBlank(),
-                    modifier = Modifier.testTag("confirm_import_share_code_button")
-                ) {
-                    Text("Import")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showImportCodeDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+        ImportTimetableCodeDialog(
+            onDismiss = { showImportCodeDialog = false },
+            onImportShareCode = onImportShareCode
         )
     }
 }

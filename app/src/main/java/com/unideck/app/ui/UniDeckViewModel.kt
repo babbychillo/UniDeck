@@ -535,8 +535,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 DailyTimelineItem(
                     key = "legacy_extra_${log.id}",
                     course = course,
-                    startTime = if (hasTime) log.customStartTime!! else Int.MAX_VALUE,
-                    endTime = if (hasTime) log.customEndTime!! else Int.MAX_VALUE,
+                    startTime = if (hasTime) log.customStartTime else Int.MAX_VALUE,
+                    endTime = if (hasTime) log.customEndTime else Int.MAX_VALUE,
                     roomNumber = "",
                     componentType = log.componentType,
                     activeStatus = AttendanceStatus.normalize(log.status),
@@ -2092,6 +2092,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     suspend fun generateShareCodeForSemesters(semesterIds: List<Long>? = null): Result<String> =
         repository.createSharedTimetableCode(semesterIds)
 
+    suspend fun exportCalendarIcsForSemesters(semesterIds: List<Long>): Result<Pair<Uri, Int>> =
+        repository.exportCalendarIcsForSemesters(app, semesterIds)
+
     fun inspectTimetableShareCode(rawCode: String): Boolean {
         val result = BackupManager.decodeSharedTimetableCode(rawCode)
         return result.fold(
@@ -2172,6 +2175,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                         .onSuccess { result ->
                             _pendingImportUri.value = null
                             _pendingBackupImport.value = null
+                            if (!preferences.value.hasCompletedOnboarding) {
+                                prefsRepo.setOnboardingCompleted(true)
+                            }
                             ReminderScheduler.scheduleNextReminder(app)
                             UniDeckWidgetUpdater.updateAll(app)
                             val courseWord = if (result.coursesAdded == 1) "course" else "courses"

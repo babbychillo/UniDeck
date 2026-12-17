@@ -833,6 +833,32 @@ class UniDeckRepository(
     ): Result<String> =
         backupManager.createSharedTimetableCode(semesterIds)
 
+    suspend fun exportCalendarIcsForSemesters(
+        context: android.content.Context,
+        semesterIds: List<Long>
+    ): Result<Pair<Uri, Int>> = runCatching {
+        val idSet = semesterIds.toSet()
+        val semesters = dao.getAllSemestersSync().filter { it.id in idSet }
+        val calName = if (semesters.size == 1) semesters.first().name else "UniDeck Academic Events"
+        val courses = dao.getAllCoursesSync().filter { it.semesterId in idSet }.associateBy { it.id }
+        val exams = semesterIds.flatMap { dao.getExamDatesBySemesterSync(it) }
+        val extras = dao.getAllOneOffClassesSync().filter { it.semesterId in idSet }
+        val totalEvents = exams.size + extras.size
+        require(totalEvents > 0) { "No exams or extra classes in selected semester(s)" }
+        val icsContent = com.unideck.app.domain.IcsCalendarExporter.buildIcsContent(
+            calendarName = calName,
+            exams = exams,
+            extraClasses = extras,
+            coursesById = courses
+        )
+        val uri = com.unideck.app.domain.IcsCalendarExporter.writeIcsFileUri(
+            context = context,
+            fileNamePrefix = calName,
+            icsContent = icsContent
+        ) ?: error("Could not create .ics file")
+        uri to totalEvents
+    }
+
     suspend fun importSharedTimetablePayload(
         payload: com.unideck.app.backup.SharedTimetablePayload
     ): Result<com.unideck.app.data.local.SharedSemesterImportResult> =

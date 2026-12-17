@@ -761,7 +761,7 @@ private fun DrawScope.drawSingleEye(
             val p = cache.eyePath
             p.reset()
             p.moveTo(center.x - radius * 1.1f, center.y + radius * 0.2f)
-            p.quadraticBezierTo(center.x, center.y - radius * 1.1f, center.x + radius * 1.1f, center.y + radius * 0.2f)
+            p.quadraticTo(center.x, center.y - radius * 1.1f, center.x + radius * 1.1f, center.y + radius * 0.2f)
             drawPath(p, color = ink, style = Stroke(width = strokeW, cap = StrokeCap.Round))
         }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,8 +47,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,12 +62,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.mutableStateOf
@@ -148,6 +154,7 @@ fun ScoresScreen(
     var activeFilter by remember { mutableStateOf(ScoreFilter.ALL) }
     var showInsightsSheet by remember { mutableStateOf(false) }
     var showMarkingSchemeSheet by remember { mutableStateOf(false) }
+    var showWhatIfCalculator by remember { mutableStateOf(false) }
     var editingSchemeCourse by remember { mutableStateOf<CourseEntity?>(null) }
     val expandedIds = remember { mutableStateMapOf<Long, Boolean>() }
     val haptics = rememberUniDeckHaptics()
@@ -211,6 +218,14 @@ fun ScoresScreen(
         )
     }
 
+    if (showWhatIfCalculator && courses.isNotEmpty()) {
+        WhatIfScoreTargetDialog(
+            courses = courses,
+            preferences = preferences,
+            onDismiss = { showWhatIfCalculator = false }
+        )
+    }
+
     editingSchemeCourse?.let { target ->
         val resolved = remember(target, preferences.theoryComponents, preferences.labComponents) {
             target.resolvedComponents(preferences.theoryComponents, preferences.labComponents)
@@ -253,25 +268,53 @@ fun ScoresScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    if (!isReadOnly) {
-                        val tuneInteraction = remember { MutableInteractionSource() }
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                showMarkingSchemeSheet = true
-                            },
-                            interactionSource = tuneInteraction,
-                            modifier = Modifier.testTag("scores_customize_scheme_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = "Customize Marking Scheme",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.expressiveIconTap(
-                                    type = IconAnimationType.SLIDERS_NUDGE,
-                                    interactionSource = tuneInteraction
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (courses.isNotEmpty()) {
+                            FilledTonalButton(
+                                onClick = {
+                                    haptics.tick()
+                                    showWhatIfCalculator = true
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("scores_what_if_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Calculate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "What-If",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (!isReadOnly) {
+                            val tuneInteraction = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    showMarkingSchemeSheet = true
+                                },
+                                interactionSource = tuneInteraction,
+                                modifier = Modifier.testTag("scores_customize_scheme_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = "Customize Marking Scheme",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.expressiveIconTap(
+                                        type = IconAnimationType.SLIDERS_NUDGE,
+                                        interactionSource = tuneInteraction
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -1502,4 +1545,180 @@ private fun ScoresInsightsSheetContent(
         }
         }
     }
+}
+
+@Composable
+private fun WhatIfScoreTargetDialog(
+    courses: List<CourseEntity>,
+    preferences: UserPreferences,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val cutoffs = preferences.gradeCutoffs
+    var selectedCourseId by remember(courses) { mutableLongStateOf(courses.first().id) }
+    val selectedCourse = remember(courses, selectedCourseId) {
+        courses.firstOrNull { it.id == selectedCourseId } ?: courses.first()
+    }
+    val components = remember(selectedCourse, preferences.theoryComponents, preferences.labComponents) {
+        selectedCourse.resolvedComponents(preferences.theoryComponents, preferences.labComponents)
+    }
+
+    val initialEarned = remember(selectedCourse, components) {
+        components.sumOf { comp ->
+            val max = comp.maxMarks.coerceAtLeast(0.0)
+            selectedCourse.scoreForComponent(comp.id).toDouble().coerceIn(0.0, max)
+        }.toFloat()
+    }
+    val initialCompletedWeight = remember(selectedCourse, components) {
+        components.sumOf { comp ->
+            val max = comp.maxMarks.coerceAtLeast(0.0)
+            if (selectedCourse.scoreForComponent(comp.id) > 0f) max else 0.0
+        }.toFloat()
+    }
+    val initialRemainingWeight = remember(selectedCourse, components) {
+        components.sumOf { comp ->
+            val max = comp.maxMarks.coerceAtLeast(0.0)
+            if (selectedCourse.scoreForComponent(comp.id) <= 0f) max else 0.0
+        }.toFloat().coerceAtLeast(10f)
+    }
+
+    var targetPercent by remember(cutoffs) { mutableFloatStateOf(cutoffs.aMin.toFloat()) }
+    var remainingWeight by remember(selectedCourseId) { mutableFloatStateOf(initialRemainingWeight) }
+
+    val result = remember(initialEarned, initialCompletedWeight, remainingWeight, targetPercent) {
+        AcademicCalculator.computeWhatIfScoreTarget(
+            earnedMarks = initialEarned,
+            completedWeightMax = initialCompletedWeight,
+            remainingWeightMax = remainingWeight,
+            targetOverallPercent = targetPercent
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "What-If Score Target",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (courses.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        courses.forEach { course ->
+                            val label = course.code.ifBlank { course.name }
+                            FilterChip(
+                                selected = course.id == selectedCourse.id,
+                                onClick = { selectedCourseId = course.id },
+                                label = { Text(label, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Earned so far: ${AcademicCalculator.formatMark(initialEarned)} / ${AcademicCalculator.formatMark(initialCompletedWeight)} • Remaining weight: ${AcademicCalculator.formatMark(remainingWeight)}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = cs.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "A+ (${cutoffs.aPlusMin}%)" to cutoffs.aPlusMin.toFloat(),
+                        "A (${cutoffs.aMin}%)" to cutoffs.aMin.toFloat(),
+                        "B (${cutoffs.bMin}%)" to cutoffs.bMin.toFloat(),
+                        "C (${cutoffs.cMin}%)" to cutoffs.cMin.toFloat()
+                    ).forEach { (label, pct) ->
+                        FilterChip(
+                            selected = targetPercent.toInt() == pct.toInt(),
+                            onClick = { targetPercent = pct },
+                            label = { Text(label, maxLines = 1) }
+                        )
+                    }
+                }
+
+                Column {
+                    Text(
+                        text = "Target Overall: ${targetPercent.toInt()}%",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        )
+                    )
+                    Slider(
+                        value = targetPercent,
+                        onValueChange = { targetPercent = it.toInt().toFloat() },
+                        valueRange = 40f..100f
+                    )
+                }
+
+                Column {
+                    Text(
+                        text = "Remaining Assessment Weight: ${remainingWeight.toInt()} marks",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        )
+                    )
+                    Slider(
+                        value = remainingWeight,
+                        onValueChange = { remainingWeight = it.toInt().toFloat() },
+                        valueRange = 5f..100f
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = when {
+                        result.isAlreadySecured -> cs.primaryContainer
+                        result.isAchievable -> cs.secondaryContainer
+                        else -> cs.errorContainer
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val headline = when {
+                            result.isAlreadySecured -> "Target already secured!"
+                            result.isAchievable -> "Need ${AcademicCalculator.formatMark(result.requiredMarksOnRemaining)} / ${AcademicCalculator.formatMark(remainingWeight)} (${AcademicCalculator.formatMark(result.requiredPercentOnRemaining)}%)"
+                            else -> "Not reachable (max possible: ${AcademicCalculator.formatMark(result.maxPossiblePercent)}%)"
+                        }
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = when {
+                                result.isAlreadySecured -> cs.onPrimaryContainer
+                                result.isAchievable -> cs.onSecondaryContainer
+                                else -> cs.onErrorContainer
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done")
+            }
+        }
+    )
 }

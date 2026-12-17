@@ -412,7 +412,7 @@ fun MarkingSchemeBottomSheet(
             }
 
             // Add + Reset actions
-            val isLabContext = if (isPerCourse) targetCourse?.isLab == true else selectedTab == 1
+            val isLabContext = if (isPerCourse) targetCourse.isLab else selectedTab == 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
