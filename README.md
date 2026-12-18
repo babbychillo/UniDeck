@@ -269,42 +269,24 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
+---
+
 ## FAQ
 
-<details>
-<summary><strong>Does UniDeck need an internet connection?</strong></summary>
+**Does UniDeck need an internet connection?**
+> No. UniDeck is fully offline-first. Every feature works without a network connection.
 
-No. UniDeck is fully offline-first. Every feature works without a network connection.
+**Do I need to log in with my college credentials?**
+> No. There are no accounts, logins, ERP credentials, or cloud sync—everything stays strictly on your device.
 
-</details>
+**Can I change my attendance target?**
+> Yes. The default target is 75%, and you can customize your target threshold per course anytime.
 
-<details>
-<summary><strong>Do I need to log in with my college credentials?</strong></summary>
+**How do I move my data to a new phone?**
+> Export a full `.unideck` or `.json` backup via Android's Storage Access Framework (SAF) and restore it on your new device.
 
-Never. UniDeck does not connect to any college ERP or portal. You enter your own data.
-
-</details>
-
-<details>
-<summary><strong>Can I change my attendance target?</strong></summary>
-
-Yes. The default is `75%`, and it can be customized per semester.
-
-</details>
-
-<details>
-<summary><strong>How do I move my data to a new phone?</strong></summary>
-
-Export a `.unideck` or `.json` backup from the old device, then import it on the new one.
-
-</details>
-
-<details>
-<summary><strong>Is UniDeck available on iOS?</strong></summary>
-
-No. UniDeck is a native Android app.
-
-</details>
+**Is UniDeck available on iOS?**
+> No. UniDeck is currently built exclusively for Android.
 
 ---
 
