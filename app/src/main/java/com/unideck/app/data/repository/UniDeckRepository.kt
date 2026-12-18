@@ -828,11 +828,6 @@ class UniDeckRepository(
     ): Result<com.unideck.app.backup.SharedTimetableExportFile> =
         backupManager.createSharedTimetableFile(semesterIds)
 
-    suspend fun createSharedTimetableCode(
-        semesterIds: List<Long>? = null
-    ): Result<String> =
-        backupManager.createSharedTimetableCode(semesterIds)
-
     suspend fun exportCalendarIcsForSemesters(
         context: android.content.Context,
         semesterIds: List<Long>

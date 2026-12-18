@@ -2089,26 +2089,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun shareCurrentSemesterTimetable() = shareTimetableForSemesters(null)
 
-    suspend fun generateShareCodeForSemesters(semesterIds: List<Long>? = null): Result<String> =
-        repository.createSharedTimetableCode(semesterIds)
-
     suspend fun exportCalendarIcsForSemesters(semesterIds: List<Long>): Result<Pair<Uri, Int>> =
         repository.exportCalendarIcsForSemesters(app, semesterIds)
-
-    fun inspectTimetableShareCode(rawCode: String): Boolean {
-        val result = BackupManager.decodeSharedTimetableCode(rawCode)
-        return result.fold(
-            onSuccess = { pending ->
-                _pendingImportUri.value = null
-                _pendingBackupImport.value = pending
-                true
-            },
-            onFailure = {
-                emitMessage("Invalid UniDeck share code")
-                false
-            }
-        )
-    }
 
     fun shareTimetableForSemesters(semesterIds: List<Long>? = null) = viewModelScope.launch(Dispatchers.IO) {
         if (_isSharingSemester.value) return@launch
