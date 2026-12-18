@@ -229,6 +229,7 @@ abstract class UniDeckDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `courses` ADD COLUMN `instructor` TEXT NOT NULL DEFAULT ''")
                 db.execSQL("UPDATE `courses` SET `instructor` = `professorName` WHERE TRIM(`instructor`) = '' AND TRIM(`professorName`) != ''")
                 db.execSQL("ALTER TABLE `class_schedules` ADD COLUMN `instructor` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `one_off_classes` ADD COLUMN `instructor` TEXT NOT NULL DEFAULT ''")
             }
         }
 
