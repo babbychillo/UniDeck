@@ -831,22 +831,46 @@ interface UniDeckDao {
         val existingByKey = existingCourses.associateBy {
             "${it.code.trim().lowercase()}|${it.name.trim().lowercase()}"
         }
+        val existingByCode = existingCourses
+            .filter { it.code.trim().isNotEmpty() }
+            .associateBy { it.code.trim().lowercase() }
         val courseIdMap = LinkedHashMap<Long, Long>()
         var coursesAdded = 0
         for (course in courses) {
-            val matchKey = "${course.code.trim().lowercase()}|${course.name.trim().lowercase()}"
+            val normCode = course.code.trim().lowercase()
+            val matchKey = "$normCode|${course.name.trim().lowercase()}"
             val matched = existingByKey[matchKey]
+                ?: if (normCode.isNotEmpty()) existingByCode[normCode] else null
             if (matched != null) {
+                val resolvedInstructor = course.instructor.trim().ifBlank { course.professorName.trim() }
+                val updated = matched.copy(
+                    shortName = course.shortName?.trim()?.ifBlank { null } ?: matched.shortName,
+                    professorName = course.professorName.trim().ifBlank {
+                        resolvedInstructor.ifBlank { matched.professorName }
+                    },
+                    instructor = resolvedInstructor.ifBlank { matched.instructor },
+                    credits = course.credits.coerceAtLeast(0.0),
+                    isLab = course.isLab,
+                    syllabusJson = matched.syllabusJson?.takeIf { it.isNotBlank() } ?: course.syllabusJson
+                )
+                if (updated != matched) {
+                    updateCourse(updated)
+                }
                 courseIdMap[course.id] = matched.id
             } else {
+                val resolvedInstructor = course.instructor.trim().ifBlank { course.professorName.trim() }
                 val freshCourse = CourseEntity(
                     id = 0,
                     semesterId = targetSemesterId,
                     code = course.code.trim(),
                     name = course.name.trim(),
-                    professorName = course.professorName.trim(),
+                    shortName = course.shortName?.trim()?.ifBlank { null },
+                    professorName = course.professorName.trim().ifBlank { resolvedInstructor },
+                    instructor = resolvedInstructor,
                     credits = course.credits.coerceAtLeast(0.0),
                     isLab = course.isLab,
+                    attendanceTargetPercent = course.attendanceTargetPercent ?: DEFAULT_ATTENDANCE_TARGET_PERCENT,
+                    syllabusJson = course.syllabusJson,
                     // Strictly zero personal marks / overrides / attendance offsets
                     midSem = 0f,
                     quiz1 = 0f,
@@ -865,9 +889,9 @@ interface UniDeckDao {
         }
 
         val existingSchedules = getSchedulesBySemesterSync(targetSemesterId)
-        val insertedSlotKeys = existingSchedules.mapTo(HashSet()) { s ->
+        val existingScheduleByKey = existingSchedules.associateBy { s ->
             "${s.courseId}|${s.dayOfWeek}|${s.startTime}|${s.endTime}|${s.componentType.uppercase()}"
-        }
+        }.toMutableMap()
         var schedulesAdded = 0
         for (slot in schedules) {
             val mappedCourseId = courseIdMap[slot.courseId] ?: continue
@@ -881,20 +905,32 @@ interface UniDeckDao {
             }
             val safeWeight = slot.weight.coerceAtLeast(1)
             val key = "$mappedCourseId|$safeDay|$safeStart|$safeEnd|$safeComp"
-            if (insertedSlotKeys.add(key)) {
-                insertSchedule(
-                    ClassScheduleEntity(
-                        id = 0,
-                        courseId = mappedCourseId,
-                        semesterId = targetSemesterId,
-                        dayOfWeek = safeDay,
-                        startTime = safeStart,
-                        endTime = safeEnd,
-                        roomNumber = slot.roomNumber.trim(),
-                        componentType = safeComp,
-                        weight = safeWeight
-                    )
+            val existingSlot = existingScheduleByKey[key]
+            if (existingSlot != null) {
+                val updatedSlot = existingSlot.copy(
+                    roomNumber = slot.roomNumber.trim().ifBlank { existingSlot.roomNumber },
+                    instructor = slot.instructor.trim().ifBlank { existingSlot.instructor },
+                    weight = safeWeight
                 )
+                if (updatedSlot != existingSlot) {
+                    updateSchedule(updatedSlot)
+                    existingScheduleByKey[key] = updatedSlot
+                }
+            } else {
+                val inserted = ClassScheduleEntity(
+                    id = 0,
+                    courseId = mappedCourseId,
+                    semesterId = targetSemesterId,
+                    dayOfWeek = safeDay,
+                    startTime = safeStart,
+                    endTime = safeEnd,
+                    roomNumber = slot.roomNumber.trim(),
+                    instructor = slot.instructor.trim(),
+                    componentType = safeComp,
+                    weight = safeWeight
+                )
+                val newSlotId = insertSchedule(inserted)
+                existingScheduleByKey[key] = inserted.copy(id = newSlotId)
                 schedulesAdded++
             }
         }

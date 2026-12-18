@@ -471,20 +471,21 @@ class BackupManager(
             } else {
                 val existingSemCourses = existingCourses.filter { it.semesterId == matched.id }
                 if (existingSemCourses.isEmpty()) {
-                    // Case 1: Empty existing semester -> Delete & Replace
-                    dao.deleteSemester(matched)
-                    existingSemesters.removeAll { it.id == matched.id }
+                    // Case 1: Empty existing semester -> update metadata in place (non-destructive)
                     val shouldBeCurrent = matched.isCurrent ||
                         (inSem.isCurrent && existingSemesters.none { it.isCurrent })
-                    val inserted = inSem.copy(
-                        id = 0L,
+                    val updated = matched.copy(
                         name = normalizedName,
-                        isCurrent = shouldBeCurrent
+                        isCurrent = shouldBeCurrent,
+                        startDateEpochDay = inSem.startDateEpochDay ?: matched.startDateEpochDay,
+                        endDateEpochDay = inSem.endDateEpochDay ?: matched.endDateEpochDay
                     )
-                    val newId = dao.insertSemester(inserted)
-                    existingSemesters.add(inserted.copy(id = newId))
-                    semesterIdMap[inSem.id] = newId
-                    semestersAdded++
+                    if (updated != matched) {
+                        dao.updateSemester(updated)
+                        existingSemesters.replaceAll { if (it.id == matched.id) updated else it }
+                    }
+                    semesterIdMap[inSem.id] = matched.id
+                    semestersMatched++
                 } else {
                     val incomingSemCourses = payload.courses.filter { it.semesterId == inSem.id }
                     val datesMatch = matched.startDateEpochDay != null &&
@@ -504,17 +505,18 @@ class BackupManager(
                     val coursesOverlap = maxCodeCount > 0 && overlapCount * 2 >= maxCodeCount
 
                     if (datesMatch || coursesOverlap) {
-                        // Case 2: Same semester -> Override (CASCADE deletes all child rows)
-                        dao.deleteSemester(matched)
-                        existingSemesters.removeAll { it.id == matched.id }
-                        val inserted = inSem.copy(
-                            id = 0L,
+                        // Case 2: Same semester -> Non-destructive merge in place (never CASCADE-delete)
+                        val updated = matched.copy(
                             name = normalizedName,
-                            isCurrent = matched.isCurrent
+                            isCurrent = matched.isCurrent,
+                            startDateEpochDay = inSem.startDateEpochDay ?: matched.startDateEpochDay,
+                            endDateEpochDay = inSem.endDateEpochDay ?: matched.endDateEpochDay
                         )
-                        val newId = dao.insertSemester(inserted)
-                        existingSemesters.add(inserted.copy(id = newId))
-                        semesterIdMap[inSem.id] = newId
+                        if (updated != matched) {
+                            dao.updateSemester(updated)
+                            existingSemesters.replaceAll { if (it.id == matched.id) updated else it }
+                        }
+                        semesterIdMap[inSem.id] = matched.id
                         semestersMatched++
                     } else {
                         // Case 3: Name collision, different data -> Duplicate with unique name
@@ -539,7 +541,7 @@ class BackupManager(
             }
         }
 
-        val childCounts = insertChildEntitiesForMappedSemesters(payload, semesterIdMap)
+        val childCounts = mergeChildEntitiesForMappedSemesters(payload, semesterIdMap)
         val prunedIds = pruneEmptySemestersIfNonEmptyExists()
         if (prunedIds.isNotEmpty()) {
             semesterIdMap.entries.removeAll { it.value in prunedIds }
@@ -550,7 +552,7 @@ class BackupManager(
             semestersAdded = semestersAdded,
             semestersMatched = semestersMatched,
             coursesAdded = childCounts.coursesAdded,
-            coursesMatched = 0,
+            coursesMatched = childCounts.coursesMatched,
             schedulesAdded = childCounts.schedulesAdded,
             logsAdded = childCounts.logsAdded,
             oneOffsAdded = childCounts.oneOffsAdded,
@@ -563,6 +565,7 @@ class BackupManager(
 
     private data class InsertedChildCounts(
         val coursesAdded: Int,
+        val coursesMatched: Int = 0,
         val schedulesAdded: Int,
         val logsAdded: Int,
         val oneOffsAdded: Int,
@@ -570,6 +573,251 @@ class BackupManager(
         val holidaysAdded: Int,
         val examDatesAdded: Int
     )
+
+    private suspend fun mergeChildEntitiesForMappedSemesters(
+        payload: UniDeckBackupPayload,
+        semesterIdMap: Map<Long, Long>
+    ): InsertedChildCounts {
+        val existingCoursesBySem = dao.getAllCoursesSync().groupBy { it.semesterId }
+        val courseIdMap = LinkedHashMap<Long, Long>()
+        var coursesAdded = 0
+        var coursesMatched = 0
+
+        for (inCourse in payload.courses) {
+            val targetSemId = semesterIdMap[inCourse.semesterId] ?: continue
+            val semCourses = existingCoursesBySem[targetSemId].orEmpty()
+            val normCode = inCourse.code.trim().lowercase()
+            val normName = inCourse.name.trim().lowercase()
+            val matched = semCourses.firstOrNull {
+                it.code.trim().lowercase() == normCode && it.name.trim().lowercase() == normName
+            } ?: if (normCode.isNotEmpty()) {
+                semCourses.firstOrNull { it.code.trim().lowercase() == normCode }
+            } else {
+                null
+            }
+
+            if (matched != null) {
+                val mergedCourse = matched.copy(
+                    name = inCourse.name.trim().ifBlank { matched.name },
+                    shortName = inCourse.shortName?.trim()?.ifBlank { null } ?: matched.shortName,
+                    professorName = inCourse.professorName.trim().ifBlank { matched.professorName },
+                    instructor = inCourse.instructor.trim().ifBlank { matched.instructor },
+                    credits = inCourse.credits.coerceAtLeast(0.0),
+                    isLab = inCourse.isLab,
+                    midSemExamEpochDay = inCourse.midSemExamEpochDay ?: matched.midSemExamEpochDay,
+                    endSemExamEpochDay = inCourse.endSemExamEpochDay ?: matched.endSemExamEpochDay,
+                    syllabusJson = matched.syllabusJson?.takeIf { it.isNotBlank() } ?: inCourse.syllabusJson
+                )
+                if (mergedCourse != matched) {
+                    dao.updateCourse(mergedCourse)
+                }
+                courseIdMap[inCourse.id] = matched.id
+                coursesMatched++
+            } else {
+                val newCourseId = dao.insertCourse(
+                    inCourse.copy(
+                        id = 0L,
+                        semesterId = targetSemId,
+                        credits = inCourse.credits.coerceAtLeast(0.0)
+                    )
+                )
+                courseIdMap[inCourse.id] = newCourseId
+                coursesAdded++
+            }
+        }
+
+        val existingSchedulesByKey = dao.getAllSchedulesSync()
+            .associateBy { "${it.semesterId}|${it.courseId}|${it.dayOfWeek}|${it.startTime}|${it.endTime}|${it.componentType.uppercase()}" }
+            .toMutableMap()
+        var schedulesAdded = 0
+        for (slot in payload.schedules) {
+            val targetSemId = semesterIdMap[slot.semesterId] ?: continue
+            val targetCourseId = courseIdMap[slot.courseId] ?: continue
+            val key = "$targetSemId|$targetCourseId|${slot.dayOfWeek}|${slot.startTime}|${slot.endTime}|${slot.componentType.uppercase()}"
+            val existingSlot = existingSchedulesByKey[key]
+            if (existingSlot != null) {
+                val updatedSlot = existingSlot.copy(
+                    roomNumber = slot.roomNumber.trim().ifBlank { existingSlot.roomNumber },
+                    instructor = slot.instructor.trim().ifBlank { existingSlot.instructor },
+                    weight = slot.weight.coerceAtLeast(1)
+                )
+                if (updatedSlot != existingSlot) {
+                    dao.updateSchedule(updatedSlot)
+                    existingSchedulesByKey[key] = updatedSlot
+                }
+            } else {
+                val inserted = slot.copy(
+                    id = 0L,
+                    courseId = targetCourseId,
+                    semesterId = targetSemId,
+                    weight = slot.weight.coerceAtLeast(1)
+                )
+                val newId = dao.insertSchedule(inserted)
+                existingSchedulesByKey[key] = inserted.copy(id = newId)
+                schedulesAdded++
+            }
+        }
+
+        val existingLogsByCourse = dao.getAllAttendanceLogsSync().groupBy { it.courseId }
+        val logIdMap = LinkedHashMap<Long, Long>()
+        var logsAdded = 0
+        for (inLog in payload.attendanceLogs) {
+            val targetCourseId = courseIdMap[inLog.courseId] ?: continue
+            val existingLog = existingLogsByCourse[targetCourseId].orEmpty().firstOrNull { ex ->
+                ex.dateEpochDay == inLog.dateEpochDay &&
+                    ex.componentType.equals(inLog.componentType, ignoreCase = true) &&
+                    ex.customStartTime == inLog.customStartTime &&
+                    ex.customEndTime == inLog.customEndTime &&
+                    ex.isExtraClass == inLog.isExtraClass
+            }
+            if (existingLog != null) {
+                logIdMap[inLog.id] = existingLog.id
+            } else {
+                val newLogId = dao.insertAttendanceLog(
+                    inLog.copy(
+                        id = 0L,
+                        courseId = targetCourseId,
+                        status = AttendanceStatus.normalize(inLog.status),
+                        note = inLog.note.trim()
+                    )
+                )
+                logIdMap[inLog.id] = newLogId
+                logsAdded++
+            }
+        }
+
+        val existingOneOffsByKey = dao.getAllOneOffClassesSync()
+            .associateBy { "${it.semesterId}|${it.courseId}|${it.dateEpochDay}|${it.startTime}|${it.endTime}|${it.componentType.uppercase()}" }
+            .toMutableMap()
+        var oneOffsAdded = 0
+        for (oneOff in payload.oneOffClasses) {
+            val targetSemId = semesterIdMap[oneOff.semesterId] ?: continue
+            val targetCourseId = courseIdMap[oneOff.courseId] ?: continue
+            val mappedLogId = oneOff.attendanceLogId?.let { logIdMap[it] }
+            val key = "$targetSemId|$targetCourseId|${oneOff.dateEpochDay}|${oneOff.startTime}|${oneOff.endTime}|${oneOff.componentType.uppercase()}"
+            val existingOneOff = existingOneOffsByKey[key]
+            if (existingOneOff != null) {
+                val updatedOneOff = existingOneOff.copy(
+                    roomNumber = oneOff.roomNumber.trim().ifBlank { existingOneOff.roomNumber },
+                    instructor = oneOff.instructor.trim().ifBlank { existingOneOff.instructor },
+                    note = oneOff.note.trim().ifBlank { existingOneOff.note },
+                    attendanceLogId = existingOneOff.attendanceLogId ?: mappedLogId
+                )
+                if (updatedOneOff != existingOneOff) {
+                    dao.updateOneOffClass(updatedOneOff)
+                    existingOneOffsByKey[key] = updatedOneOff
+                }
+            } else {
+                val inserted = oneOff.copy(
+                    id = 0L,
+                    courseId = targetCourseId,
+                    semesterId = targetSemId,
+                    attendanceLogId = mappedLogId,
+                    note = oneOff.note.trim()
+                )
+                val newId = dao.insertOneOffClass(inserted)
+                existingOneOffsByKey[key] = inserted.copy(id = newId)
+                oneOffsAdded++
+            }
+        }
+
+        val existingNoteKeys = dao.getAllClassNotesSync()
+            .mapTo(HashSet()) { "${it.courseId}|${it.dateEpochDay}|${it.componentType.uppercase()}|${it.note.trim()}" }
+        var classNotesAdded = 0
+        for (inNote in payload.classNotes) {
+            val cleaned = inNote.note.trim()
+            if (cleaned.isEmpty()) continue
+            val targetCourseId = courseIdMap[inNote.courseId] ?: continue
+            val key = "$targetCourseId|${inNote.dateEpochDay}|${inNote.componentType.uppercase()}|$cleaned"
+            if (existingNoteKeys.add(key)) {
+                dao.insertClassNote(
+                    inNote.copy(
+                        id = 0L,
+                        courseId = targetCourseId,
+                        note = cleaned
+                    )
+                )
+                classNotesAdded++
+            }
+        }
+
+        val existingHolidaysByKey = dao.getAllHolidaysSync()
+            .associateBy { "${it.semesterId}|${it.dateEpochDay}" }
+            .toMutableMap()
+        var holidaysAdded = 0
+        for (inHoliday in payload.holidays) {
+            val targetSemId = semesterIdMap[inHoliday.semesterId] ?: continue
+            val key = "$targetSemId|${inHoliday.dateEpochDay}"
+            val existingHoliday = existingHolidaysByKey[key]
+            if (existingHoliday != null) {
+                val updatedHoliday = existingHoliday.copy(
+                    name = inHoliday.name.trim().ifBlank { existingHoliday.name }
+                )
+                if (updatedHoliday != existingHoliday) {
+                    dao.updateHoliday(updatedHoliday)
+                    existingHolidaysByKey[key] = updatedHoliday
+                }
+            } else {
+                val inserted = inHoliday.copy(
+                    id = 0L,
+                    semesterId = targetSemId,
+                    name = inHoliday.name.trim()
+                )
+                val newId = dao.insertHoliday(inserted)
+                existingHolidaysByKey[key] = inserted.copy(id = newId)
+                holidaysAdded++
+            }
+        }
+
+        val existingExamsByKey = dao.getAllExamDatesSync()
+            .associateBy { ex ->
+                val lo = minOf(ex.startDateEpochDay, ex.endDateEpochDay)
+                val hi = maxOf(ex.startDateEpochDay, ex.endDateEpochDay)
+                "${ex.semesterId}|$lo|$hi|${ExamType.fromStorage(ex.type).name}"
+            }
+            .toMutableMap()
+        var examDatesAdded = 0
+        for (inExam in payload.examDates) {
+            val targetSemId = semesterIdMap[inExam.semesterId] ?: continue
+            val lo = minOf(inExam.startDateEpochDay, inExam.endDateEpochDay)
+            val hi = maxOf(inExam.startDateEpochDay, inExam.endDateEpochDay)
+            val safeType = ExamType.fromStorage(inExam.type).name
+            val key = "$targetSemId|$lo|$hi|$safeType"
+            val existingExam = existingExamsByKey[key]
+            if (existingExam != null) {
+                val updatedExam = existingExam.copy(
+                    label = inExam.label.trim().ifBlank { existingExam.label }
+                )
+                if (updatedExam != existingExam) {
+                    dao.updateExamDate(updatedExam)
+                    existingExamsByKey[key] = updatedExam
+                }
+            } else {
+                val inserted = ExamDateEntity(
+                    id = 0L,
+                    semesterId = targetSemId,
+                    startDateEpochDay = lo,
+                    endDateEpochDay = hi,
+                    type = safeType,
+                    label = inExam.label.trim()
+                )
+                val newId = dao.insertExamDate(inserted)
+                existingExamsByKey[key] = inserted.copy(id = newId)
+                examDatesAdded++
+            }
+        }
+
+        return InsertedChildCounts(
+            coursesAdded = coursesAdded,
+            coursesMatched = coursesMatched,
+            schedulesAdded = schedulesAdded,
+            logsAdded = logsAdded,
+            oneOffsAdded = oneOffsAdded,
+            classNotesAdded = classNotesAdded,
+            holidaysAdded = holidaysAdded,
+            examDatesAdded = examDatesAdded
+        )
+    }
 
     private suspend fun insertChildEntitiesForMappedSemesters(
         payload: UniDeckBackupPayload,

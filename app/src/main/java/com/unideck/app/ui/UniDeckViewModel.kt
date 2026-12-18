@@ -1738,10 +1738,21 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     if (!draft.included) continue
                     val normCode = draft.code.trim().uppercase()
                     val existing = existingCoursesByCode[normCode]
+                    val resolvedInstructor = draft.instructor.ifBlank { draft.professorName }.trim()
                     val savedId = if (existing != null) {
+                        val updatedCourse = existing.copy(
+                            name = draft.name.trim().ifBlank { existing.name },
+                            shortName = draft.shortName.trim().ifBlank { null } ?: existing.shortName,
+                            professorName = resolvedInstructor.ifBlank { existing.professorName },
+                            instructor = resolvedInstructor.ifBlank { existing.instructor },
+                            credits = draft.credits.coerceAtLeast(0.0),
+                            isLab = draft.isLab
+                        )
+                        if (updatedCourse != existing) {
+                            repository.saveCourse(updatedCourse)
+                        }
                         existing.id
                     } else {
-                        val resolvedInstructor = draft.instructor.ifBlank { draft.professorName }.trim()
                         repository.saveCourse(
                             CourseEntity(
                                 semesterId = targetSemId,
@@ -1750,7 +1761,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                                 shortName = draft.shortName.trim().ifBlank { null },
                                 professorName = resolvedInstructor,
                                 instructor = resolvedInstructor,
-                                credits = draft.credits,
+                                credits = draft.credits.coerceAtLeast(0.0),
                                 isLab = draft.isLab
                             )
                         )
@@ -1758,11 +1769,31 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     draftIdToCourseId[draft.id] = savedId
                 }
 
+                val existingSlotsByKey = if (createNewSemester) {
+                    mutableMapOf()
+                } else {
+                    allSchedules.value
+                        .filter { it.semesterId == targetSemId }
+                        .associateBy { "${it.courseId}|${it.dayOfWeek}|${it.startTime}|${it.endTime}|${it.componentType.uppercase()}" }
+                        .toMutableMap()
+                }
+
                 var importedSlotCount = 0
                 for (slot in slots) {
                     val courseId = draftIdToCourseId[slot.courseDraftId] ?: continue
-                    repository.saveSchedule(
-                        ClassScheduleEntity(
+                    val key = "$courseId|${slot.dayOfWeek}|${slot.startTime}|${slot.endTime}|${slot.componentType.uppercase()}"
+                    val existingSlot = existingSlotsByKey[key]
+                    if (existingSlot != null) {
+                        val updatedSlot = existingSlot.copy(
+                            roomNumber = slot.roomNumber.trim().ifBlank { existingSlot.roomNumber },
+                            instructor = slot.instructor.trim().ifBlank { existingSlot.instructor }
+                        )
+                        if (updatedSlot != existingSlot) {
+                            repository.saveSchedule(updatedSlot)
+                            existingSlotsByKey[key] = updatedSlot
+                        }
+                    } else {
+                        val inserted = ClassScheduleEntity(
                             courseId = courseId,
                             semesterId = targetSemId,
                             dayOfWeek = slot.dayOfWeek,
@@ -1772,8 +1803,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             instructor = slot.instructor.trim(),
                             componentType = slot.componentType
                         )
-                    )
-                    importedSlotCount++
+                        val newSlotId = repository.saveSchedule(inserted)
+                        existingSlotsByKey[key] = inserted.copy(id = newSlotId)
+                        importedSlotCount++
+                    }
                 }
 
                 if (createNewSemester) {
