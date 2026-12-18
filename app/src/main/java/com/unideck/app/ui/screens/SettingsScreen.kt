@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -104,6 +105,7 @@ fun SettingsScreen(
     onOpenBackup: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
     onReplayTutorial: () -> Unit,
+    onResetTutorials: () -> Unit = {},
     onUnlockSecretIcon: () -> Unit = {}
 ) {
     val haptics = rememberUniDeckHaptics()
@@ -408,6 +410,7 @@ fun SettingsScreen(
         updateStatusText,
         updateHighlight,
         updateSubtitle,
+        onResetTutorials,
         haptics
     ) {
         listOf(
@@ -459,6 +462,19 @@ fun SettingsScreen(
                         }
                         isCheckingUpdates = false
                     }
+                }
+            ),
+            SettingsHubItem(
+                key = "settings_row_reset_tutorials",
+                icon = Icons.Rounded.Replay,
+                iconAnimationType = IconAnimationType.SHIELD_PULSE,
+                title = "Reset Tutorials",
+                subtitle = "Replay Syllabus, Cram Mode, Auto-Parse & AI Import guides",
+                statusText = "Reset",
+                testTag = "settings_row_reset_tutorials",
+                onClick = {
+                    haptics.confirm()
+                    onResetTutorials()
                 }
             )
         )

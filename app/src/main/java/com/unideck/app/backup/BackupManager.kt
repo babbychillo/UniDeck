@@ -93,8 +93,10 @@ data class SharedCourseItem(
     val localId: Long,
     val code: String,
     val name: String,
+    val shortName: String? = null,
     val credits: Double = 3.0,
     val professorName: String = "",
+    val instructor: String = "",
     val isLab: Boolean = false,
     val syllabusModules: List<SharedSyllabusModule> = emptyList()
 )
@@ -106,6 +108,7 @@ data class SharedTimetableSlot(
     val startTime: Int,
     val endTime: Int,
     val roomNumber: String = "",
+    val instructor: String = "",
     val componentType: String = ComponentType.LECTURE,
     val weight: Int = 1
 )
@@ -786,7 +789,9 @@ class BackupManager(
                     semesterId = 0L,
                     code = c.code,
                     name = c.name,
-                    professorName = c.professorName,
+                    shortName = c.shortName,
+                    professorName = c.professorName.ifBlank { c.instructor },
+                    instructor = c.instructor.ifBlank { c.professorName },
                     credits = c.credits,
                     isLab = c.isLab,
                     // Shared timetables always normalize per-course attendance goals to 75%.
@@ -803,6 +808,7 @@ class BackupManager(
                     startTime = s.startTime,
                     endTime = s.endTime,
                     roomNumber = s.roomNumber,
+                    instructor = s.instructor,
                     componentType = s.componentType,
                     weight = s.weight
                 )
@@ -981,8 +987,10 @@ class BackupManager(
                         localId = c.id,
                         code = c.code,
                         name = c.name,
+                        shortName = c.shortName,
                         credits = c.credits,
-                        professorName = c.professorName,
+                        professorName = c.professorName.ifBlank { c.instructor },
+                        instructor = c.instructor.ifBlank { c.professorName },
                         isLab = c.isLab,
                         syllabusModules = if (includeSyllabi) exportSyllabusModules(c) else emptyList()
                     )
@@ -994,6 +1002,7 @@ class BackupManager(
                         startTime = s.startTime,
                         endTime = s.endTime,
                         roomNumber = s.roomNumber,
+                        instructor = s.instructor,
                         componentType = s.componentType,
                         weight = s.weight
                     )

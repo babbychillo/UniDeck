@@ -13,8 +13,8 @@ android {
     applicationId = "io.github.r4hulll.unideck"
     minSdk = 26
     targetSdk = 36
-    versionCode = 17
-    versionName = "2.0.5"
+    versionCode = 18
+    versionName = "2.0.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -115,8 +115,6 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.serialization.json)
-  implementation(libs.pdfbox.android)
-  implementation(libs.mlkit.text.recognition)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

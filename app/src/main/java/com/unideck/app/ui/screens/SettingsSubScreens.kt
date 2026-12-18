@@ -115,6 +115,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -124,6 +125,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.AttendanceLogEntity
+import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
@@ -1320,7 +1322,9 @@ fun ManageSemestersScreen(
     minAttendanceThreshold: Int = 75,
     allExamDates: List<ExamDateEntity> = emptyList(),
     allCourses: List<CourseEntity> = emptyList(),
+    allSchedules: List<ClassScheduleEntity> = emptyList(),
     allAttendanceLogs: List<AttendanceLogEntity> = emptyList(),
+    use24HourFormat: Boolean = false,
     onBack: () -> Unit,
     onAdd: (String, Long?, Long?) -> Unit,
     onUpdate: (SemesterEntity) -> Unit,
@@ -1632,6 +1636,13 @@ fun ManageSemestersScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    val activeSchedules = remember(allSchedules, activeSem.id) {
+                                        allSchedules.filter { it.semesterId == activeSem.id }
+                                    }
+                                    val activeCoursesById = remember(allCourses, activeSem.id) {
+                                        allCourses.filter { it.semesterId == activeSem.id }.associateBy { it.id }
+                                    }
+                                    val shareContext = androidx.compose.ui.platform.LocalContext.current
                                     FilledTonalButton(
                                         onClick = {
                                             haptics.tick()
@@ -1655,6 +1666,51 @@ fun ManageSemestersScreen(
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                    }
+
+                                    if (activeSchedules.isNotEmpty()) {
+                                        val bgArgb = cs.surface.toArgb()
+                                        val cardArgb = cs.surfaceContainerHigh.toArgb()
+                                        val accentArgb = cs.primaryContainer.toArgb()
+                                        val onAccentArgb = cs.onPrimaryContainer.toArgb()
+                                        val textArgb = cs.onSurface.toArgb()
+                                        val subTextArgb = cs.onSurfaceVariant.toArgb()
+                                        FilledTonalButton(
+                                            onClick = {
+                                                haptics.confirm()
+                                                shareTimetableImage(
+                                                    context = shareContext,
+                                                    semesterName = activeSem.name,
+                                                    schedules = activeSchedules,
+                                                    coursesById = activeCoursesById,
+                                                    use24Hour = use24HourFormat,
+                                                    bgColor = bgArgb,
+                                                    cardColor = cardArgb,
+                                                    accentColor = accentArgb,
+                                                    onAccentColor = onAccentArgb,
+                                                    textColor = textArgb,
+                                                    subTextColor = subTextArgb
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(42.dp)
+                                                .testTag("export_timetable_image_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Share,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Share",
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
 
                                     if (semesters.size <= 1) {

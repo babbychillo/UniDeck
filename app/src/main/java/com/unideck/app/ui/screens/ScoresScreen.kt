@@ -147,6 +147,7 @@ import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.ScallopedGradeBadge
+import com.unideck.app.ui.components.shouldGradeBadgeShine
 import com.unideck.app.ui.components.SubjectComparisonBarChart
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
@@ -727,17 +728,10 @@ fun ScoresScreen(
                     )
                 }
                 val isState1Blank = !liveSummary.hasAnyComponentEntered
-                val explicitTargetGrade = remember(course.targetGrade) {
-                    GradeLetter.entries.firstOrNull {
-                        it.name.equals(course.targetGrade, ignoreCase = true) ||
-                            it.label.equals(course.targetGrade, ignoreCase = true)
-                    }
-                }
-                val isTargetMet = !isState1Blank && if (explicitTargetGrade != null) {
-                    liveSummary.resolvedGrade.points >= explicitTargetGrade.points
-                } else {
-                    liveSummary.resolvedGrade == GradeLetter.A_PLUS || liveSummary.resolvedGrade == GradeLetter.A
-                }
+                val isTargetMet = !isState1Blank && shouldGradeBadgeShine(
+                    grade = liveSummary.resolvedGrade.label,
+                    targetGrade = course.targetGrade
+                )
                 ExpressiveGroupedCard(
                     index = idx,
                     count = filteredSummaries.size,
@@ -830,6 +824,7 @@ fun ScoresScreen(
                                     ScallopedGradeBadge(
                                         gradeLabel = if (isState1Blank) "--" else liveSummary.resolvedGrade.label,
                                         size = 38.dp,
+                                        targetGrade = course.targetGrade,
                                         targetMet = isTargetMet
                                     )
                                 }

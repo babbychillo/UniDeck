@@ -7,12 +7,23 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -256,7 +267,6 @@ fun UniDeckApp(
     val detectedOnboardingBackupUri by viewModel.detectedOnboardingBackupUri.collectAsStateWithLifecycle()
     val isSwitchingSemester by viewModel.isSwitchingSemester.collectAsStateWithLifecycle()
     val isSharingSemester by viewModel.isSharingSemester.collectAsStateWithLifecycle()
-    val isParsingTimetable by viewModel.isParsingTimetable.collectAsStateWithLifecycle()
     val pendingTimetableImport by viewModel.pendingTimetableImport.collectAsStateWithLifecycle()
     val isCommittingTimetableImport by viewModel.isCommittingTimetableImport.collectAsStateWithLifecycle()
     val appHaptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
@@ -341,12 +351,6 @@ fun UniDeckApp(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) viewModel.handleIncomingBackupUri(uri)
-    }
-
-    val timetableMediaImporterLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) viewModel.parseTimetableFromUri(uri)
     }
 
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -1190,161 +1194,170 @@ fun UniDeckApp(
                                         )
                                     }
 
-                                    // Lazy-mount off-screen root tabs on first visit and keep them alive afterward
-                                    // for 0ms instant tab switching without loading all 3 tabs on Frame 1.
-                                    var prewarmScoresTab by rememberSaveable { mutableStateOf(selectedTabIndex == 1) }
-                                    var prewarmTimetableTab by rememberSaveable { mutableStateOf(selectedTabIndex == 2) }
+                                    val tabSaveableStateHolder = rememberSaveableStateHolder()
 
-                                    LaunchedEffect(selectedTabIndex) {
-                                        if (selectedTabIndex == 1) prewarmScoresTab = true
-                                        if (selectedTabIndex == 2) prewarmTimetableTab = true
-                                    }
-
-                                    Box(
+                                    AnimatedContent(
+                                        targetState = selectedTabIndex,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .weight(1f)
-                                    ) {
-                                        RootTabLayer(
-                                            tabIndex = 0,
-                                            isActive = selectedTabIndex == 0
-                                        ) {
-                                            AttendanceScreen(
-                                                activeSemester = activeSemester,
-                                                courses = activeCourses,
-                                                projection = attendanceProjection,
-                                                selectedEpochDay = selectedEpochDay,
-                                                selectedSubTab = attendanceSubTab,
-                                                preferences = preferences,
-                                                isReadOnly = isActiveSemesterLocked,
-                                                isArchivedSemester = isActiveSemesterArchived,
-                                                onOpenArchivedSemesterCourses = { semId ->
-                                                    navController.navigate(ArchivedSemesterCoursesRoute(semId)) {
-                                                        launchSingleTop = true
-                                                    }
-                                                },
-                                                canUndo = canUndoSelectedDay,
-                                                onUndoLastAttendanceMark = viewModel::undoLastAttendanceMarkForSelectedDay,
-                                                onSelectSubTab = { attendanceSubTab = it },
-                                                openExtraClassTrigger = openExtraClassTrigger,
-                                                onSelectDate = viewModel::selectDate,
-                                                onJumpToToday = viewModel::jumpToToday,
-                                                onMarkJumpToTodayTutorialSeen = viewModel::markJumpToTodayTutorialSeen,
-                                                onMarkUndoSingleEntryHintShown = viewModel::markUndoSingleEntryHintShown,
-                                                onMarkScheduledClass = viewModel::markScheduledClass,
-                                                onMarkTimelineItem = viewModel::markTimelineItem,
-                                                onBulkMarkDay = viewModel::bulkMarkSelectedDay,
-                                                onSaveClassNote = viewModel::saveClassNote,
-                                                onUpdateHolidayName = viewModel::updateSelectedDayHolidayName,
-                                                onClearHoliday = viewModel::clearSelectedDayHoliday,
-                                                onSaveHolidayRange = viewModel::saveHolidayOrVacation,
-                                                onClearHolidayRange = viewModel::clearHolidayRange,
-                                                onSetWeekendDaySwap = viewModel::setWeekendDaySwap,
-                                                onLogManualAttendance = { course, status, comp ->
-                                                    viewModel.logManualAttendance(course, status, comp)
-                                                },
-                                                onAddExtraClass = { course, status, comp, startTime, endTime, note ->
-                                                    viewModel.logExtraClass(course, status, comp, startTime, endTime, note)
-                                                },
-                                                onCreateExtraClass = { c, comp, start, end, note ->
-                                                    viewModel.createExtraClass(c, comp, start, end, note)
-                                                },
-                                                onDeleteExtraClass = viewModel::deleteExtraClass,
-                                                onOpenCourseDetail = { courseId ->
-                                                    navController.navigate(SubjectDetailRoute(courseId)) {
-                                                        launchSingleTop = true
-                                                    }
-                                                },
-                                                onOpenAddCourse = { showAddCourseDialog = true },
-                                                onEditCourse = { editingCourse = it },
-                                                onOpenTimetable = { selectedTabIndex = 2 },
-                                                onImportBackup = {
-                                                    importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
-                                                },
-                                                onUpdateNotes = viewModel::setAcademicNotes,
-                                                onUpdateTasks = viewModel::setAcademicTasks,
-                                                onUpdateMilestones = viewModel::setAcademicMilestones,
-                                                onSaveExamDate = viewModel::saveExamDate,
-                                                onDeleteExamDate = viewModel::deleteExamDate,
-                                                birthdayCelebrationPulse = birthdayCelebrationPulse,
-                                                onDismissBirthdayBanner = { viewModel.dismissBirthdayBanner() },
-                                                semesterCompleteBannerName = semesterCompleteBannerName,
-                                                semesterCelebrationPulse = semesterCelebrationPulse,
-                                                onDismissSemesterCompleteBanner = { semesterCompleteBannerName = null },
-                                                schedules = activeSchedules,
-                                                allLogs = allLogs,
-                                                holidays = activeHolidays,
-                                                isScreenActive = selectedTabIndex == 0,
-                                                fabMenuExpanded = isAttendanceFabMenuExpanded,
-                                                onFabMenuExpandedChange = { isAttendanceFabMenuExpanded = it },
-                                                onScrollActiveChanged = { isAttendanceScrolling = it },
-                                                bottomBarInset = floatingNavBottomInset
-                                            )
-                                        }
-
-                                        if (prewarmScoresTab) {
-                                            RootTabLayer(
-                                                tabIndex = 1,
-                                                isActive = selectedTabIndex == 1
-                                            ) {
-                                                ScoresScreen(
-                                                    courses = activeCourses,
-                                                    preferences = preferences,
-                                                    projection = scoresProjection,
-                                                    isReadOnly = isActiveSemesterLocked,
-                                                    onUpdateCourse = viewModel::saveCourse,
-                                                    onSetCourseGradingConfig = viewModel::setCourseGradingConfig,
-                                                    onSetTheoryComponents = viewModel::setTheoryComponents,
-                                                    onSetLabComponents = viewModel::setLabComponents,
-                                                    onSaveCourseScheme = viewModel::saveCourseCustomScheme,
-                                                    onResetCourseScheme = viewModel::resetCourseCustomScheme,
-                                                    onOpenAddCourse = { showAddCourseDialog = true },
-                                                    onMarkWhatIfTutorialSeen = viewModel::markWhatIfTutorialSeen,
-                                                    onOpenGrades = {
-                                                        navController.navigate(GradesRoute) {
-                                                            launchSingleTop = true
-                                                        }
-                                                    },
-                                                    bottomBarInset = floatingNavBottomInset
-                                                )
+                                            .weight(1f),
+                                        transitionSpec = {
+                                            val spec = when (targetState) {
+                                                0 -> {
+                                                    (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                                                        slideInVertically(tween(210, easing = FastOutSlowInEasing)) { it / 22 }) togetherWith
+                                                        (fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+                                                            slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 28 })
+                                                }
+                                                2 -> {
+                                                    val movingForward = targetState > initialState
+                                                    (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                                        slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { width ->
+                                                            if (movingForward) width / 16 else -width / 16
+                                                        }) togetherWith
+                                                        (fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+                                                            slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { width ->
+                                                                if (movingForward) -width / 20 else width / 20
+                                                            })
+                                                }
+                                                else -> {
+                                                    (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                                        scaleIn(
+                                                            initialScale = 0.96f,
+                                                            animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                                        ) +
+                                                        slideInVertically(tween(210, easing = FastOutSlowInEasing)) { it / 32 }) togetherWith
+                                                        (fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+                                                            scaleOut(
+                                                                targetScale = 0.98f,
+                                                                animationSpec = tween(150, easing = FastOutSlowInEasing)
+                                                            ))
+                                                }
                                             }
-                                        }
-
-                                        if (prewarmTimetableTab) {
-                                            RootTabLayer(
-                                                tabIndex = 2,
-                                                isActive = selectedTabIndex == 2
-                                            ) {
-                                                TimetableScreen(
-                                                    semesterId = activeSemester?.id ?: 0L,
-                                                    semesterName = activeSemester?.name ?: "Sem 1",
-                                                    courses = activeCourses,
-                                                    schedules = activeSchedules,
-                                                    savedProfessors = savedProfessors,
-                                                    preferences = preferences,
-                                                    pdfFile = activeTimetablePdfFile,
-                                                    pdfVersion = pdfVersion,
-                                                    isReadOnly = isActiveSemesterLocked,
-                                                    isEmbeddedInHome = true,
-                                                    addScheduleTrigger = addTimetableSlotTrigger,
-                                                    onInAppTimetableVisibilityChanged = { canAddTimetableSlot = it },
-                                                    onScrollActiveChanged = { isTimetableScrolling = it },
-                                                    bottomBarInset = floatingNavBottomInset,
-                                                    onUnlockArchived = viewModel::unlockActiveArchivedSemester,
-                                                    onBack = { selectedTabIndex = 0 },
-                                                    onSaveSchedule = viewModel::saveSchedule,
-                                                    onDeleteSchedule = viewModel::deleteSchedule,
-                                                    onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
-                                                    onImportPdf = viewModel::importTimetablePdf,
-                                                    onRemovePdf = viewModel::removeTimetablePdf,
-                                                    onImportPdfOrImage = {
-                                                        timetableMediaImporterLauncher.launch(
-                                                            arrayOf("application/pdf", "image/*")
-                                                        )
-                                                    },
-                                                    onOpenAiImport = { showImportViaAiSheet = true },
-                                                    onMarkAiImportTutorialSeen = viewModel::markAiImportTutorialSeen
-                                                )
+                                            spec.using(SizeTransform(clip = false))
+                                        },
+                                        label = "rootTabContent"
+                                    ) { tabIndex ->
+                                        tabSaveableStateHolder.SaveableStateProvider(key = "root_tab_$tabIndex") {
+                                            CompositionLocalProvider(LocalTabActive provides (tabIndex == selectedTabIndex)) {
+                                                when (tabIndex) {
+                                                    0 -> AttendanceScreen(
+                                                        activeSemester = activeSemester,
+                                                        courses = activeCourses,
+                                                        projection = attendanceProjection,
+                                                        selectedEpochDay = selectedEpochDay,
+                                                        selectedSubTab = attendanceSubTab,
+                                                        preferences = preferences,
+                                                        isReadOnly = isActiveSemesterLocked,
+                                                        isArchivedSemester = isActiveSemesterArchived,
+                                                        onOpenArchivedSemesterCourses = { semId ->
+                                                            navController.navigate(ArchivedSemesterCoursesRoute(semId)) {
+                                                                launchSingleTop = true
+                                                            }
+                                                        },
+                                                        canUndo = canUndoSelectedDay,
+                                                        onUndoLastAttendanceMark = viewModel::undoLastAttendanceMarkForSelectedDay,
+                                                        onSelectSubTab = { attendanceSubTab = it },
+                                                        openExtraClassTrigger = openExtraClassTrigger,
+                                                        onSelectDate = viewModel::selectDate,
+                                                        onJumpToToday = viewModel::jumpToToday,
+                                                        onMarkJumpToTodayTutorialSeen = viewModel::markJumpToTodayTutorialSeen,
+                                                        onMarkUndoSingleEntryHintShown = viewModel::markUndoSingleEntryHintShown,
+                                                        onMarkScheduledClass = viewModel::markScheduledClass,
+                                                        onMarkTimelineItem = viewModel::markTimelineItem,
+                                                        onBulkMarkDay = viewModel::bulkMarkSelectedDay,
+                                                        onSaveClassNote = viewModel::saveClassNote,
+                                                        onUpdateHolidayName = viewModel::updateSelectedDayHolidayName,
+                                                        onClearHoliday = viewModel::clearSelectedDayHoliday,
+                                                        onSaveHolidayRange = viewModel::saveHolidayOrVacation,
+                                                        onClearHolidayRange = viewModel::clearHolidayRange,
+                                                        onSetWeekendDaySwap = viewModel::setWeekendDaySwap,
+                                                        onLogManualAttendance = { course, status, comp ->
+                                                            viewModel.logManualAttendance(course, status, comp)
+                                                        },
+                                                        onAddExtraClass = { course, status, comp, startTime, endTime, note ->
+                                                            viewModel.logExtraClass(course, status, comp, startTime, endTime, note)
+                                                        },
+                                                        onCreateExtraClass = { c, comp, start, end, note ->
+                                                            viewModel.createExtraClass(c, comp, start, end, note)
+                                                        },
+                                                        onDeleteExtraClass = viewModel::deleteExtraClass,
+                                                        onOpenCourseDetail = { courseId ->
+                                                            navController.navigate(SubjectDetailRoute(courseId)) {
+                                                                launchSingleTop = true
+                                                            }
+                                                        },
+                                                        onOpenAddCourse = { showAddCourseDialog = true },
+                                                        onEditCourse = { editingCourse = it },
+                                                        onOpenTimetable = { selectedTabIndex = 2 },
+                                                        onImportBackup = {
+                                                            importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
+                                                        },
+                                                        onUpdateNotes = viewModel::setAcademicNotes,
+                                                        onUpdateTasks = viewModel::setAcademicTasks,
+                                                        onUpdateMilestones = viewModel::setAcademicMilestones,
+                                                        onSaveExamDate = viewModel::saveExamDate,
+                                                        onDeleteExamDate = viewModel::deleteExamDate,
+                                                        birthdayCelebrationPulse = birthdayCelebrationPulse,
+                                                        onDismissBirthdayBanner = { viewModel.dismissBirthdayBanner() },
+                                                        semesterCompleteBannerName = semesterCompleteBannerName,
+                                                        semesterCelebrationPulse = semesterCelebrationPulse,
+                                                        onDismissSemesterCompleteBanner = { semesterCompleteBannerName = null },
+                                                        schedules = activeSchedules,
+                                                        allLogs = allLogs,
+                                                        holidays = activeHolidays,
+                                                        isScreenActive = selectedTabIndex == 0,
+                                                        fabMenuExpanded = isAttendanceFabMenuExpanded,
+                                                        onFabMenuExpandedChange = { isAttendanceFabMenuExpanded = it },
+                                                        onScrollActiveChanged = { isAttendanceScrolling = it },
+                                                        bottomBarInset = floatingNavBottomInset
+                                                    )
+                                                    1 -> ScoresScreen(
+                                                        courses = activeCourses,
+                                                        preferences = preferences,
+                                                        projection = scoresProjection,
+                                                        isReadOnly = isActiveSemesterLocked,
+                                                        onUpdateCourse = viewModel::saveCourse,
+                                                        onSetCourseGradingConfig = viewModel::setCourseGradingConfig,
+                                                        onSetTheoryComponents = viewModel::setTheoryComponents,
+                                                        onSetLabComponents = viewModel::setLabComponents,
+                                                        onSaveCourseScheme = viewModel::saveCourseCustomScheme,
+                                                        onResetCourseScheme = viewModel::resetCourseCustomScheme,
+                                                        onOpenAddCourse = { showAddCourseDialog = true },
+                                                        onMarkWhatIfTutorialSeen = viewModel::markWhatIfTutorialSeen,
+                                                        onOpenGrades = {
+                                                            navController.navigate(GradesRoute) {
+                                                                launchSingleTop = true
+                                                            }
+                                                        },
+                                                        bottomBarInset = floatingNavBottomInset
+                                                    )
+                                                    else -> TimetableScreen(
+                                                        semesterId = activeSemester?.id ?: 0L,
+                                                        semesterName = activeSemester?.name ?: "Sem 1",
+                                                        courses = activeCourses,
+                                                        schedules = activeSchedules,
+                                                        savedProfessors = savedProfessors,
+                                                        preferences = preferences,
+                                                        pdfFile = activeTimetablePdfFile,
+                                                        pdfVersion = pdfVersion,
+                                                        isReadOnly = isActiveSemesterLocked,
+                                                        isEmbeddedInHome = true,
+                                                        addScheduleTrigger = addTimetableSlotTrigger,
+                                                        onInAppTimetableVisibilityChanged = { canAddTimetableSlot = it },
+                                                        onScrollActiveChanged = { isTimetableScrolling = it },
+                                                        bottomBarInset = floatingNavBottomInset,
+                                                        onUnlockArchived = viewModel::unlockActiveArchivedSemester,
+                                                        onBack = { selectedTabIndex = 0 },
+                                                        onSaveSchedule = viewModel::saveSchedule,
+                                                        onDeleteSchedule = viewModel::deleteSchedule,
+                                                        onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
+                                                        onImportPdf = viewModel::importTimetablePdf,
+                                                        onRemovePdf = viewModel::removeTimetablePdf,
+                                                        onOpenAiImport = { showImportViaAiSheet = true },
+                                                        onMarkAiImportTutorialSeen = viewModel::markAiImportTutorialSeen
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1490,7 +1503,10 @@ fun UniDeckApp(
                             viewModel.logManualAttendance(c, status, comp)
                         },
                         onUpdateLogStatus = viewModel::updateAttendanceLogStatus,
-                        onDeleteLog = viewModel::deleteAttendanceLog
+                        onDeleteLog = viewModel::deleteAttendanceLog,
+                        onMarkAutoParseTutorialSeen = viewModel::markAutoParseTutorialSeen,
+                        onMarkCramModeTutorialSeen = viewModel::markCramModeTutorialSeen,
+                        onMarkSyllabusTutorialSeen = viewModel::markSyllabusTutorialSeen
                     )
             }
 
@@ -1540,11 +1556,6 @@ fun UniDeckApp(
                         onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
                         onImportPdf = viewModel::importTimetablePdf,
                         onRemovePdf = viewModel::removeTimetablePdf,
-                        onImportPdfOrImage = {
-                            timetableMediaImporterLauncher.launch(
-                                arrayOf("application/pdf", "image/*")
-                            )
-                        },
                         onOpenAiImport = { showImportViaAiSheet = true },
                         onMarkAiImportTutorialSeen = viewModel::markAiImportTutorialSeen
                     )
@@ -1586,6 +1597,7 @@ fun UniDeckApp(
                         onReplayTutorial = {
                             isReplayingTutorial = true
                         },
+                        onResetTutorials = viewModel::resetTutorials,
                         onUnlockSecretIcon = viewModel::unlockSecretIcon
                     )
             }
@@ -1644,7 +1656,9 @@ fun UniDeckApp(
                         minAttendanceThreshold = preferences.minAttendanceThreshold,
                         allExamDates = allExamDates,
                         allCourses = allCourses,
+                        allSchedules = allSchedules,
                         allAttendanceLogs = allLogs,
+                        use24HourFormat = preferences.use24HourFormat,
                         onBack = onBack,
                         onAdd = viewModel::addSemester,
                         onUpdate = viewModel::updateSemester,
@@ -1682,11 +1696,6 @@ fun UniDeckApp(
                         },
                         onImportUniDeck = {
                             importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
-                        },
-                        onImportPdfOrImage = {
-                            timetableMediaImporterLauncher.launch(
-                                arrayOf("application/pdf", "image/*")
-                            )
                         }
                     )
             }
@@ -1851,7 +1860,7 @@ fun UniDeckApp(
             )
         }
 
-        if (splashState.isReady && (isImportingBackup || isSwitchingSemester || isParsingTimetable)) {
+        if (splashState.isReady && (isImportingBackup || isSwitchingSemester)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1864,44 +1873,5 @@ fun UniDeckApp(
             }
         }
     }
-    }
-}
-
-/**
- * Keeps all 3 root tabs composed and laid out in a Box simultaneously.
- * Switching tabs updates only graphicsLayer alpha and zIndex — zero composition teardown,
- * zero layout rebuild, zero blank-frame flashes (0ms instant switch), and preserved scroll state.
- * The active layer absorbs unhandled touches on PointerEventPass.Final so hidden tabs never intercept input.
- */
-@Composable
-private fun RootTabLayer(
-    tabIndex: Int,
-    isActive: Boolean,
-    content: @Composable () -> Unit
-) {
-    val bgColor = MaterialTheme.colorScheme.background
-    key(tabIndex) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(if (isActive) 1f else 0f)
-                .graphicsLayer {
-                    alpha = if (isActive) 1f else 0f
-                }
-                .background(bgColor)
-                .pointerInput(isActive) {
-                    if (isActive) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(PointerEventPass.Final)
-                            }
-                        }
-                    }
-                }
-        ) {
-            CompositionLocalProvider(LocalTabActive provides isActive) {
-                content()
-            }
-        }
     }
 }

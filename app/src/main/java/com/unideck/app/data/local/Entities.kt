@@ -111,6 +111,7 @@ data class CourseEntity(
     val name: String,
     val shortName: String? = null,
     val professorName: String = "",
+    val instructor: String = "",
     val credits: Double = 3.0,
     val isLab: Boolean = false,
     // For Theory (50/50): midSem (/25), quiz1 (/10), quiz2 (/10), assignment (/5), endSem (/50)
@@ -238,6 +239,7 @@ data class ClassScheduleEntity(
     val startTime: Int, // Minutes from midnight, e.g., 9:00 AM = 540
     val endTime: Int,   // Minutes from midnight, e.g., 10:00 AM = 600
     val roomNumber: String = "",
+    val instructor: String = "",
     val componentType: String = ComponentType.LECTURE,
     val weight: Int = 1
 )
@@ -401,6 +403,7 @@ data class OneOffClassEntity(
     val startTime: Int, // Minutes from midnight
     val endTime: Int,   // Minutes from midnight
     val roomNumber: String = "",
+    val instructor: String = "",
     val componentType: String = ComponentType.LECTURE,
     val attendanceLogId: Long? = null,
     val note: String = ""

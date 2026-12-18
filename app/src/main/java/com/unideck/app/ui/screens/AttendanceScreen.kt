@@ -478,8 +478,11 @@ fun AttendanceScreen(
     var leaveSimulatorInitialDays by remember { mutableIntStateOf(1) }
     var showSkipTomorrowModal by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
-    val listState = rememberLazyListState()
-    val isScrollingDown = rememberIsScrollingDown(listState = listState, resetKey = selectedSubTab)
+    val listState = androidx.compose.runtime.key(activeSemester?.id) { rememberLazyListState() }
+    val isScrollingDown = rememberIsScrollingDown(
+        listState = listState,
+        resetKey = selectedSubTab to activeSemester?.id
+    )
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }

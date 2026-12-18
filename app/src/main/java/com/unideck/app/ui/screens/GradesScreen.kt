@@ -68,6 +68,7 @@ import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.GradeDistributionBar
 import com.unideck.app.ui.components.HeroTintCard
 import com.unideck.app.ui.components.ScallopedGradeBadge
+import com.unideck.app.ui.components.shouldGradeBadgeShine
 import com.unideck.app.ui.components.SgpaCgpaTrendChart
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
@@ -873,7 +874,12 @@ fun GradesScreen(
                                     ScallopedGradeBadge(
                                         gradeLabel = activeGrade.label,
                                         size = 38.dp,
-                                        useTertiary = isSimulated
+                                        useTertiary = isSimulated,
+                                        targetGrade = course.targetGrade,
+                                        targetMet = shouldGradeBadgeShine(
+                                            grade = activeGrade.label,
+                                            targetGrade = course.targetGrade
+                                        )
                                     )
                                 }
                             }

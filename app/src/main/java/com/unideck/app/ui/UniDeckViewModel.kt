@@ -52,9 +52,7 @@ import com.unideck.app.domain.SemesterStateResolver
 import com.unideck.app.domain.UpcomingExamCountdown
 import com.unideck.app.domain.timetableimport.ImportedCourseDraft
 import com.unideck.app.domain.timetableimport.ImportedSlotDraft
-import com.unideck.app.domain.timetableimport.TimetableGridParser
 import com.unideck.app.domain.timetableimport.TimetableImportResult
-import com.unideck.app.domain.timetableimport.TimetableTokenExtractor
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
@@ -1055,8 +1053,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun updateCourseProfessorIfChanged(courseId: Long, professorName: String) {
         val trimmed = professorName.trim()
         val course = allCourses.value.firstOrNull { it.id == courseId } ?: return
-        if (course.professorName.trim() != trimmed) {
-            saveCourse(course.copy(professorName = trimmed))
+        val currentInstructor = course.instructor.ifBlank { course.professorName }.trim()
+        if (currentInstructor != trimmed || course.professorName.trim() != trimmed || course.instructor.trim() != trimmed) {
+            saveCourse(course.copy(professorName = trimmed, instructor = trimmed))
         }
     }
 
@@ -1696,30 +1695,11 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val _isParsingTimetable = MutableStateFlow(false)
-    val isParsingTimetable: StateFlow<Boolean> = _isParsingTimetable.asStateFlow()
-
     private val _pendingTimetableImport = MutableStateFlow<TimetableImportResult?>(null)
     val pendingTimetableImport: StateFlow<TimetableImportResult?> = _pendingTimetableImport.asStateFlow()
 
     private val _isCommittingTimetableImport = MutableStateFlow(false)
     val isCommittingTimetableImport: StateFlow<Boolean> = _isCommittingTimetableImport.asStateFlow()
-
-    fun parseTimetableFromUri(uri: Uri) {
-        if (_isParsingTimetable.value) return
-        viewModelScope.launch(Dispatchers.IO) {
-            _isParsingTimetable.value = true
-            try {
-                val doc = TimetableTokenExtractor.extractTokens(app, uri)
-                val parsed = TimetableGridParser.parse(doc)
-                _pendingTimetableImport.value = parsed
-            } catch (t: Throwable) {
-                emitMessage("Could not extract timetable: ${t.localizedMessage ?: "Unknown error"}")
-            } finally {
-                _isParsingTimetable.value = false
-            }
-        }
-    }
 
     fun presentTimetableImportPreview(result: TimetableImportResult) {
         _pendingTimetableImport.value = result
@@ -1761,13 +1741,15 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     val savedId = if (existing != null) {
                         existing.id
                     } else {
+                        val resolvedInstructor = draft.instructor.ifBlank { draft.professorName }.trim()
                         repository.saveCourse(
                             CourseEntity(
                                 semesterId = targetSemId,
                                 code = draft.code.trim(),
                                 name = draft.name.trim().ifBlank { draft.code.trim() },
                                 shortName = draft.shortName.trim().ifBlank { null },
-                                professorName = draft.professorName.trim(),
+                                professorName = resolvedInstructor,
+                                instructor = resolvedInstructor,
                                 credits = draft.credits,
                                 isLab = draft.isLab
                             )
@@ -1787,12 +1769,17 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             startTime = slot.startTime,
                             endTime = slot.endTime,
                             roomNumber = slot.roomNumber.trim(),
+                            instructor = slot.instructor.trim(),
                             componentType = slot.componentType
                         )
                     )
                     importedSlotCount++
                 }
 
+                if (createNewSemester) {
+                    _whatIfGrades.value = emptyMap()
+                }
+                _browsingSemesterId.value = targetSemId
                 ReminderScheduler.scheduleNextReminder(app)
                 UniDeckWidgetUpdater.updateAll(app)
                 _pendingTimetableImport.value = null
@@ -1896,6 +1883,34 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun markAiImportTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setAiImportTutorialSeen(true)
+        }
+    }
+
+    fun markAutoParseTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setAutoParseTutorialSeen(true)
+        }
+    }
+
+    fun markCramModeTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setCramModeTutorialSeen(true)
+        }
+    }
+
+    fun markSyllabusTutorialSeen(alsoMarkCramMode: Boolean = false) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setSyllabusTutorialSeen(true)
+            if (alsoMarkCramMode) {
+                prefsRepo.setCramModeTutorialSeen(true)
+            }
+        }
+    }
+
+    fun resetTutorials() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.resetAllTutorials()
+            emitMessage("Tutorials reset. Re-open tabs to preview.")
         }
     }
 

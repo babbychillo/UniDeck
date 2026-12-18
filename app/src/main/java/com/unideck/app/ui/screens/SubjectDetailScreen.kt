@@ -4,13 +4,17 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +65,7 @@ import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -93,8 +98,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -147,8 +157,10 @@ import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.AttendanceTrendSparkline
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.HeroTintCard
+import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.UniformCardShape
 import com.unideck.app.ui.components.attendanceActiveColors
+import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
@@ -175,8 +187,7 @@ private enum class AuditLogFilter(val label: String) {
 
 private enum class SubjectDetailTab(val label: String) {
     OVERVIEW("Overview"),
-    SYLLABUS("Syllabus"),
-    AUDIT_LOG("Log")
+    SYLLABUS("Syllabus")
 }
 
 internal enum class RemainingClassesFilter {
@@ -211,7 +222,10 @@ fun SubjectDetailScreen(
     onUpdateLogStatus: (Long, String) -> Unit,
     onDeleteLog: (Long) -> Unit,
     holidays: List<HolidayEntity> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") onOpenScores: (() -> Unit)? = null
+    @Suppress("UNUSED_PARAMETER") onOpenScores: (() -> Unit)? = null,
+    onMarkAutoParseTutorialSeen: () -> Unit = {},
+    onMarkCramModeTutorialSeen: () -> Unit = {},
+    onMarkSyllabusTutorialSeen: (alsoMarkCramMode: Boolean) -> Unit = {}
 ) {
     if (course == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -289,6 +303,7 @@ fun SubjectDetailScreen(
     }
 
     var selectedTab by rememberSaveable(course.id) { mutableStateOf(SubjectDetailTab.OVERVIEW) }
+    var showAuditLogView by rememberSaveable(course.id) { mutableStateOf(false) }
     val syllabusModules = remember(course.syllabusJson) { course.parseSyllabus() }
     val syllabusReadinessPercent = remember(syllabusModules) {
         SyllabusCodec.computeReadinessPercent(syllabusModules)
@@ -406,6 +421,33 @@ fun SubjectDetailScreen(
     }
 
     val listState = rememberLazyListState()
+    var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var actionRowRectInRoot by remember { mutableStateOf<Rect?>(null) }
+    var examScopeRectInRoot by remember { mutableStateOf<Rect?>(null) }
+    var syllabusTutorialStep by remember { mutableIntStateOf(0) }
+    var autoParseButtonRectInRoot by remember { mutableStateOf<Rect?>(null) }
+    var autoParseTutorialStep by remember { mutableIntStateOf(0) }
+    var cramModeButtonRectInRoot by remember { mutableStateOf<Rect?>(null) }
+    var showCramModeTutorial by remember { mutableStateOf(false) }
+    var cramModeTutorialStep by remember { mutableIntStateOf(0) }
+    val showSyllabusTutorial = selectedTab == SubjectDetailTab.SYLLABUS &&
+        !isReadOnly &&
+        !preferences.hasSeenSyllabusTutorial &&
+        actionRowRectInRoot != null
+    val showAutoParseTutorial = !showSyllabusTutorial &&
+        selectedTab == SubjectDetailTab.SYLLABUS &&
+        !isReadOnly &&
+        !preferences.hasSeenAutoParseTutorial &&
+        preferences.hasSeenSyllabusTutorial &&
+        autoParseButtonRectInRoot != null
+    val isAnySpotlightTutorialActive = showSyllabusTutorial ||
+        showAutoParseTutorial ||
+        (showCramModeTutorial && cramModeButtonRectInRoot != null)
+    val tutorialBlurRadius by animateDpAsState(
+        targetValue = if (isAnySpotlightTutorialActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) 12.dp else 0.dp,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "autoParseTutorialBlur"
+    )
 
     var streakTapCount by remember(course.id) { mutableIntStateOf(0) }
     var lastStreakTapAtMs by remember(course.id) { mutableLongStateOf(0L) }
@@ -434,7 +476,19 @@ fun SubjectDetailScreen(
         }
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootOriginInRoot = coords.positionInRoot()
+            }
+    ) {
     Scaffold(
+        modifier = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && tutorialBlurRadius > 0.dp) {
+            Modifier.blur(tutorialBlurRadius)
+        } else {
+            Modifier
+        },
         snackbarHost = {
             snackbarHostState?.let { SnackbarHost(it) }
         },
@@ -652,12 +706,11 @@ fun SubjectDetailScreen(
                 }
             }
 
-            // 2. Material 3 Expressive Segmented Tab Row (Overview | Syllabus | Log)
+            // 2. Material 3 Expressive Segmented Tab Row (Overview | Syllabus)
             item(key = "detail_segmented_tabs") {
                 SubjectDetailSegmentedTabs(
                     selectedTab = selectedTab,
                     syllabusReadinessPercent = syllabusReadinessPercent,
-                    auditLogCount = courseLogs.size,
                     hapticsEnabled = preferences.hapticsEnabled,
                     onSelectTab = { tab ->
                         haptics.tick()
@@ -954,6 +1007,21 @@ fun SubjectDetailScreen(
                     )
                 }
 
+                // 6.5 Audit Log Preview Strip (above Upcoming Classes)
+                item(key = "audit_log_preview_strip") {
+                    AuditLogPreviewStrip(
+                        latestLog = sortedHistory.firstOrNull(),
+                        totalCount = courseLogs.size,
+                        auditDateFmt = auditDateFmt,
+                        onClick = {
+                            haptics.tick()
+                            snackbarHostState?.currentSnackbarData?.dismiss()
+                            showAuditLogView = true
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
                 // 7. Upcoming Classes
                 item(key = "upcoming_header") {
                     Row(
@@ -1138,7 +1206,7 @@ fun SubjectDetailScreen(
                         }
                     }
                 }
-            } else if (selectedTab == SubjectDetailTab.SYLLABUS) {
+            } else {
                 syllabusTabItems(
                     course = course,
                     modules = syllabusModules,
@@ -1155,290 +1223,28 @@ fun SubjectDetailScreen(
                         openLocalSyllabusPdf(context, uriString) { errMsg ->
                             uiScope.launch { snackbarHostState?.showSnackbar(errMsg) }
                         }
+                    },
+                    onAutoParseBoundsChanged = { rect ->
+                        autoParseButtonRectInRoot = rect
+                    },
+                    onActionRowBoundsChanged = { rect ->
+                        actionRowRectInRoot = rect
+                    },
+                    onExamScopeBoundsChanged = { rect ->
+                        examScopeRectInRoot = rect
+                    },
+                    onCramModeBoundsChanged = { rect ->
+                        cramModeButtonRectInRoot = rect
+                    },
+                    onCramModeTap = {
+                        if (!preferences.hasSeenCramModeTutorial && cramModeButtonRectInRoot != null) {
+                            cramModeTutorialStep = 0
+                            showCramModeTutorial = true
+                        } else {
+                            syllabusTabState.cramMode = !syllabusTabState.cramMode
+                        }
                     }
                 )
-            } else {
-                // AUDIT LOG TAB (Only rendered when user taps Audit Log tab)
-                item(key = "log_history_header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Attendance Audit Log (${courseLogs.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = cs.onBackground
-                            )
-                            if (courseLogs.isNotEmpty() && !isReadOnly) {
-                                Text(
-                                    text = "Tap any entry to fix",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        if (courseLogs.isNotEmpty()) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .excludeFromDragBack("subject_detail_audit_log_filters")
-                                    .testTag("audit_log_filter_row")
-                            ) {
-                                items(
-                                    items = AuditLogFilter.entries,
-                                    key = { it.name }
-                                ) { filter ->
-                                    val count = filterCounts[filter] ?: 0
-                                    val isSelected = selectedFilter == filter
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            haptics.tick()
-                                            snackbarHostState?.currentSnackbarData?.dismiss()
-                                            selectedFilter = filter
-                                            expandedLogId = null
-                                        },
-                                        label = {
-                                            Text(
-                                                text = if (filter == AuditLogFilter.ALL || count > 0) {
-                                                    "${filter.label} ($count)"
-                                                } else {
-                                                    filter.label
-                                                },
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                    fontFeatureSettings = TABULAR_NUMS
-                                                ),
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("audit_filter_${filter.name.lowercase()}")
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (courseLogs.isEmpty()) {
-                    item(key = "empty_log_history") {
-                        Surface(
-                            shape = UniformCardShape,
-                            color = ext.cardSurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                        ) {
-                            Text(
-                                text = "No attendance logs recorded for ${course.code} yet.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    }
-                } else if (filteredHistory.isEmpty()) {
-                    item(key = "empty_filtered_audit_log") {
-                        Surface(
-                            shape = UniformCardShape,
-                            color = ext.cardSurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                        ) {
-                            Text(
-                                text = "No ${selectedFilter.label} entries found for ${course.code}.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    }
-                } else {
-                    itemsIndexed(
-                        items = filteredHistory,
-                        key = { _, log -> "audit_log_${log.id}" },
-                        contentType = { _, _ -> "audit_log_row" }
-                    ) { idx, log ->
-                        val isExpanded = !isReadOnly && expandedLogId == log.id
-                        val normalizedStatus = AttendanceStatus.normalize(log.status)
-                        val (pillFill, pillContent, statusLabel) = when (normalizedStatus) {
-                            AttendanceStatus.PRESENT -> Triple(cs.primaryContainer, cs.onPrimaryContainer, "Pre")
-                            AttendanceStatus.ABSENT -> Triple(cs.errorContainer, cs.onErrorContainer, "Abs")
-                            else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Can")
-                        }
-
-                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            ExpressiveGroupedCard(
-                                index = idx,
-                                count = filteredHistory.size,
-                                onClick = if (isReadOnly) null else {
-                                    {
-                                        haptics.tick()
-                                        snackbarHostState?.currentSnackbarData?.dismiss()
-                                        expandedLogId = if (isExpanded) null else log.id
-                                    }
-                                },
-                                modifier = Modifier.testTag("log_history_row_${log.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = LocalDate.ofEpochDay(log.dateEpochDay).format(auditDateFmt),
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontFeatureSettings = TABULAR_NUMS
-                                            ),
-                                            color = cs.onSurface
-                                        )
-                                        val compText = log.componentType.lowercase().replaceFirstChar { it.uppercase() }
-                                        val originText = when {
-                                            log.isExtraClass -> "Extra Class"
-                                            log.isManualEntry -> "Manual"
-                                            else -> "Timetable"
-                                        }
-                                        val startMinutes = log.customStartTime
-                                        val endMinutes = log.customEndTime
-                                        val timeRangeText = if (startMinutes != null && endMinutes != null) {
-                                            "${AcademicCalculator.formatMinutes(startMinutes, preferences.use24HourFormat)} – ${AcademicCalculator.formatMinutes(endMinutes, preferences.use24HourFormat)}"
-                                        } else {
-                                            null
-                                        }
-                                        Text(
-                                            text = listOfNotNull(compText, originText, timeRangeText).joinToString(" • "),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (log.note.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.StickyNote2,
-                                                    contentDescription = null,
-                                                    tint = cs.primary,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                                Text(
-                                                    text = log.note,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = cs.onSurfaceVariant,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = pillFill
-                                        ) {
-                                            Text(
-                                                text = statusLabel,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                                color = pillContent,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                        if (!isReadOnly) {
-                                            Icon(
-                                                imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                contentDescription = if (isExpanded) "Collapse editor" else "Edit log entry",
-                                                tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                AnimatedVisibility(visible = isExpanded) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            AttendancePillOrder.forEach { (statusKey, pillLabel) ->
-                                                val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
-                                                val suffix = when (statusKey) {
-                                                    AttendanceStatus.CANCELLED -> "cancelled"
-                                                    AttendanceStatus.ABSENT -> "absent"
-                                                    else -> "present"
-                                                }
-                                                InlineLogActionChip(
-                                                    label = pillLabel,
-                                                    selected = normalizedStatus == statusKey,
-                                                    fill = cs.surfaceContainerHigh,
-                                                    content = cs.onSurfaceVariant,
-                                                    selectedBg = activeBg,
-                                                    selectedFg = activeFg,
-                                                    onClick = {
-                                                        haptics.forAttendanceStatus(statusKey)
-                                                        onUpdateLogStatus(log.id, statusKey)
-                                                        expandedLogId = null
-                                                    },
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .testTag("edit_log_${suffix}_${log.id}")
-                                                )
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = cs.errorContainer.copy(alpha = 0.65f),
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .clickable {
-                                                        haptics.reject()
-                                                        onDeleteLog(log.id)
-                                                    }
-                                                    .testTag("delete_log_${log.id}")
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Delete,
-                                                        contentDescription = "Delete log entry",
-                                                        tint = cs.error,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
         if (syllabusTabState.courseMasteryConfettiBurstId > 0) {
@@ -1448,6 +1254,112 @@ fun SubjectDetailScreen(
                 modifier = Modifier.matchParentSize()
             )
         }
+        }
+    }
+
+        AnimatedVisibility(
+            visible = showAuditLogView,
+            enter = fadeIn(tween(190, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(150, easing = FastOutSlowInEasing))
+        ) {
+            BackHandler(enabled = showAuditLogView) {
+                showAuditLogView = false
+            }
+            CourseAuditLogSubView(
+                course = course,
+                courseLogs = courseLogs,
+                filteredHistory = filteredHistory,
+                selectedFilter = selectedFilter,
+                filterCounts = filterCounts,
+                expandedLogId = expandedLogId,
+                isReadOnly = isReadOnly,
+                use24HourFormat = preferences.use24HourFormat,
+                auditDateFmt = auditDateFmt,
+                snackbarHostState = snackbarHostState,
+                onBack = { showAuditLogView = false },
+                onSelectFilter = { filter ->
+                    selectedFilter = filter
+                    expandedLogId = null
+                },
+                onToggleExpanded = { logId ->
+                    expandedLogId = if (expandedLogId == logId) null else logId
+                },
+                onUpdateLogStatus = { logId, statusKey ->
+                    onUpdateLogStatus(logId, statusKey)
+                    expandedLogId = null
+                },
+                onDeleteLog = onDeleteLog
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showSyllabusTutorial,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            actionRowRectInRoot?.let { rowRect ->
+                SyllabusSpotlightTutorialOverlay(
+                    actionRowRectInLocal = rowRect.translate(-rootOriginInRoot),
+                    examScopeRectInLocal = examScopeRectInRoot?.translate(-rootOriginInRoot),
+                    cramModeRectInLocal = cramModeButtonRectInRoot?.translate(-rootOriginInRoot),
+                    step = syllabusTutorialStep,
+                    onNext = { syllabusTutorialStep = (syllabusTutorialStep + 1).coerceAtMost(2) },
+                    onSkip = {
+                        onMarkSyllabusTutorialSeen(syllabusTutorialStep == 2)
+                    },
+                    onFinish = {
+                        onMarkSyllabusTutorialSeen(true)
+                    }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showAutoParseTutorial,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            autoParseButtonRectInRoot?.let { btnRect ->
+                AutoParseSpotlightTutorialOverlay(
+                    buttonRectInLocal = btnRect.translate(-rootOriginInRoot),
+                    step = autoParseTutorialStep,
+                    onNext = { autoParseTutorialStep = 1 },
+                    onSkip = { onMarkAutoParseTutorialSeen() },
+                    onFinish = { onMarkAutoParseTutorialSeen() },
+                    onTapHighlightedButton = {
+                        onMarkAutoParseTutorialSeen()
+                        syllabusTabState.showPasteParseSheet = true
+                    }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showCramModeTutorial && cramModeButtonRectInRoot != null,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            cramModeButtonRectInRoot?.let { btnRect ->
+                CramModeSpotlightTutorialOverlay(
+                    buttonRectInLocal = btnRect.translate(-rootOriginInRoot),
+                    step = cramModeTutorialStep,
+                    onNext = { cramModeTutorialStep = 1 },
+                    onSkip = {
+                        showCramModeTutorial = false
+                        onMarkCramModeTutorialSeen()
+                    },
+                    onFinish = {
+                        showCramModeTutorial = false
+                        onMarkCramModeTutorialSeen()
+                        syllabusTabState.cramMode = true
+                    },
+                    onTapHighlightedButton = {
+                        showCramModeTutorial = false
+                        onMarkCramModeTutorialSeen()
+                        syllabusTabState.cramMode = true
+                    }
+                )
+            }
         }
     }
 
@@ -1474,7 +1386,6 @@ fun SubjectDetailScreen(
 private fun SubjectDetailSegmentedTabs(
     selectedTab: SubjectDetailTab,
     syllabusReadinessPercent: Int?,
-    auditLogCount: Int,
     hapticsEnabled: Boolean,
     onSelectTab: (SubjectDetailTab) -> Unit,
     onScrubSelectTab: (SubjectDetailTab) -> Unit,
@@ -1701,7 +1612,6 @@ private fun SubjectDetailSegmentedTabs(
                             imageVector = when (tab) {
                                 SubjectDetailTab.OVERVIEW -> Icons.Outlined.Dashboard
                                 SubjectDetailTab.SYLLABUS -> Icons.Outlined.MenuBook
-                                SubjectDetailTab.AUDIT_LOG -> Icons.Outlined.History
                             },
                             contentDescription = null,
                             tint = fg,
@@ -1737,33 +1647,491 @@ private fun SubjectDetailSegmentedTabs(
                                 )
                             }
                         }
-                        if (tab == SubjectDetailTab.AUDIT_LOG) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) cs.primary else cs.secondaryContainer
-                            ) {
-                                Text(
-                                    text = "$auditLogCount",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 10.sp,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = if (isSelected) cs.onPrimary else cs.onSecondaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuditLogPreviewStrip(
+    latestLog: AttendanceLogEntity?,
+    totalCount: Int,
+    auditDateFmt: DateTimeFormatter,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+
+    Surface(
+        shape = UniformCardShape,
+        color = ext.cardSurface,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(UniformCardShape)
+            .clickable(onClick = onClick)
+            .testTag("audit_log_preview_strip")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Audit Log",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = cs.secondaryContainer
+                    ) {
+                        Text(
+                            text = "$totalCount",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = cs.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "Open Audit Log",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            if (latestLog == null) {
+                Text(
+                    text = "No classes logged yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            } else {
+                val normalizedStatus = AttendanceStatus.normalize(latestLog.status)
+                val (statusBg, statusFg, statusLabel) = when (normalizedStatus) {
+                    AttendanceStatus.PRESENT -> Triple(cs.primaryContainer, cs.onPrimaryContainer, "Present")
+                    AttendanceStatus.ABSENT -> Triple(cs.errorContainer, cs.onErrorContainer, "Absent")
+                    else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Cancelled")
+                }
+                val dateText = LocalDate.ofEpochDay(latestLog.dateEpochDay).format(auditDateFmt)
+                val compText = latestLog.componentType.lowercase().replaceFirstChar { it.uppercase() }
+                val noteText = latestLog.note.trim().takeIf { it.isNotEmpty() }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = statusBg
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = statusFg,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = buildString {
+                            append(dateText)
+                            append(" • ")
+                            append(compText)
+                            if (noteText != null) {
+                                append(" • ")
+                                append(noteText)
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CourseAuditLogSubView(
+    course: CourseEntity,
+    courseLogs: List<AttendanceLogEntity>,
+    filteredHistory: List<AttendanceLogEntity>,
+    selectedFilter: AuditLogFilter,
+    filterCounts: Map<AuditLogFilter, Int>,
+    expandedLogId: Long?,
+    isReadOnly: Boolean,
+    use24HourFormat: Boolean,
+    auditDateFmt: DateTimeFormatter,
+    snackbarHostState: SnackbarHostState?,
+    onBack: () -> Unit,
+    onSelectFilter: (AuditLogFilter) -> Unit,
+    onToggleExpanded: (Long) -> Unit,
+    onUpdateLogStatus: (Long, String) -> Unit,
+    onDeleteLog: (Long) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val haptics = rememberUniDeckHaptics()
+
+    Scaffold(
+        containerColor = cs.background,
+        snackbarHost = {
+            snackbarHostState?.let { SnackbarHost(it) }
+        },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "Audit Log",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${course.code} • ${course.name}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
+                navigationIcon = {
+                    val backInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onBack()
+                        },
+                        interactionSource = backInteraction,
+                        modifier = Modifier.testTag("audit_log_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Overview",
+                            modifier = Modifier.expressiveIconTap(
+                                type = IconAnimationType.BACK_NUDGE,
+                                interactionSource = backInteraction
+                            )
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background)
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "log_history_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Attendance Audit Log (${courseLogs.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onBackground
+                        )
+                        if (courseLogs.isNotEmpty() && !isReadOnly) {
+                            Text(
+                                text = "Tap any entry to fix",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (courseLogs.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .excludeFromDragBack("subject_detail_audit_log_filters")
+                                .testTag("audit_log_filter_row")
+                        ) {
+                            items(
+                                items = AuditLogFilter.entries,
+                                key = { it.name }
+                            ) { filter ->
+                                val count = filterCounts[filter] ?: 0
+                                val isSelected = selectedFilter == filter
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        haptics.tick()
+                                        snackbarHostState?.currentSnackbarData?.dismiss()
+                                        onSelectFilter(filter)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (filter == AuditLogFilter.ALL || count > 0) {
+                                                "${filter.label} ($count)"
+                                            } else {
+                                                filter.label
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontFeatureSettings = TABULAR_NUMS
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("audit_filter_${filter.name.lowercase()}")
                                 )
                             }
-                            if (!isSelected) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Box(
+                        }
+                    }
+                }
+            }
+
+            if (courseLogs.isEmpty()) {
+                item(key = "empty_log_history") {
+                    Surface(
+                        shape = UniformCardShape,
+                        color = ext.cardSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = "No attendance logs recorded for ${course.code} yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else if (filteredHistory.isEmpty()) {
+                item(key = "empty_filtered_audit_log") {
+                    Surface(
+                        shape = UniformCardShape,
+                        color = ext.cardSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = "No ${selectedFilter.label} entries found for ${course.code}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = filteredHistory,
+                    key = { _, log -> "audit_log_${log.id}" },
+                    contentType = { _, _ -> "audit_log_row" }
+                ) { idx, log ->
+                    val isExpanded = !isReadOnly && expandedLogId == log.id
+                    val normalizedStatus = AttendanceStatus.normalize(log.status)
+                    val (pillFill, pillContent, statusLabel) = when (normalizedStatus) {
+                        AttendanceStatus.PRESENT -> Triple(cs.primaryContainer, cs.onPrimaryContainer, "Pre")
+                        AttendanceStatus.ABSENT -> Triple(cs.errorContainer, cs.onErrorContainer, "Abs")
+                        else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, "Can")
+                    }
+
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ExpressiveGroupedCard(
+                            index = idx,
+                            count = filteredHistory.size,
+                            onClick = if (isReadOnly) null else {
+                                {
+                                    haptics.tick()
+                                    snackbarHostState?.currentSnackbarData?.dismiss()
+                                    onToggleExpanded(log.id)
+                                }
+                            },
+                            modifier = Modifier.testTag("log_history_row_${log.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = LocalDate.ofEpochDay(log.dateEpochDay).format(auditDateFmt),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = TABULAR_NUMS
+                                        ),
+                                        color = cs.onSurface
+                                    )
+                                    val compText = log.componentType.lowercase().replaceFirstChar { it.uppercase() }
+                                    val originText = when {
+                                        log.isExtraClass -> "Extra Class"
+                                        log.isManualEntry -> "Manual"
+                                        else -> "Timetable"
+                                    }
+                                    val startMinutes = log.customStartTime
+                                    val endMinutes = log.customEndTime
+                                    val timeRangeText = if (startMinutes != null && endMinutes != null) {
+                                        "${AcademicCalculator.formatMinutes(startMinutes, use24HourFormat)} – ${AcademicCalculator.formatMinutes(endMinutes, use24HourFormat)}"
+                                    } else {
+                                        null
+                                    }
+                                    Text(
+                                        text = listOfNotNull(compText, originText, timeRangeText).joinToString(" • "),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (log.note.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.StickyNote2,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = log.note,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = pillFill
+                                    ) {
+                                        Text(
+                                            text = statusLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = pillContent,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    if (!isReadOnly) {
+                                        Icon(
+                                            imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = if (isExpanded) "Collapse editor" else "Edit log entry",
+                                            tint = cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(visible = isExpanded) {
+                                Column(
                                     modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(cs.primary)
-                                )
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    HorizontalDivider(color = cs.outline.copy(alpha = 0.35f))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AttendancePillOrder.forEach { (statusKey, pillLabel) ->
+                                            val (activeBg, activeFg) = ext.attendanceActiveColors(statusKey)
+                                            val suffix = when (statusKey) {
+                                                AttendanceStatus.CANCELLED -> "cancelled"
+                                                AttendanceStatus.ABSENT -> "absent"
+                                                else -> "present"
+                                            }
+                                            InlineLogActionChip(
+                                                label = pillLabel,
+                                                selected = normalizedStatus == statusKey,
+                                                fill = cs.surfaceContainerHigh,
+                                                content = cs.onSurfaceVariant,
+                                                selectedBg = activeBg,
+                                                selectedFg = activeFg,
+                                                onClick = {
+                                                    haptics.forAttendanceStatus(statusKey)
+                                                    onUpdateLogStatus(log.id, statusKey)
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("edit_log_${suffix}_${log.id}")
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = cs.errorContainer.copy(alpha = 0.65f),
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    haptics.reject()
+                                                    onDeleteLog(log.id)
+                                                }
+                                                .testTag("delete_log_${log.id}")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Delete,
+                                                    contentDescription = "Delete log entry",
+                                                    tint = cs.error,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

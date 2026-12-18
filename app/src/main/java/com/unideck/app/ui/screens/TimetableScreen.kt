@@ -208,7 +208,6 @@ fun TimetableScreen(
     onUpdateCourseProfessor: (Long, String) -> Unit = { _, _ -> },
     onImportPdf: (Uri) -> Unit,
     onRemovePdf: () -> Unit,
-    onImportPdfOrImage: () -> Unit = {},
     onOpenAiImport: () -> Unit = {},
     onMarkAiImportTutorialSeen: () -> Unit = {}
 ) {
@@ -239,7 +238,7 @@ fun TimetableScreen(
         label = "aiImportTutorialBlur"
     )
     val haptics = rememberUniDeckHaptics()
-    val listState = rememberLazyListState()
+    val listState = androidx.compose.runtime.key(semesterId) { rememberLazyListState() }
     var handledAddScheduleTrigger by remember { mutableIntStateOf(addScheduleTrigger) }
 
     LaunchedEffect(addScheduleTrigger, isReadOnly, selectedTab, courses.isNotEmpty()) {
@@ -521,60 +520,6 @@ fun TimetableScreen(
                                 )
                             }
                         }
-                        val importInteractionSource = remember { MutableInteractionSource() }
-                        FilledTonalIconButton(
-                            onClick = {
-                                haptics.tick()
-                                onImportPdfOrImage()
-                            },
-                            interactionSource = importInteractionSource,
-                            modifier = Modifier.testTag("timetable_import_pdf_image_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.UploadFile,
-                                contentDescription = "Import from PDF / Image",
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .expressiveIconTap(
-                                        type = IconAnimationType.FOLDER_OPEN,
-                                        interactionSource = importInteractionSource
-                                    )
-                            )
-                        }
-                    }
-                    if (schedules.isNotEmpty()) {
-                        val exportInteractionSource = remember { MutableInteractionSource() }
-                        FilledTonalIconButton(
-                            onClick = {
-                                haptics.confirm()
-                                shareTimetableImage(
-                                    context = context,
-                                    semesterName = semesterName,
-                                    schedules = schedules,
-                                    coursesById = coursesById,
-                                    use24Hour = preferences.use24HourFormat,
-                                    bgColor = cs.surface.toArgb(),
-                                    cardColor = cs.surfaceContainerHigh.toArgb(),
-                                    accentColor = cs.primaryContainer.toArgb(),
-                                    onAccentColor = cs.onPrimaryContainer.toArgb(),
-                                    textColor = cs.onSurface.toArgb(),
-                                    subTextColor = cs.onSurfaceVariant.toArgb()
-                                )
-                            },
-                            interactionSource = exportInteractionSource,
-                            modifier = Modifier.testTag("export_timetable_image_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Share,
-                                contentDescription = "Export Timetable Image",
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .expressiveIconTap(
-                                        type = IconAnimationType.FOLDER_OPEN,
-                                        interactionSource = exportInteractionSource
-                                    )
-                            )
-                        }
                     }
                 }
             }
@@ -827,8 +772,10 @@ private fun InAppTimetableTab(
                 val roomText = remember(slot.roomNumber) {
                     slot.roomNumber.takeIf { it.isNotBlank() }?.let { "Room $it" }
                 }
-                val professorText = remember(course?.professorName) {
-                    course?.professorName?.takeIf { it.isNotBlank() }
+                val professorText = remember(slot.instructor, course?.instructor, course?.professorName) {
+                    slot.instructor.takeIf { it.isNotBlank() }
+                        ?: course?.instructor?.takeIf { it.isNotBlank() }
+                        ?: course?.professorName?.takeIf { it.isNotBlank() }
                 }
                 ExpressiveGroupedCard(
                     index = idx,
@@ -904,15 +851,41 @@ private fun InAppTimetableTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = course?.code ?: "COURSE",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold
-                                    ),
-                                    color = cs.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = course?.code ?: "COURSE",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = cs.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val shortBadge = course?.shortName?.trim()
+                                        ?.takeIf { it.isNotBlank() && !it.equals(course.code, ignoreCase = true) }
+                                    if (shortBadge != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = cs.tertiaryContainer
+                                        ) {
+                                            Text(
+                                                text = shortBadge,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp
+                                                ),
+                                                color = cs.onTertiaryContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 val showSlotBadge = slot.componentType != ComponentType.LECTURE || slot.weight != 1
                                 if (showSlotBadge) {
                                     val badgeText = buildString {
@@ -1355,7 +1328,13 @@ private fun ScheduleEditorDialog(
     }
     var courseMenuExpanded by remember { mutableStateOf(false) }
     var professor by remember(initial, courses) {
-        mutableStateOf(courses.firstOrNull { it.id == initialCourseId }?.professorName ?: "")
+        mutableStateOf(
+            initial?.instructor?.takeIf { it.isNotBlank() }
+                ?: courses.firstOrNull { it.id == initialCourseId }?.let { c ->
+                    c.instructor.ifBlank { c.professorName }
+                }
+                ?: ""
+        )
     }
     var dayOfWeek by remember(initial, defaultDay) { mutableIntStateOf(initial?.dayOfWeek ?: defaultDay) }
     var startMinutes by remember(initial) { mutableIntStateOf(initial?.startTime ?: 540) } // 9:00 AM
@@ -1505,7 +1484,7 @@ private fun ScheduleEditorDialog(
                                 },
                                 onClick = {
                                     selectedCourseId = course.id
-                                    professor = course.professorName
+                                    professor = course.instructor.ifBlank { course.professorName }
                                     courseMenuExpanded = false
                                 },
                                 contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
@@ -1884,7 +1863,7 @@ private fun ExpressiveDurationSliderSection(
     }
 }
 
-private fun shareTimetableImage(
+internal fun shareTimetableImage(
     context: Context,
     semesterName: String,
     schedules: List<ClassScheduleEntity>,

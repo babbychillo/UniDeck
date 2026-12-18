@@ -1,24 +1,10 @@
 package com.unideck.app.domain.timetableimport
 
-import android.graphics.RectF
 import androidx.compose.runtime.Immutable
 import com.unideck.app.data.local.ComponentType
 import java.util.UUID
 
-/**
- * Unified coordinate-tagged text unit extracted from either a digital PDF (PDFBox)
- * or an image / scanned PDF (on-device ML Kit OCR).
- */
-data class TextToken(
-    val text: String,
-    val bounds: RectF,
-    val pageIndex: Int = 0
-)
-
 enum class ImportSourceType(val label: String) {
-    DIGITAL_PDF("Digital PDF"),
-    SCANNED_PDF_OCR("Scanned PDF (On-Device OCR)"),
-    IMAGE_OCR("Image (On-Device OCR)"),
     AI_JSON("AI JSON")
 }
 
@@ -30,6 +16,7 @@ data class ImportedCourseDraft(
     val shortName: String,
     val credits: Double = 3.0,
     val professorName: String = "",
+    val instructor: String = professorName,
     val isLab: Boolean = false,
     val included: Boolean = true,
     val needsReview: Boolean = false,
@@ -46,6 +33,7 @@ data class ImportedSlotDraft(
     val startTime: Int, // Minutes from midnight
     val endTime: Int,   // Minutes from midnight
     val roomNumber: String = "",
+    val instructor: String = "",
     val componentType: String = ComponentType.LECTURE,
     val needsReview: Boolean = false,
     val reviewReasons: List<String> = emptyList()

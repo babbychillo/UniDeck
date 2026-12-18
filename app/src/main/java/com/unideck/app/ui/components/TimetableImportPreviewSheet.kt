@@ -281,7 +281,7 @@ fun TimetableImportPreviewSheet(
                 if (selectedTab == 0) {
                     if (courses.isEmpty()) {
                         item(key = "empty_courses") {
-                            EmptyImportCard("No courses were detected. Try another PDF or clearer image.")
+                            EmptyImportCard("No courses were detected in the pasted JSON.")
                         }
                     } else {
                         items(items = courses, key = { it.id }) { course ->
@@ -475,6 +475,19 @@ private fun CourseDraftCard(
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
+                    if (course.shortName.isNotBlank() && !course.shortName.equals(course.code, ignoreCase = true)) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = cs.tertiaryContainer
+                        ) {
+                            Text(
+                                text = course.shortName,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = "${course.credits} Cr",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
@@ -504,9 +517,10 @@ private fun CourseDraftCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (course.professorName.isNotBlank()) {
+                val courseInstructor = course.instructor.ifBlank { course.professorName }
+                if (courseInstructor.isNotBlank()) {
                     Text(
-                        text = course.professorName,
+                        text = courseInstructor,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -602,6 +616,15 @@ private fun SlotDraftCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (slot.instructor.isNotBlank()) {
+                    Text(
+                        text = slot.instructor,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (slot.needsReview && slot.reviewReasons.isNotEmpty()) {
                     Text(
                         text = slot.reviewReasons.joinToString(" • "),
@@ -647,8 +670,9 @@ private fun CourseDraftEditorDialog(
 ) {
     var code by remember { mutableStateOf(initial.code) }
     var name by remember { mutableStateOf(initial.name) }
+    var shortName by remember { mutableStateOf(initial.shortName) }
     var creditsText by remember { mutableStateOf(initial.credits.toString()) }
-    var professor by remember { mutableStateOf(initial.professorName) }
+    var professor by remember { mutableStateOf(initial.instructor.ifBlank { initial.professorName }) }
     var isLab by remember { mutableStateOf(initial.isLab) }
 
     AlertDialog(
@@ -668,6 +692,13 @@ private fun CourseDraftEditorDialog(
                     onValueChange = { name = it },
                     label = { Text("Course Title") },
                     maxLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = shortName,
+                    onValueChange = { shortName = it },
+                    label = { Text("Short Name (Badge)") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -705,9 +736,12 @@ private fun CourseDraftEditorDialog(
                         initial.copy(
                             code = cleanCode,
                             name = cleanName,
-                            shortName = SubjectNameFormatter.toShortName(cleanName).ifBlank { cleanCode },
+                            shortName = shortName.trim().ifBlank {
+                                SubjectNameFormatter.toShortName(cleanName).ifBlank { cleanCode }
+                            },
                             credits = parsedCredits,
                             professorName = professor.trim(),
+                            instructor = professor.trim(),
                             isLab = isLab,
                             needsReview = false,
                             reviewReasons = emptyList()
@@ -736,6 +770,7 @@ private fun SlotDraftEditorDialog(
     var startTime by remember { mutableIntStateOf(initial.startTime) }
     var endTime by remember { mutableIntStateOf(initial.endTime) }
     var room by remember { mutableStateOf(initial.roomNumber) }
+    var instructor by remember { mutableStateOf(initial.instructor) }
     var componentType by remember { mutableStateOf(initial.componentType) }
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
@@ -806,6 +841,13 @@ private fun SlotDraftEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = instructor,
+                    onValueChange = { instructor = it },
+                    label = { Text("Instructor (Optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ComponentType.all.forEach { type ->
                         FilterChip(
@@ -826,6 +868,7 @@ private fun SlotDraftEditorDialog(
                             startTime = startTime,
                             endTime = endTime,
                             roomNumber = room.trim(),
+                            instructor = instructor.trim(),
                             componentType = componentType,
                             needsReview = false,
                             reviewReasons = emptyList()

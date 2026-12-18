@@ -54,6 +54,3 @@
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { *; }
-
-# PDFBox-Android (optional JPEG2000 / JPX filter not bundled; only text extraction is used)
--dontwarn com.gemalto.jp2.**

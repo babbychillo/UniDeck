@@ -186,12 +186,48 @@ fun expressiveConnectedCardShape(
 @Suppress("UNUSED_PARAMETER")
 fun expressiveGroupShape(index: Int, count: Int): RoundedCornerShape = UniformCardShape
 
+private val GRADE_SHINE_RANKS = mapOf(
+    "F" to 0,
+    "E" to 1,
+    "D" to 2,
+    "C" to 3,
+    "B" to 4,
+    "A" to 5,
+    "A+" to 6
+)
+
+private val TARGET_SHINE_GRADES = setOf("B", "C", "D", "E")
+
+private fun normalizeGradeToken(raw: String?): String? {
+    val cleaned = raw?.trim()?.uppercase()?.replace("A_PLUS", "A+") ?: return null
+    return cleaned.takeIf { it in GRADE_SHINE_RANKS }
+}
+
+/**
+ * Returns true when a grade badge should render its continuous shine sweep and
+ * target-met celebration:
+ * - `A+` and `A` always shine by default.
+ * - `F` and unrecognized grades never shine.
+ * - `B`/`C`/`D`/`E` shine only when [targetGrade] is in `{B, C, D, E}` and
+ *   the current grade meets or exceeds [targetGrade].
+ */
+fun shouldGradeBadgeShine(grade: String, targetGrade: String? = null): Boolean {
+    val normalizedGrade = normalizeGradeToken(grade) ?: return false
+    if (normalizedGrade == "F") return false
+    if (normalizedGrade == "A+" || normalizedGrade == "A") return true
+    val normalizedTarget = normalizeGradeToken(targetGrade) ?: return false
+    if (normalizedTarget !in TARGET_SHINE_GRADES) return false
+    val gradeRank = GRADE_SHINE_RANKS[normalizedGrade] ?: return false
+    val targetRank = GRADE_SHINE_RANKS[normalizedTarget] ?: return false
+    return gradeRank >= targetRank
+}
+
 /**
  * Material 3 Expressive Grade Badge (`A+` through `F`).
  * `A+` renders with a distinct 10-point sunburst/soft-burst shape, `A` preserves the 9-lobe
  * scalloped cookie shape, `B`/`C`/`D`/`E` use distinct Material 3 Expressive `MaterialShapes`
- * (Clover4Leaf, Pentagon, Pill, Circle), and qualifying courses ([targetMet]) play a brief 1-shot
- * celebration (spring pop, subtle accent glow, diagonal shimmer sweep, and micro-sparkle burst).
+ * (Clover4Leaf, Pentagon, Pill, Circle), and qualifying courses ([shouldGradeBadgeShine]) play
+ * a brief 1-shot celebration (spring pop, diagonal shimmer sweep, and micro-sparkle burst).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -200,7 +236,8 @@ fun ScallopedGradeBadge(
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
     useTertiary: Boolean = false,
-    targetMet: Boolean = false
+    targetGrade: String? = null,
+    targetMet: Boolean = shouldGradeBadgeShine(grade = gradeLabel, targetGrade = targetGrade)
 ) {
     val isPlaceholder = gradeLabel == "--" || gradeLabel == "—"
     val isFail = gradeLabel == "F"
@@ -252,18 +289,26 @@ fun ScallopedGradeBadge(
         else -> RoundedCornerShape(12.dp)
     }
 
-    val celebrateActive = targetMet && !isPlaceholder && !isFail
-
-    val shineTransition = rememberInfiniteTransition(label = "gradeBadgeShine")
-    val shineProgress by shineTransition.animateFloat(
-        initialValue = -0.8f,
-        targetValue = 1.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "gradeBadgeShineProgress"
+    val shimmerEnabled = !isPlaceholder && !isFail && shouldGradeBadgeShine(
+        grade = gradeLabel,
+        targetGrade = targetGrade
     )
+    val celebrateActive = targetMet && shimmerEnabled
+
+    val shineProgress = if (shimmerEnabled) {
+        val shineTransition = rememberInfiniteTransition(label = "gradeBadgeShine")
+        shineTransition.animateFloat(
+            initialValue = -0.8f,
+            targetValue = 1.8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "gradeBadgeShineProgress"
+        ).value
+    } else {
+        -0.8f
+    }
 
     val popScale = remember { Animatable(1f) }
     val popRotation = remember { Animatable(0f) }
@@ -357,7 +402,7 @@ fun ScallopedGradeBadge(
                 .background(containerColor),
             contentAlignment = Alignment.Center
         ) {
-            if (!isPlaceholder && !isFail) {
+            if (shimmerEnabled) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawRect(
                         brush = Brush.linearGradient(

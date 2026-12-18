@@ -650,7 +650,9 @@ fun DailyClassTimelineRow(
 
                         Spacer(modifier = Modifier.height(2.dp))
 
-                        val profLine = item.course.professorName.ifBlank { item.course.code }
+                        val profLine = item.course.instructor
+                            .ifBlank { item.course.professorName }
+                            .ifBlank { item.course.code }
                         Text(
                             text = profLine,
                             style = MaterialTheme.typography.labelSmall.copy(

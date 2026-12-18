@@ -173,6 +173,9 @@ data class UserPreferences(
     val hasSeenJumpToTodayTutorial: Boolean = false,
     val hasSeenWhatIfTutorial: Boolean = false,
     val hasSeenAiImportTutorial: Boolean = false,
+    val hasSeenAutoParseTutorial: Boolean = false,
+    val hasSeenCramModeTutorial: Boolean = false,
+    val hasSeenSyllabusTutorial: Boolean = false,
     val undoSingleEntryHintShown: Boolean = false,
     val targetCgpa: Float? = null,
     val hasUnlockedSecretIcon: Boolean = false
@@ -245,6 +248,9 @@ class UserPreferencesRepository(private val context: Context) {
         val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
         val HAS_SEEN_WHAT_IF_TUTORIAL = booleanPreferencesKey("has_seen_what_if_tutorial")
         val HAS_SEEN_AI_IMPORT_TUTORIAL = booleanPreferencesKey("has_seen_ai_import_tutorial")
+        val HAS_SEEN_AUTO_PARSE_TUTORIAL = booleanPreferencesKey("has_seen_auto_parse_tutorial")
+        val HAS_SEEN_CRAM_MODE_TUTORIAL = booleanPreferencesKey("has_seen_cram_mode_tutorial")
+        val HAS_SEEN_SYLLABUS_TUTORIAL = booleanPreferencesKey("has_seen_syllabus_tutorial")
         val UNDO_SINGLE_ENTRY_HINT_SHOWN = booleanPreferencesKey("undo_single_entry_hint_shown")
         val TARGET_CGPA = floatPreferencesKey("target_cgpa")
         val HAS_UNLOCKED_SECRET_ICON = booleanPreferencesKey("has_unlocked_secret_icon")
@@ -406,6 +412,9 @@ class UserPreferencesRepository(private val context: Context) {
             hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
             hasSeenWhatIfTutorial = prefs[Keys.HAS_SEEN_WHAT_IF_TUTORIAL] ?: false,
             hasSeenAiImportTutorial = prefs[Keys.HAS_SEEN_AI_IMPORT_TUTORIAL] ?: false,
+            hasSeenAutoParseTutorial = prefs[Keys.HAS_SEEN_AUTO_PARSE_TUTORIAL] ?: false,
+            hasSeenCramModeTutorial = prefs[Keys.HAS_SEEN_CRAM_MODE_TUTORIAL] ?: false,
+            hasSeenSyllabusTutorial = prefs[Keys.HAS_SEEN_SYLLABUS_TUTORIAL] ?: false,
             undoSingleEntryHintShown = prefs[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] ?: false,
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
             skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439),
@@ -518,6 +527,29 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAiImportTutorialSeen(seen: Boolean = true) {
         context.dataStore.edit { it[Keys.HAS_SEEN_AI_IMPORT_TUTORIAL] = seen }
+    }
+
+    suspend fun setAutoParseTutorialSeen(seen: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_AUTO_PARSE_TUTORIAL] = seen }
+    }
+
+    suspend fun setCramModeTutorialSeen(seen: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_CRAM_MODE_TUTORIAL] = seen }
+    }
+
+    suspend fun setSyllabusTutorialSeen(seen: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_SYLLABUS_TUTORIAL] = seen }
+    }
+
+    suspend fun resetAllTutorials() {
+        context.dataStore.edit {
+            it[Keys.HAS_SEEN_SYLLABUS_TUTORIAL] = false
+            it[Keys.HAS_SEEN_CRAM_MODE_TUTORIAL] = false
+            it[Keys.HAS_SEEN_AUTO_PARSE_TUTORIAL] = false
+            it[Keys.HAS_SEEN_AI_IMPORT_TUTORIAL] = false
+            it[Keys.HAS_SEEN_WHAT_IF_TUTORIAL] = false
+            it[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] = false
+        }
     }
 
     suspend fun setUndoSingleEntryHintShown(shown: Boolean = true) {

@@ -9,12 +9,13 @@ import java.util.Locale
 const val UNIDECK_AI_TIMETABLE_PROMPT = """Extract my college timetable and subject list from the attached image/PDF and return ONLY a valid JSON object matching this exact schema (no explanations, no extra text):
 
 {
-  "semesterName": "Sem III",
+  "semesterName": "Semester X",
   "courses": [
     {
-      "code": "MN25201",
-      "title": "Personality Development",
-      "shortName": "PD",
+      "code": "SUB101",
+      "title": "Course Title Example",
+      "shortName": "CTE",
+      "instructor": "Prof. A. Example",
       "credits": 3,
       "type": "THEORY"
     }
@@ -24,8 +25,9 @@ const val UNIDECK_AI_TIMETABLE_PROMPT = """Extract my college timetable and subj
       "day": "MONDAY",
       "startTime": "09:00",
       "endTime": "09:50",
-      "courseCode": "MN25201",
-      "room": "FR1",
+      "courseCode": "SUB101",
+      "room": "R101",
+      "instructor": "Prof. A. Example",
       "component": "LECTURE"
     }
   ]
@@ -35,9 +37,10 @@ Rules:
 - Use 24-hour HH:mm format for startTime and endTime (e.g., "08:00", "14:30").
 - Use uppercase day names: MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY.
 - Use "THEORY" or "LAB" for course type, and "LECTURE", "LAB", or "TUTORIAL" for slot component.
+- Populate shortName from common abbreviations in the timetable or a clean 2–4 letter code.
+- Map every course and slot's instructor/professor from the faculty legend or initials (e.g., initials -> full instructor name).
+- Preserve 0-credit courses instead of dropping them.
 - Ignore lunch breaks, recess, and empty cells.
-- Match every slot's courseCode to a course in the courses array (fix obvious typos using the course legend if present).
-- If credits, room, or shortName are not shown, use 3 for credits, "" for room, and a clean 2–4 letter abbreviation for shortName.
 - Output ONLY raw JSON inside a single code block."""
 
 @Serializable
@@ -54,6 +57,7 @@ private data class AiCourseDto(
     val shortName: String? = null,
     val credits: Double? = null,
     val type: String? = null,
+    val instructor: String? = null,
     val professorName: String? = null
 )
 
@@ -64,6 +68,7 @@ private data class AiSlotDto(
     val endTime: String = "",
     val courseCode: String = "",
     val room: String? = null,
+    val instructor: String? = null,
     val component: String? = null
 )
 
@@ -107,20 +112,20 @@ object AiTimetableImportParser {
             val isLab = rawCourse.type?.trim()?.equals("LAB", ignoreCase = true) == true
             val shortName = rawCourse.shortName?.trim()?.takeIf { it.isNotEmpty() }
                 ?: SubjectNameFormatter.toShortName(title).ifBlank { finalCode }
-
-            val reasons = mutableListOf<String>()
-            if (credits == 0.0) reasons.add("0-credit course")
+            val instructor = rawCourse.instructor?.trim()?.takeIf { it.isNotEmpty() }
+                ?: rawCourse.professorName?.trim().orEmpty()
 
             coursesByCode[finalCode] = ImportedCourseDraft(
                 code = finalCode,
                 name = title,
                 shortName = shortName,
                 credits = credits,
-                professorName = rawCourse.professorName?.trim().orEmpty(),
+                professorName = instructor,
+                instructor = instructor,
                 isLab = isLab,
                 included = true,
-                needsReview = reasons.isNotEmpty(),
-                reviewReasons = reasons
+                needsReview = false,
+                reviewReasons = emptyList()
             )
         }
 
@@ -150,6 +155,9 @@ object AiTimetableImportParser {
                 )
             }
 
+            val slotInstructor = rawSlot.instructor?.trim()?.takeIf { it.isNotEmpty() }
+                ?: course.instructor.ifBlank { course.professorName }
+
             parsedSlots.add(
                 ImportedSlotDraft(
                     courseDraftId = course.id,
@@ -159,6 +167,7 @@ object AiTimetableImportParser {
                     startTime = startMin,
                     endTime = endMin,
                     roomNumber = rawSlot.room?.trim().orEmpty(),
+                    instructor = slotInstructor,
                     componentType = component,
                     needsReview = autoCreated,
                     reviewReasons = if (autoCreated) listOf("Course missing from courses list") else emptyList()

@@ -87,8 +87,7 @@ fun ShareTimetableScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
     onShareSemesters: (List<Long>, Boolean) -> Unit,
-    onImportUniDeck: () -> Unit = {},
-    onImportPdfOrImage: () -> Unit = {}
+    onImportUniDeck: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -598,44 +597,24 @@ fun ShareTimetableScreen(
                             color = cs.onSurface
                         )
                         Text(
-                            text = "Import a classmate's .unideck file or extract courses and slots offline from a timetable PDF or photo.",
+                            text = "Import a classmate's .unideck file to add their courses, schedules, and exam dates.",
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                             color = cs.onSurfaceVariant
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = {
+                                haptics.tick()
+                                onImportUniDeck()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("share_sheet_import_unideck_button")
                         ) {
-                            androidx.compose.material3.FilledTonalButton(
-                                onClick = {
-                                    haptics.tick()
-                                    onImportPdfOrImage()
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("share_sheet_import_pdf_image_button")
-                            ) {
-                                Text(
-                                    text = "Import from PDF / Image",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = {
-                                    haptics.tick()
-                                    onImportUniDeck()
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.testTag("share_sheet_import_unideck_button")
-                            ) {
-                                Text(
-                                    text = ".unideck",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                                )
-                            }
+                            Text(
+                                text = "Import .unideck",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            )
                         }
                     }
                 }
