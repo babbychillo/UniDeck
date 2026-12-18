@@ -151,7 +151,10 @@ import com.unideck.app.ui.components.shouldGradeBadgeShine
 import com.unideck.app.ui.components.SubjectComparisonBarChart
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
+import com.unideck.app.ui.components.isValidSpotlightBounds
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.components.safeSegment
+import com.unideck.app.ui.components.spotlightScrimColor
 import com.unideck.app.ui.components.swatchColor
 import androidx.compose.animation.core.spring
 import com.unideck.app.ui.ScoresUiProjection
@@ -306,7 +309,7 @@ fun ScoresScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && tutorialBlurRadius > 0.dp) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && tutorialBlurRadius > 0.5.dp) {
                     Modifier.blur(tutorialBlurRadius)
                 } else {
                     Modifier
@@ -1918,11 +1921,12 @@ private fun WhatIfSpotlightTutorialOverlay(
     onFinish: () -> Unit,
     onTapHighlightedButton: () -> Unit
 ) {
+    if (!buttonRectInLocal.isValidSpotlightBounds()) return
     BackHandler(onBack = onSkip)
 
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.62f
+    val scrimColor = spotlightScrimColor(cs)
 
     val arrowDrawProgress = remember { Animatable(0f) }
     val bobOffset = remember { Animatable(0f) }
@@ -1955,7 +1959,7 @@ private fun WhatIfSpotlightTutorialOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.scrim.copy(alpha = scrimAlpha))
+            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1991,7 +1995,7 @@ private fun WhatIfSpotlightTutorialOverlay(
             val partialPath = Path()
             PathMeasure().apply {
                 setPath(fullPath, false)
-                getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
+                safeSegment(arrowDrawProgress.value, partialPath)
             }
             val strokeStyle = Stroke(
                 width = 3.5.dp.toPx(),

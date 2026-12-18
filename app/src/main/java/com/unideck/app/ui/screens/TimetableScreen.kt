@@ -165,7 +165,10 @@ import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.UniformCardShape
 import com.unideck.app.ui.components.expressiveIconTap
+import com.unideck.app.ui.components.isValidSpotlightBounds
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.components.safeSegment
+import com.unideck.app.ui.components.spotlightScrimColor
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlinx.coroutines.Dispatchers
@@ -323,7 +326,7 @@ fun TimetableScreen(
             }
     ) {
         Scaffold(
-            modifier = if (showAiImportTutorial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            modifier = if (showAiImportTutorial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && tutorialBlurRadius > 0.5.dp) {
                 Modifier.blur(tutorialBlurRadius)
             } else {
                 Modifier
@@ -1966,11 +1969,12 @@ private fun AiImportSpotlightTutorialOverlay(
     onFinish: () -> Unit,
     onTapHighlightedButton: () -> Unit
 ) {
+    if (!buttonRectInLocal.isValidSpotlightBounds()) return
     BackHandler(onBack = onSkip)
 
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.62f
+    val scrimColor = spotlightScrimColor(cs)
 
     val arrowDrawProgress = remember { Animatable(0f) }
     val bobOffset = remember { Animatable(0f) }
@@ -2003,7 +2007,7 @@ private fun AiImportSpotlightTutorialOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.scrim.copy(alpha = scrimAlpha))
+            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -2039,7 +2043,7 @@ private fun AiImportSpotlightTutorialOverlay(
             val partialPath = Path()
             PathMeasure().apply {
                 setPath(fullPath, false)
-                getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
+                safeSegment(arrowDrawProgress.value, partialPath)
             }
             val strokeStyle = Stroke(
                 width = 3.5.dp.toPx(),

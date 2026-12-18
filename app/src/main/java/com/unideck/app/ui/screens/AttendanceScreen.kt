@@ -87,7 +87,6 @@ import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PushPin
@@ -100,6 +99,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.AlertDialog
@@ -2062,7 +2062,7 @@ fun AttendanceScreen(
                                             .weight(1f)
                                             .testTag("empty_import_backup_button")
                                     ) {
-                                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Import JSON", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                     }

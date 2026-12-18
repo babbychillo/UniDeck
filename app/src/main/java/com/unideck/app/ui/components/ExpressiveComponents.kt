@@ -1,7 +1,10 @@
 package com.unideck.app.ui.components
 
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -1472,4 +1475,48 @@ fun rememberShouldAnimateInTab(extraCondition: Boolean = true): Boolean {
         powerManager?.isPowerSaveMode == true
     }
     return !isPowerSave
+}
+
+/**
+ * Returns true only when [this] represents a finite, non-zero bounding rectangle
+ * suitable for spotlight cutouts, unblurred replicas, and PathMeasure arrows.
+ */
+fun Rect?.isValidSpotlightBounds(): Boolean =
+    this != null &&
+        this != Rect.Zero &&
+        width > 0f &&
+        height > 0f &&
+        width.isFinite() &&
+        height.isFinite() &&
+        left.isFinite() &&
+        top.isFinite() &&
+        right.isFinite() &&
+        bottom.isFinite()
+
+/**
+ * Extracts a safe [PathMeasure] segment only when [length] and `stop > 0.5f` are valid,
+ * preventing native/Skia crashes on zero-length or degenerate paths.
+ */
+fun PathMeasure.safeSegment(progress: Float, destination: Path) {
+    val totalLength = length
+    if (!totalLength.isFinite() || totalLength <= 1f) return
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    val stopDistance = totalLength * clampedProgress
+    if (stopDistance.isFinite() && stopDistance > 0.5f) {
+        getSegment(0f, stopDistance, destination, true)
+    }
+}
+
+/**
+ * Tinted Material 3 Expressive scrim color for spotlight overlays: uses a translucent
+ * scrim over OS backdrop blur on API 31+, and a tinted surface-scrim blend on older APIs
+ * (never pitch-black `#000000`).
+ */
+fun spotlightScrimColor(
+    colorScheme: ColorScheme,
+    supportsOsBlur: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+): Color = if (supportsOsBlur) {
+    colorScheme.scrim.copy(alpha = 0.42f)
+} else {
+    colorScheme.surfaceContainerLowest.copy(alpha = 0.84f)
 }

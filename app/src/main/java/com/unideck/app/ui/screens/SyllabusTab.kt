@@ -24,6 +24,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -120,6 +121,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import java.time.LocalTime
 import kotlin.math.PI
@@ -149,7 +152,10 @@ import com.unideck.app.domain.SyllabusExamTag
 import com.unideck.app.domain.SyllabusMasteryState
 import com.unideck.app.domain.SyllabusModule
 import com.unideck.app.domain.SyllabusTopic
+import com.unideck.app.ui.components.isValidSpotlightBounds
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.components.safeSegment
+import com.unideck.app.ui.components.spotlightScrimColor
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlinx.coroutines.launch
@@ -1540,6 +1546,7 @@ private fun PasteAndParseSyllabusSheet(
     var rawText by remember { mutableStateOf("") }
     var replaceExisting by remember { mutableStateOf(false) }
     var promptCopied by remember { mutableStateOf(false) }
+    var showPromptPreview by remember { mutableStateOf(false) }
 
     LaunchedEffect(promptCopied) {
         if (promptCopied) {
@@ -1593,19 +1600,43 @@ private fun PasteAndParseSyllabusSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (promptCopied) "AI Prompt Copied" else "AI Prompt Helper",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.primary
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        TextButton(
+                            onClick = {
+                                haptics.tick()
+                                showPromptPreview = !showPromptPreview
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("syllabus_toggle_ai_prompt_preview_btn")
+                        ) {
+                            Text(
+                                text = if (showPromptPreview) "Hide" else "Preview",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = if (showPromptPreview) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                         Surface(
                             shape = CircleShape,
                             color = cs.surfaceContainerHigh,
@@ -1644,6 +1675,34 @@ private fun PasteAndParseSyllabusSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
+                    AnimatedVisibility(visible = showPromptPreview) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = cs.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    text = UNIDECK_AI_SYLLABUS_PROMPT,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 16.sp
+                                    ),
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1871,11 +1930,12 @@ internal fun AutoParseSpotlightTutorialOverlay(
     onFinish: () -> Unit,
     onTapHighlightedButton: () -> Unit
 ) {
+    if (!buttonRectInLocal.isValidSpotlightBounds()) return
     BackHandler(onBack = onSkip)
 
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.62f
+    val scrimColor = spotlightScrimColor(cs)
 
     val arrowDrawProgress = remember { Animatable(0f) }
     val bobOffset = remember { Animatable(0f) }
@@ -1908,7 +1968,7 @@ internal fun AutoParseSpotlightTutorialOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.scrim.copy(alpha = scrimAlpha))
+            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1943,7 +2003,7 @@ internal fun AutoParseSpotlightTutorialOverlay(
             val partialPath = Path()
             PathMeasure().apply {
                 setPath(fullPath, false)
-                getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
+                safeSegment(arrowDrawProgress.value, partialPath)
             }
             val strokeStyle = Stroke(
                 width = 3.5.dp.toPx(),
@@ -2141,11 +2201,12 @@ internal fun CramModeSpotlightTutorialOverlay(
     onFinish: () -> Unit,
     onTapHighlightedButton: () -> Unit
 ) {
+    if (!buttonRectInLocal.isValidSpotlightBounds()) return
     BackHandler(onBack = onSkip)
 
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.62f
+    val scrimColor = spotlightScrimColor(cs)
 
     val arrowDrawProgress = remember { Animatable(0f) }
     val bobOffset = remember { Animatable(0f) }
@@ -2178,7 +2239,7 @@ internal fun CramModeSpotlightTutorialOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.scrim.copy(alpha = scrimAlpha))
+            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -2213,7 +2274,7 @@ internal fun CramModeSpotlightTutorialOverlay(
             val partialPath = Path()
             PathMeasure().apply {
                 setPath(fullPath, false)
-                getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
+                safeSegment(arrowDrawProgress.value, partialPath)
             }
             val strokeStyle = Stroke(
                 width = 3.5.dp.toPx(),
@@ -2413,21 +2474,31 @@ internal fun SyllabusSpotlightTutorialOverlay(
     onSkip: () -> Unit,
     onFinish: () -> Unit
 ) {
-    BackHandler(onBack = onSkip)
+    val activeSteps = buildList {
+        if (actionRowRectInLocal.isValidSpotlightBounds()) add(0)
+        if (examScopeRectInLocal.isValidSpotlightBounds()) add(1)
+        if (cramModeRectInLocal.isValidSpotlightBounds()) add(2)
+    }
+    if (activeSteps.isEmpty()) return
 
-    val cs = MaterialTheme.colorScheme
-    val density = LocalDensity.current
-    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.62f
-
-    val targetRect = when (step) {
+    val currentStepIndex = step.coerceIn(0, activeSteps.lastIndex)
+    val activeStep = activeSteps[currentStepIndex]
+    val targetRect = when (activeStep) {
         0 -> actionRowRectInLocal
         1 -> examScopeRectInLocal ?: actionRowRectInLocal
         else -> cramModeRectInLocal ?: examScopeRectInLocal ?: actionRowRectInLocal
     }
+    if (!targetRect.isValidSpotlightBounds()) return
+
+    BackHandler(onBack = onSkip)
+
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scrimColor = spotlightScrimColor(cs)
 
     val arrowDrawProgress = remember { Animatable(0f) }
     val bobOffset = remember { Animatable(0f) }
-    LaunchedEffect(step) {
+    LaunchedEffect(activeStep) {
         arrowDrawProgress.snapTo(0f)
         arrowDrawProgress.animateTo(
             targetValue = 1f,
@@ -2456,7 +2527,7 @@ internal fun SyllabusSpotlightTutorialOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.scrim.copy(alpha = scrimAlpha))
+            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -2491,7 +2562,7 @@ internal fun SyllabusSpotlightTutorialOverlay(
             val partialPath = Path()
             PathMeasure().apply {
                 setPath(fullPath, false)
-                getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
+                safeSegment(arrowDrawProgress.value, partialPath)
             }
             val strokeStyle = Stroke(
                 width = 3.5.dp.toPx(),
@@ -2545,11 +2616,7 @@ internal fun SyllabusSpotlightTutorialOverlay(
 
         Surface(
             shape = highlightShape,
-            color = when (step) {
-                0 -> cs.surfaceContainerHigh
-                1 -> cs.surfaceContainerHigh
-                else -> cs.surfaceContainerHigh
-            },
+            color = cs.surfaceContainerHigh,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier
                 .offset {
@@ -2560,7 +2627,7 @@ internal fun SyllabusSpotlightTutorialOverlay(
                 }
                 .size(width = targetWidthDp, height = targetHeightDp)
         ) {
-            when (step) {
+            when (activeStep) {
                 0 -> {
                     Row(
                         modifier = Modifier
@@ -2716,7 +2783,7 @@ internal fun SyllabusSpotlightTutorialOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = when (step) {
+                            text = when (activeStep) {
                                 0 -> "Build Your Syllabus"
                                 1 -> "Multi-Select Exam Scope"
                                 else -> "Meet Cram Mode"
@@ -2729,7 +2796,7 @@ internal fun SyllabusSpotlightTutorialOverlay(
                             color = cs.primaryContainer
                         ) {
                             Text(
-                                text = "${step + 1} / 3",
+                                text = "${currentStepIndex + 1} / ${activeSteps.size}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = TABULAR_NUMS
@@ -2741,14 +2808,14 @@ internal fun SyllabusSpotlightTutorialOverlay(
                     }
 
                     AnimatedContent(
-                        targetState = step,
+                        targetState = activeStep,
                         transitionSpec = {
                             fadeIn(tween(180)) togetherWith fadeOut(tween(140))
                         },
                         label = "syllabusTutorialCopy"
-                    ) { currentStep ->
+                    ) { displayedStep ->
                         Text(
-                            text = when (currentStep) {
+                            text = when (displayedStep) {
                                 0 -> "Add modules manually or use Auto-Parse with the copyable AI prompt to paste structured topics offline."
                                 1 -> "Tag modules across Mid-Sem, End-Sem, Quiz I, Quiz II, Assignment, and Viva / Lab so nothing slips."
                                 else -> "Filters your syllabus to high-priority and unmastered exam topics for last-minute revision—and keeps a quiet check-in late at night."
@@ -2769,14 +2836,15 @@ internal fun SyllabusSpotlightTutorialOverlay(
                         ) {
                             Text("Skip")
                         }
+                        val hasNextStep = currentStepIndex < activeSteps.lastIndex
                         Button(
-                            onClick = if (step < 2) onNext else onFinish,
+                            onClick = if (hasNextStep) onNext else onFinish,
                             shape = CircleShape,
                             modifier = Modifier.testTag(
-                                if (step < 2) "syllabus_tutorial_next" else "syllabus_tutorial_got_it"
+                                if (hasNextStep) "syllabus_tutorial_next" else "syllabus_tutorial_got_it"
                             )
                         ) {
-                            Text(if (step < 2) "Next" else "Got it")
+                            Text(if (hasNextStep) "Next" else "Got it")
                         }
                     }
                 }

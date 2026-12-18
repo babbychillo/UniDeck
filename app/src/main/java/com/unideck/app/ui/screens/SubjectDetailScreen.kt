@@ -162,6 +162,7 @@ import com.unideck.app.ui.components.UniformCardShape
 import com.unideck.app.ui.components.attendanceActiveColors
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.healthColor
+import com.unideck.app.ui.components.isValidSpotlightBounds
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -308,7 +309,7 @@ fun SubjectDetailScreen(
     val syllabusReadinessPercent = remember(syllabusModules) {
         SyllabusCodec.computeReadinessPercent(syllabusModules)
     }
-    val syllabusTabState = rememberSyllabusTabController()
+    val syllabusTabState = androidx.compose.runtime.key(course.id) { rememberSyllabusTabController() }
     val uiScope = rememberCoroutineScope()
     val onUpdateSyllabus: (List<SyllabusModule>) -> Unit = remember(course.id, sharedViewModel) {
         { updated -> sharedViewModel?.updateCourseSyllabus(course.id, updated) }
@@ -420,33 +421,30 @@ fun SubjectDetailScreen(
         )
     }
 
-    val listState = rememberLazyListState()
-    var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    var actionRowRectInRoot by remember { mutableStateOf<Rect?>(null) }
-    var examScopeRectInRoot by remember { mutableStateOf<Rect?>(null) }
-    var syllabusTutorialStep by remember { mutableIntStateOf(0) }
-    var autoParseButtonRectInRoot by remember { mutableStateOf<Rect?>(null) }
-    var autoParseTutorialStep by remember { mutableIntStateOf(0) }
-    var cramModeButtonRectInRoot by remember { mutableStateOf<Rect?>(null) }
-    var showCramModeTutorial by remember { mutableStateOf(false) }
-    var cramModeTutorialStep by remember { mutableIntStateOf(0) }
-    val showSyllabusTutorial = selectedTab == SubjectDetailTab.SYLLABUS &&
-        !isReadOnly &&
-        !preferences.hasSeenSyllabusTutorial &&
-        actionRowRectInRoot != null
-    val showAutoParseTutorial = !showSyllabusTutorial &&
+    val listState = androidx.compose.runtime.key(course.id) { rememberLazyListState() }
+    var rootOriginInRoot by remember(course.id) { mutableStateOf(Offset.Zero) }
+    var actionRowRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
+    var examScopeRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
+    var syllabusTutorialStep by remember(course.id, selectedTab) { mutableIntStateOf(0) }
+    var cramModeButtonRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
+    var showCramModeTutorial by remember(course.id, selectedTab) { mutableStateOf(false) }
+    var cramModeTutorialStep by remember(course.id, selectedTab) { mutableIntStateOf(0) }
+    val showSyllabusTutorial = !showAuditLogView &&
         selectedTab == SubjectDetailTab.SYLLABUS &&
         !isReadOnly &&
-        !preferences.hasSeenAutoParseTutorial &&
-        preferences.hasSeenSyllabusTutorial &&
-        autoParseButtonRectInRoot != null
-    val isAnySpotlightTutorialActive = showSyllabusTutorial ||
-        showAutoParseTutorial ||
-        (showCramModeTutorial && cramModeButtonRectInRoot != null)
+        !preferences.hasSeenSyllabusTutorial &&
+        actionRowRectInRoot.isValidSpotlightBounds()
+    val showCramModeSpotlight = !showAuditLogView &&
+        !showSyllabusTutorial &&
+        selectedTab == SubjectDetailTab.SYLLABUS &&
+        !isReadOnly &&
+        showCramModeTutorial &&
+        cramModeButtonRectInRoot.isValidSpotlightBounds()
+    val isAnySpotlightTutorialActive = showSyllabusTutorial || showCramModeSpotlight
     val tutorialBlurRadius by animateDpAsState(
         targetValue = if (isAnySpotlightTutorialActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) 12.dp else 0.dp,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-        label = "autoParseTutorialBlur"
+        label = "syllabusSpotlightBlur"
     )
 
     var streakTapCount by remember(course.id) { mutableIntStateOf(0) }
@@ -484,7 +482,10 @@ fun SubjectDetailScreen(
             }
     ) {
     Scaffold(
-        modifier = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && tutorialBlurRadius > 0.dp) {
+        modifier = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            tutorialBlurRadius > 0.5.dp &&
+            !showAuditLogView
+        ) {
             Modifier.blur(tutorialBlurRadius)
         } else {
             Modifier
@@ -1224,20 +1225,17 @@ fun SubjectDetailScreen(
                             uiScope.launch { snackbarHostState?.showSnackbar(errMsg) }
                         }
                     },
-                    onAutoParseBoundsChanged = { rect ->
-                        autoParseButtonRectInRoot = rect
-                    },
                     onActionRowBoundsChanged = { rect ->
-                        actionRowRectInRoot = rect
+                        if (rect.isValidSpotlightBounds()) actionRowRectInRoot = rect
                     },
                     onExamScopeBoundsChanged = { rect ->
-                        examScopeRectInRoot = rect
+                        if (rect.isValidSpotlightBounds()) examScopeRectInRoot = rect
                     },
                     onCramModeBoundsChanged = { rect ->
-                        cramModeButtonRectInRoot = rect
+                        if (rect.isValidSpotlightBounds()) cramModeButtonRectInRoot = rect
                     },
                     onCramModeTap = {
-                        if (!preferences.hasSeenCramModeTutorial && cramModeButtonRectInRoot != null) {
+                        if (!preferences.hasSeenCramModeTutorial && cramModeButtonRectInRoot.isValidSpotlightBounds()) {
                             cramModeTutorialStep = 0
                             showCramModeTutorial = true
                         } else {
@@ -1297,51 +1295,48 @@ fun SubjectDetailScreen(
             enter = fadeIn(tween(220)),
             exit = fadeOut(tween(180))
         ) {
-            actionRowRectInRoot?.let { rowRect ->
+            val localActionRect = actionRowRectInRoot?.translate(-rootOriginInRoot)
+            if (localActionRect.isValidSpotlightBounds()) {
+                val localExamRect = examScopeRectInRoot?.translate(-rootOriginInRoot)
+                    ?.takeIf { it.isValidSpotlightBounds() }
+                val localCramRect = cramModeButtonRectInRoot?.translate(-rootOriginInRoot)
+                    ?.takeIf { it.isValidSpotlightBounds() }
+                val availableSteps = buildList {
+                    add(0)
+                    if (localExamRect != null) add(1)
+                    if (localCramRect != null) add(2)
+                }
+                val activeStepIndex = syllabusTutorialStep.coerceIn(0, availableSteps.lastIndex)
+                val activeStepValue = availableSteps[activeStepIndex]
                 SyllabusSpotlightTutorialOverlay(
-                    actionRowRectInLocal = rowRect.translate(-rootOriginInRoot),
-                    examScopeRectInLocal = examScopeRectInRoot?.translate(-rootOriginInRoot),
-                    cramModeRectInLocal = cramModeButtonRectInRoot?.translate(-rootOriginInRoot),
+                    actionRowRectInLocal = localActionRect!!,
+                    examScopeRectInLocal = localExamRect,
+                    cramModeRectInLocal = localCramRect,
                     step = syllabusTutorialStep,
-                    onNext = { syllabusTutorialStep = (syllabusTutorialStep + 1).coerceAtMost(2) },
+                    onNext = {
+                        if (activeStepIndex < availableSteps.lastIndex) {
+                            syllabusTutorialStep = activeStepIndex + 1
+                        }
+                    },
                     onSkip = {
-                        onMarkSyllabusTutorialSeen(syllabusTutorialStep == 2)
+                        onMarkSyllabusTutorialSeen(activeStepValue == 2)
                     },
                     onFinish = {
-                        onMarkSyllabusTutorialSeen(true)
+                        onMarkSyllabusTutorialSeen(activeStepValue == 2)
                     }
                 )
             }
         }
 
         AnimatedVisibility(
-            visible = showAutoParseTutorial,
+            visible = showCramModeSpotlight,
             enter = fadeIn(tween(220)),
             exit = fadeOut(tween(180))
         ) {
-            autoParseButtonRectInRoot?.let { btnRect ->
-                AutoParseSpotlightTutorialOverlay(
-                    buttonRectInLocal = btnRect.translate(-rootOriginInRoot),
-                    step = autoParseTutorialStep,
-                    onNext = { autoParseTutorialStep = 1 },
-                    onSkip = { onMarkAutoParseTutorialSeen() },
-                    onFinish = { onMarkAutoParseTutorialSeen() },
-                    onTapHighlightedButton = {
-                        onMarkAutoParseTutorialSeen()
-                        syllabusTabState.showPasteParseSheet = true
-                    }
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showCramModeTutorial && cramModeButtonRectInRoot != null,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(180))
-        ) {
-            cramModeButtonRectInRoot?.let { btnRect ->
+            val localCramRect = cramModeButtonRectInRoot?.translate(-rootOriginInRoot)
+            if (localCramRect.isValidSpotlightBounds()) {
                 CramModeSpotlightTutorialOverlay(
-                    buttonRectInLocal = btnRect.translate(-rootOriginInRoot),
+                    buttonRectInLocal = localCramRect!!,
                     step = cramModeTutorialStep,
                     onNext = { cramModeTutorialStep = 1 },
                     onSkip = {
@@ -1428,25 +1423,27 @@ private fun SubjectDetailSegmentedTabs(
             )
             .excludeFromDragBack("subject_detail_overview_audit_tabs")
     ) {
+        val tabCount = SubjectDetailTab.entries.size.coerceAtLeast(1)
+        val maxTabIndex = SubjectDetailTab.entries.lastIndex.coerceAtLeast(0)
         val innerWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
-        val pillWidth = innerWidth / 3f
+        val pillWidth = innerWidth / tabCount.toFloat()
         val pillWidthPx = with(density) { pillWidth.toPx() }.coerceAtLeast(1f)
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(4.dp)
-                .pointerInput(pillWidthPx, hapticsEnabled) {
+                .pointerInput(pillWidthPx, maxTabIndex, hapticsEnabled) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val touchSlop = viewConfiguration.touchSlop
                         var totalDx = 0f
                         var totalDy = 0f
                         var locked = false
-                        var startFraction = pillFraction.value
+                        var startFraction = pillFraction.value.coerceIn(0f, maxTabIndex.toFloat())
                         var velocityTracker: VelocityTracker? = null
                         var lastCrossedTab = SubjectDetailTab.entries[
-                            kotlin.math.round(startFraction).toInt().coerceIn(0, 2)
+                            kotlin.math.round(startFraction).toInt().coerceIn(0, maxTabIndex)
                         ]
 
                         try {
@@ -1473,7 +1470,7 @@ private fun SubjectDetailSegmentedTabs(
                                         addPointerInputChange(change)
                                     }
                                     change.consume()
-                                    val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 2f)
+                                    val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, maxTabIndex.toFloat())
                                     scope.launch { pillFraction.snapTo(nextFrac) }
                                 }
                             }
@@ -1488,10 +1485,10 @@ private fun SubjectDetailSegmentedTabs(
                                         change.consume()
                                     }
                                     val vx = tracker.calculateVelocity().x
-                                    val baseIdx = kotlin.math.round(startFraction).toInt().coerceIn(0, 2)
-                                    val nearestIdx = kotlin.math.round(pillFraction.value).toInt().coerceIn(0, 2)
+                                    val baseIdx = kotlin.math.round(startFraction).toInt().coerceIn(0, maxTabIndex)
+                                    val nearestIdx = kotlin.math.round(pillFraction.value).toInt().coerceIn(0, maxTabIndex)
                                     val targetIdx = when {
-                                        vx > 250f -> (baseIdx + 1).coerceAtMost(2)
+                                        vx > 250f -> (baseIdx + 1).coerceAtMost(maxTabIndex)
                                         vx < -250f -> (baseIdx - 1).coerceAtLeast(0)
                                         else -> nearestIdx
                                     }
@@ -1511,10 +1508,10 @@ private fun SubjectDetailSegmentedTabs(
                                 totalDx += change.positionChange().x
                                 change.consume()
 
-                                val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 2f)
+                                val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, maxTabIndex.toFloat())
                                 scope.launch { pillFraction.snapTo(nextFrac) }
 
-                                val crossedIdx = kotlin.math.round(nextFrac).toInt().coerceIn(0, 2)
+                                val crossedIdx = kotlin.math.round(nextFrac).toInt().coerceIn(0, maxTabIndex)
                                 val crossedTab = SubjectDetailTab.entries[crossedIdx]
                                 if (crossedTab != lastCrossedTab) {
                                     lastCrossedTab = crossedTab

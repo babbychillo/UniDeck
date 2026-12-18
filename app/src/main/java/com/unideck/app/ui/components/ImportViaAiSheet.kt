@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.domain.timetableimport.AiTimetableImportParser
@@ -236,7 +238,7 @@ fun ImportViaAiSheet(
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(modifier = Modifier.padding(12.dp)) {
+                            Box(modifier = Modifier.padding(14.dp)) {
                                 Text(
                                     text = UNIDECK_AI_TIMETABLE_PROMPT,
                                     style = MaterialTheme.typography.bodySmall.copy(
@@ -245,7 +247,10 @@ fun ImportViaAiSheet(
                                         lineHeight = 16.sp
                                     ),
                                     color = cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(end = 36.dp)
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(end = 40.dp)
                                 )
                                 CopyPromptIconButton(
                                     copied = promptCopied,
@@ -275,12 +280,15 @@ fun ImportViaAiSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
                             text = "Step 2 · Paste AI Response",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.primary
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         AssistChip(
                             onClick = {
@@ -298,7 +306,14 @@ fun ImportViaAiSheet(
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            label = { Text("Paste from Clipboard", style = MaterialTheme.typography.labelMedium) }
+                            label = {
+                                Text(
+                                    text = "Paste",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         )
                     }
 

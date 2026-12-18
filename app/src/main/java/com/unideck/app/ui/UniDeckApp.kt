@@ -1751,7 +1751,7 @@ fun UniDeckApp(
                                             scaleY = parentScale
                                         }
                                         .then(
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && parentBlurRadius > 0.5.dp) {
                                                 Modifier.blur(
                                                     radius = parentBlurRadius,
                                                     edgeTreatment = BlurredEdgeTreatment.Rectangle
