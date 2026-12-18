@@ -4,49 +4,61 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Classic Bee centered inside 66dp safe zone (x=29..79, y=28..76) -->
-    <!-- Translucent fluttering wings -->
     <path
-        android:fillColor="#E3F7FF"
-        android:strokeColor="#231F20"
-        android:strokeWidth="2.4"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
         android:strokeLineJoin="round"
-        android:pathData="M45.5,43 C36.5,29 49.5,24.5 53.5,38 C57.5,24.5 70.5,29 61.5,43 Z" />
-    <!-- Curly antennae -->
-    <path
-        android:pathData="M40.5,42.5 C37.5,35.5 32.5,34 31.5,36.5"
-        android:strokeColor="#231F20"
-        android:strokeWidth="2.1"
         android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+        android:pathData="M42,44 C31,33 25,43 35,51 Z" />
     <path
-        android:pathData="M47,41 C45.5,34 42,31.5 40,34"
-        android:strokeColor="#231F20"
-        android:strokeWidth="2.1"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path android:fillColor="#231F20" android:pathData="M31.5,36.5m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
-    <path android:fillColor="#231F20" android:pathData="M40,34m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
-    <!-- Stinger -->
-    <path
-        android:fillColor="#231F20"
-        android:pathData="M73,54.5 L79.5,57.5 L73,60.5 Z" />
-    <!-- Golden bee body -->
-    <path
-        android:fillColor="#FFD43B"
-        android:strokeColor="#231F20"
-        android:strokeWidth="2.6"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
         android:strokeLineJoin="round"
-        android:pathData="M31.5,57.5 C31.5,45.5 40.5,39.5 52.5,39.5 C64.5,39.5 73.5,45.5 73.5,57.5 C73.5,69.5 64.5,75.5 52.5,75.5 C40.5,75.5 31.5,69.5 31.5,57.5 Z" />
-    <!-- Bold stripes clipped to body -->
+        android:strokeLineCap="round"
+        android:pathData="M66,44 C77,33 83,43 73,51 Z" />
     <path
-        android:fillColor="#231F20"
-        android:pathData="M48,40.1 L53.2,40.1 L53.2,74.9 L48,74.9 Z" />
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M48,37 Q44,29 39,30 M60,37 Q64,29 69,30" />
     <path
-        android:fillColor="#231F20"
-        android:pathData="M59.2,41.3 L64.4,42.5 L64.4,72.5 L59.2,73.7 Z" />
-    <!-- Rosy cheek & cute face -->
-    <path android:fillColor="#FF85A1" android:pathData="M37.5,61.2m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
-    <path android:fillColor="#231F20" android:pathData="M39.5,54.8m-2.7,0a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0" />
-    <path android:fillColor="#FFFFFF" android:pathData="M38.6,53.8m-0.9,0a0.9,0.9 0,1 1,1.8 0a0.9,0.9 0,1 1,-1.8 0" />
+        android:fillColor="#FFD166"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M35,56 C35,41 42,36 54,36 C66,36 73,41 73,56 C73,69 65,75 54,75 C43,75 35,69 35,56 Z" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M37,61 L71,61 L70,65 L38,65 Z" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M40,69 L68,69 L64,73 L44,73 Z" />
+    <path
+        android:fillColor="#FF9EBB"
+        android:pathData="M41,53m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
+    <path
+        android:fillColor="#FF9EBB"
+        android:pathData="M67,53m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M45,47m-2.7,0a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M63,47m-2.7,0a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44.2,46.2m-0.95,0a0.95,0.95 0,1 1,1.9 0a0.95,0.95 0,1 1,-1.9 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62.2,46.2m-0.95,0a0.95,0.95 0,1 1,1.9 0a0.95,0.95 0,1 1,-1.9 0" />
+    <path
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M51,52 Q54,55 57,52" />
 </vector>

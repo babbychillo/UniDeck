@@ -1,0 +1,1498 @@
+package com.unideck.app.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timelapse
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.unideck.app.backup.BackupManager
+import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.domain.SyllabusCodec
+import com.unideck.app.domain.SyllabusExamTag
+import com.unideck.app.domain.SyllabusMasteryState
+import com.unideck.app.domain.SyllabusModule
+import com.unideck.app.domain.SyllabusTopic
+import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.theme.LocalUniDeckColors
+import com.unideck.app.ui.theme.TABULAR_NUMS
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+enum class SyllabusScopeFilter(val label: String, val tag: SyllabusExamTag?) {
+    ALL("All", null),
+    MID_SEM("Mid-Sem", SyllabusExamTag.MID_SEM),
+    END_SEM("End-Sem", SyllabusExamTag.END_SEM),
+    QUIZ("Quiz", SyllabusExamTag.QUIZ)
+}
+
+class SyllabusTabController(
+    var showAddEditSheet: Boolean = false,
+    var editingModule: SyllabusModule? = null,
+    var showPasteParseSheet: Boolean = false,
+    var pendingPdfModuleId: String? = null
+)
+
+@Composable
+fun rememberSyllabusTabController(): SyllabusTabStateHolder {
+    return remember { SyllabusTabStateHolder() }
+}
+
+class SyllabusTabStateHolder {
+    var scopeFilter by mutableStateOf(SyllabusScopeFilter.ALL)
+    var cramMode by mutableStateOf(false)
+    var expandedModuleIds by mutableStateOf<Set<String>>(emptySet())
+    var showAddEditSheet by mutableStateOf(false)
+    var editingModule by mutableStateOf<SyllabusModule?>(null)
+    var showPasteParseSheet by mutableStateOf(false)
+    var pendingPdfModuleId by mutableStateOf<String?>(null)
+    var recentlyCompletedModuleId by mutableStateOf<String?>(null)
+
+    fun isExpanded(moduleId: String, index: Int): Boolean {
+        return if (expandedModuleIds.isEmpty() && index == 0) true
+        else moduleId in expandedModuleIds
+    }
+
+    fun toggleExpanded(moduleId: String, currentlyExpanded: Boolean) {
+        expandedModuleIds = if (currentlyExpanded) {
+            expandedModuleIds - moduleId
+        } else {
+            expandedModuleIds + moduleId
+        }
+    }
+}
+
+fun LazyListScope.syllabusTabItems(
+    course: CourseEntity,
+    modules: List<SyllabusModule>,
+    state: SyllabusTabStateHolder,
+    isReadOnly: Boolean,
+    onUpdateModules: (List<SyllabusModule>) -> Unit,
+    onShareAsText: () -> Unit,
+    onAttachPdf: (String) -> Unit,
+    onOpenPdf: (String) -> Unit
+) {
+    // 1. Top Action Row
+    item(key = "syllabus_action_row") {
+        SyllabusTopActionRow(
+            hasModules = modules.isNotEmpty(),
+            isReadOnly = isReadOnly,
+            onAddModule = {
+                state.editingModule = null
+                state.showAddEditSheet = true
+            },
+            onPasteAndParse = {
+                state.showPasteParseSheet = true
+            },
+            onShareAsText = onShareAsText,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
+
+    // 2. Filter & Focus Row (Exam Scope + Cram Mode)
+    if (modules.isNotEmpty()) {
+        item(key = "syllabus_filter_row") {
+            SyllabusFilterRow(
+                selectedScope = state.scopeFilter,
+                cramMode = state.cramMode,
+                onSelectScope = { state.scopeFilter = it },
+                onToggleCramMode = { state.cramMode = !state.cramMode }
+            )
+        }
+    }
+
+    val filteredModules = modules.filter { module ->
+        state.scopeFilter.tag == null || module.examTag == state.scopeFilter.tag
+    }
+
+    if (modules.isEmpty()) {
+        item(key = "syllabus_empty_state") {
+            SyllabusEmptyStateCard(
+                courseName = course.name,
+                isReadOnly = isReadOnly,
+                onAddModule = {
+                    state.editingModule = null
+                    state.showAddEditSheet = true
+                },
+                onPasteAndParse = {
+                    state.showPasteParseSheet = true
+                },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+    } else if (filteredModules.isEmpty()) {
+        item(key = "syllabus_filtered_empty") {
+            val cs = MaterialTheme.colorScheme
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = cs.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "No ${state.scopeFilter.label} modules",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Switch back to All or tag a module with ${state.scopeFilter.label}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    } else {
+        items(
+            items = filteredModules,
+            key = { "syllabus_mod_${it.id}" },
+            contentType = { "syllabus_module_card" }
+        ) { module ->
+            val modIndex = filteredModules.indexOf(module)
+            val expanded = state.isExpanded(module.id, modIndex)
+            SyllabusModuleCard(
+                module = module,
+                moduleIndex = modules.indexOf(module).coerceAtLeast(0),
+                isExpanded = expanded,
+                cramMode = state.cramMode,
+                isReadOnly = isReadOnly,
+                celebrateTrigger = state.recentlyCompletedModuleId == module.id,
+                onToggleExpand = { state.toggleExpanded(module.id, expanded) },
+                onEditModule = {
+                    state.editingModule = module
+                    state.showAddEditSheet = true
+                },
+                onAttachPdf = { onAttachPdf(module.id) },
+                onOpenPdf = { uri -> onOpenPdf(uri) },
+                onRemovePdf = {
+                    onUpdateModules(
+                        modules.map { if (it.id == module.id) it.copy(localPdfUri = null) else it }
+                    )
+                },
+                onCycleTopicState = { topicId ->
+                    val beforeMastered = module.topics.count { it.masteryState == SyllabusMasteryState.MASTERED }
+                    val updatedTopics = module.topics.map { topic ->
+                        if (topic.id == topicId) {
+                            topic.copy(masteryState = topic.masteryState.next())
+                        } else {
+                            topic
+                        }
+                    }
+                    val afterMastered = updatedTopics.count { it.masteryState == SyllabusMasteryState.MASTERED }
+                    if (updatedTopics.isNotEmpty() &&
+                        beforeMastered < updatedTopics.size &&
+                        afterMastered == updatedTopics.size
+                    ) {
+                        state.recentlyCompletedModuleId = module.id
+                    }
+                    onUpdateModules(
+                        modules.map { if (it.id == module.id) it.copy(topics = updatedTopics) else it }
+                    )
+                },
+                onToggleImportant = { topicId ->
+                    val updatedTopics = module.topics.map { topic ->
+                        if (topic.id == topicId) topic.copy(isImportant = !topic.isImportant) else topic
+                    }
+                    onUpdateModules(
+                        modules.map { if (it.id == module.id) it.copy(topics = updatedTopics) else it }
+                    )
+                },
+                onAddTopic = { text ->
+                    val trimmed = text.trim()
+                    if (trimmed.isNotEmpty()) {
+                        val newTopic = SyllabusTopic(
+                            id = UUID.randomUUID().toString(),
+                            text = trimmed
+                        )
+                        onUpdateModules(
+                            modules.map {
+                                if (it.id == module.id) it.copy(topics = it.topics + newTopic) else it
+                            }
+                        )
+                    }
+                },
+                onDeleteTopic = { topicId ->
+                    onUpdateModules(
+                        modules.map {
+                            if (it.id == module.id) {
+                                it.copy(topics = it.topics.filterNot { t -> t.id == topicId })
+                            } else {
+                                it
+                            }
+                        }
+                    )
+                },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun SyllabusTabOverlays(
+    course: CourseEntity,
+    modules: List<SyllabusModule>,
+    state: SyllabusTabStateHolder,
+    snackbarHostState: SnackbarHostState?,
+    onUpdateModules: (List<SyllabusModule>) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val pdfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val targetModuleId = state.pendingPdfModuleId
+        state.pendingPdfModuleId = null
+        if (uri != null && targetModuleId != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onUpdateModules(
+                modules.map { mod ->
+                    if (mod.id == targetModuleId) mod.copy(localPdfUri = uri.toString()) else mod
+                }
+            )
+        }
+    }
+
+    // Store launcher trigger via composition-local callback? No, we expose a helper or handle via state:
+    LaunchedEffect(state.pendingPdfModuleId) {
+        if (state.pendingPdfModuleId != null) {
+            pdfPickerLauncher.launch(arrayOf("application/pdf"))
+        }
+    }
+
+    if (state.showAddEditSheet) {
+        AddEditSyllabusModuleSheet(
+            existingModule = state.editingModule,
+            nextModuleNumber = modules.size + 1,
+            onDismiss = {
+                state.showAddEditSheet = false
+                state.editingModule = null
+            },
+            onSave = { saved ->
+                val exists = modules.any { it.id == saved.id }
+                val updated = if (exists) {
+                    modules.map { if (it.id == saved.id) saved else it }
+                } else {
+                    modules + saved
+                }
+                state.expandedModuleIds = state.expandedModuleIds + saved.id
+                onUpdateModules(updated)
+                state.showAddEditSheet = false
+                state.editingModule = null
+            },
+            onDelete = state.editingModule?.let { target ->
+                {
+                    onUpdateModules(modules.filterNot { it.id == target.id })
+                    state.showAddEditSheet = false
+                    state.editingModule = null
+                }
+            }
+        )
+    }
+
+    if (state.showPasteParseSheet) {
+        PasteAndParseSyllabusSheet(
+            hasExistingModules = modules.isNotEmpty(),
+            onDismiss = { state.showPasteParseSheet = false },
+            onImport = { parsedModules, replaceExisting ->
+                val updated = if (replaceExisting) parsedModules else modules + parsedModules
+                state.expandedModuleIds = state.expandedModuleIds + parsedModules.take(1).map { it.id }
+                onUpdateModules(updated)
+                state.showPasteParseSheet = false
+                scope.launch {
+                    snackbarHostState?.showSnackbar(
+                        "Imported ${parsedModules.size} modules (${parsedModules.sumOf { it.topics.size }} topics)"
+                    )
+                }
+            }
+        )
+    }
+}
+
+fun shareSyllabusPlainText(context: Context, course: CourseEntity, modules: List<SyllabusModule>) {
+    val plainText = SyllabusCodec.formatAsPlainText(course, modules)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "${course.code} Syllabus")
+        putExtra(Intent.EXTRA_TEXT, plainText)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share Syllabus as Text"))
+}
+
+fun openLocalSyllabusPdf(
+    context: Context,
+    uriString: String,
+    onError: (String) -> Unit
+) {
+    val uri = runCatching { Uri.parse(uriString) }.getOrNull()
+    if (uri == null) {
+        onError("Invalid PDF link")
+        return
+    }
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/pdf")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "Open PDF"))
+    }.onFailure {
+        onError("No PDF viewer app found or permission expired")
+    }
+}
+
+@Composable
+private fun SyllabusTopActionRow(
+    hasModules: Boolean,
+    isReadOnly: Boolean,
+    onAddModule: () -> Unit,
+    onPasteAndParse: () -> Unit,
+    onShareAsText: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!isReadOnly) {
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    onAddModule()
+                },
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .testTag("syllabus_add_module_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Add Module",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    onPasteAndParse()
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = cs.tertiaryContainer,
+                    contentColor = cs.onTertiaryContainer
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .testTag("syllabus_paste_parse_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Auto-Parse",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Surface(
+            onClick = {
+                haptics.tick()
+                onShareAsText()
+            },
+            enabled = hasModules,
+            shape = RoundedCornerShape(14.dp),
+            color = if (hasModules) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+            modifier = Modifier
+                .height(40.dp)
+                .testTag("syllabus_share_text_btn")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = "Share as Text",
+                    tint = if (hasModules) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.size(16.dp)
+                )
+                if (isReadOnly) {
+                    Text(
+                        text = "Share as Text",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (hasModules) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyllabusFilterRow(
+    selectedScope: SyllabusScopeFilter,
+    cramMode: Boolean,
+    onSelectScope: (SyllabusScopeFilter) -> Unit,
+    onToggleCramMode: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(SyllabusScopeFilter.entries, key = { it.name }) { filter ->
+            val selected = selectedScope == filter
+            FilterChip(
+                selected = selected,
+                onClick = {
+                    haptics.tick()
+                    onSelectScope(filter)
+                },
+                label = {
+                    Text(
+                        text = filter.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            )
+        }
+        item(key = "cram_mode_chip") {
+            FilterChip(
+                selected = cramMode,
+                onClick = {
+                    haptics.tick()
+                    onToggleCramMode()
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Bolt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        text = "Cram Mode",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (cramMode) FontWeight.ExtraBold else FontWeight.SemiBold
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = cs.errorContainer,
+                    selectedLabelColor = cs.onErrorContainer,
+                    selectedLeadingIconColor = cs.onErrorContainer
+                ),
+                modifier = Modifier.testTag("syllabus_cram_mode_chip")
+            )
+        }
+    }
+}
+
+@Composable
+private fun SyllabusEmptyStateCard(
+    courseName: String,
+    isReadOnly: Boolean,
+    onAddModule: () -> Unit,
+    onPasteAndParse: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = cs.primaryContainer,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.MenuBook,
+                        contentDescription = null,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            Text(
+                text = "No syllabus added yet",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = cs.onSurface
+            )
+            Text(
+                text = if (isReadOnly) {
+                    "No syllabus modules were recorded for $courseName."
+                } else {
+                    "Add modules manually or paste your college syllabus text to auto-split into trackable topics."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+            if (!isReadOnly) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = onAddModule,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Add Module", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = onPasteAndParse,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Paste & Parse", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyllabusModuleCard(
+    module: SyllabusModule,
+    moduleIndex: Int,
+    isExpanded: Boolean,
+    cramMode: Boolean,
+    isReadOnly: Boolean,
+    celebrateTrigger: Boolean,
+    onToggleExpand: () -> Unit,
+    onEditModule: () -> Unit,
+    onAttachPdf: () -> Unit,
+    onOpenPdf: (String) -> Unit,
+    onRemovePdf: () -> Unit,
+    onCycleTopicState: (String) -> Unit,
+    onToggleImportant: (String) -> Unit,
+    onAddTopic: (String) -> Unit,
+    onDeleteTopic: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val context = LocalContext.current
+    val haptics = rememberUniDeckHaptics()
+
+    val totalCount = module.topics.size
+    val masteredCount = module.topics.count { it.masteryState == SyllabusMasteryState.MASTERED }
+    val targetProgress = if (totalCount == 0) 0f else masteredCount.toFloat() / totalCount.toFloat()
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "module_progress_${module.id}"
+    )
+
+    val bounceScale = remember { Animatable(1f) }
+    LaunchedEffect(celebrateTrigger, masteredCount, totalCount) {
+        if (celebrateTrigger && totalCount > 0 && masteredCount == totalCount) {
+            haptics.confirm()
+            bounceScale.animateTo(
+                targetValue = 1.035f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+            bounceScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow
+                )
+            )
+        }
+    }
+
+    val isAllMastered = totalCount > 0 && masteredCount == totalCount
+    val visibleTopics = remember(module.topics, cramMode) {
+        val base = if (cramMode) {
+            module.topics.filter { it.masteryState != SyllabusMasteryState.MASTERED }
+        } else {
+            module.topics
+        }
+        base.sortedByDescending { it.isImportant }
+    }
+
+    var newTopicText by remember(module.id) { mutableStateOf("") }
+    var showInlineAddTopic by remember(module.id) { mutableStateOf(false) }
+
+    val pdfDisplayName = remember(module.localPdfUri) {
+        module.localPdfUri?.let { raw ->
+            runCatching { BackupManager.resolveFileDisplayName(context, Uri.parse(raw)) }.getOrNull()
+                ?: "Attached PDF"
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (isAllMastered) ext.safe.copy(alpha = 0.08f) else cs.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (isAllMastered) 1.5.dp else 1.dp,
+            color = if (isAllMastered) ext.safe.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.35f)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = bounceScale.value
+                scaleY = bounceScale.value
+            }
+            .testTag("syllabus_module_card_${module.id}")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Module Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        haptics.tick()
+                        onToggleExpand()
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Progress Ring
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    CircularProgressIndicator(
+                        progress = { 1f },
+                        modifier = Modifier.size(40.dp),
+                        color = cs.surfaceContainerHighest,
+                        strokeWidth = 4.dp
+                    )
+                    CircularProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.size(40.dp),
+                        color = if (isAllMastered) ext.safe else cs.primary,
+                        strokeWidth = 4.dp,
+                        strokeCap = StrokeCap.Round
+                    )
+                    Text(
+                        text = if (totalCount == 0) "M${moduleIndex + 1}" else "$masteredCount/$totalCount",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 10.sp,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = if (isAllMastered) ext.safe else cs.onSurface
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = module.title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        module.examTag?.let { tag ->
+                            ExamTagPill(tag = tag)
+                        }
+                    }
+
+                    val note = module.note?.trim()
+                    if (!note.isNullOrBlank()) {
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (pdfDisplayName != null && module.localPdfUri != null) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = cs.secondaryContainer.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    haptics.tick()
+                                    onOpenPdf(module.localPdfUri)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PictureAsPdf,
+                                    contentDescription = "Open PDF",
+                                    tint = cs.onSecondaryContainer,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = pdfDisplayName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (!isReadOnly) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Remove PDF",
+                                        tint = cs.onSecondaryContainer.copy(alpha = 0.75f),
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clickable {
+                                                haptics.tick()
+                                                onRemovePdf()
+                                            }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!isReadOnly) {
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onEditModule()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "Edit Module",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    tint = cs.onSurfaceVariant
+                )
+            }
+
+            // Expanded Topics Section
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+
+                    if (visibleTopics.isEmpty()) {
+                        Text(
+                            text = if (cramMode && totalCount > 0) {
+                                "All topics in this module are mastered!"
+                            } else {
+                                "No topics yet."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (cramMode && totalCount > 0) ext.safe else cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            visibleTopics.forEach { topic ->
+                                SyllabusTopicRow(
+                                    topic = topic,
+                                    isReadOnly = isReadOnly,
+                                    onCycleState = {
+                                        if (topic.masteryState == SyllabusMasteryState.IN_PROGRESS) {
+                                            haptics.confirm()
+                                        } else {
+                                            haptics.tick()
+                                        }
+                                        onCycleTopicState(topic.id)
+                                    },
+                                    onToggleImportant = {
+                                        haptics.tick()
+                                        onToggleImportant(topic.id)
+                                    },
+                                    onDelete = {
+                                        haptics.tick()
+                                        onDeleteTopic(topic.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (!isReadOnly) {
+                        if (showInlineAddTopic) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = newTopicText,
+                                    onValueChange = { newTopicText = it },
+                                    placeholder = { Text("Add topic...") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (newTopicText.isNotBlank()) {
+                                                onAddTopic(newTopicText)
+                                                newTopicText = ""
+                                            }
+                                        }
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (newTopicText.isNotBlank()) {
+                                            haptics.tick()
+                                            onAddTopic(newTopicText)
+                                            newTopicText = ""
+                                        } else {
+                                            showInlineAddTopic = false
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(if (newTopicText.isNotBlank()) "Add" else "Done")
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        showInlineAddTopic = true
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Add topic", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                                }
+
+                                if (module.localPdfUri == null) {
+                                    TextButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            onAttachPdf()
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AttachFile,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Attach PDF", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamTagPill(tag: SyllabusExamTag) {
+    val cs = MaterialTheme.colorScheme
+    val (bg, fg) = when (tag) {
+        SyllabusExamTag.MID_SEM -> cs.primaryContainer to cs.onPrimaryContainer
+        SyllabusExamTag.END_SEM -> cs.tertiaryContainer to cs.onTertiaryContainer
+        SyllabusExamTag.QUIZ -> cs.secondaryContainer to cs.onSecondaryContainer
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg
+    ) {
+        Text(
+            text = tag.label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 10.sp
+            ),
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun SyllabusTopicRow(
+    topic: SyllabusTopic,
+    isReadOnly: Boolean,
+    onCycleState: () -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val amberAccent = Color(0xFFF59E0B)
+
+    val rowBg by animateColorAsState(
+        targetValue = when {
+            topic.isImportant && topic.masteryState != SyllabusMasteryState.MASTERED ->
+                amberAccent.copy(alpha = 0.08f)
+            topic.masteryState == SyllabusMasteryState.IN_PROGRESS ->
+                amberAccent.copy(alpha = 0.06f)
+            else -> Color.Transparent
+        },
+        label = "topic_bg_${topic.id}"
+    )
+
+    val (stateIcon, stateTint) = when (topic.masteryState) {
+        SyllabusMasteryState.NOT_STARTED -> Icons.Filled.RadioButtonUnchecked to cs.outline
+        SyllabusMasteryState.IN_PROGRESS -> Icons.Filled.Timelapse to amberAccent
+        SyllabusMasteryState.MASTERED -> Icons.Filled.CheckCircle to ext.safe
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(rowBg)
+            .clickable(enabled = !isReadOnly) { onCycleState() }
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = stateIcon,
+            contentDescription = topic.masteryState.label,
+            tint = stateTint,
+            modifier = Modifier.size(20.dp)
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = topic.text,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (topic.isImportant) FontWeight.Bold else FontWeight.Medium,
+                    textDecoration = if (topic.masteryState == SyllabusMasteryState.MASTERED) {
+                        TextDecoration.LineThrough
+                    } else {
+                        TextDecoration.None
+                    }
+                ),
+                color = if (topic.masteryState == SyllabusMasteryState.MASTERED) {
+                    cs.onSurfaceVariant.copy(alpha = 0.7f)
+                } else {
+                    cs.onSurface
+                }
+            )
+            if (topic.masteryState == SyllabusMasteryState.IN_PROGRESS) {
+                Text(
+                    text = "In Progress",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp
+                    ),
+                    color = amberAccent
+                )
+            }
+        }
+
+        if (!isReadOnly) {
+            IconButton(
+                onClick = onToggleImportant,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = if (topic.isImportant) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    contentDescription = if (topic.isImportant) "Remove priority" else "Mark important",
+                    tint = if (topic.isImportant) amberAccent else cs.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Delete topic",
+                    tint = cs.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        } else if (topic.isImportant) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = "Important",
+                tint = amberAccent,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AddEditSyllabusModuleSheet(
+    existingModule: SyllabusModule?,
+    nextModuleNumber: Int,
+    onDismiss: () -> Unit,
+    onSave: (SyllabusModule) -> Unit,
+    onDelete: (() -> Unit)? = null
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var title by remember(existingModule?.id) {
+        mutableStateOf(existingModule?.title ?: "")
+    }
+    var examTag by remember(existingModule?.id) {
+        mutableStateOf(existingModule?.examTag)
+    }
+    var note by remember(existingModule?.id) {
+        mutableStateOf(existingModule?.note ?: "")
+    }
+    var topicsText by remember(existingModule?.id) {
+        mutableStateOf(
+            existingModule?.topics?.joinToString("\n") { it.text }.orEmpty()
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (existingModule == null) "Add Module" else "Edit Module",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                if (onDelete != null) {
+                    IconButton(onClick = {
+                        haptics.tick()
+                        onDelete()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "Delete Module",
+                            tint = cs.error
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Module Title") },
+                placeholder = { Text("e.g. Process Synchronization") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Exam Scope Tag",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = cs.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = examTag == null,
+                        onClick = {
+                            haptics.tick()
+                            examTag = null
+                        },
+                        label = { Text("None") }
+                    )
+                    SyllabusExamTag.entries.forEach { tag ->
+                        FilterChip(
+                            selected = examTag == tag,
+                            onClick = {
+                                haptics.tick()
+                                examTag = tag
+                            },
+                            label = { Text(tag.label) }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Quick 1-Line Note (optional)") },
+                placeholder = { Text("e.g. Focus on Banker's Algorithm numericals") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = topicsText,
+                onValueChange = { topicsText = it },
+                label = { Text("Topics (one per line)") },
+                placeholder = { Text("Mutex & Semaphores\nDeadlocks\nBanker's Algorithm") },
+                minLines = 4,
+                maxLines = 8,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Button(
+                onClick = {
+                    haptics.confirm()
+                    val cleanTitle = title.trim().ifBlank { "Module $nextModuleNumber" }
+                    val existingByText = existingModule?.topics?.associateBy { it.text.trim().lowercase() }.orEmpty()
+                    val newTopics = topicsText.lines()
+                        .map { it.trim().trimStart('-', '•', '*', ' ') }
+                        .filter { it.isNotEmpty() }
+                        .map { line ->
+                            existingByText[line.lowercase()]?.copy(text = line)
+                                ?: SyllabusTopic(id = UUID.randomUUID().toString(), text = line)
+                        }
+                    val saved = SyllabusModule(
+                        id = existingModule?.id ?: UUID.randomUUID().toString(),
+                        title = cleanTitle,
+                        examTag = examTag,
+                        note = note.trim().takeIf { it.isNotEmpty() },
+                        localPdfUri = existingModule?.localPdfUri,
+                        topics = newTopics
+                    )
+                    onSave(saved)
+                },
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = if (existingModule == null) "Save Module" else "Update Module",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PasteAndParseSyllabusSheet(
+    hasExistingModules: Boolean,
+    onDismiss: () -> Unit,
+    onImport: (List<SyllabusModule>, replaceExisting: Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var rawText by remember { mutableStateOf("") }
+    var replaceExisting by remember { mutableStateOf(false) }
+
+    val parsedPreview = remember(rawText) {
+        SyllabusCodec.parseRawText(rawText)
+    }
+    val totalTopics = remember(parsedPreview) {
+        parsedPreview.sumOf { it.topics.size }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Paste & Auto-Parse Syllabus",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = cs.onSurface
+            )
+            Text(
+                text = "Supports UniDeck's [Module 1] Title / - Topic format as well as copied college syllabi (Module 1:, Unit I:, bullet lists).",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = rawText,
+                onValueChange = { rawText = it },
+                label = { Text("Paste syllabus text here") },
+                placeholder = {
+                    Text(
+                        "[Module 1] Scheduling\n- FCFS & SJF\n- Round Robin\n\nUnit II: Memory Management\n• Paging & Segmentation"
+                    )
+                },
+                minLines = 6,
+                maxLines = 12,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (parsedPreview.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.primaryContainer.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Detected ${parsedPreview.size} module(s) and $totalTopics topic(s).",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            if (hasExistingModules) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !replaceExisting,
+                        onClick = {
+                            haptics.tick()
+                            replaceExisting = false
+                        },
+                        label = { Text("Append to existing") }
+                    )
+                    FilterChip(
+                        selected = replaceExisting,
+                        onClick = {
+                            haptics.tick()
+                            replaceExisting = true
+                        },
+                        label = { Text("Replace existing") }
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    haptics.confirm()
+                    onImport(parsedPreview, replaceExisting)
+                },
+                enabled = parsedPreview.isNotEmpty(),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = if (parsedPreview.isEmpty()) "Paste text to parse" else "Import ${parsedPreview.size} Module(s)",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
+                )
+            }
+        }
+    }
+}

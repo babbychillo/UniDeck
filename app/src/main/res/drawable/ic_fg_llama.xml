@@ -4,25 +4,69 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Long curved llama ears -->
     <path
-        android:fillColor="#FFF8F0"
-        android:strokeColor="#1A1A1A"
-        android:strokeWidth="3.2"
-        android:pathData="M40,42 C36,28 43,25 46,38 Z M68,42 C72,28 65,25 62,38 Z" />
-    <!-- Fluffy llama head & neck -->
-    <path
-        android:fillColor="#FFF8F0"
-        android:strokeColor="#1A1A1A"
-        android:strokeWidth="3.2"
+        android:fillColor="#FFF8E7"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
         android:strokeLineJoin="round"
-        android:pathData="M37,51 C37,39 44,35 54,35 C64,35 71,39 71,51 C71,59 66,64 64,77 L44,77 C42,64 37,59 37,51 Z" />
-    <!-- Muzzle & eyes -->
+        android:strokeLineCap="round"
+        android:pathData="M40,42 C36,27 42,24 46,37 Z" />
     <path
-        android:fillColor="#F4A261"
-        android:strokeColor="#1A1A1A"
-        android:strokeWidth="2.6"
-        android:pathData="M46,56 C46,51 62,51 62,56 C62,62 46,62 46,56 Z" />
-    <path android:fillColor="#1A1A1A" android:pathData="M45,48m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0 M63,48m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
-    <path android:fillColor="#FF758F" android:pathData="M41,54m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0 M67,54m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
+        android:fillColor="#FFF8E7"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M68,42 C72,27 66,24 62,37 Z" />
+    <path
+        android:fillColor="#FFADAD"
+        android:pathData="M41,38 C39,30 42,29 44,36 Z" />
+    <path
+        android:fillColor="#FFADAD"
+        android:pathData="M67,38 C69,30 66,29 64,36 Z" />
+    <path
+        android:fillColor="#FFF8E7"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M40,77 L41,54 C38,44 43,36 54,36 C65,36 70,44 67,54 L68,77 Z" />
+    <path
+        android:fillColor="#FF8FA3"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M40,71 L68,71 L68,77 L40,77 Z" />
+    <path
+        android:fillColor="#F3D5B5"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M46,59 C46,53 62,53 62,59 C62,65 58,67 54,67 C50,67 46,65 46,59 Z" />
+    <path
+        android:fillColor="#FF9EBB"
+        android:pathData="M43,56m-2.4,0a2.4,2.4 0,1 1,4.8 0a2.4,2.4 0,1 1,-4.8 0" />
+    <path
+        android:fillColor="#FF9EBB"
+        android:pathData="M65,56m-2.4,0a2.4,2.4 0,1 1,4.8 0a2.4,2.4 0,1 1,-4.8 0" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M46.5,48m-2.5,0a2.5,2.5 0,1 1,5.0 0a2.5,2.5 0,1 1,-5.0 0" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M61.5,48m-2.5,0a2.5,2.5 0,1 1,5.0 0a2.5,2.5 0,1 1,-5.0 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45.7,47.2m-0.9,0a0.9,0.9 0,1 1,1.8 0a0.9,0.9 0,1 1,-1.8 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60.7,47.2m-0.9,0a0.9,0.9 0,1 1,1.8 0a0.9,0.9 0,1 1,-1.8 0" />
+    <path
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M51,60 Q52.5,62.5 54,60 Q55.5,62.5 57,60" />
 </vector>

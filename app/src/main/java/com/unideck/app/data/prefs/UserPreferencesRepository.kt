@@ -171,6 +171,7 @@ data class UserPreferences(
     val labComponents: List<AssessmentComponent> = MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS,
     val weekendDaySwaps: Map<Long, String> = emptyMap(),
     val hasSeenJumpToTodayTutorial: Boolean = false,
+    val hasSeenWhatIfTutorial: Boolean = false,
     val undoSingleEntryHintShown: Boolean = false,
     val targetCgpa: Float? = null
 ) {
@@ -240,6 +241,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAB_COMPONENTS_JSON = stringPreferencesKey("lab_components_json")
         val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
         val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
+        val HAS_SEEN_WHAT_IF_TUTORIAL = booleanPreferencesKey("has_seen_what_if_tutorial")
         val UNDO_SINGLE_ENTRY_HINT_SHOWN = booleanPreferencesKey("undo_single_entry_hint_shown")
         val TARGET_CGPA = floatPreferencesKey("target_cgpa")
     }
@@ -398,6 +400,7 @@ class UserPreferencesRepository(private val context: Context) {
                     .getOrDefault(emptyMap())
             } ?: emptyMap(),
             hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
+            hasSeenWhatIfTutorial = prefs[Keys.HAS_SEEN_WHAT_IF_TUTORIAL] ?: false,
             undoSingleEntryHintShown = prefs[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] ?: false,
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
             skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439),
@@ -501,6 +504,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setJumpToTodayTutorialSeen(seen: Boolean = true) {
         context.dataStore.edit { it[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] = seen }
+    }
+
+    suspend fun setWhatIfTutorialSeen(seen: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_WHAT_IF_TUTORIAL] = seen }
     }
 
     suspend fun setUndoSingleEntryHintShown(shown: Boolean = true) {

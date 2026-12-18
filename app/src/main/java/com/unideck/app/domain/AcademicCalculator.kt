@@ -1203,12 +1203,17 @@ object AcademicCalculator {
     ): WhatIfScoreTargetResult {
         val safeEarned = earnedMarks.coerceAtLeast(0f)
         val safeCompleted = completedWeightMax.coerceAtLeast(0f)
-        val safeRemaining = remainingWeightMax.coerceAtLeast(0f)
-        val totalCap = (safeCompleted + safeRemaining).coerceAtLeast(1f)
+        val safeRemaining = remainingWeightMax.coerceIn(0f, (100f - safeCompleted).coerceAtLeast(0f))
+        val rawTotalCap = safeCompleted + safeRemaining
+        val totalCap = rawTotalCap.coerceAtLeast(1f)
         val targetTotalMarks = (targetOverallPercent.coerceIn(0f, 100f) / 100f) * totalCap
         val needed = (targetTotalMarks - safeEarned).coerceAtLeast(0f)
-        val maxPossible = (((safeEarned + safeRemaining) / totalCap) * 100f).coerceIn(0f, 100f)
-        val alreadySecured = needed <= 0.001f
+        val maxPossible = if (rawTotalCap > 0f) {
+            (((safeEarned + safeRemaining) / totalCap) * 100f).coerceIn(0f, 100f)
+        } else {
+            0f
+        }
+        val alreadySecured = rawTotalCap > 0f && needed <= 0.001f
         val achievable = safeRemaining > 0f && needed <= safeRemaining + 0.001f
         val reqPct = if (safeRemaining > 0f) (needed / safeRemaining) * 100f else 0f
         return WhatIfScoreTargetResult(

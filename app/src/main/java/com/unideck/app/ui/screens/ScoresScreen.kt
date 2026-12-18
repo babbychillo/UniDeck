@@ -1,13 +1,23 @@
 package com.unideck.app.ui.screens
 
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -68,8 +79,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.clipToBounds
@@ -79,15 +92,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -99,6 +122,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.resolvedComponents
 import com.unideck.app.data.local.scoreForComponent
 import com.unideck.app.data.local.withUpdatedComponentScore
+import com.unideck.app.data.prefs.AssessmentCategory
 import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.CourseGradingConfig
@@ -107,6 +131,8 @@ import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.PercentageFormatter
+import com.unideck.app.domain.SubjectNameFormatter
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
@@ -141,6 +167,7 @@ fun ScoresScreen(
     onUpdateCourse: (CourseEntity) -> Unit,
     onOpenAddCourse: () -> Unit,
     onOpenGrades: () -> Unit = {},
+    onMarkWhatIfTutorialSeen: () -> Unit = {},
     onSetCourseGradingConfig: (Long, CourseGradingConfig?) -> Unit = { _, _ -> },
     onSetTheoryComponents: (List<AssessmentComponent>) -> Unit = {},
     onSetLabComponents: (List<AssessmentComponent>) -> Unit = {},
@@ -158,6 +185,23 @@ fun ScoresScreen(
     var editingSchemeCourse by remember { mutableStateOf<CourseEntity?>(null) }
     val expandedIds = remember { mutableStateMapOf<Long, Boolean>() }
     val haptics = rememberUniDeckHaptics()
+    var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var whatIfButtonRectInRoot by remember { mutableStateOf<Rect?>(null) }
+    var tutorialDismissedLocally by remember { mutableStateOf(false) }
+    var tutorialStep by remember { mutableIntStateOf(0) }
+    val showWhatIfTutorial = !preferences.hasSeenWhatIfTutorial &&
+        !tutorialDismissedLocally &&
+        courses.isNotEmpty() &&
+        whatIfButtonRectInRoot != null
+    val tutorialBlurRadius by animateDpAsState(
+        targetValue = if (showWhatIfTutorial) 8.dp else 0.dp,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "whatIfTutorialBlur"
+    )
+    val dismissWhatIfTutorial: () -> Unit = {
+        tutorialDismissedLocally = true
+        onMarkWhatIfTutorialSeen()
+    }
     val theoryBadge = remember(preferences.theoryComponents) {
         formatSchemeBadgeLabel("Theory", preferences.theoryComponents)
     }
@@ -245,8 +289,23 @@ fun ScoresScreen(
         )
     }
 
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootOriginInRoot = coords.positionInRoot()
+            }
+    ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && tutorialBlurRadius > 0.dp) {
+                    Modifier.blur(tutorialBlurRadius)
+                } else {
+                    Modifier
+                }
+            ),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -280,7 +339,11 @@ fun ScoresScreen(
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("scores_what_if_button")
+                                modifier = Modifier
+                                    .onGloballyPositioned { coords ->
+                                        whatIfButtonRectInRoot = coords.boundsInRoot()
+                                    }
+                                    .testTag("scores_what_if_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Calculate,
@@ -289,7 +352,7 @@ fun ScoresScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "What-If",
+                                    text = "What-If?",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     maxLines = 1
                                 )
@@ -606,7 +669,7 @@ fun ScoresScreen(
                     LegendDot(cs.primary, "Mid/Int")
                     LegendDot(cs.secondary, "Quizzes")
                     LegendDot(cs.tertiary, "Asgn/Rec")
-                    LegendDot(cs.inversePrimary, "End-Sem")
+                    LegendDot(AssessmentCategory.END_SEM.swatchColor(), "End-Sem")
                 }
             }
 
@@ -659,6 +722,17 @@ fun ScoresScreen(
                     )
                 }
                 val isState1Blank = !liveSummary.hasAnyComponentEntered
+                val explicitTargetGrade = remember(course.targetGrade) {
+                    GradeLetter.entries.firstOrNull {
+                        it.name.equals(course.targetGrade, ignoreCase = true) ||
+                            it.label.equals(course.targetGrade, ignoreCase = true)
+                    }
+                }
+                val isTargetMet = !isState1Blank && if (explicitTargetGrade != null) {
+                    liveSummary.resolvedGrade.points >= explicitTargetGrade.points
+                } else {
+                    liveSummary.resolvedGrade == GradeLetter.A_PLUS || liveSummary.resolvedGrade == GradeLetter.A
+                }
                 ExpressiveGroupedCard(
                     index = idx,
                     count = filteredSummaries.size,
@@ -747,10 +821,11 @@ fun ScoresScreen(
                                         color = if (isState1Blank) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    // 9-Sided Scalloped Organic Grade Badge (neutral placeholder when State 1 blank)
+                                    // Organic Grade Badge (neutral placeholder when State 1 blank)
                                     ScallopedGradeBadge(
                                         gradeLabel = if (isState1Blank) "--" else liveSummary.resolvedGrade.label,
-                                        size = 38.dp
+                                        size = 38.dp,
+                                        targetMet = isTargetMet
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -1051,6 +1126,42 @@ fun ScoresScreen(
                 }
             }
         }
+    }
+
+    AnimatedVisibility(
+        visible = showWhatIfTutorial,
+        enter = fadeIn(tween(240, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(180, easing = FastOutSlowInEasing))
+    ) {
+        whatIfButtonRectInRoot?.let { btnRect ->
+            WhatIfSpotlightTutorialOverlay(
+                buttonRectInLocal = Rect(
+                    left = btnRect.left - rootOriginInRoot.x,
+                    top = btnRect.top - rootOriginInRoot.y,
+                    right = btnRect.right - rootOriginInRoot.x,
+                    bottom = btnRect.bottom - rootOriginInRoot.y
+                ),
+                step = tutorialStep,
+                onNext = {
+                    haptics.tick()
+                    tutorialStep = 1
+                },
+                onSkip = {
+                    haptics.tick()
+                    dismissWhatIfTutorial()
+                },
+                onFinish = {
+                    haptics.confirm()
+                    dismissWhatIfTutorial()
+                },
+                onTapHighlightedButton = {
+                    haptics.tick()
+                    dismissWhatIfTutorial()
+                    showWhatIfCalculator = true
+                }
+            )
+        }
+    }
     }
 }
 
@@ -1575,15 +1686,20 @@ private fun WhatIfScoreTargetDialog(
             if (selectedCourse.scoreForComponent(comp.id) > 0f) max else 0.0
         }.toFloat()
     }
-    val initialRemainingWeight = remember(selectedCourse, components) {
+    val maxRemainingWeight = remember(initialCompletedWeight) {
+        (100f - initialCompletedWeight).coerceAtLeast(0f)
+    }
+    val initialRemainingWeight = remember(selectedCourse, components, maxRemainingWeight) {
         components.sumOf { comp ->
             val max = comp.maxMarks.coerceAtLeast(0.0)
             if (selectedCourse.scoreForComponent(comp.id) <= 0f) max else 0.0
-        }.toFloat().coerceAtLeast(10f)
+        }.toFloat().coerceIn(0f, maxRemainingWeight)
     }
 
     var targetPercent by remember(cutoffs) { mutableFloatStateOf(cutoffs.aMin.toFloat()) }
-    var remainingWeight by remember(selectedCourseId) { mutableFloatStateOf(initialRemainingWeight) }
+    var remainingWeight by remember(selectedCourseId, initialRemainingWeight) {
+        mutableFloatStateOf(initialRemainingWeight)
+    }
 
     val result = remember(initialEarned, initialCompletedWeight, remainingWeight, targetPercent) {
         AcademicCalculator.computeWhatIfScoreTarget(
@@ -1612,11 +1728,21 @@ private fun WhatIfScoreTargetDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         courses.forEach { course ->
-                            val label = course.code.ifBlank { course.name }
+                            val label = SubjectNameFormatter.resolveDisplayShortName(
+                                shortName = course.shortName,
+                                courseName = course.name,
+                                fallbackCode = course.code
+                            )
                             FilterChip(
                                 selected = course.id == selectedCourse.id,
                                 onClick = { selectedCourseId = course.id },
-                                label = { Text(label, maxLines = 1) }
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             )
                         }
                     }
@@ -1675,9 +1801,14 @@ private fun WhatIfScoreTargetDialog(
                         )
                     )
                     Slider(
-                        value = remainingWeight,
-                        onValueChange = { remainingWeight = it.toInt().toFloat() },
-                        valueRange = 5f..100f
+                        value = remainingWeight.coerceIn(0f, maxRemainingWeight.coerceAtLeast(1f)),
+                        onValueChange = {
+                            if (maxRemainingWeight > 0f) {
+                                remainingWeight = it.toInt().toFloat().coerceIn(0f, maxRemainingWeight)
+                            }
+                        },
+                        enabled = maxRemainingWeight > 0f,
+                        valueRange = 0f..maxRemainingWeight.coerceAtLeast(1f)
                     )
                 }
 
@@ -1695,9 +1826,9 @@ private fun WhatIfScoreTargetDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         val headline = when {
-                            result.isAlreadySecured -> "Target already secured!"
+                            result.isAlreadySecured -> "Target already achieved!"
                             result.isAchievable -> "Need ${AcademicCalculator.formatMark(result.requiredMarksOnRemaining)} / ${AcademicCalculator.formatMark(remainingWeight)} (${AcademicCalculator.formatMark(result.requiredPercentOnRemaining)}%)"
-                            else -> "Not reachable (max possible: ${AcademicCalculator.formatMark(result.maxPossiblePercent)}%)"
+                            else -> "Not possible with remaining marks"
                         }
                         Text(
                             text = headline,
@@ -1711,6 +1842,16 @@ private fun WhatIfScoreTargetDialog(
                                 else -> cs.onErrorContainer
                             }
                         )
+                        if (!result.isAlreadySecured && !result.isAchievable && result.maxPossiblePercent > 0f) {
+                            Text(
+                                text = "Max possible: ${AcademicCalculator.formatMark(result.maxPossiblePercent)}%",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onErrorContainer.copy(alpha = 0.85f)
+                            )
+                        }
                     }
                 }
             }
@@ -1721,4 +1862,253 @@ private fun WhatIfScoreTargetDialog(
             }
         }
     )
+}
+
+@Composable
+private fun WhatIfSpotlightTutorialOverlay(
+    buttonRectInLocal: Rect,
+    step: Int,
+    onNext: () -> Unit,
+    onSkip: () -> Unit,
+    onFinish: () -> Unit,
+    onTapHighlightedButton: () -> Unit
+) {
+    BackHandler(onBack = onSkip)
+
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.62f
+
+    val arrowDrawProgress = remember { Animatable(0f) }
+    val bobOffset = remember { Animatable(0f) }
+    LaunchedEffect(step) {
+        arrowDrawProgress.snapTo(0f)
+        arrowDrawProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+        )
+        bobOffset.snapTo(0f)
+        bobOffset.animateTo(
+            targetValue = 6f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+        bobOffset.animateTo(
+            targetValue = 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
+    var cardVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { cardVisible = true }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.scrim.copy(alpha = scrimAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+    ) {
+        val btnWidthDp = with(density) { buttonRectInLocal.width.toDp() }
+        val btnHeightDp = with(density) { buttonRectInLocal.height.toDp() }
+        val btnCenterX = buttonRectInLocal.left + buttonRectInLocal.width / 2f
+        val btnBottomY = buttonRectInLocal.bottom
+
+        // Curved pointer arrow from tooltip card up to the highlighted "What-If?" button
+        val arrowColor = cs.primaryContainer
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val startX = (size.width * 0.54f).coerceAtMost(btnCenterX - 24.dp.toPx())
+            val startY = btnBottomY + 76.dp.toPx() + bobOffset.value
+            val endX = btnCenterX
+            val endY = btnBottomY + 10.dp.toPx()
+            val ctrlX = startX + (endX - startX) * 0.15f
+            val ctrlY = btnBottomY + 38.dp.toPx()
+
+            val fullPath = Path().apply {
+                moveTo(startX, startY)
+                quadraticTo(ctrlX, ctrlY, endX, endY)
+            }
+            val partialPath = Path()
+            PathMeasure().apply {
+                setPath(fullPath, false)
+                getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
+            }
+            drawPath(
+                path = partialPath,
+                color = arrowColor,
+                style = Stroke(
+                    width = 3.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+            if (arrowDrawProgress.value > 0.85f) {
+                val headAlpha = ((arrowDrawProgress.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                val headPath = Path().apply {
+                    moveTo(endX - 8.dp.toPx(), endY + 7.dp.toPx())
+                    lineTo(endX, endY)
+                    lineTo(endX + 5.dp.toPx(), endY + 9.dp.toPx())
+                }
+                drawPath(
+                    path = headPath,
+                    color = arrowColor.copy(alpha = headAlpha),
+                    style = Stroke(
+                        width = 3.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+        }
+
+        // Highlighted "What-If?" button above the blur/scrim at exact measured bounds
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cs.primary.copy(alpha = 0.24f),
+            border = BorderStroke(2.dp, cs.primaryContainer),
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        (buttonRectInLocal.left - 4.dp.toPx()).roundToInt(),
+                        (buttonRectInLocal.top - 4.dp.toPx()).roundToInt()
+                    )
+                }
+                .size(width = btnWidthDp + 8.dp, height = btnHeightDp + 8.dp)
+        ) {}
+
+        FilledTonalButton(
+            onClick = onTapHighlightedButton,
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        buttonRectInLocal.left.roundToInt(),
+                        buttonRectInLocal.top.roundToInt()
+                    )
+                }
+                .size(width = btnWidthDp, height = btnHeightDp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Calculate,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "What-If?",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1
+            )
+        }
+
+        // Expressive Tooltip Card
+        val cardTopDp = with(density) { (btnBottomY + 84.dp.toPx()).toDp() }
+        AnimatedVisibility(
+            visible = cardVisible,
+            enter = fadeIn(tween(240)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = cardTopDp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 8.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("what_if_tutorial_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (step == 0) "Meet What-If?" else "How it works",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primaryContainer
+                        ) {
+                            Text(
+                                text = "${step + 1} / 2",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = step,
+                        transitionSpec = {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                        },
+                        label = "whatIfTutorialCopy"
+                    ) { currentStep ->
+                        Text(
+                            text = if (currentStep == 0) {
+                                "Curious what you need in finals? Tap What-If? to calculate exact marks for your target grade."
+                            } else {
+                                "Pick a subject, choose your target grade or slider, and set remaining exam weight to see the exact marks needed."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onSkip,
+                            modifier = Modifier.testTag("what_if_tutorial_skip")
+                        ) {
+                            Text("Skip")
+                        }
+                        Button(
+                            onClick = if (step == 0) onNext else onFinish,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("what_if_tutorial_action")
+                        ) {
+                            Text(
+                                text = if (step == 0) "Next" else "Got it",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

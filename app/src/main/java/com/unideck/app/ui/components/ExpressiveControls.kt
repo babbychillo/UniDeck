@@ -126,6 +126,56 @@ class MorphingOrganicBadgeShape(
 }
 
 /**
+ * Material 3 Expressive 10-point soft-burst / sunburst shape used exclusively to distinguish
+ * `A+` honor badges from the 9-lobe scalloped `A` badge.
+ */
+class StarburstBadgeShape(
+    private val points: Int = 10,
+    private val innerRadiusRatio: Float = 0.74f
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val path = Path()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val outerR = min(cx, cy)
+        val innerR = outerR * innerRadiusRatio.coerceIn(0.55f, 1f)
+        val vertexCount = points * 2
+        val angleStep = (2.0 * PI) / vertexCount
+
+        fun vertexX(i: Int): Float {
+            val r = if (i % 2 == 0) outerR else innerR
+            val theta = i * angleStep - (PI / 2.0)
+            return cx + r * cos(theta).toFloat()
+        }
+
+        fun vertexY(i: Int): Float {
+            val r = if (i % 2 == 0) outerR else innerR
+            val theta = i * angleStep - (PI / 2.0)
+            return cy + r * sin(theta).toFloat()
+        }
+
+        val startMidX = (vertexX(vertexCount - 1) + vertexX(0)) / 2f
+        val startMidY = (vertexY(vertexCount - 1) + vertexY(0)) / 2f
+        path.moveTo(startMidX, startMidY)
+
+        for (i in 0 until vertexCount) {
+            val next = (i + 1) % vertexCount
+            val ctrlX = vertexX(i)
+            val ctrlY = vertexY(i)
+            val endX = (ctrlX + vertexX(next)) / 2f
+            val endY = (ctrlY + vertexY(next)) / 2f
+            path.quadraticTo(ctrlX, ctrlY, endX, endY)
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
+}
+
+/**
  * Material 3 Expressive Pill Switch featuring an active checkmark or inactive close icon inside
  * the thumb and crisp high-contrast track/thumb colors across Light, Dark, and AMOLED modes.
  */

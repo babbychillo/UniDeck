@@ -4,30 +4,53 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Geometric Fox Head inside 66dp safe zone (21..87) -->
     <path
-        android:fillColor="#FFEDD5"
-        android:pathData="M31,32 L45,42 L63,42 L77,32 L79,54 L54,78 L29,54 Z" />
-    <!-- Warm orange upper crown & ears -->
+        android:fillColor="#F77F00"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M35,45 L33,28 L47,38 Z" />
     <path
-        android:fillColor="#FB923C"
-        android:pathData="M31,32 L45,42 L63,42 L77,32 L78.2,49 L64,58 L54,67 L44,58 L29.8,49 Z" />
-    <!-- Inner dark ear triangles -->
+        android:fillColor="#F77F00"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M73,45 L75,28 L61,38 Z" />
     <path
-        android:fillColor="#7C2D12"
-        android:pathData="M34.5,37.5 L42,43 L34,46 Z" />
+        android:fillColor="#3D405B"
+        android:pathData="M36,36 L34,29 L41,34 Z" />
     <path
-        android:fillColor="#7C2D12"
-        android:pathData="M73.5,37.5 L66,43 L74,46 Z" />
-    <!-- Minimal eyes -->
+        android:fillColor="#3D405B"
+        android:pathData="M72,36 L74,29 L67,34 Z" />
     <path
-        android:fillColor="#291206"
-        android:pathData="M44,55m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0" />
+        android:fillColor="#F77F00"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M33,55 C33,41 41,36 54,36 C67,36 75,41 75,55 C75,67 64,74 54,74 C44,74 33,67 33,55 Z" />
     <path
-        android:fillColor="#291206"
-        android:pathData="M64,55m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0" />
-    <!-- Geometric nose tip -->
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M34,58 C39,55 47,57 54,63 C61,57 69,55 74,58 C72,68 62,74 54,74 C46,74 36,68 34,58 Z" />
     <path
-        android:fillColor="#291206"
-        android:pathData="M49.5,72 L58.5,72 L54,78 Z" />
+        android:fillColor="#22252A"
+        android:pathData="M44.5,49m-2.7,0a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M63.5,49m-2.7,0a2.7,2.7 0,1 1,5.4 0a2.7,2.7 0,1 1,-5.4 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43.7,48.2m-0.95,0a0.95,0.95 0,1 1,1.9 0a0.95,0.95 0,1 1,-1.9 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62.7,48.2m-0.95,0a0.95,0.95 0,1 1,1.9 0a0.95,0.95 0,1 1,-1.9 0" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M54,62m-3.0,0a3.0,3.0 0,1 1,6.0 0a3.0,3.0 0,1 1,-6.0 0" />
 </vector>

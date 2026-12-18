@@ -96,7 +96,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -106,6 +110,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.prefs.ThemeMode
@@ -1252,10 +1257,12 @@ private fun FontFamilyPickerSheet(
         }
 
         // Selectable Font List (connected vertical stack)
+        val fontListNestedScroll = rememberConsumeDownwardOverscrollConnection()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 340.dp)
+                .nestedScroll(fontListNestedScroll)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1428,6 +1435,25 @@ internal fun AdaptiveIconPreview(
 }
 
 @Composable
+private fun rememberConsumeDownwardOverscrollConnection(): NestedScrollConnection = remember {
+    object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource
+        ): Offset {
+            // Consume leftover downward overscroll so scrolling up to the top doesn't drag-dismiss the sheet.
+            return if (available.y > 0f) Offset(x = 0f, y = available.y) else Offset.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            // Consume unconsumed downward fling velocity so quick upward scrolls don't fling-dismiss the sheet.
+            return if (available.y > 0f) Velocity(x = 0f, y = available.y) else Velocity.Zero
+        }
+    }
+}
+
+@Composable
 private fun AppIconPickerSheet(
     activeKey: String,
     onSelect: (String) -> Unit
@@ -1449,11 +1475,14 @@ private fun AppIconPickerSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(16.dp))
+        val iconGridNestedScroll = rememberConsumeDownwardOverscrollConnection()
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.height(440.dp)
+            modifier = Modifier
+                .height(440.dp)
+                .nestedScroll(iconGridNestedScroll)
         ) {
             items(AppIconManager.allIcons, key = { it.key }) { option ->
                 val isSelected = option.key == activeKey

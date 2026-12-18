@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -129,6 +130,9 @@ import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.AttendanceHealth
 import com.unideck.app.domain.PercentageFormatter
+import com.unideck.app.domain.SyllabusCodec
+import com.unideck.app.domain.SyllabusModule
+import com.unideck.app.domain.parseSyllabus
 import com.unideck.app.ui.RemainingClassOccurrence
 import com.unideck.app.ui.RemainingClassStatus
 import com.unideck.app.ui.SubjectRemainingProjection
@@ -167,7 +171,8 @@ private enum class AuditLogFilter(val label: String) {
 
 private enum class SubjectDetailTab(val label: String) {
     OVERVIEW("Overview"),
-    AUDIT_LOG("Audit Log")
+    SYLLABUS("Syllabus"),
+    AUDIT_LOG("Log")
 }
 
 internal enum class RemainingClassesFilter {
@@ -280,6 +285,15 @@ fun SubjectDetailScreen(
     }
 
     var selectedTab by rememberSaveable(course.id) { mutableStateOf(SubjectDetailTab.OVERVIEW) }
+    val syllabusModules = remember(course.syllabusJson) { course.parseSyllabus() }
+    val syllabusReadinessPercent = remember(syllabusModules) {
+        SyllabusCodec.computeReadinessPercent(syllabusModules)
+    }
+    val syllabusTabState = rememberSyllabusTabController()
+    val uiScope = rememberCoroutineScope()
+    val onUpdateSyllabus: (List<SyllabusModule>) -> Unit = remember(course.id, sharedViewModel) {
+        { updated -> sharedViewModel?.updateCourseSyllabus(course.id, updated) }
+    }
     var expandedLogId by remember { mutableStateOf<Long?>(null) }
     var selectedFilter by remember { mutableStateOf(AuditLogFilter.ALL) }
     var whatIfDelta by rememberSaveable(course.id) { mutableIntStateOf(0) }
@@ -597,10 +611,11 @@ fun SubjectDetailScreen(
                 }
             }
 
-            // 2. Material 3 Expressive Segmented Tab Row (Overview vs Audit Log)
+            // 2. Material 3 Expressive Segmented Tab Row (Overview | Syllabus | Log)
             item(key = "detail_segmented_tabs") {
                 SubjectDetailSegmentedTabs(
                     selectedTab = selectedTab,
+                    syllabusReadinessPercent = syllabusReadinessPercent,
                     auditLogCount = courseLogs.size,
                     hapticsEnabled = preferences.hapticsEnabled,
                     onSelectTab = { tab ->
@@ -1056,6 +1071,25 @@ fun SubjectDetailScreen(
                         }
                     }
                 }
+            } else if (selectedTab == SubjectDetailTab.SYLLABUS) {
+                syllabusTabItems(
+                    course = course,
+                    modules = syllabusModules,
+                    state = syllabusTabState,
+                    isReadOnly = isReadOnly,
+                    onUpdateModules = onUpdateSyllabus,
+                    onShareAsText = {
+                        shareSyllabusPlainText(context, course, syllabusModules)
+                    },
+                    onAttachPdf = { moduleId ->
+                        syllabusTabState.pendingPdfModuleId = moduleId
+                    },
+                    onOpenPdf = { uriString ->
+                        openLocalSyllabusPdf(context, uriString) { errMsg ->
+                            uiScope.launch { snackbarHostState?.showSnackbar(errMsg) }
+                        }
+                    }
+                )
             } else {
                 // AUDIT LOG TAB (Only rendered when user taps Audit Log tab)
                 item(key = "log_history_header") {
@@ -1351,11 +1385,20 @@ fun SubjectDetailScreen(
             onDismiss = { showRemainingClassesSheet = false }
         )
     }
+
+    SyllabusTabOverlays(
+        course = course,
+        modules = syllabusModules,
+        state = syllabusTabState,
+        snackbarHostState = snackbarHostState,
+        onUpdateModules = onUpdateSyllabus
+    )
 }
 
 @Composable
 private fun SubjectDetailSegmentedTabs(
     selectedTab: SubjectDetailTab,
+    syllabusReadinessPercent: Int?,
     auditLogCount: Int,
     hapticsEnabled: Boolean,
     onSelectTab: (SubjectDetailTab) -> Unit,
@@ -1368,22 +1411,21 @@ private fun SubjectDetailSegmentedTabs(
     val scope = rememberCoroutineScope()
 
     val pillFraction = remember {
-        Animatable(if (selectedTab == SubjectDetailTab.OVERVIEW) 0f else 1f)
+        Animatable(selectedTab.ordinal.toFloat())
     }
     var isDragging by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedTab) {
         if (!isDragging) {
-            val target = if (selectedTab == SubjectDetailTab.OVERVIEW) 0f else 1f
             pillFraction.animateTo(
-                targetValue = target,
+                targetValue = selectedTab.ordinal.toFloat(),
                 animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
             )
         }
     }
 
     val velocityStretch = (abs(pillFraction.velocity).coerceIn(0f, 3f) / 3f)
-    val arcStretch = sin(PI * pillFraction.value.coerceIn(0f, 1f)).toFloat()
+    val arcStretch = sin(PI * (pillFraction.value % 1f).coerceIn(0f, 1f)).toFloat()
     val motionStretch = ((velocityStretch * 0.65f) + (arcStretch * 0.35f)).coerceIn(0f, 1f)
 
     val capsuleShape = RoundedCornerShape(50)
@@ -1401,7 +1443,7 @@ private fun SubjectDetailSegmentedTabs(
             .excludeFromDragBack("subject_detail_overview_audit_tabs")
     ) {
         val innerWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
-        val pillWidth = innerWidth / 2f
+        val pillWidth = innerWidth / 3f
         val pillWidthPx = with(density) { pillWidth.toPx() }.coerceAtLeast(1f)
 
         Box(
@@ -1417,11 +1459,9 @@ private fun SubjectDetailSegmentedTabs(
                         var locked = false
                         var startFraction = pillFraction.value
                         var velocityTracker: VelocityTracker? = null
-                        var lastCrossedTab = if (startFraction >= 0.5f) {
-                            SubjectDetailTab.AUDIT_LOG
-                        } else {
-                            SubjectDetailTab.OVERVIEW
-                        }
+                        var lastCrossedTab = SubjectDetailTab.entries[
+                            kotlin.math.round(startFraction).toInt().coerceIn(0, 2)
+                        ]
 
                         try {
                             while (!locked) {
@@ -1447,7 +1487,7 @@ private fun SubjectDetailSegmentedTabs(
                                         addPointerInputChange(change)
                                     }
                                     change.consume()
-                                    val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 1f)
+                                    val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 2f)
                                     scope.launch { pillFraction.snapTo(nextFrac) }
                                 }
                             }
@@ -1462,18 +1502,19 @@ private fun SubjectDetailSegmentedTabs(
                                         change.consume()
                                     }
                                     val vx = tracker.calculateVelocity().x
-                                    val targetTab = when {
-                                        vx > 250f -> SubjectDetailTab.AUDIT_LOG
-                                        vx < -250f -> SubjectDetailTab.OVERVIEW
-                                        pillFraction.value >= 0.5f -> SubjectDetailTab.AUDIT_LOG
-                                        else -> SubjectDetailTab.OVERVIEW
+                                    val baseIdx = kotlin.math.round(startFraction).toInt().coerceIn(0, 2)
+                                    val nearestIdx = kotlin.math.round(pillFraction.value).toInt().coerceIn(0, 2)
+                                    val targetIdx = when {
+                                        vx > 250f -> (baseIdx + 1).coerceAtMost(2)
+                                        vx < -250f -> (baseIdx - 1).coerceAtLeast(0)
+                                        else -> nearestIdx
                                     }
+                                    val targetTab = SubjectDetailTab.entries[targetIdx]
                                     isDragging = false
                                     onScrubSelectTab(targetTab)
-                                    val targetFrac = if (targetTab == SubjectDetailTab.OVERVIEW) 0f else 1f
                                     scope.launch {
                                         pillFraction.animateTo(
-                                            targetValue = targetFrac,
+                                            targetValue = targetTab.ordinal.toFloat(),
                                             animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
                                         )
                                     }
@@ -1484,14 +1525,11 @@ private fun SubjectDetailSegmentedTabs(
                                 totalDx += change.positionChange().x
                                 change.consume()
 
-                                val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 1f)
+                                val nextFrac = (startFraction + totalDx / pillWidthPx).coerceIn(0f, 2f)
                                 scope.launch { pillFraction.snapTo(nextFrac) }
 
-                                val crossedTab = if (nextFrac >= 0.5f) {
-                                    SubjectDetailTab.AUDIT_LOG
-                                } else {
-                                    SubjectDetailTab.OVERVIEW
-                                }
+                                val crossedIdx = kotlin.math.round(nextFrac).toInt().coerceIn(0, 2)
+                                val crossedTab = SubjectDetailTab.entries[crossedIdx]
                                 if (crossedTab != lastCrossedTab) {
                                     lastCrossedTab = crossedTab
                                     if (hapticsEnabled) {
@@ -1502,7 +1540,7 @@ private fun SubjectDetailSegmentedTabs(
                             }
                         } catch (e: CancellationException) {
                             isDragging = false
-                            val settleTarget = if (selectedTab == SubjectDetailTab.OVERVIEW) 0f else 1f
+                            val settleTarget = selectedTab.ordinal.toFloat()
                             scope.launch {
                                 pillFraction.animateTo(
                                     targetValue = settleTarget,
@@ -1579,33 +1617,53 @@ private fun SubjectDetailSegmentedTabs(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) { onSelectTab(tab) }
-                            .padding(horizontal = 10.dp)
+                            .padding(horizontal = 4.dp)
                             .testTag("detail_tab_${tab.name.lowercase()}"),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (tab == SubjectDetailTab.OVERVIEW) {
-                                Icons.Outlined.Dashboard
-                            } else {
-                                Icons.Outlined.History
+                            imageVector = when (tab) {
+                                SubjectDetailTab.OVERVIEW -> Icons.Outlined.Dashboard
+                                SubjectDetailTab.SYLLABUS -> Icons.Outlined.MenuBook
+                                SubjectDetailTab.AUDIT_LOG -> Icons.Outlined.History
                             },
                             contentDescription = null,
                             tint = fg,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = tab.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
                             ),
                             color = fg,
                             maxLines = 1,
                             softWrap = false
                         )
+                        if (tab == SubjectDetailTab.SYLLABUS && syllabusReadinessPercent != null) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) cs.primary else cs.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "$syllabusReadinessPercent%",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = if (isSelected) cs.onPrimary else cs.onSecondaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         if (tab == SubjectDetailTab.AUDIT_LOG) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isSelected) cs.primary else cs.secondaryContainer
@@ -1614,19 +1672,20 @@ private fun SubjectDetailSegmentedTabs(
                                     text = "$auditLogCount",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp,
                                         fontFeatureSettings = TABULAR_NUMS
                                     ),
                                     color = if (isSelected) cs.onPrimary else cs.onSecondaryContainer,
                                     maxLines = 1,
                                     softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }
                             if (!isSelected) {
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Box(
                                     modifier = Modifier
-                                        .size(6.dp)
+                                        .size(5.dp)
                                         .clip(CircleShape)
                                         .background(cs.primary)
                                 )

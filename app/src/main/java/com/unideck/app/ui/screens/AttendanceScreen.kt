@@ -42,6 +42,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -193,6 +194,7 @@ import com.unideck.app.domain.SkipTomorrowCourseRisk
 import com.unideck.app.domain.SkipTomorrowEvaluation
 import com.unideck.app.domain.SkipTomorrowEvaluator
 import com.unideck.app.domain.SkipTomorrowSeverity
+import com.unideck.app.domain.syllabusReadinessPercent
 import com.unideck.app.domain.SkipTomorrowSuppressReason
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
@@ -2194,6 +2196,7 @@ fun AttendanceScreen(
                                 }
                             }
                             val crLabel = remember(course.credits) { AcademicCalculator.formatCredits(course.credits) }
+                            val syllabusReadiness = remember(course.syllabusJson) { course.syllabusReadinessPercent() }
                             ExpressiveGroupedCard(
                                 index = idx,
                                 count = courses.size,
@@ -2207,13 +2210,16 @@ fun AttendanceScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
                                             Text(
                                                 text = course.code,
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.align(Alignment.CenterVertically)
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
                                                 color = MaterialTheme.colorScheme.secondaryContainer
@@ -2227,6 +2233,22 @@ fun AttendanceScreen(
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
+                                            }
+                                            if (syllabusReadiness != null) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                                ) {
+                                                    Text(
+                                                        text = "Syllabus $syllabusReadiness%",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontFeatureSettings = TABULAR_NUMS
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
@@ -4847,6 +4869,7 @@ private fun AddExtraClassBottomSheet(
             title = "End Time",
             initialMinutes = endMinutes,
             is24Hour = use24Hour,
+            referenceStartMinutes = startMinutes,
             onDismiss = { pickingEnd = false },
             onConfirm = { picked ->
                 endMinutes = if (picked > startMinutes) picked else (startMinutes + 50).coerceAtMost(23 * 60 + 59)

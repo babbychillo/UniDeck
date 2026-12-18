@@ -132,7 +132,8 @@ data class CourseEntity(
     val customSchemeJson: String = "",
     val midSemExamEpochDay: Long? = null,
     val endSemExamEpochDay: Long? = null,
-    val attendanceTargetPercent: Int? = DEFAULT_ATTENDANCE_TARGET_PERCENT
+    val attendanceTargetPercent: Int? = DEFAULT_ATTENDANCE_TARGET_PERCENT,
+    val syllabusJson: String? = null
 )
 
 /** Resolves a course's attendance goal percentage, defaulting to 75% if unset. */

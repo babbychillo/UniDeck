@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.domain.parseSyllabus
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
@@ -83,7 +86,7 @@ fun ShareTimetableScreen(
     isSharingSemester: Boolean,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
-    onShareSemesters: (List<Long>) -> Unit
+    onShareSemesters: (List<Long>, Boolean) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
@@ -128,6 +131,11 @@ fun ShareTimetableScreen(
     val selectedSlotCount = remember(allSchedules, targetIdSet) {
         allSchedules.count { it.semesterId in targetIdSet }
     }
+    val selectedSyllabusCount = remember(allCourses, targetIdSet) {
+        allCourses.count { it.semesterId in targetIdSet && it.parseSyllabus().isNotEmpty() }
+    }
+    var includeSyllabi by rememberSaveable { mutableStateOf(true) }
+    val effectiveIncludeSyllabi = includeSyllabi && selectedSyllabusCount > 0
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -178,7 +186,7 @@ fun ShareTimetableScreen(
                         onClick = {
                             haptics.confirm()
                             if (targetSemesterIds.isNotEmpty()) {
-                                onShareSemesters(targetSemesterIds)
+                                onShareSemesters(targetSemesterIds, effectiveIncludeSyllabi)
                             }
                         },
                         enabled = targetSemesterIds.isNotEmpty() && !isSharingSemester,
@@ -485,6 +493,58 @@ fun ShareTimetableScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            item(key = "share_include_syllabi_card") {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = selectedSyllabusCount > 0) {
+                                haptics.tick()
+                                includeSyllabi = !includeSyllabi
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MenuBook,
+                            contentDescription = null,
+                            tint = if (effectiveIncludeSyllabi) cs.primary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Include course syllabi",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = if (selectedSyllabusCount > 0) {
+                                    "$selectedSyllabusCount course(s) have syllabi · personal PDFs & progress are stripped"
+                                } else {
+                                    "No courses in the selected semester(s) have a syllabus yet"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = effectiveIncludeSyllabi,
+                            onCheckedChange = { checked ->
+                                haptics.tick()
+                                includeSyllabi = checked
+                            },
+                            enabled = selectedSyllabusCount > 0
+                        )
                     }
                 }
             }

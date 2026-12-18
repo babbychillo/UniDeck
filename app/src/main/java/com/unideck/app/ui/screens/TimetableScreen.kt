@@ -1177,6 +1177,7 @@ private fun ScheduleEditorDialog(
             title = "Select End Time",
             initialMinutes = endMinutes,
             is24Hour = use24Hour,
+            referenceStartMinutes = startMinutes,
             onDismiss = { pickingEndTime = false },
             onConfirm = { picked ->
                 endMinutes = if (picked < startMinutes) {

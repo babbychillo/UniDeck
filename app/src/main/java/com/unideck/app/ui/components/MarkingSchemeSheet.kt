@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,17 +64,23 @@ import com.unideck.app.data.prefs.AssessmentCategory
 import com.unideck.app.data.prefs.AssessmentComponent
 import com.unideck.app.data.prefs.MarkingSchemeDefaults
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlin.math.abs
 
 @Composable
 fun AssessmentCategory.swatchColor(): Color {
     val cs = MaterialTheme.colorScheme
+    val isDark = LocalUniDeckColors.current.isDark
     return when (this) {
         AssessmentCategory.MID_INT -> cs.primary
         AssessmentCategory.QUIZ -> cs.secondary
         AssessmentCategory.ASSIGNMENT_RECORD -> cs.tertiary
-        AssessmentCategory.END_SEM -> cs.inversePrimary
+        AssessmentCategory.END_SEM -> if (isDark) {
+            lerp(cs.primary, cs.primaryContainer, 0.42f)
+        } else {
+            cs.onPrimaryContainer
+        }
     }
 }
 

@@ -558,12 +558,18 @@ fun UniDeckApp(
                         }
                         val examSummary = if (pending.examDateCount > 0) {
                             val examWord = if (pending.examDateCount == 1) "exam range" else "exam ranges"
-                            ", and ${pending.examDateCount} $examWord"
+                            ", ${pending.examDateCount} $examWord"
+                        } else {
+                            ""
+                        }
+                        val syllabusSummary = if (pending.syllabusCount > 0) {
+                            val syllabusWord = if (pending.syllabusCount == 1) "course syllabus" else "course syllabi"
+                            ", and ${pending.syllabusCount} $syllabusWord"
                         } else {
                             ""
                         }
                         Text(
-                            text = "Contains ${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord$examSummary.",
+                            text = "Contains ${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord$examSummary$syllabusSummary.",
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1281,6 +1287,7 @@ fun UniDeckApp(
                                                     onSaveCourseScheme = viewModel::saveCourseCustomScheme,
                                                     onResetCourseScheme = viewModel::resetCourseCustomScheme,
                                                     onOpenAddCourse = { showAddCourseDialog = true },
+                                                    onMarkWhatIfTutorialSeen = viewModel::markWhatIfTutorialSeen,
                                                     onOpenGrades = {
                                                         navController.navigate(GradesRoute) {
                                                             launchSingleTop = true
@@ -1643,8 +1650,8 @@ fun UniDeckApp(
                         isSharingSemester = isSharingSemester,
                         snackbarHostState = snackbarHostState,
                         onBack = onBack,
-                        onShareSemesters = { ids ->
-                            viewModel.shareTimetableForSemesters(ids)
+                        onShareSemesters = { ids, includeSyllabi ->
+                            viewModel.shareTimetableForSemesters(ids, includeSyllabi)
                         }
                     )
             }

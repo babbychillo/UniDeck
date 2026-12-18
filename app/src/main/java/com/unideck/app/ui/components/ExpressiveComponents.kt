@@ -50,13 +50,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -124,6 +127,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sin
 
 /**
  * Uniform 24.dp rounded card shape used across standalone cards in UniDeck.
@@ -179,67 +183,228 @@ fun expressiveGroupShape(index: Int, count: Int): RoundedCornerShape = UniformCa
 
 /**
  * Material 3 Expressive Grade Badge (`A+` through `F`).
- * Applies subtle event-driven organic badge morphing on high-honor grades (`A+`/`A`)
- * using a short spring transition — strictly scoped to small badges.
+ * `A+` renders with a distinct 10-point sunburst/soft-burst shape, `A` preserves the 9-lobe
+ * scalloped cookie shape, `B`/`C`/`D`/`E` use distinct Material 3 Expressive `MaterialShapes`
+ * (Clover4Leaf, Pentagon, Pill, Circle), and qualifying courses ([targetMet]) play a brief 1-shot
+ * celebration (spring pop, subtle accent glow, diagonal shimmer sweep, and micro-sparkle burst).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ScallopedGradeBadge(
     gradeLabel: String,
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
-    useTertiary: Boolean = false
+    useTertiary: Boolean = false,
+    targetMet: Boolean = false
 ) {
     val isPlaceholder = gradeLabel == "--" || gradeLabel == "—"
     val isFail = gradeLabel == "F"
-    val isTopGrade = gradeLabel == "A+" || gradeLabel == "A"
+    val isAPlus = gradeLabel == "A+"
+    val isA = gradeLabel == "A"
+    val isTopGrade = isAPlus || isA
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalUniDeckColors.current.isDark
+
     val containerColor = when {
-        isPlaceholder -> MaterialTheme.colorScheme.surfaceContainerHigh
-        isFail -> MaterialTheme.colorScheme.errorContainer
-        useTertiary -> MaterialTheme.colorScheme.tertiaryContainer
-        isTopGrade -> MaterialTheme.colorScheme.primaryContainer
-        gradeLabel == "B" || gradeLabel == "C" -> MaterialTheme.colorScheme.tertiaryContainer
-        else -> MaterialTheme.colorScheme.secondaryContainer
+        isPlaceholder -> cs.surfaceContainerHigh
+        isFail -> cs.errorContainer
+        useTertiary -> cs.tertiaryContainer
+        isTopGrade -> cs.primaryContainer
+        gradeLabel == "B" || gradeLabel == "C" -> cs.tertiaryContainer
+        else -> cs.secondaryContainer
     }
     val contentColor = when {
-        isPlaceholder -> MaterialTheme.colorScheme.onSurfaceVariant
-        isFail -> MaterialTheme.colorScheme.onErrorContainer
-        useTertiary -> MaterialTheme.colorScheme.onTertiaryContainer
-        isTopGrade -> MaterialTheme.colorScheme.onPrimaryContainer
-        gradeLabel == "B" || gradeLabel == "C" -> MaterialTheme.colorScheme.onTertiaryContainer
-        else -> MaterialTheme.colorScheme.onSecondaryContainer
+        isPlaceholder -> cs.onSurfaceVariant
+        isFail -> cs.onErrorContainer
+        useTertiary -> cs.onTertiaryContainer
+        isTopGrade -> cs.onPrimaryContainer
+        gradeLabel == "B" || gradeLabel == "C" -> cs.onTertiaryContainer
+        else -> cs.onSecondaryContainer
     }
     val scallopDepth by animateFloatAsState(
-        targetValue = if (isTopGrade) 0.085f else 0f,
+        targetValue = if (isA) 0.085f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "gradeBadgeScallop"
     )
-    val badgeShape: Shape = if (scallopDepth > 0.01f) {
-        MorphingOrganicBadgeShape(lobes = 9, scallopDepth = scallopDepth)
-    } else {
-        RoundedCornerShape(12.dp)
+    val burstInnerRatio by animateFloatAsState(
+        targetValue = if (isAPlus) 0.74f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "gradeBadgeStarburst"
+    )
+    val badgeShape: Shape = when {
+        isAPlus || burstInnerRatio < 0.99f -> StarburstBadgeShape(points = 10, innerRadiusRatio = burstInnerRatio)
+        scallopDepth > 0.01f -> MorphingOrganicBadgeShape(lobes = 9, scallopDepth = scallopDepth)
+        gradeLabel == "B" -> MaterialShapes.Clover4Leaf.toShape()
+        gradeLabel == "C" -> MaterialShapes.Pentagon.toShape()
+        gradeLabel == "D" -> MaterialShapes.Pill.toShape()
+        gradeLabel == "E" -> MaterialShapes.Circle.toShape()
+        else -> RoundedCornerShape(12.dp)
     }
 
+    val celebrateActive = targetMet && !isPlaceholder && !isFail
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (celebrateActive) (if (isDark) 0.34f else 0.24f) else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "gradeBadgeGlow"
+    )
+
+    val popScale = remember { Animatable(1f) }
+    val popRotation = remember { Animatable(0f) }
+    val burstProgress = remember { Animatable(0f) }
+    val shimmerProgress = remember { Animatable(-1f) }
+
+    LaunchedEffect(celebrateActive, gradeLabel) {
+        if (celebrateActive) {
+            coroutineScope {
+                launch {
+                    popScale.snapTo(0.86f)
+                    popScale.animateTo(
+                        targetValue = 1.13f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    )
+                    popScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                }
+                launch {
+                    popRotation.snapTo(-8f)
+                    popRotation.animateTo(
+                        targetValue = 5f,
+                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                    )
+                    popRotation.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    )
+                }
+                launch {
+                    burstProgress.snapTo(0f)
+                    burstProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    shimmerProgress.snapTo(0f)
+                    shimmerProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                    )
+                    shimmerProgress.snapTo(-1f)
+                }
+            }
+        } else {
+            popScale.snapTo(1f)
+            popRotation.snapTo(0f)
+            burstProgress.snapTo(0f)
+            shimmerProgress.snapTo(-1f)
+        }
+    }
+
+    val accentGlowColor = if (useTertiary) cs.tertiary else cs.primary
+    val sparkleColor = if (isAPlus) cs.primary else accentGlowColor
+
     Box(
-        modifier = modifier
-            .size(size)
-            .clip(badgeShape)
-            .background(containerColor),
+        modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = gradeLabel,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = if (size >= 40.dp) 13.5.sp else 12.sp,
-                fontFeatureSettings = TABULAR_NUMS
-            ),
-            color = contentColor,
-            maxLines = 1,
-            softWrap = false
-        )
+        if (glowAlpha > 0.01f || (burstProgress.value > 0f && burstProgress.value < 1f)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r = this.size.minDimension / 2f
+                if (glowAlpha > 0.01f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentGlowColor.copy(alpha = glowAlpha),
+                                accentGlowColor.copy(alpha = glowAlpha * 0.35f),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = r * 1.42f
+                        ),
+                        radius = r * 1.42f,
+                        center = center
+                    )
+                }
+                val p = burstProgress.value
+                if (p > 0f && p < 1f) {
+                    val particleAlpha = (1f - p).coerceIn(0f, 1f) * 0.85f
+                    val dotCount = 7
+                    for (i in 0 until dotCount) {
+                        val angle = (i * (2.0 * PI / dotCount)) - (PI / 2.0)
+                        val dist = r * (0.9f + 0.52f * p)
+                        val px = center.x + dist * cos(angle).toFloat()
+                        val py = center.y + dist * sin(angle).toFloat()
+                        val dotRadius = (2.4.dp.toPx() * (1f - p * 0.55f)).coerceAtLeast(0.8f)
+                        drawCircle(
+                            color = sparkleColor.copy(alpha = particleAlpha),
+                            radius = dotRadius,
+                            center = Offset(px, py)
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
+                    rotationZ = popRotation.value
+                }
+                .clip(badgeShape)
+                .background(containerColor),
+            contentAlignment = Alignment.Center
+        ) {
+            val sp = shimmerProgress.value
+            if (sp in 0f..1f) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = this.size.width
+                    val h = this.size.height
+                    val sweepX = -w * 0.5f + (w * 2f) * sp
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = if (isDark) 0.28f else 0.42f),
+                                Color.Transparent
+                            ),
+                            start = Offset(sweepX - w * 0.4f, 0f),
+                            end = Offset(sweepX + w * 0.4f, h)
+                        )
+                    )
+                }
+            }
+            Text(
+                text = gradeLabel,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (size >= 40.dp) 13.5.sp else 12.sp,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
@@ -881,7 +1046,12 @@ fun ExpressiveFloatingNavBar(
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
     val scope = rememberCoroutineScope()
-    val tabBounds = remember(tabs.size) { arrayOfNulls<Rect>(tabs.size) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val tabBounds = remember(tabs.size) {
+        androidx.compose.runtime.mutableStateListOf<Rect?>().apply {
+            repeat(tabs.size) { add(null) }
+        }
+    }
     val pillDragOffsetX = remember { Animatable(0f) }
     var isDraggingActivePill by remember { mutableStateOf(false) }
 
@@ -907,18 +1077,35 @@ fun ExpressiveFloatingNavBar(
                 shadowElevation = shadowElevation,
                 modifier = Modifier.widthIn(max = 420.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                        .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
                 ) {
+                    val activeRect = tabBounds.getOrNull(selectedIndex)
+                    if (activeRect != null) {
+                        val pillWidthDp = with(density) { activeRect.width.toDp() }
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primaryContainer,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .width(pillWidthDp)
+                                .graphicsLayer {
+                                    translationX = activeRect.left + pillDragOffsetX.value
+                                }
+                        ) {}
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                 tabs.forEachIndexed { idx, tab ->
                     val selected = idx == selectedIndex
                     val interactionSource = remember { MutableInteractionSource() }
@@ -933,11 +1120,6 @@ fun ExpressiveFloatingNavBar(
                         label = "navTabPressScale"
                     )
 
-                    val pillBg by animateColorAsState(
-                        targetValue = if (selected) cs.primaryContainer else Color.Transparent,
-                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
-                        label = "navPillBg"
-                    )
                     val iconTint by animateColorAsState(
                         targetValue = if (selected) cs.primary else cs.onSurfaceVariant,
                         animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
@@ -946,11 +1128,10 @@ fun ExpressiveFloatingNavBar(
 
                     Surface(
                         shape = CircleShape,
-                        color = pillBg,
+                        color = Color.Transparent,
                         modifier = Modifier
                             .height(48.dp)
                             .defaultMinSize(minWidth = 56.dp)
-                            .zIndex(if (selected && isDraggingActivePill) 1f else 0f)
                             .onGloballyPositioned { coords ->
                                 tabBounds[idx] = coords.boundsInParent()
                             }
@@ -958,9 +1139,6 @@ fun ExpressiveFloatingNavBar(
                                 val s = pressScaleState.value
                                 scaleX = s
                                 scaleY = s
-                                if (selected) {
-                                    translationX = pillDragOffsetX.value
-                                }
                             }
                             .clip(CircleShape)
                             .then(
@@ -974,18 +1152,18 @@ fun ExpressiveFloatingNavBar(
                                             },
                                             onDrag = { change, dragAmount ->
                                                 change.consume()
-                                                val activeRect = tabBounds.getOrNull(selectedIndex)
+                                                val currentActiveRect = tabBounds.getOrNull(selectedIndex)
                                                     ?: return@detectDragGesturesAfterLongPress
-                                                val firstLeft = tabBounds.firstOrNull()?.left ?: activeRect.left
-                                                val lastRight = tabBounds.lastOrNull()?.right ?: activeRect.right
-                                                val minX = firstLeft - activeRect.left
-                                                val maxX = (lastRight - activeRect.right).coerceAtLeast(minX)
+                                                val firstLeft = tabBounds.firstOrNull()?.left ?: currentActiveRect.left
+                                                val lastRight = tabBounds.lastOrNull()?.right ?: currentActiveRect.right
+                                                val minX = firstLeft - currentActiveRect.left
+                                                val maxX = (lastRight - currentActiveRect.right).coerceAtLeast(minX)
                                                 val nextOffset = (pillDragOffsetX.value + dragAmount.x).coerceIn(minX, maxX)
                                                 scope.launch { pillDragOffsetX.snapTo(nextOffset) }
                                             },
                                             onDragEnd = {
-                                                val activeRect = tabBounds.getOrNull(selectedIndex)
-                                                val currentCenterX = activeRect?.let {
+                                                val currentActiveRect = tabBounds.getOrNull(selectedIndex)
+                                                val currentCenterX = currentActiveRect?.let {
                                                     (it.left + it.width / 2f) + pillDragOffsetX.value
                                                 }
                                                 val nearestIdx = if (currentCenterX != null) {
@@ -999,8 +1177,23 @@ fun ExpressiveFloatingNavBar(
                                                 isDraggingActivePill = false
                                                 if (nearestIdx != selectedIndex) {
                                                     haptics.tick()
-                                                    scope.launch { pillDragOffsetX.snapTo(0f) }
+                                                    val targetRect = tabBounds.getOrNull(nearestIdx)
+                                                    val startOffset = if (currentActiveRect != null && targetRect != null) {
+                                                        (currentActiveRect.left + pillDragOffsetX.value) - targetRect.left
+                                                    } else {
+                                                        0f
+                                                    }
                                                     onSelect(nearestIdx)
+                                                    scope.launch {
+                                                        pillDragOffsetX.snapTo(startOffset)
+                                                        pillDragOffsetX.animateTo(
+                                                            targetValue = 0f,
+                                                            animationSpec = spring(
+                                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                                stiffness = Spring.StiffnessMedium
+                                                            )
+                                                        )
+                                                    }
                                                 } else {
                                                     scope.launch {
                                                         pillDragOffsetX.animateTo(
@@ -1098,6 +1291,7 @@ fun ExpressiveFloatingNavBar(
                             }
                         }
                     }
+                }
                 }
             }
             }

@@ -824,9 +824,10 @@ class UniDeckRepository(
         backupManager.mergeBackupPayload(payload)
 
     suspend fun createSharedTimetableFile(
-        semesterIds: List<Long>? = null
+        semesterIds: List<Long>? = null,
+        includeSyllabi: Boolean = true
     ): Result<com.unideck.app.backup.SharedTimetableExportFile> =
-        backupManager.createSharedTimetableFile(semesterIds)
+        backupManager.createSharedTimetableFile(semesterIds, includeSyllabi)
 
     suspend fun exportCalendarIcsForSemesters(
         context: android.content.Context,

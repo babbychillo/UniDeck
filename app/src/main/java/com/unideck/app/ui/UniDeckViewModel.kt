@@ -1055,6 +1055,16 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateCourseSyllabus(courseId: Long, modules: List<com.unideck.app.domain.SyllabusModule>) {
+        viewModelScope.launch {
+            val course = allCourses.value.firstOrNull { it.id == courseId } ?: return@launch
+            val encoded = com.unideck.app.domain.SyllabusCodec.encode(modules)
+            if (course.syllabusJson != encoded) {
+                repository.saveCourse(course.copy(syllabusJson = encoded))
+            }
+        }
+    }
+
     fun deleteCourse(course: CourseEntity) {
         viewModelScope.launch {
             repository.deleteCourse(course)
@@ -1763,6 +1773,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markWhatIfTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setWhatIfTutorialSeen(true)
+        }
+    }
+
     fun markUndoSingleEntryHintShown() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setUndoSingleEntryHintShown(true)
@@ -2092,11 +2108,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     suspend fun exportCalendarIcsForSemesters(semesterIds: List<Long>): Result<Pair<Uri, Int>> =
         repository.exportCalendarIcsForSemesters(app, semesterIds)
 
-    fun shareTimetableForSemesters(semesterIds: List<Long>? = null) = viewModelScope.launch(Dispatchers.IO) {
+    fun shareTimetableForSemesters(
+        semesterIds: List<Long>? = null,
+        includeSyllabi: Boolean = true
+    ) = viewModelScope.launch(Dispatchers.IO) {
         if (_isSharingSemester.value) return@launch
         _isSharingSemester.value = true
         try {
-            repository.createSharedTimetableFile(semesterIds)
+            repository.createSharedTimetableFile(semesterIds, includeSyllabi)
                 .onSuccess { exportFile ->
                     _shareTimetableEvents.tryEmit(exportFile)
                 }
