@@ -10,16 +10,26 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.activity.compose.BackHandler
 import androidx.core.content.FileProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -44,6 +54,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -60,6 +71,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
@@ -106,16 +118,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -123,6 +145,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
@@ -131,6 +154,7 @@ import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.ui.components.ArchivedSemesterBanner
+import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
@@ -149,7 +173,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val TIMETABLE_DAYS = listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat")
 private val DIALOG_DAYS = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S")
@@ -178,7 +207,10 @@ fun TimetableScreen(
     onDeleteSchedule: (ClassScheduleEntity) -> Unit,
     onUpdateCourseProfessor: (Long, String) -> Unit = { _, _ -> },
     onImportPdf: (Uri) -> Unit,
-    onRemovePdf: () -> Unit
+    onRemovePdf: () -> Unit,
+    onImportPdfOrImage: () -> Unit = {},
+    onOpenAiImport: () -> Unit = {},
+    onMarkAiImportTutorialSeen: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val hasSundaySwap = remember(preferences.weekendDaySwaps, schedules) {
@@ -192,6 +224,20 @@ fun TimetableScreen(
     }
     var editingSchedule by remember { mutableStateOf<ClassScheduleEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var aiImportButtonRectInRoot by remember { mutableStateOf<Rect?>(null) }
+    var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var tutorialStep by remember { mutableIntStateOf(0) }
+    val isTabActive = if (isEmbeddedInHome) LocalTabActive.current else true
+    val showAiImportTutorial = isTabActive &&
+        !isReadOnly &&
+        selectedTab == 0 &&
+        !preferences.hasSeenAiImportTutorial &&
+        aiImportButtonRectInRoot != null
+    val tutorialBlurRadius by animateDpAsState(
+        targetValue = if (showAiImportTutorial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 12.dp else 0.dp,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "aiImportTutorialBlur"
+    )
     val haptics = rememberUniDeckHaptics()
     val listState = rememberLazyListState()
     var handledAddScheduleTrigger by remember { mutableIntStateOf(addScheduleTrigger) }
@@ -270,8 +316,20 @@ fun TimetableScreen(
         )
     }
 
-    Scaffold(
-        contentWindowInsets = if (isEmbeddedInHome) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootOriginInRoot = coords.positionInRoot()
+            }
+    ) {
+        Scaffold(
+            modifier = if (showAiImportTutorial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.blur(tutorialBlurRadius)
+            } else {
+                Modifier
+            },
+            contentWindowInsets = if (isEmbeddedInHome) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = {
             if (!isEmbeddedInHome && snackbarHostState != null) {
                 SnackbarHost(
@@ -361,12 +419,14 @@ fun TimetableScreen(
                     courses = courses,
                     coursesById = coursesById,
                     daySlots = daySlots,
+                    hasAnySchedules = schedules.isNotEmpty(),
                     includeSunday = hasSundaySwap,
                     use24Hour = preferences.use24HourFormat,
                     isReadOnly = isReadOnly,
                     topContentPadding = topOverlayHeightDp + 8.dp,
                     bottomBarInset = bottomBarInset,
-                    onEditSlot = { if (!isReadOnly) editingSchedule = it }
+                    onEditSlot = { if (!isReadOnly) editingSchedule = it },
+                    onOpenAiImport = onOpenAiImport
                 )
             } else {
                 Box(
@@ -425,6 +485,63 @@ fun TimetableScreen(
                         showCheckmarkOnSelected = false,
                         modifier = Modifier.weight(1f)
                     )
+                    if (!isReadOnly && selectedTab == 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primaryContainer,
+                            modifier = Modifier
+                                .height(40.dp)
+                                .onGloballyPositioned { coords ->
+                                    aiImportButtonRectInRoot = coords.boundsInRoot()
+                                }
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptics.tick()
+                                    onOpenAiImport()
+                                }
+                                .testTag("timetable_ai_import_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "AI Import",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = cs.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        val importInteractionSource = remember { MutableInteractionSource() }
+                        FilledTonalIconButton(
+                            onClick = {
+                                haptics.tick()
+                                onImportPdfOrImage()
+                            },
+                            interactionSource = importInteractionSource,
+                            modifier = Modifier.testTag("timetable_import_pdf_image_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.UploadFile,
+                                contentDescription = "Import from PDF / Image",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .expressiveIconTap(
+                                        type = IconAnimationType.FOLDER_OPEN,
+                                        interactionSource = importInteractionSource
+                                    )
+                            )
+                        }
+                    }
                     if (schedules.isNotEmpty()) {
                         val exportInteractionSource = remember { MutableInteractionSource() }
                         FilledTonalIconButton(
@@ -462,6 +579,42 @@ fun TimetableScreen(
                 }
             }
         }
+        }
+
+        AnimatedVisibility(
+            visible = showAiImportTutorial,
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(180, easing = FastOutSlowInEasing))
+        ) {
+            aiImportButtonRectInRoot?.let { btnRect ->
+                AiImportSpotlightTutorialOverlay(
+                    buttonRectInLocal = Rect(
+                        left = btnRect.left - rootOriginInRoot.x,
+                        top = btnRect.top - rootOriginInRoot.y,
+                        right = btnRect.right - rootOriginInRoot.x,
+                        bottom = btnRect.bottom - rootOriginInRoot.y
+                    ),
+                    step = tutorialStep,
+                    onNext = {
+                        haptics.tick()
+                        tutorialStep = 1
+                    },
+                    onSkip = {
+                        haptics.tick()
+                        onMarkAiImportTutorialSeen()
+                    },
+                    onFinish = {
+                        haptics.confirm()
+                        onMarkAiImportTutorialSeen()
+                    },
+                    onTapHighlightedButton = {
+                        haptics.confirm()
+                        onMarkAiImportTutorialSeen()
+                        onOpenAiImport()
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -473,12 +626,14 @@ private fun InAppTimetableTab(
     courses: List<CourseEntity>,
     coursesById: Map<Long, CourseEntity>,
     daySlots: List<ClassScheduleEntity>,
+    hasAnySchedules: Boolean,
     includeSunday: Boolean,
     use24Hour: Boolean,
     isReadOnly: Boolean,
     topContentPadding: Dp = 12.dp,
     bottomBarInset: Dp = 0.dp,
-    onEditSlot: (ClassScheduleEntity) -> Unit
+    onEditSlot: (ClassScheduleEntity) -> Unit,
+    onOpenAiImport: () -> Unit = {}
 ) {
     val ext = LocalUniDeckColors.current
     val visibleDays = remember(includeSunday) {
@@ -551,6 +706,64 @@ private fun InAppTimetableTab(
                                 ),
                                 color = pillFg,
                                 maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!isReadOnly && !hasAnySchedules) {
+            item(key = "ai_empty_setup_card", contentType = "ai_setup_card") {
+                val cs = MaterialTheme.colorScheme
+                val haptics = rememberUniDeckHaptics()
+                Surface(
+                    shape = UniformCardShape,
+                    color = cs.primaryContainer.copy(alpha = 0.36f),
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(UniformCardShape)
+                        .clickable {
+                            haptics.tick()
+                            onOpenAiImport()
+                        }
+                        .testTag("timetable_empty_ai_setup_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primaryContainer,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Set up in seconds with AI",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = "Copy a prompt, attach your timetable photo/PDF in any AI, and paste the JSON back.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
                             )
                         }
                     }
@@ -1762,5 +1975,277 @@ private fun shareTimetableImage(
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(shareIntent, "Export Timetable Image"))
+    }
+}
+
+@Composable
+private fun AiImportSpotlightTutorialOverlay(
+    buttonRectInLocal: Rect,
+    step: Int,
+    onNext: () -> Unit,
+    onSkip: () -> Unit,
+    onFinish: () -> Unit,
+    onTapHighlightedButton: () -> Unit
+) {
+    BackHandler(onBack = onSkip)
+
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scrimAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.62f
+
+    val arrowDrawProgress = remember { Animatable(0f) }
+    val bobOffset = remember { Animatable(0f) }
+    LaunchedEffect(step) {
+        arrowDrawProgress.snapTo(0f)
+        arrowDrawProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+        )
+        bobOffset.snapTo(0f)
+        bobOffset.animateTo(
+            targetValue = 6f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+        bobOffset.animateTo(
+            targetValue = 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
+    var cardVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { cardVisible = true }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.scrim.copy(alpha = scrimAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+    ) {
+        val btnWidthDp = with(density) { buttonRectInLocal.width.toDp() }
+        val btnHeightDp = with(density) { buttonRectInLocal.height.toDp() }
+        val btnCenterX = buttonRectInLocal.left + buttonRectInLocal.width / 2f
+        val btnBottomY = buttonRectInLocal.bottom
+
+        // Crisp S-curved ("curly") Material You pointer arrow from tooltip card up to the highlighted "AI Import" button
+        val arrowColor = cs.primary
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cardHorizontalPadding = 20.dp.toPx()
+            val cardWidth = (size.width - cardHorizontalPadding * 2f).coerceAtLeast(0f)
+            val startX = (cardHorizontalPadding + cardWidth * 0.55f).coerceAtMost(btnCenterX - 24.dp.toPx())
+            val startY = btnBottomY + 76.dp.toPx() + bobOffset.value
+            val endX = btnCenterX
+            val endY = btnBottomY + 10.dp.toPx()
+
+            val dx = endX - startX
+            val dy = startY - endY
+            val cp1X = startX + dx * 0.72f
+            val cp1Y = startY - dy * 0.16f
+            val cp2X = endX - min(14.dp.toPx(), abs(dx) * 0.12f)
+            val cp2Y = endY + dy * 0.52f
+
+            val fullPath = Path().apply {
+                moveTo(startX, startY)
+                cubicTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY)
+            }
+            val partialPath = Path()
+            PathMeasure().apply {
+                setPath(fullPath, false)
+                getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
+            }
+            val strokeStyle = Stroke(
+                width = 3.5.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+            drawPath(
+                path = partialPath,
+                color = arrowColor,
+                style = strokeStyle
+            )
+            if (arrowDrawProgress.value > 0.85f) {
+                val headAlpha = ((arrowDrawProgress.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                val angle = atan2(endY - cp2Y, endX - cp2X)
+                val wingLength = 12.dp.toPx()
+                val wingSpread = Math.toRadians(35.0).toFloat()
+                val leftX = endX - wingLength * cos(angle - wingSpread)
+                val leftY = endY - wingLength * sin(angle - wingSpread)
+                val rightX = endX - wingLength * cos(angle + wingSpread)
+                val rightY = endY - wingLength * sin(angle + wingSpread)
+
+                val headPath = Path().apply {
+                    moveTo(leftX, leftY)
+                    lineTo(endX, endY)
+                    lineTo(rightX, rightY)
+                }
+                drawPath(
+                    path = headPath,
+                    color = arrowColor.copy(alpha = headAlpha),
+                    style = strokeStyle
+                )
+            }
+        }
+
+        // Highlighted "AI Import" button spotlight halo + crisp unblurred replica
+        Surface(
+            shape = CircleShape,
+            color = cs.primary.copy(alpha = 0.24f),
+            border = BorderStroke(2.dp, cs.primaryContainer),
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        (buttonRectInLocal.left - 4.dp.toPx()).roundToInt(),
+                        (buttonRectInLocal.top - 4.dp.toPx()).roundToInt()
+                    )
+                }
+                .size(width = btnWidthDp + 8.dp, height = btnHeightDp + 8.dp)
+        ) {}
+
+        Surface(
+            shape = CircleShape,
+            color = cs.primaryContainer,
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        buttonRectInLocal.left.roundToInt(),
+                        buttonRectInLocal.top.roundToInt()
+                    )
+                }
+                .size(width = btnWidthDp, height = btnHeightDp)
+                .clip(CircleShape)
+                .clickable(onClick = onTapHighlightedButton)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = cs.onPrimaryContainer,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "AI Import",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onPrimaryContainer,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        // Expressive Tooltip Card
+        val cardTopDp = with(density) { (btnBottomY + 84.dp.toPx()).toDp() }
+        AnimatedVisibility(
+            visible = cardVisible,
+            enter = fadeIn(tween(240)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = cardTopDp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 8.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_import_tutorial_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (step == 0) "Instant Timetable Setup" else "100% Offline, Zero Typing",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primaryContainer
+                        ) {
+                            Text(
+                                text = "${step + 1} / 2",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = cs.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = step,
+                        transitionSpec = {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                        },
+                        label = "aiImportTutorialCopy"
+                    ) { currentStep ->
+                        Text(
+                            text = if (currentStep == 0) {
+                                "Skip manual entry. Tap AI Import to copy a ready-made prompt for Gemini or ChatGPT."
+                            } else {
+                                "Attach your timetable photo or PDF in any AI app, paste the JSON back here, and your whole semester sets up in seconds."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onSkip,
+                            modifier = Modifier.testTag("ai_import_tutorial_skip")
+                        ) {
+                            Text("Skip")
+                        }
+                        Button(
+                            onClick = if (step == 0) onNext else onFinish,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag(
+                                if (step == 0) "ai_import_tutorial_next" else "ai_import_tutorial_got_it"
+                            )
+                        ) {
+                            Text(
+                                text = if (step == 0) "Next" else "Got it",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

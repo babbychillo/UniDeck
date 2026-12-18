@@ -8,9 +8,14 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -248,16 +253,21 @@ fun ScallopedGradeBadge(
     }
 
     val celebrateActive = targetMet && !isPlaceholder && !isFail
-    val glowAlpha by animateFloatAsState(
-        targetValue = if (celebrateActive) (if (isDark) 0.34f else 0.24f) else 0f,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-        label = "gradeBadgeGlow"
+
+    val shineTransition = rememberInfiniteTransition(label = "gradeBadgeShine")
+    val shineProgress by shineTransition.animateFloat(
+        initialValue = -0.8f,
+        targetValue = 1.8f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "gradeBadgeShineProgress"
     )
 
     val popScale = remember { Animatable(1f) }
     val popRotation = remember { Animatable(0f) }
     val burstProgress = remember { Animatable(0f) }
-    val shimmerProgress = remember { Animatable(-1f) }
 
     LaunchedEffect(celebrateActive, gradeLabel) {
         if (celebrateActive) {
@@ -300,64 +310,37 @@ fun ScallopedGradeBadge(
                         animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
                     )
                 }
-                launch {
-                    shimmerProgress.snapTo(0f)
-                    shimmerProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-                    )
-                    shimmerProgress.snapTo(-1f)
-                }
             }
         } else {
             popScale.snapTo(1f)
             popRotation.snapTo(0f)
             burstProgress.snapTo(0f)
-            shimmerProgress.snapTo(-1f)
         }
     }
 
-    val accentGlowColor = if (useTertiary) cs.tertiary else cs.primary
-    val sparkleColor = if (isAPlus) cs.primary else accentGlowColor
+    val sparkleColor = if (isAPlus || !useTertiary) cs.primary else cs.tertiary
 
     Box(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        if (glowAlpha > 0.01f || (burstProgress.value > 0f && burstProgress.value < 1f)) {
+        if (burstProgress.value > 0f && burstProgress.value < 1f) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val r = this.size.minDimension / 2f
-                if (glowAlpha > 0.01f) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentGlowColor.copy(alpha = glowAlpha),
-                                accentGlowColor.copy(alpha = glowAlpha * 0.35f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = r * 1.42f
-                        ),
-                        radius = r * 1.42f,
-                        center = center
-                    )
-                }
                 val p = burstProgress.value
-                if (p > 0f && p < 1f) {
-                    val particleAlpha = (1f - p).coerceIn(0f, 1f) * 0.85f
-                    val dotCount = 7
-                    for (i in 0 until dotCount) {
-                        val angle = (i * (2.0 * PI / dotCount)) - (PI / 2.0)
-                        val dist = r * (0.9f + 0.52f * p)
-                        val px = center.x + dist * cos(angle).toFloat()
-                        val py = center.y + dist * sin(angle).toFloat()
-                        val dotRadius = (2.4.dp.toPx() * (1f - p * 0.55f)).coerceAtLeast(0.8f)
-                        drawCircle(
-                            color = sparkleColor.copy(alpha = particleAlpha),
-                            radius = dotRadius,
-                            center = Offset(px, py)
-                        )
-                    }
+                val particleAlpha = (1f - p).coerceIn(0f, 1f) * 0.85f
+                val dotCount = 7
+                for (i in 0 until dotCount) {
+                    val angle = (i * (2.0 * PI / dotCount)) - (PI / 2.0)
+                    val dist = r * (0.9f + 0.52f * p)
+                    val px = center.x + dist * cos(angle).toFloat()
+                    val py = center.y + dist * sin(angle).toFloat()
+                    val dotRadius = (2.4.dp.toPx() * (1f - p * 0.55f)).coerceAtLeast(0.8f)
+                    drawCircle(
+                        color = sparkleColor.copy(alpha = particleAlpha),
+                        radius = dotRadius,
+                        center = Offset(px, py)
+                    )
                 }
             }
         }
@@ -374,21 +357,19 @@ fun ScallopedGradeBadge(
                 .background(containerColor),
             contentAlignment = Alignment.Center
         ) {
-            val sp = shimmerProgress.value
-            if (sp in 0f..1f) {
+            if (!isPlaceholder && !isFail) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = this.size.width
-                    val h = this.size.height
-                    val sweepX = -w * 0.5f + (w * 2f) * sp
                     drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = if (isDark) 0.28f else 0.42f),
+                                Color.White.copy(alpha = 0.04f),
+                                Color.White.copy(alpha = 0.20f),
+                                Color.White.copy(alpha = 0.04f),
                                 Color.Transparent
                             ),
-                            start = Offset(sweepX - w * 0.4f, 0f),
-                            end = Offset(sweepX + w * 0.4f, h)
+                            start = Offset(x = shineProgress * this.size.width, y = 0f),
+                            end = Offset(x = (shineProgress + 0.32f) * this.size.width, y = this.size.height)
                         )
                     )
                 }

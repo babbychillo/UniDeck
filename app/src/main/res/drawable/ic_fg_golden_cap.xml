@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Kawaii golden graduation cap base -->
+    <path
+        android:fillColor="#FAB005"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M34,53 L54,62 L74,53 L74,69 C74,74 64,78 54,78 C44,78 34,74 34,69 Z" />
+    <!-- Cute kawaii eyes & smile on the cap band -->
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M45.5,66.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+    <path
+        android:fillColor="#22252A"
+        android:pathData="M62.5,66.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+    <path
+        android:fillColor="#FF8787"
+        android:pathData="M41,69.5m-2.2,0a2.2,1.4 0,1 1,4.4 0a2.2,1.4 0,1 1,-4.4 0" />
+    <path
+        android:fillColor="#FF8787"
+        android:pathData="M67,69.5m-2.2,0a2.2,1.4 0,1 1,4.4 0a2.2,1.4 0,1 1,-4.4 0" />
+    <path
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M51.5,69.5 Q54,72 56.5,69.5" />
+    <!-- Golden mortarboard top -->
+    <path
+        android:fillColor="#FFD43B"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M24,46 L54,32 L84,46 L54,60 Z" />
+    <!-- Center button -->
+    <path
+        android:fillColor="#FFF9DB"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.2"
+        android:pathData="M54,46m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <!-- Warm tangerine tassel -->
+    <path
+        android:strokeColor="#F76707"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M56.5,47 L78,54.5 L78,68" />
+    <path
+        android:fillColor="#F76707"
+        android:strokeColor="#22252A"
+        android:strokeWidth="2.0"
+        android:pathData="M78,70m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0" />
+    <!-- Small sparkle -->
+    <path
+        android:fillColor="#FFF9DB"
+        android:pathData="M34,34 L35.5,37.5 L39,39 L35.5,40.5 L34,44 L32.5,40.5 L29,39 L32.5,37.5 Z" />
+</vector>

@@ -51,6 +51,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +88,7 @@ private data class SettingsHubItem(
     val statusText: String,
     val highlightStatus: Boolean = false,
     val testTag: String,
+    val onStatusPillClick: (() -> Unit)? = null,
     val onClick: () -> Unit
 )
 
@@ -100,7 +103,8 @@ fun SettingsScreen(
     onOpenShareTimetable: () -> Unit = {},
     onOpenBackup: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
-    onReplayTutorial: () -> Unit
+    onReplayTutorial: () -> Unit,
+    onUnlockSecretIcon: () -> Unit = {}
 ) {
     val haptics = rememberUniDeckHaptics()
 
@@ -276,6 +280,28 @@ fun SettingsScreen(
     var updateHighlight by remember { mutableStateOf(false) }
     var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
     var updateSubtitle by remember { mutableStateOf("Current version v$currentVersionName") }
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var lastVersionTapAtMs by remember { mutableLongStateOf(0L) }
+
+    val handleVersionTap: () -> Unit = {
+        if (!preferences.hasUnlockedSecretIcon) {
+            val nowMs = System.currentTimeMillis()
+            val nextCount = if (nowMs - lastVersionTapAtMs <= 2000L) versionTapCount + 1 else 1
+            lastVersionTapAtMs = nowMs
+            if (nextCount >= 7) {
+                versionTapCount = 0
+                onUnlockSecretIcon()
+                haptics.confirm()
+                Toast.makeText(
+                    context,
+                    "You found it! Secret icon unlocked.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                versionTapCount = nextCount
+            }
+        }
+    }
 
     availableRelease?.let { release ->
         val cs = MaterialTheme.colorScheme
@@ -394,6 +420,7 @@ fun SettingsScreen(
                 statusText = updateStatusText,
                 highlightStatus = updateHighlight,
                 testTag = "settings_row_check_updates",
+                onStatusPillClick = handleVersionTap,
                 onClick = {
                     if (isCheckingUpdates) return@SettingsHubItem
                     haptics.tick()
@@ -597,6 +624,31 @@ fun SettingsScreen(
                     items = aboutItems
                 )
             }
+
+            item(key = "settings_version_footer") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "UniDeck v$currentVersionName",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = handleVersionTap
+                            )
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("settings_version_footer")
+                    )
+                }
+            }
         }
     }
 }
@@ -665,7 +717,8 @@ private fun SettingsGroupCard(
                                 )
                                 SettingsStatusPill(
                                     text = item.statusText,
-                                    highlighted = item.highlightStatus
+                                    highlighted = item.highlightStatus,
+                                    onClick = item.onStatusPillClick
                                 )
                             }
                             Spacer(modifier = Modifier.height(2.dp))
@@ -700,7 +753,8 @@ private fun SettingsGroupCard(
 @Composable
 private fun SettingsStatusPill(
     text: String,
-    highlighted: Boolean
+    highlighted: Boolean,
+    onClick: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
@@ -708,6 +762,15 @@ private fun SettingsStatusPill(
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.secondaryContainer
+        },
+        modifier = if (onClick != null) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+        } else {
+            Modifier
         }
     ) {
         Text(

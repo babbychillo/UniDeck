@@ -132,7 +132,12 @@ import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.domain.SubjectNameFormatter
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 import com.unideck.app.ui.components.ExpressiveGroupedCard
 import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
@@ -1825,23 +1830,68 @@ private fun WhatIfScoreTargetDialog(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        val haptics = rememberUniDeckHaptics()
+                        val isImpossible = !result.isAlreadySecured && !result.isAchievable
+                        var roastTapCount by remember(
+                            selectedCourse.id,
+                            targetPercent,
+                            remainingWeight,
+                            isImpossible
+                        ) {
+                            mutableIntStateOf(0)
+                        }
+                        val roastLines = remember {
+                            listOf(
+                                "Time to invent a time machine.",
+                                "Start praying for a curve."
+                            )
+                        }
+                        val roastIndex = if (isImpossible && roastTapCount >= 3) {
+                            (roastTapCount - 3) % roastLines.size
+                        } else {
+                            -1
+                        }
                         val headline = when {
                             result.isAlreadySecured -> "Target already achieved!"
                             result.isAchievable -> "Need ${AcademicCalculator.formatMark(result.requiredMarksOnRemaining)} / ${AcademicCalculator.formatMark(remainingWeight)} (${AcademicCalculator.formatMark(result.requiredPercentOnRemaining)}%)"
+                            roastIndex >= 0 -> roastLines[roastIndex]
                             else -> "Not possible with remaining marks"
                         }
-                        Text(
-                            text = headline,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFeatureSettings = TABULAR_NUMS
-                            ),
-                            color = when {
-                                result.isAlreadySecured -> cs.onPrimaryContainer
-                                result.isAchievable -> cs.onSecondaryContainer
-                                else -> cs.onErrorContainer
+                        val headlineColor = when {
+                            result.isAlreadySecured -> cs.onPrimaryContainer
+                            result.isAchievable -> cs.onSecondaryContainer
+                            else -> cs.onErrorContainer
+                        }
+                        AnimatedContent(
+                            targetState = headline,
+                            transitionSpec = {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                            },
+                            label = "whatIfImpossibleRoast",
+                            modifier = if (isImpossible) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    val nextTap = roastTapCount + 1
+                                    roastTapCount = nextTap
+                                    if (nextTap >= 3) {
+                                        haptics.tick()
+                                    }
+                                }
+                            } else {
+                                Modifier
                             }
-                        )
+                        ) { displayedHeadline ->
+                            Text(
+                                text = displayedHeadline,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = headlineColor
+                            )
+                        }
                         if (!result.isAlreadySecured && !result.isAchievable && result.maxPossiblePercent > 0f) {
                             Text(
                                 text = "Max possible: ${AcademicCalculator.formatMark(result.maxPossiblePercent)}%",
@@ -1922,49 +1972,61 @@ private fun WhatIfSpotlightTutorialOverlay(
         val btnCenterX = buttonRectInLocal.left + buttonRectInLocal.width / 2f
         val btnBottomY = buttonRectInLocal.bottom
 
-        // Curved pointer arrow from tooltip card up to the highlighted "What-If?" button
-        val arrowColor = cs.primaryContainer
+        // Crisp S-curved ("curly") Material You pointer arrow from tooltip card up to the highlighted "What-If?" button
+        val arrowColor = cs.primary
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val startX = (size.width * 0.54f).coerceAtMost(btnCenterX - 24.dp.toPx())
+            val cardHorizontalPadding = 20.dp.toPx()
+            val cardWidth = (size.width - cardHorizontalPadding * 2f).coerceAtLeast(0f)
+            val startX = (cardHorizontalPadding + cardWidth * 0.55f).coerceAtMost(btnCenterX - 24.dp.toPx())
             val startY = btnBottomY + 76.dp.toPx() + bobOffset.value
             val endX = btnCenterX
             val endY = btnBottomY + 10.dp.toPx()
-            val ctrlX = startX + (endX - startX) * 0.15f
-            val ctrlY = btnBottomY + 38.dp.toPx()
+
+            val dx = endX - startX
+            val dy = startY - endY
+            val cp1X = startX + dx * 0.72f
+            val cp1Y = startY - dy * 0.16f
+            val cp2X = endX - min(14.dp.toPx(), abs(dx) * 0.12f)
+            val cp2Y = endY + dy * 0.52f
 
             val fullPath = Path().apply {
                 moveTo(startX, startY)
-                quadraticTo(ctrlX, ctrlY, endX, endY)
+                cubicTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY)
             }
             val partialPath = Path()
             PathMeasure().apply {
                 setPath(fullPath, false)
                 getSegment(0f, length * arrowDrawProgress.value, partialPath, true)
             }
+            val strokeStyle = Stroke(
+                width = 3.5.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
             drawPath(
                 path = partialPath,
                 color = arrowColor,
-                style = Stroke(
-                    width = 3.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
+                style = strokeStyle
             )
             if (arrowDrawProgress.value > 0.85f) {
                 val headAlpha = ((arrowDrawProgress.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                val angle = atan2(endY - cp2Y, endX - cp2X)
+                val wingLength = 12.dp.toPx()
+                val wingSpread = Math.toRadians(35.0).toFloat()
+                val leftX = endX - wingLength * cos(angle - wingSpread)
+                val leftY = endY - wingLength * sin(angle - wingSpread)
+                val rightX = endX - wingLength * cos(angle + wingSpread)
+                val rightY = endY - wingLength * sin(angle + wingSpread)
+
                 val headPath = Path().apply {
-                    moveTo(endX - 8.dp.toPx(), endY + 7.dp.toPx())
+                    moveTo(leftX, leftY)
                     lineTo(endX, endY)
-                    lineTo(endX + 5.dp.toPx(), endY + 9.dp.toPx())
+                    lineTo(rightX, rightY)
                 }
                 drawPath(
                     path = headPath,
                     color = arrowColor.copy(alpha = headAlpha),
-                    style = Stroke(
-                        width = 3.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
+                    style = strokeStyle
                 )
             }
         }

@@ -18,7 +18,8 @@ data class AppIconOption(
     val label: String,
     val aliasClassName: String,
     @DrawableRes val bgDrawable: Int,
-    @DrawableRes val fgDrawable: Int
+    @DrawableRes val fgDrawable: Int,
+    val isSecret: Boolean = false
 )
 
 object AppIconManager {
@@ -261,11 +262,23 @@ object AppIconManager {
             aliasClassName = "com.unideck.app.IconBeaver",
             bgDrawable = R.drawable.ic_bg_beaver,
             fgDrawable = R.drawable.ic_fg_beaver
+        ),
+        // Secret Easter Egg Icon (unlocked via 7 taps on version in Settings)
+        AppIconOption(
+            key = "golden_cap",
+            label = "Golden Cap",
+            aliasClassName = "com.unideck.app.IconGoldenCap",
+            bgDrawable = R.drawable.ic_bg_golden_cap,
+            fgDrawable = R.drawable.ic_fg_golden_cap,
+            isSecret = true
         )
     )
 
     val allIcons: List<AppIconOption>
-        get() = availableIcons
+        get() = availableIcons.filterNot { it.isSecret }
+
+    fun visibleIcons(includeSecret: Boolean): List<AppIconOption> =
+        if (includeSecret) availableIcons else availableIcons.filterNot { it.isSecret }
 
     fun normalizeIconKey(rawKey: String?): String {
         val normalized = rawKey?.trim()?.lowercase()

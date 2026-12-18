@@ -2,6 +2,7 @@ package com.unideck.app.ui.screens
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -9,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,6 +85,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -160,6 +163,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class AuditLogFilter(val label: String) {
@@ -403,6 +407,19 @@ fun SubjectDetailScreen(
 
     val listState = rememberLazyListState()
 
+    var streakTapCount by remember(course.id) { mutableIntStateOf(0) }
+    var lastStreakTapAtMs by remember(course.id) { mutableLongStateOf(0L) }
+    var blueFlameActive by remember(course.id) { mutableStateOf(false) }
+    var blueFlameTrigger by remember(course.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(blueFlameTrigger) {
+        if (blueFlameTrigger > 0) {
+            blueFlameActive = true
+            delay(3000L)
+            blueFlameActive = false
+        }
+    }
+
     LaunchedEffect(course.id) {
         snackbarHostState?.currentSnackbarData?.dismiss()
     }
@@ -465,11 +482,15 @@ fun SubjectDetailScreen(
             )
         }
     ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .clipToBounds(),
             contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -507,6 +528,8 @@ fun SubjectDetailScreen(
                                     ),
                                     color = cs.primary
                                 )
+                                val isClutch75 = stats.totalCounted > 0 &&
+                                    PercentageFormatter.formatCourse(stats.present, stats.totalCounted) == "75.0%"
                                 Text(
                                     text = buildAnnotatedString {
                                         withStyle(
@@ -529,6 +552,24 @@ fun SubjectDetailScreen(
                                             )
                                         ) {
                                             append(decimalPart)
+                                        }
+                                    },
+                                    modifier = Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        if (isClutch75) {
+                                            uiScope.launch {
+                                                haptics.tick()
+                                                delay(65L)
+                                                haptics.confirm()
+                                                if (snackbarHostState != null) {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    snackbarHostState.showSnackbar("Living on the edge.")
+                                                } else {
+                                                    Toast.makeText(context, "Living on the edge.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
                                         }
                                     }
                                 )
@@ -643,11 +684,37 @@ fun SubjectDetailScreen(
                                 .padding(horizontal = 16.dp)
                         ) {
                             if (currentStreak >= 2) {
+                                val flameTint by animateColorAsState(
+                                    targetValue = if (blueFlameActive) Color(0xFF2979FF) else ext.safe,
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "blueFlameTint"
+                                )
                                 SmartInsightBadge(
                                     icon = Icons.Filled.LocalFireDepartment,
                                     text = "$currentStreak-class streak",
                                     containerColor = ext.safe.copy(alpha = 0.14f),
-                                    contentColor = ext.safe
+                                    contentColor = ext.safe,
+                                    iconTint = flameTint,
+                                    onClick = {
+                                        val nowMs = System.currentTimeMillis()
+                                        val nextCount = if (nowMs - lastStreakTapAtMs <= 1500L) streakTapCount + 1 else 1
+                                        lastStreakTapAtMs = nowMs
+                                        if (nextCount >= 5) {
+                                            streakTapCount = 0
+                                            blueFlameTrigger += 1
+                                            haptics.confirm()
+                                            uiScope.launch {
+                                                if (snackbarHostState != null) {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    snackbarHostState.showSnackbar("Academic weapon detected.")
+                                                } else {
+                                                    Toast.makeText(context, "Academic weapon detected.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        } else {
+                                            streakTapCount = nextCount
+                                        }
+                                    }
                                 )
                             }
                             if (worstMissedDayLabel != null) {
@@ -1374,6 +1441,14 @@ fun SubjectDetailScreen(
                 }
             }
         }
+        if (syllabusTabState.courseMasteryConfettiBurstId > 0) {
+            SyllabusGeometricConfettiOverlay(
+                burstId = syllabusTabState.courseMasteryConfettiBurstId,
+                onFinished = { syllabusTabState.courseMasteryConfettiBurstId = 0 },
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        }
     }
 
     if (showRemainingClassesSheet) {
@@ -1703,11 +1778,22 @@ private fun SmartInsightBadge(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     text: String,
     containerColor: Color,
-    contentColor: Color
+    contentColor: Color,
+    iconTint: Color = contentColor,
+    onClick: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = containerColor
+        color = containerColor,
+        modifier = if (onClick != null) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+        } else {
+            Modifier
+        }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1717,7 +1803,7 @@ private fun SmartInsightBadge(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = contentColor,
+                tint = iconTint,
                 modifier = Modifier.size(14.dp)
             )
             Text(

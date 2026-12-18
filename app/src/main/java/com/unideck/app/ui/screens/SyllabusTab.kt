@@ -8,14 +8,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +95,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import java.time.LocalTime
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -120,7 +132,10 @@ enum class SyllabusScopeFilter(val label: String, val tag: SyllabusExamTag?) {
     ALL("All", null),
     MID_SEM("Mid-Sem", SyllabusExamTag.MID_SEM),
     END_SEM("End-Sem", SyllabusExamTag.END_SEM),
-    QUIZ("Quiz", SyllabusExamTag.QUIZ)
+    QUIZ_1("Quiz I", SyllabusExamTag.QUIZ_1),
+    QUIZ_2("Quiz II", SyllabusExamTag.QUIZ_2),
+    ASSIGNMENT("Assignment", SyllabusExamTag.ASSIGNMENT),
+    VIVA_LAB("Viva / Lab", SyllabusExamTag.VIVA_LAB)
 }
 
 class SyllabusTabController(
@@ -139,22 +154,27 @@ class SyllabusTabStateHolder {
     var scopeFilter by mutableStateOf(SyllabusScopeFilter.ALL)
     var cramMode by mutableStateOf(false)
     var expandedModuleIds by mutableStateOf<Set<String>>(emptySet())
+    var collapsedModuleIds by mutableStateOf<Set<String>>(emptySet())
     var showAddEditSheet by mutableStateOf(false)
     var editingModule by mutableStateOf<SyllabusModule?>(null)
     var showPasteParseSheet by mutableStateOf(false)
     var pendingPdfModuleId by mutableStateOf<String?>(null)
     var recentlyCompletedModuleId by mutableStateOf<String?>(null)
+    var courseMasteryConfettiBurstId by mutableStateOf(0)
 
     fun isExpanded(moduleId: String, index: Int): Boolean {
-        return if (expandedModuleIds.isEmpty() && index == 0) true
-        else moduleId in expandedModuleIds
+        if (moduleId in collapsedModuleIds) return false
+        if (moduleId in expandedModuleIds) return true
+        return index == 0
     }
 
     fun toggleExpanded(moduleId: String, currentlyExpanded: Boolean) {
-        expandedModuleIds = if (currentlyExpanded) {
-            expandedModuleIds - moduleId
+        if (currentlyExpanded) {
+            expandedModuleIds = expandedModuleIds - moduleId
+            collapsedModuleIds = collapsedModuleIds + moduleId
         } else {
-            expandedModuleIds + moduleId
+            collapsedModuleIds = collapsedModuleIds - moduleId
+            expandedModuleIds = expandedModuleIds + moduleId
         }
     }
 }
@@ -189,17 +209,34 @@ fun LazyListScope.syllabusTabItems(
     // 2. Filter & Focus Row (Exam Scope + Cram Mode)
     if (modules.isNotEmpty()) {
         item(key = "syllabus_filter_row") {
-            SyllabusFilterRow(
-                selectedScope = state.scopeFilter,
-                cramMode = state.cramMode,
-                onSelectScope = { state.scopeFilter = it },
-                onToggleCramMode = { state.cramMode = !state.cramMode }
-            )
+            val showLateNightCramCaption = state.cramMode && isLateNightCramWindow()
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SyllabusFilterRow(
+                    selectedScope = state.scopeFilter,
+                    cramMode = state.cramMode,
+                    onSelectScope = { state.scopeFilter = it },
+                    onToggleCramMode = { state.cramMode = !state.cramMode }
+                )
+                AnimatedVisibility(
+                    visible = showLateNightCramCaption,
+                    enter = fadeIn(tween(220)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(180)) + shrinkVertically(tween(180))
+                ) {
+                    Text(
+                        text = "Late night grind. Drink some water.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp)
+                            .testTag("syllabus_late_night_cram_caption")
+                    )
+                }
+            }
         }
     }
 
     val filteredModules = modules.filter { module ->
-        state.scopeFilter.tag == null || module.examTag == state.scopeFilter.tag
+        state.scopeFilter.tag == null || state.scopeFilter.tag in module.examTags
     }
 
     if (modules.isEmpty()) {
@@ -274,6 +311,10 @@ fun LazyListScope.syllabusTabItems(
                 },
                 onCycleTopicState = { topicId ->
                     val beforeMastered = module.topics.count { it.masteryState == SyllabusMasteryState.MASTERED }
+                    val totalCourseTopics = modules.sumOf { it.topics.size }
+                    val beforeCourseMastered = modules.sumOf { mod ->
+                        mod.topics.count { it.masteryState == SyllabusMasteryState.MASTERED }
+                    }
                     val updatedTopics = module.topics.map { topic ->
                         if (topic.id == topicId) {
                             topic.copy(masteryState = topic.masteryState.next())
@@ -288,9 +329,19 @@ fun LazyListScope.syllabusTabItems(
                     ) {
                         state.recentlyCompletedModuleId = module.id
                     }
-                    onUpdateModules(
-                        modules.map { if (it.id == module.id) it.copy(topics = updatedTopics) else it }
-                    )
+                    val updatedModules = modules.map {
+                        if (it.id == module.id) it.copy(topics = updatedTopics) else it
+                    }
+                    val afterCourseMastered = updatedModules.sumOf { mod ->
+                        mod.topics.count { it.masteryState == SyllabusMasteryState.MASTERED }
+                    }
+                    if (totalCourseTopics > 0 &&
+                        beforeCourseMastered < totalCourseTopics &&
+                        afterCourseMastered == totalCourseTopics
+                    ) {
+                        state.courseMasteryConfettiBurstId += 1
+                    }
+                    onUpdateModules(updatedModules)
                 },
                 onToggleImportant = { topicId ->
                     val updatedTopics = module.topics.map { topic ->
@@ -384,6 +435,7 @@ fun SyllabusTabOverlays(
                 } else {
                     modules + saved
                 }
+                state.collapsedModuleIds = state.collapsedModuleIds - saved.id
                 state.expandedModuleIds = state.expandedModuleIds + saved.id
                 onUpdateModules(updated)
                 state.showAddEditSheet = false
@@ -405,7 +457,11 @@ fun SyllabusTabOverlays(
             onDismiss = { state.showPasteParseSheet = false },
             onImport = { parsedModules, replaceExisting ->
                 val updated = if (replaceExisting) parsedModules else modules + parsedModules
-                state.expandedModuleIds = state.expandedModuleIds + parsedModules.take(1).map { it.id }
+                val firstId = parsedModules.firstOrNull()?.id
+                if (firstId != null) {
+                    state.collapsedModuleIds = state.collapsedModuleIds - firstId
+                    state.expandedModuleIds = state.expandedModuleIds + firstId
+                }
                 onUpdateModules(updated)
                 state.showPasteParseSheet = false
                 scope.launch {
@@ -835,22 +891,23 @@ private fun SyllabusModuleCard(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = module.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        module.examTag?.let { tag ->
-                            ExamTagPill(tag = tag)
+                    Text(
+                        text = module.title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (module.examTags.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            module.examTags.forEach { tag ->
+                                ExamTagPill(tag = tag)
+                            }
                         }
                     }
 
@@ -931,10 +988,19 @@ private fun SyllabusModuleCard(
                     }
                 }
 
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (isExpanded) 180f else 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "moduleChevronRotation"
+                )
                 Icon(
-                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = Icons.Filled.ExpandMore,
                     contentDescription = if (isExpanded) "Collapse" else "Expand",
-                    tint = cs.onSurfaceVariant
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
                 )
             }
 
@@ -1082,7 +1148,10 @@ private fun ExamTagPill(tag: SyllabusExamTag) {
     val (bg, fg) = when (tag) {
         SyllabusExamTag.MID_SEM -> cs.primaryContainer to cs.onPrimaryContainer
         SyllabusExamTag.END_SEM -> cs.tertiaryContainer to cs.onTertiaryContainer
-        SyllabusExamTag.QUIZ -> cs.secondaryContainer to cs.onSecondaryContainer
+        SyllabusExamTag.QUIZ_1 -> cs.secondaryContainer to cs.onSecondaryContainer
+        SyllabusExamTag.QUIZ_2 -> cs.secondaryContainer.copy(alpha = 0.78f) to cs.onSecondaryContainer
+        SyllabusExamTag.ASSIGNMENT -> cs.surfaceContainerHighest to cs.onSurface
+        SyllabusExamTag.VIVA_LAB -> cs.primaryContainer.copy(alpha = 0.78f) to cs.onPrimaryContainer
     }
     Surface(
         shape = RoundedCornerShape(8.dp),
@@ -1228,8 +1297,8 @@ private fun AddEditSyllabusModuleSheet(
     var title by remember(existingModule?.id) {
         mutableStateOf(existingModule?.title ?: "")
     }
-    var examTag by remember(existingModule?.id) {
-        mutableStateOf(existingModule?.examTag)
+    var examTags by remember(existingModule?.id) {
+        mutableStateOf(existingModule?.examTags?.toSet() ?: emptySet())
     }
     var note by remember(existingModule?.id) {
         mutableStateOf(existingModule?.note ?: "")
@@ -1292,29 +1361,40 @@ private fun AddEditSyllabusModuleSheet(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Exam Scope Tag",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = cs.onSurface
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Exam Scope (select all that apply)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface
+                    )
+                    if (examTags.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                haptics.tick()
+                                examTags = emptySet()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("Clear", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilterChip(
-                        selected = examTag == null,
-                        onClick = {
-                            haptics.tick()
-                            examTag = null
-                        },
-                        label = { Text("None") }
-                    )
                     SyllabusExamTag.entries.forEach { tag ->
+                        val selected = tag in examTags
                         FilterChip(
-                            selected = examTag == tag,
+                            selected = selected,
                             onClick = {
                                 haptics.tick()
-                                examTag = tag
+                                examTags = if (selected) examTags - tag else examTags + tag
                             },
                             label = { Text(tag.label) }
                         )
@@ -1356,7 +1436,7 @@ private fun AddEditSyllabusModuleSheet(
                     val saved = SyllabusModule(
                         id = existingModule?.id ?: UUID.randomUUID().toString(),
                         title = cleanTitle,
-                        examTag = examTag,
+                        examTags = SyllabusExamTag.entries.filter { it in examTags },
                         note = note.trim().takeIf { it.isNotEmpty() },
                         localPdfUri = existingModule?.localPdfUri,
                         topics = newTopics
@@ -1495,4 +1575,149 @@ private fun PasteAndParseSyllabusSheet(
             }
         }
     }
+}
+
+private fun isLateNightCramWindow(now: LocalTime = LocalTime.now()): Boolean =
+    !now.isBefore(LocalTime.of(2, 0)) && !now.isAfter(LocalTime.of(4, 30))
+
+private enum class ConfettiBadgeShape {
+    CLOVER, PENTAGON, STARBURST, CIRCLE
+}
+
+private data class ConfettiParticle(
+    val startXFraction: Float,
+    val velocityX: Float,
+    val velocityY: Float,
+    val gravity: Float,
+    val sizeDp: Float,
+    val initialRotation: Float,
+    val rotationSpeed: Float,
+    val shape: ConfettiBadgeShape,
+    val colorSlot: Int
+)
+
+/**
+ * Lightweight 1-shot (~1.4s) geometric confetti burst using UniDeck's badge shapes
+ * (clovers, pentagons, starbursts, circles) tinted in active Material You colors.
+ * Cleans itself up completely via [onFinished] so zero idle GPU/CPU overhead remains.
+ */
+@Composable
+fun SyllabusGeometricConfettiOverlay(
+    burstId: Int,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (burstId <= 0) return
+    val cs = MaterialTheme.colorScheme
+    val palette = remember(cs.primary, cs.secondary, cs.tertiary) {
+        listOf(cs.primary, cs.secondary, cs.tertiary)
+    }
+    val particles = remember(burstId) {
+        val rng = Random(burstId)
+        val shapes = ConfettiBadgeShape.entries
+        List(28) { idx ->
+            val angle = rng.nextFloat() * PI.toFloat() * 0.9f + PI.toFloat() * 0.05f
+            val speed = 0.35f + rng.nextFloat() * 0.55f
+            ConfettiParticle(
+                startXFraction = 0.2f + rng.nextFloat() * 0.6f,
+                velocityX = cos(angle) * speed * (if (idx % 2 == 0) 1f else -1f),
+                velocityY = -(0.55f + rng.nextFloat() * 0.55f),
+                gravity = 1.35f + rng.nextFloat() * 0.45f,
+                sizeDp = 9f + rng.nextFloat() * 7f,
+                initialRotation = rng.nextFloat() * 360f,
+                rotationSpeed = (rng.nextFloat() - 0.5f) * 420f,
+                shape = shapes[idx % shapes.size],
+                colorSlot = idx % 3
+            )
+        }
+    }
+    val progress = remember(burstId) { Animatable(0f) }
+    val reusablePath = remember { Path() }
+
+    LaunchedEffect(burstId) {
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing)
+        )
+        onFinished()
+    }
+
+    val t = progress.value
+    val alpha = if (t < 0.72f) 1f else ((1f - t) / 0.28f).coerceIn(0f, 1f)
+
+    Canvas(modifier = modifier) {
+        if (alpha <= 0.01f) return@Canvas
+        val w = size.width
+        val h = size.height
+        val originY = h * 0.36f
+        for (p in particles) {
+            val px = w * p.startXFraction + p.velocityX * w * 0.45f * t
+            val py = originY + (p.velocityY * t + 0.5f * p.gravity * t * t) * h * 0.65f
+            if (py < -40f || py > h + 40f) continue
+            val radius = p.sizeDp.dp.toPx() * 0.5f
+            val color = palette[p.colorSlot].copy(alpha = alpha * 0.92f)
+            val rot = p.initialRotation + p.rotationSpeed * t
+            val center = Offset(px, py)
+            rotate(degrees = rot, pivot = center) {
+                drawGeometricBadgeParticle(
+                    shape = p.shape,
+                    center = center,
+                    radius = radius,
+                    color = color,
+                    path = reusablePath
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawGeometricBadgeParticle(
+    shape: ConfettiBadgeShape,
+    center: Offset,
+    radius: Float,
+    color: Color,
+    path: Path
+) {
+    when (shape) {
+        ConfettiBadgeShape.CIRCLE -> {
+            drawCircle(color = color, radius = radius, center = center)
+        }
+        ConfettiBadgeShape.CLOVER -> {
+            val lobeOffset = radius * 0.45f
+            val lobeRadius = radius * 0.55f
+            drawCircle(color = color, radius = lobeRadius, center = Offset(center.x - lobeOffset, center.y))
+            drawCircle(color = color, radius = lobeRadius, center = Offset(center.x + lobeOffset, center.y))
+            drawCircle(color = color, radius = lobeRadius, center = Offset(center.x, center.y - lobeOffset))
+            drawCircle(color = color, radius = lobeRadius, center = Offset(center.x, center.y + lobeOffset))
+        }
+        ConfettiBadgeShape.PENTAGON -> {
+            buildRegularPolygonPath(path, center, radius, sides = 5, innerRadiusRatio = 1f)
+            drawPath(path = path, color = color)
+        }
+        ConfettiBadgeShape.STARBURST -> {
+            buildRegularPolygonPath(path, center, radius * 1.15f, sides = 16, innerRadiusRatio = 0.62f)
+            drawPath(path = path, color = color)
+        }
+    }
+}
+
+private fun buildRegularPolygonPath(
+    path: Path,
+    center: Offset,
+    outerRadius: Float,
+    sides: Int,
+    innerRadiusRatio: Float
+) {
+    path.reset()
+    val step = (2.0 * PI) / sides
+    val startAngle = -PI / 2.0
+    for (i in 0 until sides) {
+        val r = if (innerRadiusRatio < 0.99f && i % 2 == 1) outerRadius * innerRadiusRatio else outerRadius
+        val angle = startAngle + i * step
+        val x = center.x + (cos(angle) * r).toFloat()
+        val y = center.y + (sin(angle) * r).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
 }

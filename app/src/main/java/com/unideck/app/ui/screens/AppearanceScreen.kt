@@ -341,6 +341,7 @@ fun AppearanceScreen(
         ) {
             AppIconPickerSheet(
                 activeKey = activeIcon.key,
+                hasUnlockedSecretIcon = preferences.hasUnlockedSecretIcon,
                 onSelect = { key ->
                     haptics.tick()
                     onSelectAppIcon(key)
@@ -1456,8 +1457,12 @@ private fun rememberConsumeDownwardOverscrollConnection(): NestedScrollConnectio
 @Composable
 private fun AppIconPickerSheet(
     activeKey: String,
+    hasUnlockedSecretIcon: Boolean,
     onSelect: (String) -> Unit
 ) {
+    val icons = remember(hasUnlockedSecretIcon) {
+        AppIconManager.visibleIcons(hasUnlockedSecretIcon)
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1470,7 +1475,7 @@ private fun AppIconPickerSheet(
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "${AppIconManager.allIcons.size} adaptive launcher icons",
+            text = "${icons.size} adaptive launcher icons",
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1484,7 +1489,7 @@ private fun AppIconPickerSheet(
                 .height(440.dp)
                 .nestedScroll(iconGridNestedScroll)
         ) {
-            items(AppIconManager.allIcons, key = { it.key }) { option ->
+            items(icons, key = { it.key }) { option ->
                 val isSelected = option.key == activeKey
                 val iconCorner by animateDpAsState(
                     targetValue = if (isSelected) 24.dp else 16.dp,

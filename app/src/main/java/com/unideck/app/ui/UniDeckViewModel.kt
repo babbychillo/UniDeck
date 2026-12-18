@@ -50,6 +50,11 @@ import com.unideck.app.domain.CourseScoreSummary
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.SemesterStateResolver
 import com.unideck.app.domain.UpcomingExamCountdown
+import com.unideck.app.domain.timetableimport.ImportedCourseDraft
+import com.unideck.app.domain.timetableimport.ImportedSlotDraft
+import com.unideck.app.domain.timetableimport.TimetableGridParser
+import com.unideck.app.domain.timetableimport.TimetableImportResult
+import com.unideck.app.domain.timetableimport.TimetableTokenExtractor
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.system.AppIconManager
@@ -1691,6 +1696,115 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val _isParsingTimetable = MutableStateFlow(false)
+    val isParsingTimetable: StateFlow<Boolean> = _isParsingTimetable.asStateFlow()
+
+    private val _pendingTimetableImport = MutableStateFlow<TimetableImportResult?>(null)
+    val pendingTimetableImport: StateFlow<TimetableImportResult?> = _pendingTimetableImport.asStateFlow()
+
+    private val _isCommittingTimetableImport = MutableStateFlow(false)
+    val isCommittingTimetableImport: StateFlow<Boolean> = _isCommittingTimetableImport.asStateFlow()
+
+    fun parseTimetableFromUri(uri: Uri) {
+        if (_isParsingTimetable.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isParsingTimetable.value = true
+            try {
+                val doc = TimetableTokenExtractor.extractTokens(app, uri)
+                val parsed = TimetableGridParser.parse(doc)
+                _pendingTimetableImport.value = parsed
+            } catch (t: Throwable) {
+                emitMessage("Could not extract timetable: ${t.localizedMessage ?: "Unknown error"}")
+            } finally {
+                _isParsingTimetable.value = false
+            }
+        }
+    }
+
+    fun presentTimetableImportPreview(result: TimetableImportResult) {
+        _pendingTimetableImport.value = result
+    }
+
+    fun dismissTimetableImportPreview() {
+        _pendingTimetableImport.value = null
+    }
+
+    fun commitTimetableImport(
+        createNewSemester: Boolean,
+        newSemesterName: String,
+        courses: List<ImportedCourseDraft>,
+        slots: List<ImportedSlotDraft>
+    ) {
+        if (_isCommittingTimetableImport.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isCommittingTimetableImport.value = true
+            try {
+                val targetSemId = if (createNewSemester) {
+                    repository.addSemester(newSemesterName, makeCurrent = true)
+                } else {
+                    activeSemester.value?.id ?: repository.ensureInitialSemester().id
+                }
+
+                val existingCoursesByCode = if (createNewSemester) {
+                    emptyMap()
+                } else {
+                    allCourses.value
+                        .filter { it.semesterId == targetSemId }
+                        .associateBy { it.code.trim().uppercase() }
+                }
+
+                val draftIdToCourseId = HashMap<String, Long>()
+                for (draft in courses) {
+                    if (!draft.included) continue
+                    val normCode = draft.code.trim().uppercase()
+                    val existing = existingCoursesByCode[normCode]
+                    val savedId = if (existing != null) {
+                        existing.id
+                    } else {
+                        repository.saveCourse(
+                            CourseEntity(
+                                semesterId = targetSemId,
+                                code = draft.code.trim(),
+                                name = draft.name.trim().ifBlank { draft.code.trim() },
+                                shortName = draft.shortName.trim().ifBlank { null },
+                                professorName = draft.professorName.trim(),
+                                credits = draft.credits,
+                                isLab = draft.isLab
+                            )
+                        )
+                    }
+                    draftIdToCourseId[draft.id] = savedId
+                }
+
+                var importedSlotCount = 0
+                for (slot in slots) {
+                    val courseId = draftIdToCourseId[slot.courseDraftId] ?: continue
+                    repository.saveSchedule(
+                        ClassScheduleEntity(
+                            courseId = courseId,
+                            semesterId = targetSemId,
+                            dayOfWeek = slot.dayOfWeek,
+                            startTime = slot.startTime,
+                            endTime = slot.endTime,
+                            roomNumber = slot.roomNumber.trim(),
+                            componentType = slot.componentType
+                        )
+                    )
+                    importedSlotCount++
+                }
+
+                ReminderScheduler.scheduleNextReminder(app)
+                UniDeckWidgetUpdater.updateAll(app)
+                _pendingTimetableImport.value = null
+                emitMessage("Imported ${draftIdToCourseId.size} courses & $importedSlotCount slots")
+            } catch (t: Throwable) {
+                emitMessage("Failed to save imported timetable: ${t.localizedMessage ?: "Unknown error"}")
+            } finally {
+                _isCommittingTimetableImport.value = false
+            }
+        }
+    }
+
     fun removeTimetablePdf() {
         viewModelScope.launch(Dispatchers.IO) {
             val semId = activeSemester.value?.id ?: return@launch
@@ -1776,6 +1890,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun markWhatIfTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.setWhatIfTutorialSeen(true)
+        }
+    }
+
+    fun markAiImportTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setAiImportTutorialSeen(true)
         }
     }
 
@@ -2075,6 +2195,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setActiveIconKey(resolved.key)
         AppIconManager.queueIconSwitch(resolved.key)
         emitMessage("App icon will update to ${resolved.label} when you leave the app")
+    }
+
+    fun unlockSecretIcon() = viewModelScope.launch {
+        prefsRepo.setHasUnlockedSecretIcon(true)
     }
 
     // --- Dual .unideck / .json Backup Export & Safe Merge Import ---

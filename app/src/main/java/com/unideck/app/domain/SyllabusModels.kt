@@ -12,14 +12,30 @@ import kotlin.math.roundToInt
 enum class SyllabusExamTag(val label: String) {
     MID_SEM("Mid-Sem"),
     END_SEM("End-Sem"),
-    QUIZ("Quiz");
+    QUIZ_1("Quiz I"),
+    QUIZ_2("Quiz II"),
+    ASSIGNMENT("Assignment"),
+    VIVA_LAB("Viva / Lab");
 
     companion object {
         fun fromStorage(raw: String?): SyllabusExamTag? {
             if (raw.isNullOrBlank()) return null
-            val normalized = raw.trim().uppercase().replace('-', '_').replace(' ', '_')
-            return entries.firstOrNull { it.name == normalized }
-                ?: entries.firstOrNull { it.label.equals(raw.trim(), ignoreCase = true) }
+            val trimmed = raw.trim()
+            val normalized = trimmed.uppercase()
+                .replace('/', '_')
+                .replace('-', '_')
+                .replace(' ', '_')
+                .replace(Regex("_+"), "_")
+            return when (normalized) {
+                "QUIZ", "QUIZ_I", "QUIZ_1", "QUIZ1" -> QUIZ_1
+                "QUIZ_II", "QUIZ_2", "QUIZ2" -> QUIZ_2
+                "MID_SEM", "MIDSEM" -> MID_SEM
+                "END_SEM", "ENDSEM" -> END_SEM
+                "ASSIGNMENT", "ASSIGNMENTS" -> ASSIGNMENT
+                "VIVA_LAB", "VIVA", "LAB", "PRACTICAL" -> VIVA_LAB
+                else -> entries.firstOrNull { it.name == normalized }
+                    ?: entries.firstOrNull { it.label.equals(trimmed, ignoreCase = true) }
+            }
         }
     }
 }
@@ -51,7 +67,18 @@ data class SyllabusTopic(
 data class SyllabusModule(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
-    val examTag: SyllabusExamTag? = null,
+    val examTags: List<SyllabusExamTag> = emptyList(),
+    val note: String? = null,
+    val localPdfUri: String? = null,
+    val topics: List<SyllabusTopic> = emptyList()
+)
+
+@Serializable
+private data class SyllabusModuleStorageDto(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val examTags: List<String> = emptyList(),
+    val examTag: String? = null,
     val note: String? = null,
     val localPdfUri: String? = null,
     val topics: List<SyllabusTopic> = emptyList()
@@ -67,7 +94,22 @@ object SyllabusCodec {
     fun decode(rawJson: String?): List<SyllabusModule> {
         if (rawJson.isNullOrBlank()) return emptyList()
         return runCatching {
-            json.decodeFromString<List<SyllabusModule>>(rawJson)
+            json.decodeFromString<List<SyllabusModuleStorageDto>>(rawJson).map { dto ->
+                val resolvedTags = buildList {
+                    dto.examTags.forEach { raw ->
+                        SyllabusExamTag.fromStorage(raw)?.let(::add)
+                    }
+                    SyllabusExamTag.fromStorage(dto.examTag)?.let(::add)
+                }.distinct()
+                SyllabusModule(
+                    id = dto.id,
+                    title = dto.title,
+                    examTags = resolvedTags,
+                    note = dto.note,
+                    localPdfUri = dto.localPdfUri,
+                    topics = dto.topics
+                )
+            }
         }.getOrDefault(emptyList())
     }
 
@@ -103,8 +145,8 @@ object SyllabusCodec {
             appendLine()
             modules.forEachIndexed { index, module ->
                 append("[Module ").append(index + 1).append("] ").append(module.title.trim())
-                module.examTag?.let { tag ->
-                    append(" (").append(tag.label).append(")")
+                if (module.examTags.isNotEmpty()) {
+                    append(" (").append(module.examTags.joinToString(", ") { it.label }).append(")")
                 }
                 appendLine()
                 val note = module.note?.trim()
@@ -136,7 +178,7 @@ object SyllabusCodec {
         RegexOption.IGNORE_CASE
     )
     private val TRAILING_TAG_REGEX = Regex(
-        """\((Mid[\s-]?Sem|End[\s-]?Sem|Quiz)\)\s*$""",
+        """\(([^()]+)\)\s*$""",
         RegexOption.IGNORE_CASE
     )
     private val BULLET_PREFIX_REGEX = Regex(
@@ -158,7 +200,7 @@ object SyllabusCodec {
 
         data class MutableModule(
             var title: String,
-            var examTag: SyllabusExamTag? = null,
+            var examTags: List<SyllabusExamTag> = emptyList(),
             var note: String? = null,
             val topics: MutableList<SyllabusTopic> = mutableListOf()
         )
@@ -166,24 +208,28 @@ object SyllabusCodec {
         val parsed = mutableListOf<MutableModule>()
         var current: MutableModule? = null
 
-        fun extractTagAndTitle(rawTitle: String): Pair<String, SyllabusExamTag?> {
-            val tagMatch = TRAILING_TAG_REGEX.find(rawTitle.trim())
-            return if (tagMatch != null) {
-                val tag = SyllabusExamTag.fromStorage(tagMatch.groupValues[1])
+        fun extractTagsAndTitle(rawTitle: String): Pair<String, List<SyllabusExamTag>> {
+            val tagMatch = TRAILING_TAG_REGEX.find(rawTitle.trim()) ?: return rawTitle.trim() to emptyList()
+            val candidateParts = tagMatch.groupValues[1]
+                .split(',', ';', '&', '+')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val resolved = candidateParts.mapNotNull { SyllabusExamTag.fromStorage(it) }.distinct()
+            return if (resolved.isNotEmpty() && resolved.size == candidateParts.size) {
                 val cleanTitle = rawTitle.removeRange(tagMatch.range).trim()
-                cleanTitle to tag
+                cleanTitle to resolved
             } else {
-                rawTitle.trim() to null
+                rawTitle.trim() to emptyList()
             }
         }
 
         for (line in lines) {
             val structuredMatch = STRUCTURED_MODULE_REGEX.matchEntire(line)
             if (structuredMatch != null) {
-                val (cleanTitle, tag) = extractTagAndTitle(structuredMatch.groupValues[1])
+                val (cleanTitle, tags) = extractTagsAndTitle(structuredMatch.groupValues[1])
                 current = MutableModule(
                     title = cleanTitle.ifBlank { "Module ${parsed.size + 1}" },
-                    examTag = tag
+                    examTags = tags
                 )
                 parsed.add(current)
                 continue
@@ -193,10 +239,10 @@ object SyllabusCodec {
             if (rawMatch != null) {
                 val remainder = rawMatch.groupValues[1].trim()
                 val rawTitle = remainder.ifBlank { line.trimEnd(':', '-', '–', '—', '.').trim() }
-                val (cleanTitle, tag) = extractTagAndTitle(rawTitle)
+                val (cleanTitle, tags) = extractTagsAndTitle(rawTitle)
                 current = MutableModule(
                     title = cleanTitle.ifBlank { "Module ${parsed.size + 1}" },
-                    examTag = tag
+                    examTags = tags
                 )
                 parsed.add(current)
                 continue
@@ -238,7 +284,7 @@ object SyllabusCodec {
             SyllabusModule(
                 id = UUID.randomUUID().toString(),
                 title = mod.title.ifBlank { "Module ${idx + 1}" },
-                examTag = mod.examTag,
+                examTags = mod.examTags,
                 note = mod.note,
                 localPdfUri = null,
                 topics = mod.topics

@@ -172,8 +172,10 @@ data class UserPreferences(
     val weekendDaySwaps: Map<Long, String> = emptyMap(),
     val hasSeenJumpToTodayTutorial: Boolean = false,
     val hasSeenWhatIfTutorial: Boolean = false,
+    val hasSeenAiImportTutorial: Boolean = false,
     val undoSingleEntryHintShown: Boolean = false,
-    val targetCgpa: Float? = null
+    val targetCgpa: Float? = null,
+    val hasUnlockedSecretIcon: Boolean = false
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -242,8 +244,10 @@ class UserPreferencesRepository(private val context: Context) {
         val WEEKEND_DAY_SWAPS_JSON = stringPreferencesKey("weekend_day_swaps_json")
         val HAS_SEEN_JUMP_TO_TODAY_TUTORIAL = booleanPreferencesKey("has_seen_jump_to_today_tutorial")
         val HAS_SEEN_WHAT_IF_TUTORIAL = booleanPreferencesKey("has_seen_what_if_tutorial")
+        val HAS_SEEN_AI_IMPORT_TUTORIAL = booleanPreferencesKey("has_seen_ai_import_tutorial")
         val UNDO_SINGLE_ENTRY_HINT_SHOWN = booleanPreferencesKey("undo_single_entry_hint_shown")
         val TARGET_CGPA = floatPreferencesKey("target_cgpa")
+        val HAS_UNLOCKED_SECRET_ICON = booleanPreferencesKey("has_unlocked_secret_icon")
     }
 
     private val startupBootPrefs by lazy {
@@ -401,10 +405,12 @@ class UserPreferencesRepository(private val context: Context) {
             } ?: emptyMap(),
             hasSeenJumpToTodayTutorial = prefs[Keys.HAS_SEEN_JUMP_TO_TODAY_TUTORIAL] ?: false,
             hasSeenWhatIfTutorial = prefs[Keys.HAS_SEEN_WHAT_IF_TUTORIAL] ?: false,
+            hasSeenAiImportTutorial = prefs[Keys.HAS_SEEN_AI_IMPORT_TUTORIAL] ?: false,
             undoSingleEntryHintShown = prefs[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] ?: false,
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
             skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439),
-            targetCgpa = prefs[Keys.TARGET_CGPA]?.takeIf { it in 0.0f..10.0f }
+            targetCgpa = prefs[Keys.TARGET_CGPA]?.takeIf { it in 0.0f..10.0f },
+            hasUnlockedSecretIcon = prefs[Keys.HAS_UNLOCKED_SECRET_ICON] ?: false
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -510,8 +516,16 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.HAS_SEEN_WHAT_IF_TUTORIAL] = seen }
     }
 
+    suspend fun setAiImportTutorialSeen(seen: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_AI_IMPORT_TUTORIAL] = seen }
+    }
+
     suspend fun setUndoSingleEntryHintShown(shown: Boolean = true) {
         context.dataStore.edit { it[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] = shown }
+    }
+
+    suspend fun setHasUnlockedSecretIcon(unlocked: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_UNLOCKED_SECRET_ICON] = unlocked }
     }
 
     suspend fun setTargetCgpa(target: Float?) {

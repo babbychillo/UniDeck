@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.withTransaction
+import com.unideck.app.BuildConfig
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.BackupMergeResult
@@ -47,6 +48,7 @@ import java.time.format.DateTimeFormatter
 @Serializable
 data class UniDeckBackupPayload(
     val version: Int = 7,
+    val appVersion: String = BuildConfig.VERSION_NAME,
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val semesters: List<SemesterEntity>,
     val courses: List<CourseEntity>,
@@ -80,6 +82,7 @@ data class SharedSyllabusTopic(
 data class SharedSyllabusModule(
     val id: String,
     val title: String,
+    val examTags: List<String> = emptyList(),
     val examTag: String? = null,
     val note: String? = null,
     val topics: List<SharedSyllabusTopic> = emptyList()
@@ -119,6 +122,7 @@ data class SharedExamDateItem(
 data class SharedTimetablePayload(
     val type: String = BackupManager.TYPE_TIMETABLE_SHARE,
     val version: Int = 2,
+    val appVersion: String = BuildConfig.VERSION_NAME,
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val semester: SharedSemesterMeta,
     val courses: List<SharedCourseItem>,
@@ -751,10 +755,16 @@ class BackupManager(
                 val importedSyllabusJson = if (c.syllabusModules.isNotEmpty()) {
                     SyllabusCodec.encode(
                         c.syllabusModules.map { mod ->
+                            val resolvedTags = buildList {
+                                mod.examTags.forEach { raw ->
+                                    SyllabusExamTag.fromStorage(raw)?.let(::add)
+                                }
+                                SyllabusExamTag.fromStorage(mod.examTag)?.let(::add)
+                            }.distinct()
                             SyllabusModule(
                                 id = mod.id,
                                 title = mod.title,
-                                examTag = SyllabusExamTag.fromStorage(mod.examTag),
+                                examTags = resolvedTags,
                                 note = mod.note,
                                 localPdfUri = null,
                                 topics = mod.topics.map { topic ->
@@ -930,7 +940,8 @@ class BackupManager(
                 SharedSyllabusModule(
                     id = mod.id,
                     title = mod.title,
-                    examTag = mod.examTag?.name,
+                    examTags = mod.examTags.map { it.name },
+                    examTag = mod.examTags.firstOrNull()?.name,
                     note = mod.note?.trim()?.takeIf { it.isNotEmpty() },
                     topics = mod.topics.map { topic ->
                         SharedSyllabusTopic(

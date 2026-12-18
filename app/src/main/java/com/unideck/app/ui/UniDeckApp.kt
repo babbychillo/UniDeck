@@ -129,7 +129,9 @@ import com.unideck.app.ui.components.ExpressiveNavigationRail
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.LocalDragBackExclusions
 import com.unideck.app.ui.components.LocalTabActive
+import com.unideck.app.ui.components.ImportViaAiSheet
 import com.unideck.app.ui.components.SemesterEditorDialog
+import com.unideck.app.ui.components.TimetableImportPreviewSheet
 import com.unideck.app.ui.components.UniDeckWordmark
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.predictiveDragBack
@@ -254,6 +256,9 @@ fun UniDeckApp(
     val detectedOnboardingBackupUri by viewModel.detectedOnboardingBackupUri.collectAsStateWithLifecycle()
     val isSwitchingSemester by viewModel.isSwitchingSemester.collectAsStateWithLifecycle()
     val isSharingSemester by viewModel.isSharingSemester.collectAsStateWithLifecycle()
+    val isParsingTimetable by viewModel.isParsingTimetable.collectAsStateWithLifecycle()
+    val pendingTimetableImport by viewModel.pendingTimetableImport.collectAsStateWithLifecycle()
+    val isCommittingTimetableImport by viewModel.isCommittingTimetableImport.collectAsStateWithLifecycle()
     val appHaptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
     val context = LocalContext.current
 
@@ -338,6 +343,12 @@ fun UniDeckApp(
         if (uri != null) viewModel.handleIncomingBackupUri(uri)
     }
 
+    val timetableMediaImporterLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.parseTimetableFromUri(uri)
+    }
+
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var attendanceSubTab by rememberSaveable { mutableIntStateOf(preferences.defaultAttendanceTab) }
     LaunchedEffect(selectedTabIndex, attendanceSubTab) {
@@ -385,6 +396,7 @@ fun UniDeckApp(
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
     var showNewSemesterDialog by remember { mutableStateOf(false) }
+    var showImportViaAiSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(showAddCourseDialog, editingCourse, showNewSemesterDialog) {
         snackbarHostState.currentSnackbarData?.dismiss()
@@ -1324,7 +1336,14 @@ fun UniDeckApp(
                                                     onDeleteSchedule = viewModel::deleteSchedule,
                                                     onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
                                                     onImportPdf = viewModel::importTimetablePdf,
-                                                    onRemovePdf = viewModel::removeTimetablePdf
+                                                    onRemovePdf = viewModel::removeTimetablePdf,
+                                                    onImportPdfOrImage = {
+                                                        timetableMediaImporterLauncher.launch(
+                                                            arrayOf("application/pdf", "image/*")
+                                                        )
+                                                    },
+                                                    onOpenAiImport = { showImportViaAiSheet = true },
+                                                    onMarkAiImportTutorialSeen = viewModel::markAiImportTutorialSeen
                                                 )
                                             }
                                         }
@@ -1520,7 +1539,14 @@ fun UniDeckApp(
                         onDeleteSchedule = viewModel::deleteSchedule,
                         onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
                         onImportPdf = viewModel::importTimetablePdf,
-                        onRemovePdf = viewModel::removeTimetablePdf
+                        onRemovePdf = viewModel::removeTimetablePdf,
+                        onImportPdfOrImage = {
+                            timetableMediaImporterLauncher.launch(
+                                arrayOf("application/pdf", "image/*")
+                            )
+                        },
+                        onOpenAiImport = { showImportViaAiSheet = true },
+                        onMarkAiImportTutorialSeen = viewModel::markAiImportTutorialSeen
                     )
             }
 
@@ -1559,7 +1585,8 @@ fun UniDeckApp(
                         },
                         onReplayTutorial = {
                             isReplayingTutorial = true
-                        }
+                        },
+                        onUnlockSecretIcon = viewModel::unlockSecretIcon
                     )
             }
 
@@ -1652,6 +1679,14 @@ fun UniDeckApp(
                         onBack = onBack,
                         onShareSemesters = { ids, includeSyllabi ->
                             viewModel.shareTimetableForSemesters(ids, includeSyllabi)
+                        },
+                        onImportUniDeck = {
+                            importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
+                        },
+                        onImportPdfOrImage = {
+                            timetableMediaImporterLauncher.launch(
+                                arrayOf("application/pdf", "image/*")
+                            )
                         }
                     )
             }
@@ -1780,7 +1815,43 @@ fun UniDeckApp(
             }
         }
 
-        if (splashState.isReady && (isImportingBackup || isSwitchingSemester)) {
+        if (showImportViaAiSheet) {
+            ImportViaAiSheet(
+                onDismiss = { showImportViaAiSheet = false },
+                onParsedResult = { parsed ->
+                    showImportViaAiSheet = false
+                    viewModel.presentTimetableImportPreview(parsed)
+                }
+            )
+        }
+
+        if (pendingTimetableImport != null) {
+            TimetableImportPreviewSheet(
+                result = pendingTimetableImport!!,
+                currentSemesterName = activeSemester?.name ?: "Current Semester",
+                use24Hour = preferences.use24HourFormat,
+                isImporting = isCommittingTimetableImport,
+                onDismiss = viewModel::dismissTimetableImportPreview,
+                onImportIntoCurrentSemester = { courses, slots ->
+                    viewModel.commitTimetableImport(
+                        createNewSemester = false,
+                        newSemesterName = "",
+                        courses = courses,
+                        slots = slots
+                    )
+                },
+                onCreateNewSemesterAndImport = { semName, courses, slots ->
+                    viewModel.commitTimetableImport(
+                        createNewSemester = true,
+                        newSemesterName = semName,
+                        courses = courses,
+                        slots = slots
+                    )
+                }
+            )
+        }
+
+        if (splashState.isReady && (isImportingBackup || isSwitchingSemester || isParsingTimetable)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
