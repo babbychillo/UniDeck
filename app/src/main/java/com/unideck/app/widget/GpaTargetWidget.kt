@@ -39,7 +39,9 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver
 import com.unideck.app.widget.core.UniDeckGlanceTheme
+import com.unideck.app.widget.core.UniDeckWidgetNeutralPlaceholder
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetDestination
@@ -66,15 +68,21 @@ class GpaTargetWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_2X2, EXPANDED_2X2))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initialSnapshot = UniDeckWidgetRepository.loadSnapshotSafely(context)
         provideContent {
             val prefsState = currentState<Preferences>()
-            val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            val lastUpdatedMs = runCatching {
+                prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            }.getOrDefault(0L)
             val snapshot by produceState<UniDeckWidgetSnapshot?>(
-                initialValue = null,
+                initialValue = initialSnapshot,
                 key1 = lastUpdatedMs
             ) {
-                value = withContext(Dispatchers.IO) {
-                    UniDeckWidgetRepository.loadSnapshot(context)
+                if (lastUpdatedMs != 0L || value == null) {
+                    val loaded = UniDeckWidgetRepository.loadSnapshotSafely(context)
+                    if (loaded != null) {
+                        value = loaded
+                    }
                 }
             }
             val currentSnapshot = snapshot
@@ -84,6 +92,8 @@ class GpaTargetWidget : GlanceAppWidget() {
                         GpaTargetContent(context = context, snapshot = currentSnapshot)
                     }
                 }
+            } else {
+                UniDeckWidgetNeutralPlaceholder(context = context)
             }
         }
     }
@@ -245,6 +255,6 @@ private fun GpaTargetContent(
     }
 }
 
-class GpaTargetWidgetReceiver : GlanceAppWidgetReceiver() {
+class GpaTargetWidgetReceiver : SafeGlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = GpaTargetWidget()
 }

@@ -62,6 +62,7 @@ import com.unideck.app.widget.core.WidgetDestination
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -337,6 +338,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     private val _unlockedArchivedSemesterIds = MutableStateFlow<Set<Long>>(emptySet())
     val unlockedArchivedSemesterIds: StateFlow<Set<Long>> = _unlockedArchivedSemesterIds.asStateFlow()
+
+    // Ephemeral in-memory Wayback editing mode (never persisted to DataStore or Room).
+    private val _waybackSemesterId = MutableStateFlow<Long?>(null)
+    val waybackSemesterId: StateFlow<Long?> = _waybackSemesterId.asStateFlow()
+
+    private val _waybackSelectedEpochDay = MutableStateFlow<Long?>(null)
+    val waybackSelectedEpochDay: StateFlow<Long?> = _waybackSelectedEpochDay.asStateFlow()
 
     val isActiveSemesterArchived: StateFlow<Boolean> = combine(
         activeSemester,
@@ -1026,14 +1034,152 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun unlockActiveArchivedSemester() {
         val semId = activeSemester.value?.id ?: return
-        _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value + semId
+        unlockArchivedSemester(semId)
+    }
+
+    fun unlockArchivedSemester(semesterId: Long) {
+        _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value + semesterId
         emitMessage("Archived semester unlocked for this session")
     }
 
     fun lockActiveArchivedSemester() {
         val semId = activeSemester.value?.id ?: return
         _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value - semId
+        if (_waybackSemesterId.value == semId) {
+            _waybackSemesterId.value = null
+            _waybackSelectedEpochDay.value = null
+        }
         emitMessage("Archived semester locked (read-only)")
+    }
+
+    /**
+     * Enters ephemeral in-memory Wayback editing mode for a single archived semester.
+     * Automatically unlocks the semester for this session and jumps to its start date (day 1).
+     */
+    fun enterWaybackMode(
+        semester: SemesterEntity,
+        semesterLogs: List<AttendanceLogEntity> = emptyList()
+    ) {
+        val targetSemId = semester.id
+        _unlockedArchivedSemesterIds.value = _unlockedArchivedSemesterIds.value + targetSemId
+        _waybackSemesterId.value = targetSemId
+        val initialDay = resolveWaybackStartEpochDay(semester, semesterLogs)
+        _waybackSelectedEpochDay.value = initialDay
+        emitMessage("Wayback mode active — editing ${semester.name}")
+    }
+
+    fun exitWaybackMode() {
+        if (_waybackSemesterId.value != null || _waybackSelectedEpochDay.value != null) {
+            _waybackSemesterId.value = null
+            _waybackSelectedEpochDay.value = null
+            emitMessage("Exited Wayback mode")
+        }
+    }
+
+    fun selectWaybackDate(
+        semester: SemesterEntity,
+        epochDay: Long,
+        semesterLogs: List<AttendanceLogEntity> = emptyList()
+    ) {
+        if (_waybackSemesterId.value != semester.id) return
+        _waybackSelectedEpochDay.value = clampEpochDayToWaybackBounds(epochDay, semester, semesterLogs)
+    }
+
+    fun observeOneOffClassesForSemester(semesterId: Long): Flow<List<OneOffClassEntity>> =
+        repository.observeOneOffClassesBySemester(semesterId)
+
+    fun createWaybackOneOffClass(
+        semesterId: Long,
+        courseId: Long,
+        dateEpochDay: Long,
+        componentType: String,
+        startTime: Int,
+        endTime: Int,
+        note: String = ""
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repository.addOneOffExtraClass(
+                    semesterId = semesterId,
+                    courseId = courseId,
+                    dateEpochDay = dateEpochDay,
+                    componentType = componentType,
+                    startTime = startTime,
+                    endTime = endTime,
+                    note = note
+                )
+                UniDeckWidgetUpdater.updateAll(app)
+                emitMessage("Added extra class")
+            }.onFailure { err ->
+                emitMessage("Failed to add extra class: ${err.localizedMessage ?: "Error"}")
+            }
+        }
+    }
+
+    fun markWaybackOneOffClass(oneOffId: Long, status: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repository.markOneOffExtraClass(oneOffId, status)
+                UniDeckWidgetUpdater.updateAll(app)
+            }.onFailure { err ->
+                emitMessage("Failed to update extra class: ${err.localizedMessage ?: "Error"}")
+            }
+        }
+    }
+
+    fun deleteWaybackOneOffClass(oneOffId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repository.deleteOneOffExtraClass(oneOffId)
+                UniDeckWidgetUpdater.updateAll(app)
+                emitMessage("Removed extra class")
+            }.onFailure { err ->
+                emitMessage("Failed to remove extra class: ${err.localizedMessage ?: "Error"}")
+            }
+        }
+    }
+
+    fun addWaybackAttendanceLog(
+        courseId: Long,
+        dateEpochDay: Long,
+        status: String,
+        componentType: String
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repository.addManualAttendance(
+                    courseId = courseId,
+                    dateEpochDay = dateEpochDay,
+                    status = status,
+                    componentType = componentType
+                )
+                UniDeckWidgetUpdater.updateAll(app)
+                emitMessage("Attendance logged")
+            }.onFailure { err ->
+                emitMessage("Failed to log attendance: ${err.localizedMessage ?: "Error"}")
+            }
+        }
+    }
+
+    fun markWaybackScheduledClass(
+        course: CourseEntity,
+        dateEpochDay: Long,
+        componentType: String,
+        status: String
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repository.markScheduledAttendance(
+                    courseId = course.id,
+                    dateEpochDay = dateEpochDay,
+                    componentType = componentType,
+                    status = status
+                )
+                UniDeckWidgetUpdater.updateAll(app)
+            }.onFailure { err ->
+                emitMessage("Failed to update attendance: ${err.localizedMessage ?: "Error"}")
+            }
+        }
     }
 
     // --- Course Operations ---
@@ -1940,6 +2086,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markWaybackTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setWaybackTutorialSeen(true)
+        }
+    }
+
     fun resetTutorials() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.resetAllTutorials()
@@ -2301,7 +2453,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun confirmPendingBackupImport(
         mode: ImportMode = ImportMode.MERGE,
-        targetSemesterId: Long? = null
+        targetSemesterId: Long? = null,
+        mergeIntoMatchingSemesters: Boolean = false
     ) = viewModelScope.launch(Dispatchers.IO) {
         val pending = _pendingBackupImport.value ?: return@launch
         if (_isImportingBackup.value) return@launch
@@ -2361,6 +2514,36 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             emitMessage(
                                 "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord)"
                             )
+                        }
+                        .onFailure { err ->
+                            _pendingImportUri.value = null
+                            _pendingBackupImport.value = null
+                            emitMessage("Import failed: ${err.localizedMessage ?: "Error"}")
+                        }
+                }
+
+                is PendingBackupImport.MultiTimetableShare -> {
+                    repository.importMultiSharedTimetablePayload(
+                        payload = pending.payload,
+                        mergeIntoMatchingSemesters = mergeIntoMatchingSemesters
+                    )
+                        .onSuccess { result ->
+                            _pendingImportUri.value = null
+                            _pendingBackupImport.value = null
+                            if (!preferences.value.hasCompletedOnboarding) {
+                                prefsRepo.setOnboardingCompleted(true)
+                            }
+                            ReminderScheduler.scheduleNextReminder(app)
+                            UniDeckWidgetUpdater.updateAll(app)
+                            val semWord = if (result.totalSemesters == 1) "semester" else "semesters"
+                            val courseWord = if (result.totalCoursesAdded == 1) "course" else "courses"
+                            val slotWord = if (result.totalSchedulesAdded == 1) "slot" else "slots"
+                            val summary = if (mergeIntoMatchingSemesters && result.semestersMatched > 0) {
+                                "Merged ${result.totalSemesters} $semWord (${result.semestersAdded} new, ${result.semestersMatched} matched · ${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord)"
+                            } else {
+                                "Imported ${result.totalSemesters} $semWord (${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord)"
+                            }
+                            emitMessage(summary)
                         }
                         .onFailure { err ->
                             _pendingImportUri.value = null
@@ -2462,6 +2645,39 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             unlockedSemesterIds = unlockedSemesterIds,
             todayEpochDay = todayEpochDay
         )
+
+        /**
+         * Resolves the inclusive `[startEpochDay, endEpochDay]` bounds for Wayback mode,
+         * strictly clamped to the selected semester's date bounds when defined.
+         */
+        fun resolveWaybackBounds(
+            semester: SemesterEntity,
+            semesterLogs: List<AttendanceLogEntity> = emptyList(),
+            todayEpochDay: Long = LocalDate.now().toEpochDay()
+        ): Pair<Long, Long> {
+            val logMin = semesterLogs.minOfOrNull { it.dateEpochDay }
+            val logMax = semesterLogs.maxOfOrNull { it.dateEpochDay }
+            val start = semester.startDateEpochDay ?: logMin ?: semester.endDateEpochDay ?: todayEpochDay
+            val rawEnd = semester.endDateEpochDay ?: logMax ?: start
+            val end = maxOf(start, rawEnd)
+            return start to end
+        }
+
+        fun resolveWaybackStartEpochDay(
+            semester: SemesterEntity,
+            semesterLogs: List<AttendanceLogEntity> = emptyList(),
+            todayEpochDay: Long = LocalDate.now().toEpochDay()
+        ): Long = resolveWaybackBounds(semester, semesterLogs, todayEpochDay).first
+
+        fun clampEpochDayToWaybackBounds(
+            epochDay: Long,
+            semester: SemesterEntity,
+            semesterLogs: List<AttendanceLogEntity> = emptyList(),
+            todayEpochDay: Long = LocalDate.now().toEpochDay()
+        ): Long {
+            val (start, end) = resolveWaybackBounds(semester, semesterLogs, todayEpochDay)
+            return epochDay.coerceIn(start, end)
+        }
 
         /**
          * Calculates exact remaining classes for [course] from [todayEpochDay] through

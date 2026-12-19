@@ -40,9 +40,12 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -257,6 +260,9 @@ fun UniDeckApp(
     val savedProfessors by viewModel.savedProfessors.collectAsStateWithLifecycle()
     val isActiveSemesterArchived by viewModel.isActiveSemesterArchived.collectAsStateWithLifecycle()
     val isActiveSemesterLocked by viewModel.isActiveSemesterLocked.collectAsStateWithLifecycle()
+    val unlockedArchivedSemesterIds by viewModel.unlockedArchivedSemesterIds.collectAsStateWithLifecycle()
+    val waybackSemesterId by viewModel.waybackSemesterId.collectAsStateWithLifecycle()
+    val waybackSelectedEpochDay by viewModel.waybackSelectedEpochDay.collectAsStateWithLifecycle()
     val selectedEpochDay by viewModel.selectedEpochDay.collectAsStateWithLifecycle()
     val whatIfGrades by viewModel.whatIfGrades.collectAsStateWithLifecycle()
     val pdfVersion by viewModel.pdfVersion.collectAsStateWithLifecycle()
@@ -631,6 +637,139 @@ fun UniDeckApp(
                         },
                         enabled = !isImportingBackup,
                         modifier = Modifier.testTag("import_shared_cancel")
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        is PendingBackupImport.MultiTimetableShare -> {
+            val semWord = if (pending.semesterCount == 1) "Semester" else "Semesters"
+            val courseWord = if (pending.courseCount == 1) "course" else "courses"
+            val slotWord = if (pending.slotCount == 1) "slot" else "slots"
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissPendingBackupImport() },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = "Import shared semesters bundle",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = {
+                    Text(
+                        text = "Import ${pending.semesterCount} $semWord?",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (!pending.displayName.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Text(
+                                    text = pending.displayName,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Each semester will stay separate (${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord total).",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 240.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pending.payload.semesters.forEach { bundle ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = bundle.semester.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        val parts = buildList {
+                                            add("${bundle.courseCount} ${if (bundle.courseCount == 1) "course" else "courses"}")
+                                            add("${bundle.slotCount} ${if (bundle.slotCount == 1) "slot" else "slots"}")
+                                            if (bundle.examDateCount > 0) {
+                                                add("${bundle.examDateCount} ${if (bundle.examDateCount == 1) "exam" else "exams"}")
+                                            }
+                                            if (bundle.oneOffCount > 0) {
+                                                add("${bundle.oneOffCount} extra")
+                                            }
+                                            if (bundle.syllabusCount > 0) {
+                                                add("${bundle.syllabusCount} ${if (bundle.syllabusCount == 1) "syllabus" else "syllabi"}")
+                                            }
+                                        }
+                                        Text(
+                                            text = parts.joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = "New Semesters creates a separate semester for each entry. Merge Matching merges into semesters with the same name without touching existing attendance or scores.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                appHaptics.confirm()
+                                viewModel.confirmPendingBackupImport(mergeIntoMatchingSemesters = true)
+                            },
+                            enabled = !isImportingBackup,
+                            modifier = Modifier.testTag("import_shared_multi_merge")
+                        ) {
+                            Text(if (isImportingBackup) "Importing…" else "Merge Matching")
+                        }
+                        Button(
+                            onClick = {
+                                appHaptics.confirm()
+                                viewModel.confirmPendingBackupImport(mergeIntoMatchingSemesters = false)
+                            },
+                            enabled = !isImportingBackup,
+                            modifier = Modifier.testTag("import_shared_multi_new")
+                        ) {
+                            Text(if (isImportingBackup) "Importing…" else "New Semesters")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            appHaptics.tick()
+                            viewModel.dismissPendingBackupImport()
+                        },
+                        enabled = !isImportingBackup,
+                        modifier = Modifier.testTag("import_shared_multi_cancel")
                     ) {
                         Text("Cancel")
                     }
@@ -1455,19 +1594,70 @@ fun UniDeckApp(
                             dest.hasRoute<ArchivedSemesterCoursesRoute>() -> {
                 val route = entry.toRoute<ArchivedSemesterCoursesRoute>()
                 val targetSemester = semesters.firstOrNull { it.id == route.semesterId }
+                val targetOneOffs by remember(route.semesterId) {
+                    viewModel.observeOneOffClassesForSemester(route.semesterId)
+                }.collectAsStateWithLifecycle(initialValue = emptyList())
+                val isTargetSemesterLocked = targetSemester != null &&
+                    UniDeckViewModel.isSemesterReadOnlyLocked(
+                        semester = targetSemester,
+                        completedSemesterIds = preferences.completedSemesterIds,
+                        unlockedSemesterIds = unlockedArchivedSemesterIds
+                    )
+                val isWaybackActiveForTarget = targetSemester != null &&
+                    waybackSemesterId == targetSemester.id
                     ArchivedSemesterCoursesScreen(
                         semester = targetSemester,
                         allCourses = allCourses,
                         allLogs = allLogs,
                         minAttendanceThreshold = preferences.minAttendanceThreshold,
-                        isReadOnly = isActiveSemesterLocked,
-                        onUnlockArchived = viewModel::unlockActiveArchivedSemester,
+                        isReadOnly = isTargetSemesterLocked,
+                        onUnlockArchived = {
+                            if (targetSemester != null) {
+                                viewModel.unlockArchivedSemester(targetSemester.id)
+                            }
+                        },
                         onOpenCourseDetail = { courseId ->
                             navController.navigate(SubjectDetailRoute(courseId)) {
                                 launchSingleTop = true
                             }
                         },
-                        onBack = onBack
+                        onBack = onBack,
+                        allSchedules = allSchedules,
+                        semesterOneOffClasses = targetOneOffs,
+                        isWaybackActive = isWaybackActiveForTarget,
+                        waybackSelectedEpochDay = if (isWaybackActiveForTarget) waybackSelectedEpochDay else null,
+                        hasSeenWaybackTutorial = preferences.hasSeenWaybackTutorial,
+                        onEnterWayback = { semLogs ->
+                            if (targetSemester != null) {
+                                viewModel.enterWaybackMode(targetSemester, semLogs)
+                            }
+                        },
+                        onExitWayback = viewModel::exitWaybackMode,
+                        onSelectWaybackDate = { epochDay, semLogs ->
+                            if (targetSemester != null) {
+                                viewModel.selectWaybackDate(targetSemester, epochDay, semLogs)
+                            }
+                        },
+                        onUpdateLogStatus = viewModel::updateAttendanceLogStatus,
+                        onDeleteLog = viewModel::deleteAttendanceLog,
+                        onAddManualLog = viewModel::addWaybackAttendanceLog,
+                        onMarkScheduledClass = viewModel::markWaybackScheduledClass,
+                        onAddOneOffClass = { courseId, dateEpochDay, componentType, startTime, endTime, note ->
+                            if (targetSemester != null) {
+                                viewModel.createWaybackOneOffClass(
+                                    semesterId = targetSemester.id,
+                                    courseId = courseId,
+                                    dateEpochDay = dateEpochDay,
+                                    componentType = componentType,
+                                    startTime = startTime,
+                                    endTime = endTime,
+                                    note = note
+                                )
+                            }
+                        },
+                        onMarkOneOffClass = viewModel::markWaybackOneOffClass,
+                        onDeleteOneOffClass = viewModel::deleteWaybackOneOffClass,
+                        onMarkWaybackTutorialSeen = viewModel::markWaybackTutorialSeen
                     )
             }
 

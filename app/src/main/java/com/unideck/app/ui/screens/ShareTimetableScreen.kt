@@ -329,8 +329,8 @@ fun ShareTimetableScreen(
                         Text(
                             text = when (mode) {
                                 ShareTimetableMode.SINGLE -> "Pick any individual semester to share standalone."
-                                ShareTimetableMode.ALL -> "Bundle every semester's courses & weekly timetable into one export."
-                                ShareTimetableMode.SELECTED -> "Choose any custom subset of semesters to combine and share."
+                                ShareTimetableMode.ALL -> "Export every semester as its own separate partition inside one .unideck bundle."
+                                ShareTimetableMode.SELECTED -> "Choose multiple semesters to export separately inside one .unideck bundle."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
@@ -570,7 +570,7 @@ fun ShareTimetableScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Shared .unideck files include only courses, schedules, and exam dates — attendance logs, marks, and personal settings stay private on your device.",
+                            text = "Shared .unideck files include only courses, schedules, extra classes, and exam dates — attendance logs, marks, and personal settings stay private on your device.",
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                             color = cs.onSurfaceVariant
                         )

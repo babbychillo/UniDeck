@@ -48,10 +48,12 @@ class ExamRadarMidnightReceiver : BroadcastReceiver() {
                         }
                     }
                 }
-                ExamRadarWidget().updateAll(appContext)
-                ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
+                runCatching { ExamRadarWidget().updateAll(appContext) }
+                runCatching { ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext) }
+            } catch (_: Throwable) {
+                // Guard against transient post-reboot / cold-start widget errors
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
     }

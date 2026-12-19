@@ -35,7 +35,9 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver
 import com.unideck.app.widget.core.UniDeckGlanceTheme
+import com.unideck.app.widget.core.UniDeckWidgetNeutralPlaceholder
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetDestination
@@ -61,17 +63,23 @@ class ExamRadarWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_2X2, EXPANDED_2X2))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initialSnapshot = UniDeckWidgetRepository.loadSnapshotSafely(context)
         provideContent {
             val prefsState = currentState<Preferences>()
-            val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            val lastUpdatedMs = runCatching {
+                prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            }.getOrDefault(0L)
             val currentEpochDay = LocalDate.now().toEpochDay()
             val snapshot by produceState<UniDeckWidgetSnapshot?>(
-                initialValue = null,
+                initialValue = initialSnapshot,
                 key1 = lastUpdatedMs,
                 key2 = currentEpochDay
             ) {
-                value = withContext(Dispatchers.IO) {
-                    UniDeckWidgetRepository.loadSnapshot(context)
+                if (lastUpdatedMs != 0L || value == null) {
+                    val loaded = UniDeckWidgetRepository.loadSnapshotSafely(context)
+                    if (loaded != null) {
+                        value = loaded
+                    }
                 }
             }
             val currentSnapshot = snapshot
@@ -81,6 +89,8 @@ class ExamRadarWidget : GlanceAppWidget() {
                         ExamRadarContent(context = context, snapshot = currentSnapshot)
                     }
                 }
+            } else {
+                UniDeckWidgetNeutralPlaceholder(context = context)
             }
         }
     }
@@ -155,16 +165,16 @@ private fun ExamRadarContent(
     }
 }
 
-class ExamRadarWidgetReceiver : GlanceAppWidgetReceiver() {
+class ExamRadarWidgetReceiver : SafeGlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ExamRadarWidget()
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        ExamRadarWidgetScheduler.scheduleMidnightRefreshAsync(context)
+        runCatching { ExamRadarWidgetScheduler.scheduleMidnightRefreshAsync(context) }
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        ExamRadarWidgetScheduler.cancel(context)
+        runCatching { ExamRadarWidgetScheduler.cancel(context) }
     }
 }

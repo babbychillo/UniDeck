@@ -36,7 +36,9 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.PercentageFormatter
+import com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver
 import com.unideck.app.widget.core.UniDeckGlanceTheme
+import com.unideck.app.widget.core.UniDeckWidgetNeutralPlaceholder
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetDestination
@@ -61,12 +63,18 @@ class AttendanceRingWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(RING_2X2))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initialSnapshot = UniDeckWidgetRepository.loadSnapshotSafely(context)
         provideContent {
             val prefsState = currentState<Preferences>()
-            val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
-            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = null, key1 = lastUpdatedMs) {
-                value = withContext(Dispatchers.IO) {
-                    UniDeckWidgetRepository.loadSnapshot(context)
+            val lastUpdatedMs = runCatching {
+                prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            }.getOrDefault(0L)
+            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = initialSnapshot, key1 = lastUpdatedMs) {
+                if (lastUpdatedMs != 0L || value == null) {
+                    val loaded = UniDeckWidgetRepository.loadSnapshotSafely(context)
+                    if (loaded != null) {
+                        value = loaded
+                    }
                 }
             }
             val currentSnapshot = snapshot
@@ -76,6 +84,8 @@ class AttendanceRingWidget : GlanceAppWidget() {
                         AttendanceRingContent(context = context, snapshot = currentSnapshot)
                     }
                 }
+            } else {
+                UniDeckWidgetNeutralPlaceholder(context = context)
             }
         }
     }
@@ -199,6 +209,6 @@ private fun AttendanceRingContent(
     }
 }
 
-class AttendanceRingWidgetReceiver : GlanceAppWidgetReceiver() {
+class AttendanceRingWidgetReceiver : SafeGlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AttendanceRingWidget()
 }

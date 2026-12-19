@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.6" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.7" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -290,14 +290,12 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
-## What's New in v2.0.6
+## What's New in v2.0.7
 
-- **Leaner Offline Footprint**: Removed the on-device PDFBox/ML Kit OCR timetable scanner while keeping the 100% offline **Import via AI** workflow, `.unideck` sharing, offline Timetable PDF viewer, and SAF JSON backups intact.
-- **Enhanced AI Timetable Import**: Updated the boilerplate prompt and parser to extract `shortName` badges and `instructor` on both courses and slots (Room v16 `MIGRATION_15_16`), plus clean support for `0`-credit courses.
-- **Manage Semesters Export & Scroll Stability**: Moved Timetable Image export into **Manage Semesters** and fixed post-import / semester-switch scroll bounce.
-- **Refined Grade-Badge Shine Rules**: `A+` and `A` always shine, `F` never shines, and `B`/`C`/`D`/`E` shine when meeting or exceeding an explicit `B`–`E` target grade.
-- **Syllabus AI Prompt, Spotlights & Reset**: Added a copyable AI prompt helper inside **Paste & Auto-Parse Syllabus**, a first-visit 3-step **Syllabus** spotlight tutorial, a tap-only **Cram Mode** spotlight tutorial, and **Reset Tutorials** in Settings.
-- **Expressive Navigation & Audit Log Strip**: Added tailored Material 3 Expressive tab transitions for **Attendance**, **Scores**, and **Timetable**, and simplified Course Detail to a 2-pill (`Overview` | `Syllabus`) switcher with an **Audit Log** preview strip above **Upcoming Classes**.
+- **Ephemeral Wayback Mode for Archived Semesters**: Added a top-bar history icon on Archived Semester detail screens to unlock the selected semester for the session, jump to Day 1 (`[startDate, endDate]`), and directly add/edit/remove `attendance_logs` and `one_off_classes` with live Final Attendance recalculation. Stored strictly in memory (auto-exits on close) with a first-visit spotlight tutorial wired into **Reset Tutorials**.
+- **Neutral Glance Widget Fallbacks & Resilience**: Added lightweight rounded neutral XML placeholder layouts for all 7 Glance widgets, timeout/exception-guarded `provideGlance()` loading with neutral fallback boxes, `SafeGlanceAppWidgetReceiver` guards, and expanded R8 keep-rules to prevent cold-start `"Can't load widget"` / `"Couldn't add widget."` glitches.
+- **Partitioned Multi-Semester `.unideck` Bundles**: Multi-semester and **All Semesters** exports now use `schemaVersion = 3` to keep each semester as its own separate partition (courses, slots, exams, `one_off_classes`, and optional syllabi) with backward compatibility for single-semester `version = 2` files.
+- **`one_off_classes` Merge Hardening**: Added semester-scoped `one_off_classes` querying and non-destructive merge handling for shared semester imports while preserving Room v16 (`MIGRATION_15_16`).
 
 ---
 

@@ -2,6 +2,13 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [v2.0.7]
+
+- **Ephemeral Wayback Mode for Archived Semesters**: Added a top-bar history IconButton on Archived Semester detail screens that unlocks the selected semester for the current session, jumps to Day 1 (`[startDate, endDate]`), and lets you directly edit real `attendance_logs` and `one_off_classes` with live recalculation of Final Attendance, per-course breakdowns, and streaks. Automatically exits on close (in-memory only), with a compact active banner and a first-visit spotlight tutorial wired into **Reset Tutorials**.
+- **Neutral Glance Widget Fallbacks & Resilience**: Added lightweight rounded neutral XML placeholder layouts (`widget_placeholder_light.xml`, `widget_placeholder_neutral.xml`), wired `android:initialLayout` and `android:previewLayout` across all 7 widget info XMLs, wrapped widget Room/DataStore loads in `runCatching` with a timeout fallback (`UniDeckWidgetNeutralPlaceholder`), introduced `SafeGlanceAppWidgetReceiver`, and expanded R8 keep-rules for widgets and DataStore.
+- **Partitioned Multi-Semester `.unideck` Bundles**: Upgraded multi-semester / **All Semesters** timetable exports to `schemaVersion = 3`, preserving each semester as its own ordered bundle (metadata, courses, slots, exams, `one_off_classes`, and optional syllabi) with no cross-semester ID flattening, while keeping single-semester `version = 2` files backward-compatible. Updated the import preview dialog to show per-semester counts with **New Semesters** (default) and **Merge Matching** options.
+- **`one_off_classes` Merge Hardening**: Added semester-scoped `one_off_classes` querying and non-destructive merge support in Room (preserving v16 / `MIGRATION_15_16`), retaining existing attendance links and metadata cleanly across shared semester imports.
+
 ## [v2.0.6]
 
 - **Leaner Offline Footprint**: Removed the on-device PDFBox/ML Kit OCR timetable scanner while keeping the 100% offline **Import via AI** workflow, `.unideck` sharing, offline Timetable PDF viewer, and SAF JSON backups intact.

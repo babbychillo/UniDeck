@@ -50,7 +50,15 @@
     public <init>();
 }
 
-# Jetpack Glance AppWidgets & Receivers
+# Jetpack Glance AppWidgets, Receivers & DataStore
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
+-keep class * extends com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver { *; }
+-keep class * extends android.appwidget.AppWidgetProvider { *; }
+-keep class com.unideck.app.widget.** extends android.content.BroadcastReceiver {
+    public <init>();
+}
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { *; }
+-keep class androidx.datastore.preferences.** { *; }
+-keep class com.unideck.app.data.prefs.UserPreferences { *; }
+-keep class com.unideck.app.data.prefs.UserPreferencesRepository { *; }

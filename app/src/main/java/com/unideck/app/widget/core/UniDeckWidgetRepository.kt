@@ -21,6 +21,7 @@ import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.domain.SubjectNameFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -162,6 +163,21 @@ data class UniDeckWidgetSnapshot(
 )
 
 object UniDeckWidgetRepository {
+
+    /**
+     * Loads a widget snapshot with a strict timeout and exception guard so cold-start,
+     * post-reboot, or transient Room/DataStore errors never throw to the launcher.
+     */
+    suspend fun loadSnapshotSafely(
+        context: Context,
+        timeoutMs: Long = 2_500L
+    ): UniDeckWidgetSnapshot? = withContext(Dispatchers.IO) {
+        runCatching {
+            withTimeoutOrNull(timeoutMs) {
+                loadSnapshot(context.applicationContext)
+            }
+        }.getOrNull()
+    }
 
     suspend fun loadSnapshot(context: Context): UniDeckWidgetSnapshot = withContext(Dispatchers.IO) {
         val dao = UniDeckDatabase.getInstance(context).uniDeckDao()

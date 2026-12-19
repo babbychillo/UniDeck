@@ -2263,6 +2263,8 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     }
 
     override fun observeOneOffClassesBySemester(semesterId: Long) = kotlinx.coroutines.flow.flowOf(oneOffs.filter { it.semesterId == semesterId })
+    override suspend fun getOneOffClassesBySemesterSync(semesterId: Long) =
+        oneOffs.filter { it.semesterId == semesterId }.sortedWith(compareBy({ it.dateEpochDay }, { it.startTime }))
     override suspend fun getAllOneOffClassesSync() = oneOffs.toList()
     override suspend fun getOneOffClassById(id: Long) = oneOffs.firstOrNull { it.id == id }
     override suspend fun findOneOffClassByLogId(logId: Long) = oneOffs.firstOrNull { it.attendanceLogId == logId }

@@ -18,8 +18,10 @@ import com.unideck.app.data.local.DEFAULT_ATTENDANCE_TARGET_PERCENT
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.HolidayEntity
+import com.unideck.app.data.local.MultiSharedSemesterImportResult
 import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
+import com.unideck.app.data.local.SharedSemesterImportItem
 import com.unideck.app.data.local.SharedSemesterImportResult
 import com.unideck.app.data.local.UniDeckDao
 import com.unideck.app.data.local.UniDeckDatabase
@@ -122,6 +124,18 @@ data class SharedExamDateItem(
 )
 
 @Serializable
+data class SharedOneOffClassItem(
+    val courseLocalId: Long,
+    val dateEpochDay: Long,
+    val startTime: Int,
+    val endTime: Int,
+    val roomNumber: String = "",
+    val instructor: String = "",
+    val componentType: String = ComponentType.LECTURE,
+    val note: String = ""
+)
+
+@Serializable
 data class SharedTimetablePayload(
     val type: String = BackupManager.TYPE_TIMETABLE_SHARE,
     val version: Int = 2,
@@ -133,6 +147,36 @@ data class SharedTimetablePayload(
     val examDates: List<SharedExamDateItem> = emptyList()
 )
 
+@Serializable
+data class SharedSemesterBundle(
+    val semester: SharedSemesterMeta,
+    val courses: List<SharedCourseItem> = emptyList(),
+    val schedules: List<SharedTimetableSlot> = emptyList(),
+    val examDates: List<SharedExamDateItem> = emptyList(),
+    val oneOffClasses: List<SharedOneOffClassItem> = emptyList()
+) {
+    val courseCount: Int get() = courses.size
+    val slotCount: Int get() = schedules.size
+    val examDateCount: Int get() = examDates.size
+    val oneOffCount: Int get() = oneOffClasses.size
+    val syllabusCount: Int get() = courses.count { it.syllabusModules.isNotEmpty() }
+}
+
+/**
+ * Zero-personal-data multi-semester share bundle (`"type": "TIMETABLE_SHARE"`, `"schemaVersion": 3`).
+ * Preserves each semester as its own ordered partition with no cross-semester ID flattening.
+ */
+@Serializable
+data class SharedMultiTimetablePayload(
+    val type: String = BackupManager.TYPE_TIMETABLE_SHARE,
+    val version: Int = BackupManager.SCHEMA_VERSION_MULTI_TIMETABLE_SHARE,
+    val schemaVersion: Int = BackupManager.SCHEMA_VERSION_MULTI_TIMETABLE_SHARE,
+    val appVersion: String = BuildConfig.VERSION_NAME,
+    val exportedAtEpochMs: Long = System.currentTimeMillis(),
+    val bundleLabel: String = "",
+    val semesters: List<SharedSemesterBundle>
+)
+
 data class SharedTimetableExportFile(
     val fileName: String,
     val semesterName: String,
@@ -140,7 +184,9 @@ data class SharedTimetableExportFile(
     val courseCount: Int,
     val slotCount: Int,
     val examDateCount: Int = 0,
-    val syllabusCount: Int = 0
+    val syllabusCount: Int = 0,
+    val semesterCount: Int = 1,
+    val oneOffCount: Int = 0
 )
 
 enum class ImportMode {
@@ -173,6 +219,20 @@ sealed interface PendingBackupImport {
         val slotCount: Int get() = payload.schedules.size
         val examDateCount: Int get() = payload.examDates.size
         val syllabusCount: Int get() = payload.courses.count { it.syllabusModules.isNotEmpty() }
+    }
+
+    data class MultiTimetableShare(
+        val payload: SharedMultiTimetablePayload,
+        override val displayName: String? = null
+    ) : PendingBackupImport {
+        val bundleLabel: String
+            get() = payload.bundleLabel.ifBlank { "${payload.semesters.size} Semesters" }
+        val semesterCount: Int get() = payload.semesters.size
+        val courseCount: Int get() = payload.semesters.sumOf { it.courseCount }
+        val slotCount: Int get() = payload.semesters.sumOf { it.slotCount }
+        val examDateCount: Int get() = payload.semesters.sumOf { it.examDateCount }
+        val oneOffCount: Int get() = payload.semesters.sumOf { it.oneOffCount }
+        val syllabusCount: Int get() = payload.semesters.sumOf { it.syllabusCount }
     }
 }
 
@@ -217,10 +277,44 @@ class BackupManager(
         }
     }
 
-    private suspend fun buildPayloadForSemesters(
+    private sealed interface BuiltSharedExport {
+        val displayLabel: String
+        val serialized: String
+        val semesterCount: Int
+        val courseCount: Int
+        val slotCount: Int
+        val examDateCount: Int
+        val oneOffCount: Int
+        val syllabusCount: Int
+
+        data class Single(val payload: SharedTimetablePayload) : BuiltSharedExport {
+            override val displayLabel: String get() = payload.semester.name
+            override val serialized: String get() = encodeSharedTimetableJson(payload)
+            override val semesterCount: Int get() = 1
+            override val courseCount: Int get() = payload.courses.size
+            override val slotCount: Int get() = payload.schedules.size
+            override val examDateCount: Int get() = payload.examDates.size
+            override val oneOffCount: Int get() = 0
+            override val syllabusCount: Int get() = payload.courses.count { it.syllabusModules.isNotEmpty() }
+        }
+
+        data class Multi(val payload: SharedMultiTimetablePayload) : BuiltSharedExport {
+            override val displayLabel: String
+                get() = payload.bundleLabel.ifBlank { "${payload.semesters.size} Semesters" }
+            override val serialized: String get() = encodeSharedMultiTimetableJson(payload)
+            override val semesterCount: Int get() = payload.semesters.size
+            override val courseCount: Int get() = payload.semesters.sumOf { it.courseCount }
+            override val slotCount: Int get() = payload.semesters.sumOf { it.slotCount }
+            override val examDateCount: Int get() = payload.semesters.sumOf { it.examDateCount }
+            override val oneOffCount: Int get() = payload.semesters.sumOf { it.oneOffCount }
+            override val syllabusCount: Int get() = payload.semesters.sumOf { it.syllabusCount }
+        }
+    }
+
+    private suspend fun buildExportForSemesters(
         semesterIds: List<Long>? = null,
         includeSyllabi: Boolean = true
-    ): SharedTimetablePayload {
+    ): BuiltSharedExport {
         val allSemesters = dao.getAllSemestersSync()
         val targetSemesters = if (!semesterIds.isNullOrEmpty()) {
             val idSet = semesterIds.toSet()
@@ -232,81 +326,55 @@ class BackupManager(
 
         return if (targetSemesters.size == 1) {
             val sem = targetSemesters.first()
-            buildSharedTimetablePayload(
-                semester = sem,
-                courses = dao.getCoursesBySemesterSync(sem.id),
-                schedules = dao.getSchedulesBySemesterSync(sem.id),
-                examDates = dao.getExamDatesBySemesterSync(sem.id),
-                includeSyllabi = includeSyllabi
+            BuiltSharedExport.Single(
+                buildSharedTimetablePayload(
+                    semester = sem,
+                    courses = dao.getCoursesBySemesterSync(sem.id),
+                    schedules = dao.getSchedulesBySemesterSync(sem.id),
+                    examDates = dao.getExamDatesBySemesterSync(sem.id),
+                    includeSyllabi = includeSyllabi
+                )
             )
         } else {
-            val combinedCourses = targetSemesters.flatMap { dao.getCoursesBySemesterSync(it.id) }
-            val combinedSchedules = targetSemesters.flatMap { dao.getSchedulesBySemesterSync(it.id) }
-            val combinedExams = targetSemesters.flatMap { dao.getExamDatesBySemesterSync(it.id) }
-            val minStart = targetSemesters.mapNotNull { it.startDateEpochDay }.minOrNull()
-            val maxEnd = targetSemesters.mapNotNull { it.endDateEpochDay }.maxOrNull()
             val label = if (targetSemesters.size == allSemesters.size) {
                 "All Semesters (${targetSemesters.size})"
             } else {
                 "${targetSemesters.size} Semesters"
             }
-            val allowedCourseIds = combinedCourses.mapTo(HashSet()) { it.id }
-            SharedTimetablePayload(
-                type = TYPE_TIMETABLE_SHARE,
-                version = 2,
-                exportedAtEpochMs = System.currentTimeMillis(),
-                semester = SharedSemesterMeta(
-                    name = label,
-                    startDateEpochDay = minStart,
-                    endDateEpochDay = maxEnd
-                ),
-                courses = combinedCourses.map { c ->
-                    SharedCourseItem(
-                        localId = c.id,
-                        code = c.code,
-                        name = c.name,
-                        credits = c.credits,
-                        professorName = c.professorName,
-                        isLab = c.isLab,
-                        syllabusModules = if (includeSyllabi) exportSyllabusModules(c) else emptyList()
-                    )
-                },
-                schedules = combinedSchedules
-                    .filter { it.courseId in allowedCourseIds }
-                    .map { s ->
-                        SharedTimetableSlot(
-                            courseLocalId = s.courseId,
-                            dayOfWeek = s.dayOfWeek,
-                            startTime = s.startTime,
-                            endTime = s.endTime,
-                            roomNumber = s.roomNumber,
-                            componentType = s.componentType,
-                            weight = s.weight
-                        )
-                    },
-                examDates = combinedExams.map { ex ->
-                    SharedExamDateItem(
-                        startDateEpochDay = minOf(ex.startDateEpochDay, ex.endDateEpochDay),
-                        endDateEpochDay = maxOf(ex.startDateEpochDay, ex.endDateEpochDay),
-                        type = ExamType.fromStorage(ex.type).name,
-                        label = ex.label.trim()
-                    )
-                }
+            val bundles = targetSemesters.map { sem ->
+                buildSharedSemesterBundle(
+                    semester = sem,
+                    courses = dao.getCoursesBySemesterSync(sem.id),
+                    schedules = dao.getSchedulesBySemesterSync(sem.id),
+                    examDates = dao.getExamDatesBySemesterSync(sem.id),
+                    oneOffClasses = dao.getOneOffClassesBySemesterSync(sem.id),
+                    includeSyllabi = includeSyllabi
+                )
+            }
+            BuiltSharedExport.Multi(
+                SharedMultiTimetablePayload(
+                    type = TYPE_TIMETABLE_SHARE,
+                    version = SCHEMA_VERSION_MULTI_TIMETABLE_SHARE,
+                    schemaVersion = SCHEMA_VERSION_MULTI_TIMETABLE_SHARE,
+                    exportedAtEpochMs = System.currentTimeMillis(),
+                    bundleLabel = label,
+                    semesters = bundles
+                )
             )
         }
     }
 
     /**
-     * Creates a temporary `.unideck` file in app cache containing ONLY the currently active
-     * semester's metadata, courses, and weekly timetable slots — with zero personal data.
+     * Creates a temporary `.unideck` file in app cache containing either a single semester's
+     * zero-personal-data share payload or a multi-semester ordered bundle with zero cross-semester
+     * ID flattening.
      */
     suspend fun createSharedTimetableFile(
         semesterIds: List<Long>? = null,
         includeSyllabi: Boolean = true
     ): Result<SharedTimetableExportFile> = withContext(Dispatchers.IO) {
         runCatching {
-            val payload = buildPayloadForSemesters(semesterIds, includeSyllabi)
-            val serialized = encodeSharedTimetableJson(payload)
+            val export = buildExportForSemesters(semesterIds, includeSyllabi)
 
             val shareDir = File(context.cacheDir, SHARED_TIMETABLES_CACHE_DIR).apply {
                 if (!exists()) mkdirs()
@@ -318,10 +386,10 @@ class BackupManager(
                 }
             }
 
-            val displayLabel = payload.semester.name
+            val displayLabel = export.displayLabel
             val fileName = sharedTimetableFileName(displayLabel)
             val targetFile = File(shareDir, fileName)
-            targetFile.writeText(serialized, Charsets.UTF_8)
+            targetFile.writeText(export.serialized, Charsets.UTF_8)
 
             val contentUri = FileProvider.getUriForFile(
                 context,
@@ -332,10 +400,12 @@ class BackupManager(
                 fileName = fileName,
                 semesterName = displayLabel,
                 contentUri = contentUri,
-                courseCount = payload.courses.size,
-                slotCount = payload.schedules.size,
-                examDateCount = payload.examDates.size,
-                syllabusCount = payload.courses.count { it.syllabusModules.isNotEmpty() }
+                courseCount = export.courseCount,
+                slotCount = export.slotCount,
+                examDateCount = export.examDateCount,
+                syllabusCount = export.syllabusCount,
+                semesterCount = export.semesterCount,
+                oneOffCount = export.oneOffCount
             )
         }
     }
@@ -358,6 +428,7 @@ class BackupManager(
             when (val parsed = parseAndValidateImportJson(rawText).getOrThrow()) {
                 is PendingBackupImport.FullBackup -> parsed.copy(displayName = displayName)
                 is PendingBackupImport.TimetableShare -> parsed.copy(displayName = displayName)
+                is PendingBackupImport.MultiTimetableShare -> parsed.copy(displayName = displayName)
             }
         }
     }
@@ -1002,93 +1073,155 @@ class BackupManager(
     ): Result<SharedSemesterImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             require(payload.semester.name.isNotBlank()) { "Shared semester has no name" }
-            val courseEntities = payload.courses.map { c ->
-                val importedSyllabusJson = if (c.syllabusModules.isNotEmpty()) {
-                    SyllabusCodec.encode(
-                        c.syllabusModules.map { mod ->
-                            val resolvedTags = buildList {
-                                mod.examTags.forEach { raw ->
-                                    SyllabusExamTag.fromStorage(raw)?.let(::add)
-                                }
-                                SyllabusExamTag.fromStorage(mod.examTag)?.let(::add)
-                            }.distinct()
-                            SyllabusModule(
-                                id = mod.id,
-                                title = mod.title,
-                                examTags = resolvedTags,
-                                note = mod.note,
-                                localPdfUri = null,
-                                topics = mod.topics.map { topic ->
-                                    SyllabusTopic(
-                                        id = topic.id,
-                                        text = topic.text,
-                                        masteryState = SyllabusMasteryState.NOT_STARTED,
-                                        isImportant = false
-                                    )
-                                }
-                            )
-                        }
-                    )
-                } else {
-                    null
-                }
-                CourseEntity(
-                    id = c.localId,
-                    semesterId = 0L,
-                    code = c.code,
-                    name = c.name,
-                    shortName = c.shortName,
-                    professorName = c.professorName.ifBlank { c.instructor },
-                    instructor = c.instructor.ifBlank { c.professorName },
-                    credits = c.credits,
-                    isLab = c.isLab,
-                    // Shared timetables always normalize per-course attendance goals to 75%.
-                    attendanceTargetPercent = DEFAULT_ATTENDANCE_TARGET_PERCENT,
-                    syllabusJson = importedSyllabusJson
+            val importItem = mapBundleToImportItem(
+                SharedSemesterBundle(
+                    semester = payload.semester,
+                    courses = payload.courses,
+                    schedules = payload.schedules,
+                    examDates = payload.examDates
                 )
-            }
-            val scheduleEntities = payload.schedules.map { s ->
-                ClassScheduleEntity(
-                    id = 0L,
-                    courseId = s.courseLocalId,
-                    semesterId = 0L,
-                    dayOfWeek = s.dayOfWeek,
-                    startTime = s.startTime,
-                    endTime = s.endTime,
-                    roomNumber = s.roomNumber,
-                    instructor = s.instructor,
-                    componentType = s.componentType,
-                    weight = s.weight
-                )
-            }
-            val examEntities = payload.examDates.map { ex ->
-                ExamDateEntity(
-                    id = 0L,
-                    semesterId = 0L,
-                    startDateEpochDay = ex.startDateEpochDay,
-                    endDateEpochDay = ex.endDateEpochDay,
-                    type = ExamType.fromStorage(ex.type).name,
-                    label = ex.label
-                )
-            }
+            )
             if (targetSemesterId != null) {
                 dao.importSharedIntoExistingSemester(
                     targetSemesterId = targetSemesterId,
-                    courses = courseEntities,
-                    schedules = scheduleEntities,
-                    examDates = examEntities
+                    courses = importItem.courses,
+                    schedules = importItem.schedules,
+                    examDates = importItem.examDates,
+                    oneOffClasses = importItem.oneOffClasses
                 )
             } else {
                 dao.importSharedSemester(
-                    semesterName = payload.semester.name,
-                    startDateEpochDay = payload.semester.startDateEpochDay,
-                    endDateEpochDay = payload.semester.endDateEpochDay,
-                    courses = courseEntities,
-                    schedules = scheduleEntities,
-                    examDates = examEntities
+                    semesterName = importItem.semesterName,
+                    startDateEpochDay = importItem.startDateEpochDay,
+                    endDateEpochDay = importItem.endDateEpochDay,
+                    courses = importItem.courses,
+                    schedules = importItem.schedules,
+                    examDates = importItem.examDates,
+                    oneOffClasses = importItem.oneOffClasses
                 )
             }
         }
+    }
+
+    /**
+     * Imports a multi-semester shared `.unideck` bundle, keeping every semester partitioned with
+     * per-semester remapped foreign keys.
+     *
+     * @param mergeIntoMatchingSemesters When false (default), creates separate [SemesterEntity]
+     * records for every bundle. When true, merges non-destructively into semesters with matching
+     * names and creates new semesters for unmatched bundles.
+     */
+    suspend fun importMultiSharedTimetablePayload(
+        payload: SharedMultiTimetablePayload,
+        mergeIntoMatchingSemesters: Boolean = false
+    ): Result<MultiSharedSemesterImportResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(payload.semesters.isNotEmpty()) { "Shared bundle contains no semesters" }
+            val importItems = payload.semesters.map { bundle ->
+                require(bundle.semester.name.isNotBlank()) { "Shared semester has no name" }
+                mapBundleToImportItem(bundle)
+            }
+            dao.importSharedSemestersBundle(
+                bundles = importItems,
+                mergeIntoMatchingSemesters = mergeIntoMatchingSemesters
+            )
+        }
+    }
+
+    private fun mapBundleToImportItem(bundle: SharedSemesterBundle): SharedSemesterImportItem {
+        val courseEntities = bundle.courses.map { c ->
+            val importedSyllabusJson = if (c.syllabusModules.isNotEmpty()) {
+                SyllabusCodec.encode(
+                    c.syllabusModules.map { mod ->
+                        val resolvedTags = buildList {
+                            mod.examTags.forEach { raw ->
+                                SyllabusExamTag.fromStorage(raw)?.let(::add)
+                            }
+                            SyllabusExamTag.fromStorage(mod.examTag)?.let(::add)
+                        }.distinct()
+                        SyllabusModule(
+                            id = mod.id,
+                            title = mod.title,
+                            examTags = resolvedTags,
+                            note = mod.note,
+                            localPdfUri = null,
+                            topics = mod.topics.map { topic ->
+                                SyllabusTopic(
+                                    id = topic.id,
+                                    text = topic.text,
+                                    masteryState = SyllabusMasteryState.NOT_STARTED,
+                                    isImportant = false
+                                )
+                            }
+                        )
+                    }
+                )
+            } else {
+                null
+            }
+            CourseEntity(
+                id = c.localId,
+                semesterId = 0L,
+                code = c.code,
+                name = c.name,
+                shortName = c.shortName,
+                professorName = c.professorName.ifBlank { c.instructor },
+                instructor = c.instructor.ifBlank { c.professorName },
+                credits = c.credits.coerceAtLeast(0.0),
+                isLab = c.isLab,
+                // Shared timetables always normalize per-course attendance goals to 75%.
+                attendanceTargetPercent = DEFAULT_ATTENDANCE_TARGET_PERCENT,
+                syllabusJson = importedSyllabusJson
+            )
+        }
+        val scheduleEntities = bundle.schedules.map { s ->
+            ClassScheduleEntity(
+                id = 0L,
+                courseId = s.courseLocalId,
+                semesterId = 0L,
+                dayOfWeek = s.dayOfWeek,
+                startTime = s.startTime,
+                endTime = s.endTime,
+                roomNumber = s.roomNumber,
+                instructor = s.instructor,
+                componentType = s.componentType,
+                weight = s.weight
+            )
+        }
+        val examEntities = bundle.examDates.map { ex ->
+            ExamDateEntity(
+                id = 0L,
+                semesterId = 0L,
+                startDateEpochDay = ex.startDateEpochDay,
+                endDateEpochDay = ex.endDateEpochDay,
+                type = ExamType.fromStorage(ex.type).name,
+                label = ex.label
+            )
+        }
+        val oneOffEntities = bundle.oneOffClasses.map { oo ->
+            OneOffClassEntity(
+                id = 0L,
+                courseId = oo.courseLocalId,
+                semesterId = 0L,
+                dateEpochDay = oo.dateEpochDay,
+                startTime = oo.startTime,
+                endTime = oo.endTime,
+                roomNumber = oo.roomNumber,
+                instructor = oo.instructor,
+                componentType = oo.componentType,
+                attendanceLogId = null,
+                note = oo.note
+            )
+        }
+        return SharedSemesterImportItem(
+            semesterName = bundle.semester.name.trim(),
+            startDateEpochDay = bundle.semester.startDateEpochDay,
+            endDateEpochDay = bundle.semester.endDateEpochDay,
+            courses = courseEntities,
+            schedules = scheduleEntities,
+            examDates = examEntities,
+            oneOffClasses = oneOffEntities
+        )
     }
 
     /**
@@ -1099,7 +1232,8 @@ class BackupManager(
             onSuccess = { pending ->
                 when (pending) {
                     is PendingBackupImport.FullBackup -> mergeBackupPayload(pending.payload)
-                    is PendingBackupImport.TimetableShare -> Result.failure(
+                    is PendingBackupImport.TimetableShare,
+                    is PendingBackupImport.MultiTimetableShare -> Result.failure(
                         IllegalArgumentException("Use importSharedTimetablePayload for TIMETABLE_SHARE files")
                     )
                 }
@@ -1162,6 +1296,8 @@ class BackupManager(
         const val MAX_ROLLING_DAILY_BACKUPS = 3
         const val MAX_BACKUP_BYTES = 10 * 1024 * 1024 // 10 MB upper bound for untrusted files
         const val TYPE_TIMETABLE_SHARE = "TIMETABLE_SHARE"
+        const val SCHEMA_VERSION_SINGLE_TIMETABLE_SHARE = 2
+        const val SCHEMA_VERSION_MULTI_TIMETABLE_SHARE = 3
         const val SHARED_TIMETABLES_CACHE_DIR = "shared_timetables"
         const val EXTENSION_UNIDECK = "unideck"
         const val EXTENSION_JSON = "json"
@@ -1207,24 +1343,24 @@ class BackupManager(
             }
         }
 
-        fun buildSharedTimetablePayload(
+        fun buildSharedSemesterBundle(
             semester: SemesterEntity,
             courses: List<CourseEntity>,
             schedules: List<ClassScheduleEntity>,
             examDates: List<ExamDateEntity> = emptyList(),
-            exportedAtEpochMs: Long = System.currentTimeMillis(),
+            oneOffClasses: List<OneOffClassEntity> = emptyList(),
             includeSyllabi: Boolean = true
-        ): SharedTimetablePayload {
+        ): SharedSemesterBundle {
             val semesterCourses = courses.filter { it.semesterId == semester.id }
             val allowedCourseIds = semesterCourses.mapTo(HashSet()) { it.id }
             val semesterSchedules = schedules.filter {
                 it.semesterId == semester.id && it.courseId in allowedCourseIds
             }
             val semesterExamDates = examDates.filter { it.semesterId == semester.id }
-            return SharedTimetablePayload(
-                type = TYPE_TIMETABLE_SHARE,
-                version = 2,
-                exportedAtEpochMs = exportedAtEpochMs,
+            val semesterOneOffs = oneOffClasses.filter {
+                it.semesterId == semester.id && it.courseId in allowedCourseIds
+            }
+            return SharedSemesterBundle(
                 semester = SharedSemesterMeta(
                     name = semester.name.trim().ifBlank { "Shared Semester" },
                     startDateEpochDay = semester.startDateEpochDay,
@@ -1236,7 +1372,7 @@ class BackupManager(
                         code = c.code,
                         name = c.name,
                         shortName = c.shortName,
-                        credits = c.credits,
+                        credits = c.credits.coerceAtLeast(0.0),
                         professorName = c.professorName.ifBlank { c.instructor },
                         instructor = c.instructor.ifBlank { c.professorName },
                         isLab = c.isLab,
@@ -1262,11 +1398,84 @@ class BackupManager(
                         type = ExamType.fromStorage(ex.type).name,
                         label = ex.label.trim()
                     )
+                },
+                oneOffClasses = semesterOneOffs.map { oo ->
+                    SharedOneOffClassItem(
+                        courseLocalId = oo.courseId,
+                        dateEpochDay = oo.dateEpochDay,
+                        startTime = oo.startTime,
+                        endTime = oo.endTime,
+                        roomNumber = oo.roomNumber,
+                        instructor = oo.instructor,
+                        componentType = oo.componentType,
+                        note = oo.note.trim()
+                    )
+                }
+            )
+        }
+
+        fun buildSharedTimetablePayload(
+            semester: SemesterEntity,
+            courses: List<CourseEntity>,
+            schedules: List<ClassScheduleEntity>,
+            examDates: List<ExamDateEntity> = emptyList(),
+            exportedAtEpochMs: Long = System.currentTimeMillis(),
+            includeSyllabi: Boolean = true
+        ): SharedTimetablePayload {
+            val bundle = buildSharedSemesterBundle(
+                semester = semester,
+                courses = courses,
+                schedules = schedules,
+                examDates = examDates,
+                includeSyllabi = includeSyllabi
+            )
+            return SharedTimetablePayload(
+                type = TYPE_TIMETABLE_SHARE,
+                version = SCHEMA_VERSION_SINGLE_TIMETABLE_SHARE,
+                exportedAtEpochMs = exportedAtEpochMs,
+                semester = bundle.semester,
+                courses = bundle.courses,
+                schedules = bundle.schedules,
+                examDates = bundle.examDates
+            )
+        }
+
+        fun buildSharedMultiTimetablePayload(
+            semesters: List<SemesterEntity>,
+            courses: List<CourseEntity>,
+            schedules: List<ClassScheduleEntity>,
+            examDates: List<ExamDateEntity> = emptyList(),
+            oneOffClasses: List<OneOffClassEntity> = emptyList(),
+            bundleLabel: String = "",
+            exportedAtEpochMs: Long = System.currentTimeMillis(),
+            includeSyllabi: Boolean = true
+        ): SharedMultiTimetablePayload {
+            require(semesters.isNotEmpty()) { "No semesters available to share" }
+            val resolvedLabel = bundleLabel.trim().ifBlank { "${semesters.size} Semesters" }
+            return SharedMultiTimetablePayload(
+                type = TYPE_TIMETABLE_SHARE,
+                version = SCHEMA_VERSION_MULTI_TIMETABLE_SHARE,
+                schemaVersion = SCHEMA_VERSION_MULTI_TIMETABLE_SHARE,
+                exportedAtEpochMs = exportedAtEpochMs,
+                bundleLabel = resolvedLabel,
+                semesters = semesters.map { sem ->
+                    buildSharedSemesterBundle(
+                        semester = sem,
+                        courses = courses,
+                        schedules = schedules,
+                        examDates = examDates,
+                        oneOffClasses = oneOffClasses,
+                        includeSyllabi = includeSyllabi
+                    )
                 }
             )
         }
 
         fun encodeSharedTimetableJson(payload: SharedTimetablePayload): String {
+            return json.encodeToString(payload)
+        }
+
+        fun encodeSharedMultiTimetableJson(payload: SharedMultiTimetablePayload): String {
             return json.encodeToString(payload)
         }
 
@@ -1291,18 +1500,31 @@ class BackupManager(
 
             val typeTag = (root["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             if (typeTag == TYPE_TIMETABLE_SHARE) {
-                val semesterObj = root["semester"]
-                val coursesArr = root["courses"]
-                val schedulesArr = root["schedules"]
-                require(semesterObj is JsonObject) { "Shared timetable is missing semester metadata" }
-                require(coursesArr is JsonArray) { "Shared timetable is missing courses list" }
-                require(schedulesArr is JsonArray) { "Shared timetable is missing schedules list" }
+                val semestersArr = root["semesters"]
+                if (semestersArr is JsonArray) {
+                    val multiPayload = json.decodeFromString<SharedMultiTimetablePayload>(trimmed)
+                    require(multiPayload.type == TYPE_TIMETABLE_SHARE) { "Unexpected share type" }
+                    require(multiPayload.version >= 1) { "Unsupported share version" }
+                    require(multiPayload.schemaVersion >= 1) { "Unsupported share schema version" }
+                    require(multiPayload.semesters.isNotEmpty()) { "Shared bundle contains no semesters" }
+                    require(multiPayload.semesters.all { it.semester.name.isNotBlank() }) {
+                        "Shared bundle contains an unnamed semester"
+                    }
+                    PendingBackupImport.MultiTimetableShare(payload = multiPayload)
+                } else {
+                    val semesterObj = root["semester"]
+                    val coursesArr = root["courses"]
+                    val schedulesArr = root["schedules"]
+                    require(semesterObj is JsonObject) { "Shared timetable is missing semester metadata" }
+                    require(coursesArr is JsonArray) { "Shared timetable is missing courses list" }
+                    require(schedulesArr is JsonArray) { "Shared timetable is missing schedules list" }
 
-                val payload = json.decodeFromString<SharedTimetablePayload>(trimmed)
-                require(payload.type == TYPE_TIMETABLE_SHARE) { "Unexpected share type" }
-                require(payload.version >= 1) { "Unsupported share version" }
-                require(payload.semester.name.isNotBlank()) { "Shared semester has no name" }
-                PendingBackupImport.TimetableShare(payload = payload)
+                    val payload = json.decodeFromString<SharedTimetablePayload>(trimmed)
+                    require(payload.type == TYPE_TIMETABLE_SHARE) { "Unexpected share type" }
+                    require(payload.version >= 1) { "Unsupported share version" }
+                    require(payload.semester.name.isNotBlank()) { "Shared semester has no name" }
+                    PendingBackupImport.TimetableShare(payload = payload)
+                }
             } else {
                 val fullPayload = parseAndValidateBackupJson(trimmed).getOrThrow()
                 PendingBackupImport.FullBackup(payload = fullPayload)

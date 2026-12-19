@@ -39,7 +39,9 @@ import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import com.unideck.app.domain.PercentageFormatter
+import com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver
 import com.unideck.app.widget.core.UniDeckGlanceTheme
+import com.unideck.app.widget.core.UniDeckWidgetNeutralPlaceholder
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetCourseAttendance
@@ -68,12 +70,18 @@ class CourseBunkWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initialSnapshot = UniDeckWidgetRepository.loadSnapshotSafely(context)
         provideContent {
             val prefsState = currentState<Preferences>()
-            val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
-            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = null, key1 = lastUpdatedMs) {
-                value = withContext(Dispatchers.IO) {
-                    UniDeckWidgetRepository.loadSnapshot(context)
+            val lastUpdatedMs = runCatching {
+                prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            }.getOrDefault(0L)
+            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = initialSnapshot, key1 = lastUpdatedMs) {
+                if (lastUpdatedMs != 0L || value == null) {
+                    val loaded = UniDeckWidgetRepository.loadSnapshotSafely(context)
+                    if (loaded != null) {
+                        value = loaded
+                    }
                 }
             }
             val currentSnapshot = snapshot
@@ -83,6 +91,8 @@ class CourseBunkWidget : GlanceAppWidget() {
                         CourseBunkContent(context = context, snapshot = currentSnapshot)
                     }
                 }
+            } else {
+                UniDeckWidgetNeutralPlaceholder(context = context)
             }
         }
     }
@@ -377,6 +387,6 @@ private fun CourseBunkTile(
     }
 }
 
-class CourseBunkWidgetReceiver : GlanceAppWidgetReceiver() {
+class CourseBunkWidgetReceiver : SafeGlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = CourseBunkWidget()
 }

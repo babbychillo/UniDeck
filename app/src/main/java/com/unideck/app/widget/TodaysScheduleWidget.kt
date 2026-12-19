@@ -39,7 +39,9 @@ import androidx.glance.text.Text
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.domain.SubjectNameFormatter
 import com.unideck.app.widget.core.LogClassAttendanceAction
+import com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver
 import com.unideck.app.widget.core.UniDeckGlanceTheme
+import com.unideck.app.widget.core.UniDeckWidgetNeutralPlaceholder
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.UniDeckWidgetSnapshot
 import com.unideck.app.widget.core.WidgetActionParams
@@ -69,12 +71,18 @@ class TodaysScheduleWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_4X2, TALL_4X4))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initialSnapshot = UniDeckWidgetRepository.loadSnapshotSafely(context)
         provideContent {
             val prefsState = currentState<Preferences>()
-            val lastUpdatedMs = prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
-            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = null, key1 = lastUpdatedMs) {
-                value = withContext(Dispatchers.IO) {
-                    UniDeckWidgetRepository.loadSnapshot(context)
+            val lastUpdatedMs = runCatching {
+                prefsState[WidgetStateKeys.LAST_UPDATED_MS] ?: 0L
+            }.getOrDefault(0L)
+            val snapshot by produceState<UniDeckWidgetSnapshot?>(initialValue = initialSnapshot, key1 = lastUpdatedMs) {
+                if (lastUpdatedMs != 0L || value == null) {
+                    val loaded = UniDeckWidgetRepository.loadSnapshotSafely(context)
+                    if (loaded != null) {
+                        value = loaded
+                    }
                 }
             }
             val currentSnapshot = snapshot
@@ -88,6 +96,8 @@ class TodaysScheduleWidget : GlanceAppWidget() {
                         )
                     }
                 }
+            } else {
+                UniDeckWidgetNeutralPlaceholder(context = context)
             }
         }
     }
@@ -354,6 +364,6 @@ private fun QuickStatusChip(
     }
 }
 
-class TodaysScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
+class TodaysScheduleWidgetReceiver : SafeGlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodaysScheduleWidget()
 }

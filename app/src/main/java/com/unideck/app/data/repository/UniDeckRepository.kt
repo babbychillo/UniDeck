@@ -861,6 +861,12 @@ class UniDeckRepository(
     ): Result<com.unideck.app.data.local.SharedSemesterImportResult> =
         backupManager.importSharedTimetablePayload(payload, targetSemesterId)
 
+    suspend fun importMultiSharedTimetablePayload(
+        payload: com.unideck.app.backup.SharedMultiTimetablePayload,
+        mergeIntoMatchingSemesters: Boolean = false
+    ): Result<com.unideck.app.data.local.MultiSharedSemesterImportResult> =
+        backupManager.importMultiSharedTimetablePayload(payload, mergeIntoMatchingSemesters)
+
     suspend fun importBackupFromUri(uri: Uri): Result<com.unideck.app.data.local.BackupMergeResult> =
         backupManager.importBackupFromUri(uri)
 

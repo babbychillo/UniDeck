@@ -8,10 +8,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.background
 import androidx.glance.color.ColorProvider as DayNightColorProvider
+import androidx.glance.layout.Box
+import androidx.glance.layout.fillMaxSize
 import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextStyle
@@ -205,4 +212,27 @@ fun attendanceRowForeground(activeStatus: String?): ColorProvider = when (active
     AttendanceStatus.ABSENT -> GlanceTheme.colors.onErrorContainer
     AttendanceStatus.CANCELLED -> GlanceTheme.colors.onTertiaryContainer
     else -> GlanceTheme.colors.onSurface
+}
+
+/**
+ * Lightweight, zero-dependency rounded neutral placeholder surface shown while
+ * widget data is loading or when a transient cold-start DataStore/Room error occurs.
+ */
+@Composable
+fun UniDeckWidgetNeutralPlaceholder(
+    context: Context,
+    cornerRadiusDp: Int = 20
+) {
+    Box(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .cornerRadius(cornerRadiusDp.dp)
+            .background(
+                DayNightColorProvider(
+                    day = Color(0xFFE6E8EB),
+                    night = Color(0xFF2B2F36)
+                )
+            )
+            .clickable(openAppDestinationAction(context, WidgetDestination.TODAY))
+    ) {}
 }

@@ -49,9 +49,11 @@ class LiveClassWidgetTickReceiver : BroadcastReceiver() {
                     }
                 }
                 runCatching { LiveClassWidget().updateAll(appContext) }
-                LiveClassWidgetScheduler.scheduleNextTick(appContext)
+                runCatching { LiveClassWidgetScheduler.scheduleNextTick(appContext) }
+            } catch (_: Throwable) {
+                // Guard against transient post-reboot / cold-start widget errors
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
     }
