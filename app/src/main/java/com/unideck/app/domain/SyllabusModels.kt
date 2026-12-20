@@ -187,13 +187,65 @@ object SyllabusCodec {
     private val STATUS_PREFIX_REGEX = Regex(
         """^\[(?:\s|x|X|✓|~|-)\]\s*"""
     )
+    private val INVISIBLE_CHARS_REGEX = Regex(
+        """[\uFEFF\u200B\u200C\u200D\u2060]"""
+    )
+    private val CODE_FENCE_OPEN_REGEX = Regex(
+        """^`{3,}\s*(?:text|plaintext|markdown)?\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val CODE_FENCE_CLOSE_REGEX = Regex("""^`{3,}\s*$""")
+
+    /**
+     * Strips optional BOM/zero-width characters and Markdown code fences
+     * (` ``` `, ` ```text `, ` ```plaintext `, ` ```markdown `), and trims leading
+     * commentary only when no `[Module N]` header exists at line 0.
+     */
+    fun sanitizeRawText(rawText: String): String {
+        val normalized = INVISIBLE_CHARS_REGEX.replace(rawText, "")
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+        val trimmedLines = normalized.lines().map { it.trim() }
+
+        val openIndex = trimmedLines.indexOfFirst { CODE_FENCE_OPEN_REGEX.matches(it) }
+        val unfenced = if (openIndex >= 0) {
+            val closeOffset = trimmedLines.drop(openIndex + 1)
+                .indexOfFirst { CODE_FENCE_CLOSE_REGEX.matches(it) }
+            if (closeOffset >= 0) {
+                trimmedLines.subList(openIndex + 1, openIndex + 1 + closeOffset)
+            } else {
+                trimmedLines.drop(openIndex + 1)
+            }
+        } else {
+            trimmedLines
+                .dropWhile { CODE_FENCE_OPEN_REGEX.matches(it) }
+                .dropLastWhile { CODE_FENCE_CLOSE_REGEX.matches(it) }
+        }
+
+        val nonEmpty = unfenced.filter { it.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return ""
+
+        val hasStructuredHeaderAtZero = STRUCTURED_MODULE_REGEX.matches(nonEmpty.first())
+        val firstStructuredIndex = if (hasStructuredHeaderAtZero) {
+            0
+        } else {
+            nonEmpty.indexOfFirst { STRUCTURED_MODULE_REGEX.matches(it) }
+        }
+        val finalLines = if (firstStructuredIndex > 0) {
+            nonEmpty.drop(firstStructuredIndex)
+        } else {
+            nonEmpty
+        }
+        return finalLines.joinToString("\n")
+    }
 
     /**
      * Parses UniDeck's structured `[Module 1] Title` / `- Topic` format as well as raw
      * college syllabus text (`Module 1:`, `Unit I:`, newline/bullet lists) into modules and topics.
      */
     fun parseRawText(rawText: String): List<SyllabusModule> {
-        val lines = rawText.lines()
+        val sanitized = sanitizeRawText(rawText)
+        val lines = sanitized.lines()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
         if (lines.isEmpty()) return emptyList()

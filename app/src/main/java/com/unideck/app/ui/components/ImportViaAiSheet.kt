@@ -108,12 +108,13 @@ fun ImportViaAiSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        ClearImeFocusOnDispose()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)

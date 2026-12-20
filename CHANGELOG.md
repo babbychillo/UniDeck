@@ -2,6 +2,15 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [v2.0.8]
+
+- **Material 3 Drum/Wheel Time Picker & Upgraded Slot Pills**: Replaced the digital stepper-box time picker inside `UniDeckTimePickerDialog` with a snapped vertical `LazyColumn` drum/wheel picker (`H`, `M`, `AM/PM`) featuring `graphicsLayer` depth falloff, a subtle tonal center highlight band, light haptic tick feedback, bi-directional chip sync, and crisp tonal/bordered standard class slot pills.
+- **Additive Official Timetable Image Support (`.jpg`, `.jpeg`, `.png`)**: Added offline per-semester image import, magic-byte & `inJustDecodeBounds` validation (rejecting unsupported/corrupt formats), safe `inSampleSize` downsampling with `OutOfMemoryError` retry fallback, and a PDF/Image switcher in the pinch-to-zoom viewer while preserving all existing PDF logic.
+- **Crash-Free App Icon Switching**: Removed the external `"App icon updated"` system notification and background `onStop` swap; added a non-dismissible in-app 5-second countdown dialog (with **Restart now**) that enables the target alias first, disables others second with `DONT_KILL_APP`, and relaunches cleanly via `Intent.makeRestartActivityTask` (no `exitProcess`/`killProcess`).
+- **Scroll, Sheet & Layout Polish**: Moved `.navigationBarsPadding().imePadding()` outside `verticalScroll` across all 8 modal bottom sheets, added `ClearImeFocusOnDispose()`, stabilized `goalPresets` keys, guarded programmatic `animateScrollToItem` calls, made the Timetable **AI Import** control compact icon-only, aligned Course Detail **Syllabus** action buttons (`48.dp`, non-wrapping, centered share icon), and replaced light-mode grade badge/SGPA shine sweeps with a subtle tonal/border pulse.
+- **Wayback & Syllabus Refinements**: Auto-scrolled to top on Wayback entry, cleaned Wayback banner/spotlight copy, added vivid semantic `P`/`A`/`C` selected colors, made `SyllabusCodec.parseRawText` strip Markdown code fences and BOM/zero-width chars, and updated the AI syllabus prompt to a single ```` ```text ```` fenced output contract.
+- **Barlow Condensed Font, Companion Peek & Resilience**: Replaced bundled `outfit.ttf` with offline **Barlow Condensed** (`Regular`, `Medium`, `SemiBold`, `Bold`), added a conditional bottom-of-scroll companion peek easter egg below `UniDeck v2.0.8` in Settings, and hardened `BootCompletedReceiver`, `SkipTomorrowAlertReceiver`, and `PdfRenderer`/`ParcelFileDescriptor` `.use {}` cleanup.
+
 ## [v2.0.7]
 
 - **Ephemeral Wayback Mode for Archived Semesters**: Added a top-bar history IconButton on Archived Semester detail screens that unlocks the selected semester for the current session, jumps to Day 1 (`[startDate, endDate]`), and lets you directly edit real `attendance_logs` and `one_off_classes` with live recalculation of Final Attendance, per-course breakdowns, and streaks. Automatically exits on close (in-memory only), with a compact active banner and a first-visit spotlight tutorial wired into **Reset Tutorials**.

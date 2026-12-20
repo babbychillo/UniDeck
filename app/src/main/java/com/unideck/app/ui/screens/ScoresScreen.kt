@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -102,6 +103,7 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -109,6 +111,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -450,6 +453,24 @@ fun ScoresScreen(
                 val courseCountLabel = "${courses.size} ${if (courses.size == 1) "course" else "courses"}"
                 val cardShape = RoundedCornerShape(24.dp)
 
+                val isLightTheme = cs.background.luminance() > 0.5f
+                val isInspectionMode = LocalInspectionMode.current
+                val sgpaBorderAlpha = if (isLightTheme && !isInspectionMode) {
+                    val sgpaPulseTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "sgpaLightPulse")
+                    val frac = sgpaPulseTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                        ),
+                        label = "sgpaLightPulseFraction"
+                    ).value
+                    0.20f + 0.24f * frac
+                } else {
+                    0.35f
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -460,7 +481,7 @@ fun ScoresScreen(
                     Surface(
                         shape = cardShape,
                         color = cs.primaryContainer,
-                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                        border = BorderStroke(1.dp, cs.primary.copy(alpha = sgpaBorderAlpha)),
                         onClick = {
                             haptics.tick()
                             onOpenGrades()

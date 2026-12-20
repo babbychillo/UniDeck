@@ -1,17 +1,12 @@
 package com.unideck.app.system
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.annotation.DrawableRes
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.unideck.app.R
-import com.unideck.app.notifications.ReminderScheduler
 
 data class AppIconOption(
     val key: String,
@@ -25,8 +20,6 @@ data class AppIconOption(
 object AppIconManager {
 
     const val DEFAULT_ICON_KEY = "dark"
-    const val CHANNEL_APP_ICON_UPDATES = "app_icon_updates"
-    private const val NOTIFICATION_ID_ICON_UPDATED = 4401
 
     val availableIcons: List<AppIconOption> = listOf(
         // Classic Black "U" Default & Mascot Icons
@@ -299,106 +292,49 @@ object AppIconManager {
             ?: availableIcons.first { it.key == DEFAULT_ICON_KEY }
     }
 
-    @Volatile
-    private var pendingIconKey: String? = null
-
-    fun queueIconSwitch(selectedKey: String) {
-        pendingIconKey = normalizeIconKey(selectedKey)
-    }
-
-    fun applyPendingIconIfNeeded(context: Context) {
-        val queued = pendingIconKey ?: return
-        pendingIconKey = null
-        val appContext = context.applicationContext
-        val target = resolveIcon(queued)
-        postIconUpdatedNotification(appContext, target)
-        applyAppIcon(appContext, target.key)
-    }
-
-    private fun postIconUpdatedNotification(appContext: Context, target: AppIconOption) {
-        runCatching {
-            if (!ReminderScheduler.hasNotificationPermission(appContext)) return
-            val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(
-                CHANNEL_APP_ICON_UPDATES,
-                "App icon updates",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Confirms when your adaptive launcher icon has been updated"
-            }
-            manager.createNotificationChannel(channel)
-
-            val launchIntent = Intent().apply {
-                component = ComponentName(appContext.packageName, target.aliasClassName)
-                action = Intent.ACTION_MAIN
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }.takeIf { it.component != null }
-                ?: appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)
-                ?: return
-
-            val contentIntent = PendingIntent.getActivity(
-                appContext,
-                NOTIFICATION_ID_ICON_UPDATED,
-                launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val notification = NotificationCompat.Builder(appContext, CHANNEL_APP_ICON_UPDATES)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("App icon updated")
-                .setContentText("Your icon has been updated to ${target.label}. Tap to relaunch UniDeck.")
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setContentIntent(contentIntent)
-                .setAutoCancel(true)
-                .build()
-
-            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID_ICON_UPDATED, notification)
-        }
-    }
-
     fun switchIcon(context: Context, selectedKey: String) = applyAppIcon(context, selectedKey)
 
-    fun applyAppIcon(context: Context, selectedKey: String) {
+    /**
+     * Safely swaps the launcher `<activity-alias>` in strict order (enable target FIRST,
+     * disable all others SECOND with `DONT_KILL_APP`) and cleanly restarts the task into
+     * the newly enabled alias without calling `exitProcess` or `Process.killProcess`.
+     */
+    fun applyAndRestart(activity: Activity, selectedKey: String): Result<Unit> = runCatching {
+        val appContext = activity.applicationContext
+        val target = resolveIcon(selectedKey)
+        val targetComponent = ComponentName(appContext.packageName, target.aliasClassName)
+
+        applyAppIcon(appContext, target.key).getOrThrow()
+
+        val restartIntent = Intent.makeRestartActivityTask(targetComponent).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        appContext.startActivity(restartIntent)
+        activity.finishAffinity()
+    }
+
+    fun applyAppIcon(context: Context, selectedKey: String): Result<Unit> = runCatching {
         val appContext = context.applicationContext
         val pm = appContext.packageManager
         val pkgName = appContext.packageName
         val target = resolveIcon(selectedKey)
         val targetComponent = ComponentName(pkgName, target.aliasClassName)
 
-        runCatching {
-            val currentTargetState = pm.getComponentEnabledSetting(targetComponent)
-            val alreadyEnabled = currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                (currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && target.key == DEFAULT_ICON_KEY)
+        // 1. Enable the target <activity-alias> FIRST with DONT_KILL_APP.
+        pm.setComponentEnabledSetting(
+            targetComponent,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP
+        )
 
-            // 1. Always enable the newly selected <activity-alias> FIRST.
-            if (!alreadyEnabled) {
-                pm.setComponentEnabledSetting(
-                    targetComponent,
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP
-                )
-            }
-
-            // 2. Reset inactive aliases safely without killing the process:
-            //    - The manifest-enabled default alias uses DISABLED when inactive.
-            //    - Aliases declared android:enabled="false" reset to DEFAULT (not DISABLED).
-            availableIcons.filter { it.key != target.key }.forEach { option ->
-                val comp = ComponentName(pkgName, option.aliasClassName)
-                val desiredState = if (option.key == DEFAULT_ICON_KEY) {
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                } else {
-                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                }
-                val currentState = pm.getComponentEnabledSetting(comp)
-                if (currentState != desiredState) {
-                    pm.setComponentEnabledSetting(
-                        comp,
-                        desiredState,
-                        PackageManager.DONT_KILL_APP
-                    )
-                }
-            }
+        // 2. Disable all other launcher <activity-alias> entries SECOND with DONT_KILL_APP.
+        availableIcons.filter { it.key != target.key }.forEach { option ->
+            val comp = ComponentName(pkgName, option.aliasClassName)
+            pm.setComponentEnabledSetting(
+                comp,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
         }
     }
 }

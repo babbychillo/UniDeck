@@ -88,8 +88,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -305,6 +307,42 @@ fun AppearanceScreen(
     var showIconSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
     var showCompanionSheet by remember { mutableStateOf(false) }
+    var pendingIconRestartKey by remember { mutableStateOf<String?>(null) }
+    var restartCountdown by remember { mutableIntStateOf(5) }
+    var isRestartingIcon by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun performIconRestart(targetKey: String) {
+        if (isRestartingIcon) return
+        isRestartingIcon = true
+        val activity = context as? android.app.Activity
+        val result = if (activity != null) {
+            AppIconManager.applyAndRestart(activity, targetKey)
+        } else {
+            AppIconManager.applyAppIcon(context, targetKey)
+        }
+        result.onFailure {
+            pendingIconRestartKey = null
+            isRestartingIcon = false
+            android.widget.Toast.makeText(
+                context,
+                "Icon saved. Your launcher may take a moment to refresh.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    LaunchedEffect(pendingIconRestartKey) {
+        val targetKey = pendingIconRestartKey ?: return@LaunchedEffect
+        restartCountdown = 5
+        while (restartCountdown > 0 && pendingIconRestartKey == targetKey && !isRestartingIcon) {
+            kotlinx.coroutines.delay(1_000L)
+            restartCountdown -= 1
+        }
+        if (pendingIconRestartKey == targetKey && !isRestartingIcon) {
+            performIconRestart(targetKey)
+        }
+    }
 
     val haptics = rememberUniDeckHaptics()
     val ext = LocalUniDeckColors.current
@@ -344,11 +382,52 @@ fun AppearanceScreen(
                 hasUnlockedSecretIcon = preferences.hasUnlockedSecretIcon,
                 onSelect = { key ->
                     haptics.tick()
-                    onSelectAppIcon(key)
+                    val resolved = AppIconManager.resolveIcon(key)
+                    val changed = resolved.key != activeIcon.key
+                    onSelectAppIcon(resolved.key)
                     showIconSheet = false
+                    if (changed) {
+                        isRestartingIcon = false
+                        pendingIconRestartKey = resolved.key
+                    }
                 }
             )
         }
+    }
+
+    pendingIconRestartKey?.let { targetKey ->
+        val pendingOption = remember(targetKey) { AppIconManager.resolveIcon(targetKey) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            ),
+            title = {
+                Text(
+                    text = "App icon updated",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = if (restartCountdown > 0) {
+                        "Applying ${pendingOption.label} and restarting in $restartCountdown..."
+                    } else {
+                        "Applying ${pendingOption.label} and restarting..."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = { performIconRestart(targetKey) },
+                    enabled = !isRestartingIcon
+                ) {
+                    Text("Restart now")
+                }
+            }
+        )
     }
 
     if (showFontSheet) {

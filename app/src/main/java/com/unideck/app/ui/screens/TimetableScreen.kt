@@ -3,6 +3,7 @@ package com.unideck.app.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -73,6 +74,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RotateRight
@@ -197,6 +199,8 @@ fun TimetableScreen(
     preferences: UserPreferences,
     pdfFile: File?,
     pdfVersion: Int,
+    imageFile: File? = null,
+    imageVersion: Int = 0,
     isReadOnly: Boolean = false,
     isEmbeddedInHome: Boolean = false,
     addScheduleTrigger: Int = 0,
@@ -211,6 +215,8 @@ fun TimetableScreen(
     onUpdateCourseProfessor: (Long, String) -> Unit = { _, _ -> },
     onImportPdf: (Uri) -> Unit,
     onRemovePdf: () -> Unit,
+    onImportImage: (Uri) -> Unit = {},
+    onRemoveImage: () -> Unit = {},
     onOpenAiImport: () -> Unit = {},
     onMarkAiImportTutorialSeen: () -> Unit = {}
 ) {
@@ -273,6 +279,11 @@ fun TimetableScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) onImportPdf(uri)
+    }
+    val imageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportImage(uri)
     }
 
     val coursesById = remember(courses) { courses.associateBy { it.id } }
@@ -439,9 +450,13 @@ fun TimetableScreen(
                     OfflinePdfViewerTab(
                         pdfFile = pdfFile,
                         pdfVersion = pdfVersion,
+                        imageFile = imageFile,
+                        imageVersion = imageVersion,
                         isReadOnly = isReadOnly,
                         onPickPdf = { pdfLauncher.launch(arrayOf("application/pdf")) },
-                        onRemovePdf = onRemovePdf
+                        onRemovePdf = onRemovePdf,
+                        onPickImage = { imageLauncher.launch(arrayOf("image/jpeg", "image/png")) },
+                        onRemoveImage = onRemoveImage
                     )
                 }
             }
@@ -488,40 +503,24 @@ fun TimetableScreen(
                         modifier = Modifier.weight(1f)
                     )
                     if (!isReadOnly && selectedTab == 0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.primaryContainer,
+                        FilledTonalIconButton(
+                            onClick = {
+                                haptics.tick()
+                                onOpenAiImport()
+                            },
                             modifier = Modifier
-                                .height(40.dp)
+                                .size(48.dp)
                                 .onGloballyPositioned { coords ->
                                     aiImportButtonRectInRoot = coords.boundsInRoot()
                                 }
-                                .clip(CircleShape)
-                                .clickable {
-                                    haptics.tick()
-                                    onOpenAiImport()
-                                }
                                 .testTag("timetable_ai_import_pill")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = cs.onPrimaryContainer,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "AI Import",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = cs.onPrimaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = "AI Import",
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -959,13 +958,19 @@ private fun InAppTimetableTab(
 private fun OfflinePdfViewerTab(
     pdfFile: File?,
     pdfVersion: Int,
+    imageFile: File? = null,
+    imageVersion: Int = 0,
     isReadOnly: Boolean,
     onPickPdf: () -> Unit,
-    onRemovePdf: () -> Unit
+    onRemovePdf: () -> Unit,
+    onPickImage: () -> Unit = {},
+    onRemoveImage: () -> Unit = {}
 ) {
     val ext = LocalUniDeckColors.current
+    val hasPdf = pdfFile != null && pdfFile.exists() && pdfFile.length() > 0L
+    val hasImage = imageFile != null && imageFile.exists() && imageFile.length() > 0L
 
-    if (pdfFile == null || !pdfFile.exists()) {
+    if (!hasPdf && !hasImage) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -991,7 +996,7 @@ private fun OfflinePdfViewerTab(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Offline Timetable PDF",
+                        text = "Official Timetable",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -999,21 +1004,35 @@ private fun OfflinePdfViewerTab(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Import your official semester timetable PDF. UniDeck saves a private local copy per semester with pinch-to-zoom viewing.",
+                        text = "Import your official semester timetable PDF or image (.jpg, .jpeg, .png). UniDeck saves a private local copy per semester with pinch-to-zoom viewing.",
                         style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(18.dp))
-                    Button(
-                        onClick = onPickPdf,
-                        enabled = !isReadOnly,
-                        modifier = Modifier.testTag("import_pdf_button")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Import PDF")
+                        Button(
+                            onClick = onPickPdf,
+                            enabled = !isReadOnly,
+                            modifier = Modifier.testTag("import_pdf_button")
+                        ) {
+                            Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Import PDF", maxLines = 1, softWrap = false)
+                        }
+                        FilledTonalButton(
+                            onClick = onPickImage,
+                            enabled = !isReadOnly,
+                            modifier = Modifier.testTag("import_image_button")
+                        ) {
+                            Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Import Image", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -1021,53 +1040,94 @@ private fun OfflinePdfViewerTab(
         return
     }
 
-    var pageIndex by remember(pdfFile, pdfVersion) { mutableIntStateOf(0) }
-    var pageCount by remember(pdfFile, pdfVersion) { mutableIntStateOf(1) }
-    var rotationQuarterTurns by remember(pdfFile, pdfVersion) { mutableIntStateOf(0) }
-    var renderedBitmap by remember(pdfFile, pdfVersion) { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember(pdfFile, pdfVersion) { mutableStateOf(true) }
-    var renderError by remember(pdfFile, pdfVersion) { mutableStateOf(false) }
-    var scale by remember(pageIndex, pdfVersion, rotationQuarterTurns) { mutableFloatStateOf(1f) }
-    var offset by remember(pageIndex, pdfVersion, rotationQuarterTurns) { mutableStateOf(Offset.Zero) }
+    var viewingImage by remember(hasPdf, hasImage) {
+        mutableStateOf(!hasPdf && hasImage)
+    }
+    val activeFile = if (viewingImage && hasImage) imageFile else pdfFile
+    val activeVersion = if (viewingImage && hasImage) imageVersion else pdfVersion
+    val isShowingImage = viewingImage && hasImage
+
+    var pageIndex by remember(activeFile, activeVersion, isShowingImage) { mutableIntStateOf(0) }
+    var pageCount by remember(activeFile, activeVersion, isShowingImage) { mutableIntStateOf(1) }
+    var rotationQuarterTurns by remember(activeFile, activeVersion, isShowingImage) { mutableIntStateOf(0) }
+    var renderedBitmap by remember(activeFile, activeVersion, isShowingImage) { mutableStateOf<Bitmap?>(null) }
+    var isLoading by remember(activeFile, activeVersion, isShowingImage) { mutableStateOf(true) }
+    var renderError by remember(activeFile, activeVersion, isShowingImage) { mutableStateOf(false) }
+    var scale by remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { mutableFloatStateOf(1f) }
+    var offset by remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
-    LaunchedEffect(pdfFile, pdfVersion, pageIndex, rotationQuarterTurns) {
+    LaunchedEffect(activeFile, activeVersion, pageIndex, rotationQuarterTurns, isShowingImage) {
+        val targetFile = activeFile ?: return@LaunchedEffect
         isLoading = true
         renderError = false
         val result = withContext(Dispatchers.IO) {
-            var pfd: ParcelFileDescriptor? = null
-            var renderer: PdfRenderer? = null
-            try {
-                pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                renderer = PdfRenderer(pfd)
-                val count = renderer.pageCount.coerceAtLeast(1)
-                val safePage = pageIndex.coerceIn(0, count - 1)
-                val rawBmp = renderer.openPage(safePage).use { page ->
-                    val maxDim = 2048f
-                    val targetScale = (maxDim / maxOf(page.width, page.height).coerceAtLeast(1)).coerceIn(1.2f, 2.5f)
-                    val bmpWidth = (page.width * targetScale).toInt().coerceIn(1, 2048)
-                    val bmpHeight = (page.height * targetScale).toInt().coerceIn(1, 2048)
-                    val bitmap = Bitmap.createBitmap(bmpWidth, bmpHeight, Bitmap.Config.ARGB_8888)
-                    bitmap.eraseColor(android.graphics.Color.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    bitmap
-                }
-                val finalBmp = if (rotationQuarterTurns % 4 != 0) {
-                    val matrix = Matrix().apply { postRotate((rotationQuarterTurns % 4) * 90f) }
-                    val rotated = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
-                    if (rotated !== rawBmp) {
-                        rawBmp.recycle()
+            if (isShowingImage) {
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+                    var sampleSize = 1
+                    val maxDim = 2048
+                    while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
+                        sampleSize *= 2
                     }
-                    rotated
-                } else {
-                    rawBmp
+                    val rawBmp = try {
+                        BitmapFactory.decodeFile(
+                            targetFile.absolutePath,
+                            BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                        )
+                    } catch (_: OutOfMemoryError) {
+                        BitmapFactory.decodeFile(
+                            targetFile.absolutePath,
+                            BitmapFactory.Options().apply { inSampleSize = sampleSize * 2 }
+                        )
+                    } ?: return@withContext null
+                    val finalBmp = if (rotationQuarterTurns % 4 != 0) {
+                        val matrix = Matrix().apply { postRotate((rotationQuarterTurns % 4) * 90f) }
+                        val rotated = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
+                        if (rotated !== rawBmp) rawBmp.recycle()
+                        rotated
+                    } else {
+                        rawBmp
+                    }
+                    1 to finalBmp
+                } catch (_: Throwable) {
+                    null
                 }
-                count to finalBmp
-            } catch (_: Exception) {
-                null
-            } finally {
-                runCatching { renderer?.close() }
-                runCatching { pfd?.close() }
+            } else {
+                try {
+                    ParcelFileDescriptor.open(targetFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                        PdfRenderer(pfd).use { renderer ->
+                            val count = renderer.pageCount.coerceAtLeast(1)
+                            val safePage = pageIndex.coerceIn(0, count - 1)
+                            val rawBmp = renderer.openPage(safePage).use { page ->
+                                val maxDim = 2048f
+                                val targetScale = (maxDim / maxOf(page.width, page.height).coerceAtLeast(1)).coerceIn(1.2f, 2.5f)
+                                val bmpWidth = (page.width * targetScale).toInt().coerceIn(1, 2048)
+                                val bmpHeight = (page.height * targetScale).toInt().coerceIn(1, 2048)
+                                val bitmap = Bitmap.createBitmap(bmpWidth, bmpHeight, Bitmap.Config.ARGB_8888)
+                                bitmap.eraseColor(android.graphics.Color.WHITE)
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bitmap
+                            }
+                            val finalBmp = if (rotationQuarterTurns % 4 != 0) {
+                                val matrix = Matrix().apply { postRotate((rotationQuarterTurns % 4) * 90f) }
+                                val rotated = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
+                                if (rotated !== rawBmp) {
+                                    rawBmp.recycle()
+                                }
+                                rotated
+                            } else {
+                                rawBmp
+                            }
+                            count to finalBmp
+                        }
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
             }
         }
         isLoading = false
@@ -1113,6 +1173,45 @@ private fun OfflinePdfViewerTab(
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (hasPdf && hasImage) {
+            ExpressiveSegmentedPillGroup(
+                items = listOf("PDF", "Image (${imageFile.extension.uppercase()})"),
+                selectedIndex = if (isShowingImage) 1 else 0,
+                onSelect = { viewingImage = it == 1 },
+                showCheckmarkOnSelected = false,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else if (hasPdf && !hasImage && !isReadOnly) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = onPickImage,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Add Image (.jpg/.png)", maxLines = 1, softWrap = false)
+                }
+            }
+        } else if (!hasPdf && hasImage && !isReadOnly) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = onPickPdf,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Add PDF", maxLines = 1, softWrap = false)
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1123,7 +1222,7 @@ private fun OfflinePdfViewerTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilledTonalButton(
-                    onClick = onPickPdf,
+                    onClick = if (isShowingImage) onPickImage else onPickPdf,
                     enabled = !isReadOnly,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.height(40.dp)
@@ -1133,7 +1232,7 @@ private fun OfflinePdfViewerTab(
                     Text("Replace", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(
-                    onClick = onRemovePdf,
+                    onClick = if (isShowingImage) onRemoveImage else onRemovePdf,
                     enabled = !isReadOnly,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.height(40.dp)
@@ -1151,7 +1250,7 @@ private fun OfflinePdfViewerTab(
                     onClick = { rotationQuarterTurns = (rotationQuarterTurns + 1) % 4 },
                     modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(Icons.Filled.RotateRight, contentDescription = "Rotate PDF")
+                    Icon(Icons.Filled.RotateRight, contentDescription = if (isShowingImage) "Rotate image" else "Rotate PDF")
                 }
                 if (scale > 1.05f || rotationQuarterTurns != 0) {
                     FilledTonalButton(
@@ -1273,7 +1372,7 @@ private fun OfflinePdfViewerTab(
                 bmp != null -> {
                     Image(
                         bitmap = bmp.asImageBitmap(),
-                        contentDescription = "Timetable PDF Page ${pageIndex + 1}",
+                        contentDescription = if (isShowingImage) "Timetable Image" else "Timetable PDF Page ${pageIndex + 1}",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
@@ -2107,23 +2206,12 @@ private fun AiImportSpotlightTutorialOverlay(
                 .clip(CircleShape)
                 .clickable(onClick = onTapHighlightedButton)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
+                    contentDescription = "AI Import",
                     tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "AI Import",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = cs.onPrimaryContainer,
-                    maxLines = 1,
-                    softWrap = false
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

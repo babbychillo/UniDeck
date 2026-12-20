@@ -1464,12 +1464,13 @@ fun ClassNoteBottomSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        ClearImeFocusOnDispose()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -1755,12 +1756,13 @@ fun HolidayVacationBottomSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         containerColor = cs.surfaceContainerLow
     ) {
+        ClearImeFocusOnDispose()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .testTag("holiday_vacation_bottom_sheet"),
             verticalArrangement = Arrangement.spacedBy(14.dp)

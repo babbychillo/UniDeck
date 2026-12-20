@@ -267,6 +267,8 @@ fun UniDeckApp(
     val whatIfGrades by viewModel.whatIfGrades.collectAsStateWithLifecycle()
     val pdfVersion by viewModel.pdfVersion.collectAsStateWithLifecycle()
     val activeTimetablePdfFile by viewModel.activeTimetablePdfFile.collectAsStateWithLifecycle()
+    val imageVersion by viewModel.imageVersion.collectAsStateWithLifecycle()
+    val activeTimetableImageFile by viewModel.activeTimetableImageFile.collectAsStateWithLifecycle()
     val isBackingUpNow by viewModel.isBackingUpNow.collectAsStateWithLifecycle()
     val pendingBackupImport by viewModel.pendingBackupImport.collectAsStateWithLifecycle()
     val isImportingBackup by viewModel.isImportingBackup.collectAsStateWithLifecycle()
@@ -1480,6 +1482,8 @@ fun UniDeckApp(
                                                         preferences = preferences,
                                                         pdfFile = activeTimetablePdfFile,
                                                         pdfVersion = pdfVersion,
+                                                        imageFile = activeTimetableImageFile,
+                                                        imageVersion = imageVersion,
                                                         isReadOnly = isActiveSemesterLocked,
                                                         isEmbeddedInHome = true,
                                                         addScheduleTrigger = addTimetableSlotTrigger,
@@ -1493,6 +1497,8 @@ fun UniDeckApp(
                                                         onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
                                                         onImportPdf = viewModel::importTimetablePdf,
                                                         onRemovePdf = viewModel::removeTimetablePdf,
+                                                        onImportImage = viewModel::importTimetableImage,
+                                                        onRemoveImage = viewModel::removeTimetableImage,
                                                         onOpenAiImport = { showImportViaAiSheet = true },
                                                         onMarkAiImportTutorialSeen = viewModel::markAiImportTutorialSeen
                                                     )
@@ -1737,6 +1743,8 @@ fun UniDeckApp(
                         preferences = preferences,
                         pdfFile = activeTimetablePdfFile,
                         pdfVersion = pdfVersion,
+                        imageFile = activeTimetableImageFile,
+                        imageVersion = imageVersion,
                         isReadOnly = isActiveSemesterLocked,
                         snackbarHostState = snackbarHostState,
                         onUnlockArchived = viewModel::unlockActiveArchivedSemester,
@@ -1746,6 +1754,8 @@ fun UniDeckApp(
                         onUpdateCourseProfessor = viewModel::updateCourseProfessorIfChanged,
                         onImportPdf = viewModel::importTimetablePdf,
                         onRemovePdf = viewModel::removeTimetablePdf,
+                        onImportImage = viewModel::importTimetableImage,
+                        onRemoveImage = viewModel::removeTimetableImage,
                         onOpenAiImport = { showImportViaAiSheet = true },
                         onMarkAiImportTutorialSeen = viewModel::markAiImportTutorialSeen
                     )

@@ -10,6 +10,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,18 +28,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,21 +63,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.formatDateRange
 import com.unideck.app.domain.AcademicCalculator
@@ -89,8 +96,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Material 3 Expressive Hybrid Time Picker Dialog.
- * Opens in a fast Digital Stepper & Presets view by default with a one-tap toggle
- * to a polished Radial Clock Dial, keeping the selected hour and minute synchronized.
+ * Opens in a snapped Clock-app-style vertical drum/wheel picker & presets view by default
+ * with a one-tap toggle to a polished Radial Clock Dial, keeping the selected time synchronized.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -181,7 +188,7 @@ fun UniDeckTimePickerDialog(
                     ) {
                         Icon(
                             imageVector = if (useDialMode) Icons.Filled.Keyboard else Icons.Filled.Schedule,
-                            contentDescription = if (useDialMode) "Switch to digital stepper" else "Switch to clock dial",
+                            contentDescription = if (useDialMode) "Switch to wheel picker" else "Switch to clock dial",
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -197,13 +204,13 @@ fun UniDeckTimePickerDialog(
                     label = "timePickerModeContent"
                 ) { dialActive ->
                     if (!dialActive) {
-                        // Mode 1: Digital Stepper & Presets
+                        // Mode 1: Snapped Drum/Wheel Picker & Presets
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            DigitalStepperClock(
+                            WheelDrumClock(
                                 totalMinutes = selectedMinutes,
                                 is24Hour = is24Hour,
                                 onMinutesChange = { updated ->
@@ -383,7 +390,7 @@ fun UniDeckTimePickerDialog(
 }
 
 @Composable
-private fun DigitalStepperClock(
+private fun WheelDrumClock(
     totalMinutes: Int,
     is24Hour: Boolean,
     onMinutesChange: (Int) -> Unit
@@ -399,273 +406,314 @@ private fun DigitalStepperClock(
         (hour24 % 12).let { if (it == 0) 12 else it }
     }
 
-    var editingHour by remember { mutableStateOf(false) }
-    var editingMinute by remember { mutableStateOf(false) }
-    var hourDraft by remember(displayHour) { mutableStateOf("%02d".format(displayHour)) }
-    var minuteDraft by remember(minute) { mutableStateOf("%02d".format(minute)) }
-
-    fun commitHourDraft() {
-        val parsed = hourDraft.toIntOrNull()
-        if (parsed != null) {
-            val nextHour24 = if (is24Hour) {
-                parsed.coerceIn(0, 23)
-            } else {
-                val h12 = parsed.coerceIn(1, 12)
-                when {
-                    isPm && h12 == 12 -> 12
-                    isPm -> h12 + 12
-                    h12 == 12 -> 0
-                    else -> h12
-                }
-            }
-            onMinutesChange(nextHour24 * 60 + minute)
-        }
-        editingHour = false
+    val hourItems = remember(is24Hour) {
+        if (is24Hour) (0..23).map { "%02d".format(it) }
+        else (1..12).map { "%02d".format(it) }
     }
+    val minuteItems = remember { (0..59).map { "%02d".format(it) } }
+    val periodItems = remember { listOf("AM", "PM") }
 
-    fun commitMinuteDraft() {
-        val parsed = minuteDraft.toIntOrNull()
-        if (parsed != null) {
-            onMinutesChange(hour24 * 60 + parsed.coerceIn(0, 59))
-        }
-        editingMinute = false
-    }
+    val selectedHourIndex = if (is24Hour) hour24 else (displayHour - 1).coerceIn(0, 11)
+    val selectedMinuteIndex = minute
+    val selectedPeriodIndex = if (isPm) 1 else 0
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val itemHeight = 42.dp
+    val visibleRows = 5
+    val wheelHeight = itemHeight * visibleRows
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Hour Column
-        TimeUnitStepperBox(
-            formattedValue = "%02d".format(displayHour),
-            isEditing = editingHour,
-            draftValue = hourDraft,
-            onDraftChange = { raw ->
-                val digits = raw.filter(Char::isDigit).take(2)
-                hourDraft = digits
-                val parsed = digits.toIntOrNull()
-                if (parsed != null) {
-                    val nextHour24 = if (is24Hour) {
-                        parsed.coerceIn(0, 23)
-                    } else {
-                        val h12 = parsed.coerceIn(1, 12)
-                        when {
-                            isPm && h12 == 12 -> 12
-                            isPm -> h12 + 12
-                            h12 == 12 -> 0
-                            else -> h12
-                        }
-                    }
-                    onMinutesChange(nextHour24 * 60 + minute)
-                }
-            },
-            onStartEdit = {
-                if (editingMinute) commitMinuteDraft()
-                hourDraft = "%02d".format(displayHour)
-                editingHour = true
-            },
-            onCommitEdit = { commitHourDraft() },
-            onIncrement = {
-                if (editingHour) commitHourDraft()
-                if (editingMinute) commitMinuteDraft()
-                haptics.tick()
-                val nextHour24 = if (is24Hour) {
-                    (hour24 + 1) % 24
-                } else {
-                    val base = if (isPm) 12 else 0
-                    base + (((hour24 % 12) + 1) % 12)
-                }
-                onMinutesChange(nextHour24 * 60 + minute)
-            },
-            onDecrement = {
-                if (editingHour) commitHourDraft()
-                if (editingMinute) commitMinuteDraft()
-                haptics.tick()
-                val nextHour24 = if (is24Hour) {
-                    (hour24 + 23) % 24
-                } else {
-                    val base = if (isPm) 12 else 0
-                    base + (((hour24 % 12) + 11) % 12)
-                }
-                onMinutesChange(nextHour24 * 60 + minute)
-            },
-            upContentDescription = "Increase hour",
-            downContentDescription = "Decrease hour"
-        )
+        // Column headers aligned above the wheels
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "H",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(76.dp)
+            )
+            Spacer(modifier = Modifier.width(18.dp))
+            Text(
+                text = "M",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(76.dp)
+            )
+            if (!is24Hour) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(64.dp))
+            }
+        }
 
-        Text(
-            text = ":",
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = TABULAR_NUMS
-            ),
-            color = cs.onSurfaceVariant
-        )
-
-        // Minute Column
-        TimeUnitStepperBox(
-            formattedValue = "%02d".format(minute),
-            isEditing = editingMinute,
-            draftValue = minuteDraft,
-            onDraftChange = { raw ->
-                val digits = raw.filter(Char::isDigit).take(2)
-                minuteDraft = digits
-                val parsed = digits.toIntOrNull()
-                if (parsed != null) {
-                    onMinutesChange(hour24 * 60 + parsed.coerceIn(0, 59))
-                }
-            },
-            onStartEdit = {
-                if (editingHour) commitHourDraft()
-                minuteDraft = "%02d".format(minute)
-                editingMinute = true
-            },
-            onCommitEdit = { commitMinuteDraft() },
-            onIncrement = {
-                if (editingHour) commitHourDraft()
-                if (editingMinute) commitMinuteDraft()
-                haptics.tick()
-                val nextMin = (minute + 5) % 60
-                onMinutesChange(hour24 * 60 + nextMin)
-            },
-            onDecrement = {
-                if (editingHour) commitHourDraft()
-                if (editingMinute) commitMinuteDraft()
-                haptics.tick()
-                val nextMin = (minute + 55) % 60
-                onMinutesChange(hour24 * 60 + nextMin)
-            },
-            upContentDescription = "Increase minutes by 5",
-            downContentDescription = "Decrease minutes by 5"
-        )
-
-        if (!is24Hour) {
-            Spacer(modifier = Modifier.width(2.dp))
-            Column(
+        // Wheels container with continuous tonal center highlight band
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(wheelHeight),
+            contentAlignment = Alignment.Center
+        ) {
+            // Subtle tonal center highlight band
+            Box(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .height(itemHeight + 6.dp)
+                    .padding(horizontal = 8.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(cs.surfaceContainerHighest)
-                    .padding(3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                    .background(cs.primaryContainer.copy(alpha = 0.28f))
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                listOf(false to "AM", true to "PM").forEach { (pmFlag, label) ->
-                    val active = isPm == pmFlag
-                    Surface(
-                        shape = RoundedCornerShape(13.dp),
-                        color = if (active) cs.primaryContainer else cs.surfaceContainerHighest,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(13.dp))
-                            .clickable {
-                                if (editingHour) commitHourDraft()
-                                if (editingMinute) commitMinuteDraft()
-                                if (isPm != pmFlag) {
-                                    haptics.tick()
-                                    val nextHour24 = if (pmFlag) (hour24 % 12) + 12 else (hour24 % 12)
-                                    onMinutesChange(nextHour24 * 60 + minute)
-                                }
+                WheelPickerColumn(
+                    items = hourItems,
+                    selectedIndex = selectedHourIndex,
+                    onSelectedIndexChange = { newIdx ->
+                        val nextHour24 = if (is24Hour) {
+                            newIdx.coerceIn(0, 23)
+                        } else {
+                            val h12 = (newIdx + 1).coerceIn(1, 12)
+                            when {
+                                isPm && h12 == 12 -> 12
+                                isPm -> h12 + 12
+                                h12 == 12 -> 0
+                                else -> h12
                             }
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
-                    }
+                        }
+                        if (nextHour24 != hour24) {
+                            haptics.tick()
+                            onMinutesChange(nextHour24 * 60 + minute)
+                        }
+                    },
+                    itemHeight = itemHeight,
+                    visibleRows = visibleRows,
+                    modifier = Modifier
+                        .width(76.dp)
+                        .testTag("wheel_picker_hour")
+                )
+
+                Text(
+                    text = ":",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = cs.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(18.dp)
+                )
+
+                WheelPickerColumn(
+                    items = minuteItems,
+                    selectedIndex = selectedMinuteIndex,
+                    onSelectedIndexChange = { newIdx ->
+                        val nextMin = newIdx.coerceIn(0, 59)
+                        if (nextMin != minute) {
+                            haptics.tick()
+                            onMinutesChange(hour24 * 60 + nextMin)
+                        }
+                    },
+                    itemHeight = itemHeight,
+                    visibleRows = visibleRows,
+                    modifier = Modifier
+                        .width(76.dp)
+                        .testTag("wheel_picker_minute")
+                )
+
+                if (!is24Hour) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    WheelPickerColumn(
+                        items = periodItems,
+                        selectedIndex = selectedPeriodIndex,
+                        onSelectedIndexChange = { newIdx ->
+                            val nextPm = newIdx == 1
+                            if (nextPm != isPm) {
+                                haptics.tick()
+                                val nextHour24 = if (nextPm) (hour24 % 12) + 12 else (hour24 % 12)
+                                onMinutesChange(nextHour24 * 60 + minute)
+                            }
+                        },
+                        itemHeight = itemHeight,
+                        visibleRows = visibleRows,
+                        isPeriodWheel = true,
+                        modifier = Modifier
+                            .width(64.dp)
+                            .testTag("wheel_picker_period")
+                    )
                 }
             }
         }
     }
 }
 
+/**
+ * Reusable snapped vertical drum/wheel scroll picker built with [LazyColumn] and
+ * [rememberSnapFlingBehavior]. Applies smooth alpha, scale, and X-rotation falloff
+ * away from the center slot via [graphicsLayer] for zero-recomposition scrolling.
+ */
 @Composable
-private fun TimeUnitStepperBox(
-    formattedValue: String,
-    isEditing: Boolean,
-    draftValue: String,
-    onDraftChange: (String) -> Unit,
-    onStartEdit: () -> Unit,
-    onCommitEdit: () -> Unit,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit,
-    upContentDescription: String,
-    downContentDescription: String
+fun WheelPickerColumn(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    itemHeight: Dp = 42.dp,
+    visibleRows: Int = 5,
+    isPeriodWheel: Boolean = false
 ) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        IconButton(
-            onClick = onIncrement,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(cs.surfaceContainerHighest)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowUp,
-                contentDescription = upContentDescription,
-                tint = cs.onSurface
-            )
-        }
+    val safeRows = if (visibleRows % 2 == 0) visibleRows + 1 else visibleRows.coerceAtLeast(3)
+    val halfVisible = safeRows / 2
+    val safeSelected = selectedIndex.coerceIn(0, (items.lastIndex).coerceAtLeast(0))
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = if (isEditing) cs.primaryContainer else cs.surfaceContainerHighest,
-            border = if (isEditing) BorderStroke(1.5.dp, cs.primary) else null,
-            modifier = Modifier
-                .size(width = 84.dp, height = 72.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(enabled = !isEditing) { onStartEdit() }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                val numberStyle = MaterialTheme.typography.displaySmall.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 34.sp,
-                    fontFeatureSettings = TABULAR_NUMS,
-                    textAlign = TextAlign.Center
-                )
-                if (isEditing) {
-                    BasicTextField(
-                        value = draftValue,
-                        onValueChange = onDraftChange,
-                        singleLine = true,
-                        textStyle = numberStyle.copy(color = cs.onPrimaryContainer),
-                        cursorBrush = SolidColor(cs.primary),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { onCommitEdit() }
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Text(
-                        text = formattedValue,
-                        style = numberStyle,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = safeSelected)
+    val flingBehavior = rememberSnapFlingBehavior(
+        lazyListState = listState,
+        snapPosition = SnapPosition.Center
+    )
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val itemHeightPx = with(density) { itemHeight.toPx() }
+    val cs = MaterialTheme.colorScheme
+
+    val latestOnSelectedIndexChange by rememberUpdatedState(onSelectedIndexChange)
+    val latestSelectedIndex by rememberUpdatedState(safeSelected)
+
+    var lastProgrammaticTarget by remember { mutableIntStateOf(safeSelected) }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
+
+    // Sync wheel when external state (e.g., preset chip tap) updates selectedIndex
+    LaunchedEffect(safeSelected) {
+        if (safeSelected != lastProgrammaticTarget || listState.firstVisibleItemIndex != safeSelected || listState.firstVisibleItemScrollOffset != 0) {
+            lastProgrammaticTarget = safeSelected
+            if (!listState.isScrollInProgress) {
+                isProgrammaticScroll = true
+                try {
+                    listState.animateScrollToItem(safeSelected)
+                } finally {
+                    isProgrammaticScroll = false
                 }
             }
         }
+    }
 
-        IconButton(
-            onClick = onDecrement,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(cs.surfaceContainerHighest)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = downContentDescription,
-                tint = cs.onSurface
-            )
+    // Track the item closest to the vertical center and report user-driven changes
+    LaunchedEffect(listState, items.size) {
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val visibleItems = layoutInfo.visibleItemsInfo
+            if (visibleItems.isEmpty()) {
+                latestSelectedIndex
+            } else {
+                val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+                visibleItems.minByOrNull { info ->
+                    abs((info.offset + info.size / 2f) - viewportCenter)
+                }?.index ?: latestSelectedIndex
+            }
+        }
+            .distinctUntilChanged()
+            .collect { centerIndex ->
+                if (!isProgrammaticScroll &&
+                    centerIndex in items.indices &&
+                    centerIndex != latestSelectedIndex &&
+                    listState.isScrollInProgress
+                ) {
+                    lastProgrammaticTarget = centerIndex
+                    latestOnSelectedIndexChange(centerIndex)
+                }
+            }
+    }
+
+    LazyColumn(
+        state = listState,
+        flingBehavior = flingBehavior,
+        contentPadding = PaddingValues(vertical = itemHeight * halfVisible),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.height(itemHeight * safeRows)
+    ) {
+        itemsIndexed(
+            items = items,
+            key = { index, value -> "$index-$value" }
+        ) { index, label ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(itemHeight)
+                    .graphicsLayer {
+                        val layoutInfo = listState.layoutInfo
+                        val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                        if (itemInfo != null && itemHeightPx > 0f) {
+                            val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+                            val itemCenter = itemInfo.offset + itemInfo.size / 2f
+                            val normalizedDist = ((itemCenter - viewportCenter) / itemHeightPx).coerceIn(-3f, 3f)
+                            val absDist = abs(normalizedDist)
+
+                            alpha = (1f - absDist * 0.36f).coerceIn(0.18f, 1f)
+                            val scale = (1f - absDist * 0.13f).coerceIn(0.74f, 1f)
+                            scaleX = scale
+                            scaleY = scale
+                            rotationX = (-normalizedDist * 22f).coerceIn(-52f, 52f)
+                            cameraDistance = 12f * density.density
+                        }
+                    }
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        if (index != safeSelected) {
+                            lastProgrammaticTarget = index
+                            latestOnSelectedIndexChange(index)
+                            coroutineScope.launch {
+                                isProgrammaticScroll = true
+                                try {
+                                    listState.animateScrollToItem(index)
+                                } finally {
+                                    isProgrammaticScroll = false
+                                }
+                            }
+                        }
+                    }
+            ) {
+                val isCenter = index == safeSelected
+                Text(
+                    text = label,
+                    style = if (isPeriodWheel) {
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = if (isCenter) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            fontSize = if (isCenter) 18.sp else 16.sp,
+                            letterSpacing = 0.5.sp
+                        )
+                    } else {
+                        MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = if (isCenter) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontSize = if (isCenter) 28.sp else 24.sp,
+                            fontFeatureSettings = TABULAR_NUMS
+                        )
+                    },
+                    color = if (isCenter) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
@@ -679,23 +727,29 @@ private fun TimePresetChip(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = CircleShape,
-        color = if (selected) cs.primaryContainer else cs.surfaceContainerHighest,
-        border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)) else null,
+        color = if (selected) cs.primaryContainer else cs.surfaceContainer,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) cs.primary.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.7f)
+        ),
         modifier = Modifier
+            .heightIn(min = 36.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                fontFeatureSettings = TABULAR_NUMS
-            ),
-            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontFeatureSettings = TABULAR_NUMS
+                ),
+                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+        }
     }
 }
 

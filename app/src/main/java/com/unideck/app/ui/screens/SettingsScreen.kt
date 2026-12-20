@@ -4,6 +4,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -20,11 +23,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +56,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -61,8 +68,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -527,7 +537,36 @@ fun SettingsScreen(
             }
         }
     ) { innerPadding ->
+        val listState = rememberLazyListState()
+        val hasCompanion = preferences.companionEnabled && preferences.selectedCompanion.isNotBlank()
+        val isInspectionMode = LocalInspectionMode.current
+        val isAtBottom by remember(listState) {
+            derivedStateOf {
+                !listState.canScrollForward && listState.layoutInfo.totalItemsCount > 0
+            }
+        }
+        var hasTickedForBottom by remember { mutableStateOf(false) }
+        LaunchedEffect(isAtBottom, hasCompanion, isInspectionMode) {
+            if (isAtBottom && hasCompanion && !isInspectionMode) {
+                if (!hasTickedForBottom) {
+                    haptics.tick()
+                    hasTickedForBottom = true
+                }
+            } else if (!isAtBottom) {
+                hasTickedForBottom = false
+            }
+        }
+        val peekProgress by animateFloatAsState(
+            targetValue = if (hasCompanion && (isAtBottom || isInspectionMode)) 1f else 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessLow
+            ),
+            label = "settingsCompanionPeekProgress"
+        )
+
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -642,11 +681,11 @@ fun SettingsScreen(
             }
 
             item(key = "settings_version_footer") {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp, bottom = 8.dp),
-                    contentAlignment = Alignment.Center
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "UniDeck v$currentVersionName",
@@ -663,6 +702,34 @@ fun SettingsScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("settings_version_footer")
                     )
+                    if (hasCompanion) {
+                        // Fixed-height clipped container prevents layout/scroll oscillation when revealing.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .height(56.dp)
+                                .clipToBounds()
+                                .testTag("settings_companion_peek"),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            com.unideck.app.ui.components.AnimalCompanionView(
+                                species = preferences.selectedCompanion,
+                                interactive = false,
+                                showBackdrop = false,
+                                enableIdleMotion = false,
+                                hapticsEnabled = false,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .graphicsLayer {
+                                        val hiddenOffsetPx = 56.dp.toPx()
+                                        val peekingOffsetPx = 10.dp.toPx()
+                                        translationY = hiddenOffsetPx + (peekingOffsetPx - hiddenOffsetPx) * peekProgress
+                                        alpha = peekProgress.coerceIn(0f, 1f)
+                                    }
+                            )
+                        }
+                    }
                 }
             }
         }

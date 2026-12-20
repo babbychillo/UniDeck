@@ -512,12 +512,13 @@ fun ExamDateBottomSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        ClearImeFocusOnDispose()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .testTag("exam_date_bottom_sheet"),
             verticalArrangement = Arrangement.spacedBy(14.dp)

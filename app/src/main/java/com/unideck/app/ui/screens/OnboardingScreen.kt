@@ -1279,7 +1279,12 @@ private fun StageThemeAndAccent(
                 val selectedStyleIndex = styles.indexOfFirst { it.first == activeStyleKey }.coerceAtLeast(0)
                 val styleListState = rememberLazyListState()
                 LaunchedEffect(selectedStyleIndex) {
-                    styleListState.animateScrollToItem(selectedStyleIndex)
+                    if (!styleListState.isScrollInProgress) {
+                        val alreadyVisible = styleListState.layoutInfo.visibleItemsInfo.any { it.index == selectedStyleIndex }
+                        if (!alreadyVisible) {
+                            styleListState.animateScrollToItem(selectedStyleIndex)
+                        }
+                    }
                 }
                 LazyRow(
                     state = styleListState,

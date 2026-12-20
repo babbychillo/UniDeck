@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.7" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.8" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -290,12 +290,13 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
-## What's New in v2.0.7
+## What's New in v2.0.8
 
-- **Ephemeral Wayback Mode for Archived Semesters**: Added a top-bar history icon on Archived Semester detail screens to unlock the selected semester for the session, jump to Day 1 (`[startDate, endDate]`), and directly add/edit/remove `attendance_logs` and `one_off_classes` with live Final Attendance recalculation. Stored strictly in memory (auto-exits on close) with a first-visit spotlight tutorial wired into **Reset Tutorials**.
-- **Neutral Glance Widget Fallbacks & Resilience**: Added lightweight rounded neutral XML placeholder layouts for all 7 Glance widgets, timeout/exception-guarded `provideGlance()` loading with neutral fallback boxes, `SafeGlanceAppWidgetReceiver` guards, and expanded R8 keep-rules to prevent cold-start `"Can't load widget"` / `"Couldn't add widget."` glitches.
-- **Partitioned Multi-Semester `.unideck` Bundles**: Multi-semester and **All Semesters** exports now use `schemaVersion = 3` to keep each semester as its own separate partition (courses, slots, exams, `one_off_classes`, and optional syllabi) with backward compatibility for single-semester `version = 2` files.
-- **`one_off_classes` Merge Hardening**: Added semester-scoped `one_off_classes` querying and non-destructive merge handling for shared semester imports while preserving Room v16 (`MIGRATION_15_16`).
+- **Material 3 Drum/Wheel Time Picker & Upgraded Slot Pills**: Replaced the stepper-box time picker with a snapped vertical drum/wheel picker (`H`, `M`, `AM/PM`) featuring depth falloff, center highlight band, haptic ticks, bi-directional chip sync, and crisp tonal/bordered standard class slot pills.
+- **Additive Official Timetable Image Support**: Explicitly supports `.jpg`, `.jpeg`, and `.png` alongside existing PDF timetables with magic-byte and `inJustDecodeBounds` validation, `inSampleSize` downsampling, and a PDF/Image switcher in the pinch-to-zoom viewer.
+- **Crash-Free App Icon Switching**: Replaced the external `"App icon updated"` notification with a non-dismissible in-app 5-second countdown restart dialog using strict enable-first/disable-second alias swapping and `Intent.makeRestartActivityTask`.
+- **Cross-Screen Scroll, UI & Contrast Polish**: Moved animated insets outside `verticalScroll` across modal sheets with `ClearImeFocusOnDispose()`, made Timetable **AI Import** icon-only, aligned **Syllabus** action controls (`48.dp`), and swapped light-mode shine sweeps for subtle tonal/border pulses.
+- **Wayback, Syllabus Parser & Barlow Condensed**: Added Wayback auto-scroll to top and vivid `P`/`A`/`C` semantic colors, fenced-code-block sanitization and a single ```` ```text ```` prompt for Syllabus Auto-Parse, offline **Barlow Condensed** font replacing `Outfit`, a bottom-of-scroll Settings companion peek easter egg, and hardened receiver/PDF resource safety.
 
 ---
 

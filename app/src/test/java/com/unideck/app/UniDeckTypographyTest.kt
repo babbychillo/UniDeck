@@ -24,7 +24,7 @@ class UniDeckTypographyTest {
             "sora",
             "familjen_grotesk",
             "space_grotesk",
-            "outfit"
+            "barlow_condensed"
         )
         assertEquals(expectedKeys, UniDeckFontOptions.map { it.key })
         expectedKeys.forEach { key ->

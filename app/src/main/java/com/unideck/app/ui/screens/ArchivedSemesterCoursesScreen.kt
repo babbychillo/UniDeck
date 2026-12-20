@@ -278,6 +278,16 @@ fun ArchivedSemesterCoursesScreen(
         (waybackSelectedEpochDay ?: bounds.first).coerceIn(bounds.first, bounds.second)
     }
 
+    val listState = rememberLazyListState()
+    val waybackSemesterId = if (isWaybackActive) semester?.id else null
+    var wasWaybackActive by remember(semester?.id) { mutableStateOf(false) }
+    LaunchedEffect(isWaybackActive, waybackSemesterId) {
+        if (isWaybackActive && !wasWaybackActive) {
+            listState.animateScrollToItem(0)
+        }
+        wasWaybackActive = isWaybackActive
+    }
+
     var showAddLogDialog by remember { mutableStateOf(false) }
     var showAddExtraDialog by remember { mutableStateOf(false) }
 
@@ -392,6 +402,7 @@ fun ArchivedSemesterCoursesScreen(
                     }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -1012,7 +1023,7 @@ private fun WaybackActiveBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Editing $dateLabel · auto-exits on close",
+                    text = "Editing $dateLabel",
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMS),
                     color = cs.onPrimaryContainer.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -1074,8 +1085,12 @@ private fun WaybackCalendarEditorCard(
     val dateListState = rememberLazyListState()
     LaunchedEffect(selectedEpochDay, allDays) {
         val idx = allDays.indexOf(selectedEpochDay)
-        if (idx >= 0) {
-            dateListState.animateScrollToItem((idx - 2).coerceAtLeast(0))
+        if (idx >= 0 && !dateListState.isScrollInProgress) {
+            val targetIdx = (idx - 2).coerceAtLeast(0)
+            val alreadyVisible = dateListState.layoutInfo.visibleItemsInfo.any { it.index == idx }
+            if (!alreadyVisible && dateListState.firstVisibleItemIndex != targetIdx) {
+                dateListState.animateScrollToItem(targetIdx)
+            }
         }
     }
 
@@ -1410,20 +1425,24 @@ private fun WaybackEntryRow(
             ).forEach { (status, label) ->
                 val selected = activeStatus == status
                 val bg = when {
-                    !selected -> cs.surfaceContainerHighest
-                    status == AttendanceStatus.PRESENT -> cs.primaryContainer
-                    status == AttendanceStatus.ABSENT -> cs.errorContainer
-                    else -> cs.secondaryContainer
+                    !selected -> cs.surfaceContainerHighest.copy(alpha = 0.7f)
+                    status == AttendanceStatus.PRESENT -> Color(0xFF1F8A4C)
+                    status == AttendanceStatus.ABSENT -> Color(0xFFD9383A)
+                    else -> Color(0xFF2563EB)
                 }
                 val fg = when {
-                    !selected -> cs.onSurfaceVariant
-                    status == AttendanceStatus.PRESENT -> cs.onPrimaryContainer
-                    status == AttendanceStatus.ABSENT -> cs.onErrorContainer
-                    else -> cs.onSecondaryContainer
+                    !selected -> cs.onSurfaceVariant.copy(alpha = 0.75f)
+                    else -> Color.White
+                }
+                val border = if (selected) {
+                    null
+                } else {
+                    BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f))
                 }
                 Surface(
                     shape = CircleShape,
                     color = bg,
+                    border = border,
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
@@ -1735,7 +1754,7 @@ private fun WaybackSpotlightTutorialOverlay(
                         color = cs.onSurface
                     )
                     Text(
-                        text = "Tap the history icon to unlock this archived semester and jump to Day 1. Add, edit, or delete real attendance logs and extra classes while Final Attendance updates live. Wayback exits automatically when you close the app.",
+                        text = "Tap the history icon to unlock this archived semester and jump to Day 1. Add, edit, or delete real attendance logs and extra classes while Final Attendance updates live.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant
                     )

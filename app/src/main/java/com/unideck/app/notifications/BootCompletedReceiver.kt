@@ -9,8 +9,10 @@ import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.widget.ExamRadarWidgetScheduler
 import com.unideck.app.widget.LiveClassWidgetScheduler
 import com.unideck.app.widget.UniDeckWidgetUpdater
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -29,32 +31,35 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
         val appContext = context.applicationContext
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler).launch {
             try {
-                ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
-                ReminderScheduler.createNotificationChannels(appContext)
-                ReminderScheduler.scheduleNextReminder(appContext)
-                SkipTomorrowAlertScheduler.createNotificationChannel(appContext)
-                SkipTomorrowAlertScheduler.scheduleNextCheck(appContext)
-                val prefs = runCatching {
-                    UserPreferencesRepository(appContext).preferencesFlow.first()
-                }.getOrNull()
-                if (prefs?.birthMonth != null && prefs.birthDay != null) {
-                    BirthdayNotificationScheduler.scheduleNextBirthday(
-                        appContext,
-                        prefs.birthMonth,
-                        prefs.birthDay
-                    )
-                } else {
-                    BirthdayNotificationScheduler.cancelBirthdayNotification(appContext)
-                }
-                LiveClassWidgetScheduler.scheduleNextTick(appContext)
-                ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
-                if (action == Intent.ACTION_DATE_CHANGED ||
-                    action == Intent.ACTION_TIME_CHANGED ||
-                    action == Intent.ACTION_TIMEZONE_CHANGED
-                ) {
-                    UniDeckWidgetUpdater.updateAllNow(appContext)
+                runCatching {
+                    ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
+                    ReminderScheduler.createNotificationChannels(appContext)
+                    ReminderScheduler.scheduleNextReminder(appContext)
+                    SkipTomorrowAlertScheduler.createNotificationChannel(appContext)
+                    SkipTomorrowAlertScheduler.scheduleNextCheck(appContext)
+                    val prefs = runCatching {
+                        UserPreferencesRepository(appContext).preferencesFlow.first()
+                    }.getOrNull()
+                    if (prefs?.birthMonth != null && prefs.birthDay != null) {
+                        BirthdayNotificationScheduler.scheduleNextBirthday(
+                            appContext,
+                            prefs.birthMonth,
+                            prefs.birthDay
+                        )
+                    } else {
+                        BirthdayNotificationScheduler.cancelBirthdayNotification(appContext)
+                    }
+                    LiveClassWidgetScheduler.scheduleNextTick(appContext)
+                    ExamRadarWidgetScheduler.scheduleMidnightRefresh(appContext)
+                    if (action == Intent.ACTION_DATE_CHANGED ||
+                        action == Intent.ACTION_TIME_CHANGED ||
+                        action == Intent.ACTION_TIMEZONE_CHANGED
+                    ) {
+                        UniDeckWidgetUpdater.updateAllNow(appContext)
+                    }
                 }
             } finally {
                 pendingResult.finish()

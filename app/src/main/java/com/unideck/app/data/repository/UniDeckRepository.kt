@@ -1,8 +1,12 @@
 package com.unideck.app.data.repository
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.unideck.app.backup.BackupManager
+import com.unideck.app.domain.TimetableImageValidationResult
+import com.unideck.app.domain.TimetableImageValidator
 import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ClassNoteEntity
@@ -146,6 +150,7 @@ class UniDeckRepository(
         }
         dao.deleteSemester(semester)
         getTimetablePdfFile(semester.id).delete()
+        deleteTimetableImageFiles(semester.id)
         val remaining = dao.getAllSemestersSync()
         if (remaining.none { it.isCurrent } && remaining.isNotEmpty()) {
             dao.setActiveSemester(remaining.first().id)
@@ -803,6 +808,98 @@ class UniDeckRepository(
 
     suspend fun removeTimetablePdf(semesterId: Long) = withContext(Dispatchers.IO) {
         getTimetablePdfFile(semesterId).delete()
+    }
+
+    // --- Offline Per-Semester Timetable Image (.jpg / .jpeg / .png, additive to PDF) ---
+    private fun getTimetablesDir(): File {
+        val dir = File(context.filesDir, "timetables")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    private fun deleteTimetableImageFiles(semesterId: Long) {
+        val dir = getTimetablesDir()
+        TimetableImageValidator.SUPPORTED_EXTENSIONS.forEach { ext ->
+            val file = File(dir, TimetableImageValidator.savedFileName(semesterId, ext))
+            if (file.exists()) file.delete()
+        }
+    }
+
+    fun getTimetableImageFile(semesterId: Long): File? {
+        val dir = getTimetablesDir()
+        return TimetableImageValidator.SUPPORTED_EXTENSIONS
+            .map { ext -> File(dir, TimetableImageValidator.savedFileName(semesterId, ext)) }
+            .firstOrNull { it.exists() && it.length() > 0L }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx) else null
+            } else {
+                null
+            }
+        }
+    }.getOrNull() ?: uri.lastPathSegment
+
+    suspend fun importTimetableImage(semesterId: Long, sourceUri: Uri): Result<File> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val displayName = queryDisplayName(sourceUri)
+                val mimeType = context.contentResolver.getType(sourceUri)
+                TimetableImageValidator.precheckMetadata(displayName, mimeType)?.let { message ->
+                    error(message)
+                }
+
+                val dir = getTimetablesDir()
+                val temp = File(dir, "sem_${semesterId}_image.tmp")
+                try {
+                    val bytesWritten = context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                        temp.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    } ?: error("Unable to read selected image")
+                    if (bytesWritten <= 0L) {
+                        error("Selected image file is empty")
+                    }
+
+                    val header = ByteArray(12)
+                    val readCount = temp.inputStream().use { it.read(header) }
+                    val validation = TimetableImageValidator.validateHeaderAndResolveExtension(
+                        header = header,
+                        byteCount = readCount,
+                        displayName = displayName,
+                        mimeType = mimeType
+                    )
+                    val valid = when (validation) {
+                        is TimetableImageValidationResult.Valid -> validation
+                        is TimetableImageValidationResult.Invalid -> error(validation.message)
+                    }
+
+                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(temp.absolutePath, boundsOpts)
+                    if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                        error(TimetableImageValidator.CORRUPTED_FILE_MESSAGE)
+                    }
+
+                    val target = File(dir, TimetableImageValidator.savedFileName(semesterId, valid.normalizedExtension))
+                    // Remove any previous saved image for this semester without touching the semester PDF.
+                    deleteTimetableImageFiles(semesterId)
+                    if (!temp.renameTo(target)) {
+                        temp.copyTo(target, overwrite = true)
+                        temp.delete()
+                    }
+                    target
+                } catch (e: Throwable) {
+                    temp.delete()
+                    throw e
+                }
+            }
+        }
+
+    suspend fun removeTimetableImage(semesterId: Long) = withContext(Dispatchers.IO) {
+        deleteTimetableImageFiles(semesterId)
     }
 
     // --- Local .unideck / .json Export, Inspection, Non-Destructive Merge & Rolling Backup ---

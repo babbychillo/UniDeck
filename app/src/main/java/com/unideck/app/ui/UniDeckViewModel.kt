@@ -691,6 +691,24 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             initialValue = null
         )
 
+    private val _imageVersion = MutableStateFlow(0)
+    val imageVersion: StateFlow<Int> = _imageVersion.asStateFlow()
+
+    val activeTimetableImageFile: StateFlow<File?> = combine(
+        dbIoReady.filter { it },
+        activeSemester,
+        _imageVersion
+    ) { _, sem, _ ->
+        val semId = sem?.id ?: return@combine null
+        repository.getTimetableImageFile(semId)
+    }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
+
     private val _isBackingUpNow = MutableStateFlow(false)
     val isBackingUpNow: StateFlow<Boolean> = _isBackingUpNow.asStateFlow()
 
@@ -1980,6 +1998,30 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // --- Timetable Image (.jpg / .jpeg / .png, additive to PDF) ---
+    fun importTimetableImage(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val semId = activeSemester.value?.id ?: repository.ensureInitialSemester().id
+            repository.importTimetableImage(semId, uri)
+                .onSuccess { saved ->
+                    _imageVersion.value += 1
+                    emitMessage("Timetable image (${saved.extension.uppercase()}) saved offline")
+                }
+                .onFailure {
+                    emitMessage(it.localizedMessage ?: "Failed to import image")
+                }
+        }
+    }
+
+    fun removeTimetableImage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val semId = activeSemester.value?.id ?: return@launch
+            repository.removeTimetableImage(semId)
+            _imageVersion.value += 1
+            emitMessage("Timetable image removed")
+        }
+    }
+
     // --- Preferences ---
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
         runCatching {
@@ -2393,8 +2435,6 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun selectAppIcon(iconKey: String) = viewModelScope.launch {
         val resolved = AppIconManager.resolveIcon(iconKey)
         prefsRepo.setActiveIconKey(resolved.key)
-        AppIconManager.queueIconSwitch(resolved.key)
-        emitMessage("App icon will update to ${resolved.label} when you leave the app")
     }
 
     fun unlockSecretIcon() = viewModelScope.launch {

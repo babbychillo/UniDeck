@@ -53,7 +53,12 @@ val BricolageGrotesqueFamily = variableFontFamily(R.font.bricolage_grotesque)
 val SoraFamily = variableFontFamily(R.font.sora)
 val FamiljenGroteskFamily = variableFontFamily(R.font.familjen_grotesk)
 val SpaceGroteskFamily = staticFontFamily(R.font.space_grotesk)
-val OutfitFamily = staticFontFamily(R.font.outfit)
+val BarlowCondensedFamily: FontFamily = FontFamily(
+    Font(resId = R.font.barlow_condensed_regular, weight = FontWeight.Normal),
+    Font(resId = R.font.barlow_condensed_medium, weight = FontWeight.Medium),
+    Font(resId = R.font.barlow_condensed_semibold, weight = FontWeight.SemiBold),
+    Font(resId = R.font.barlow_condensed_bold, weight = FontWeight.Bold)
+)
 
 data class UniDeckFontOption(
     val key: String,
@@ -72,7 +77,7 @@ val UniDeckFontOptions: List<UniDeckFontOption> = listOf(
     UniDeckFontOption(key = "sora", label = "Sora", family = SoraFamily),
     UniDeckFontOption(key = "familjen_grotesk", label = "Familjen Grotesk", family = FamiljenGroteskFamily),
     UniDeckFontOption(key = "space_grotesk", label = "Space Grotesk", family = SpaceGroteskFamily),
-    UniDeckFontOption(key = "outfit", label = "Outfit", family = OutfitFamily)
+    UniDeckFontOption(key = "barlow_condensed", label = "Barlow Condensed", family = BarlowCondensedFamily)
 )
 
 fun resolveUniDeckFontOption(fontKey: String): UniDeckFontOption {

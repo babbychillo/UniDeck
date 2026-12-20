@@ -562,6 +562,7 @@ private fun SyllabusTopActionRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
+    val actionShape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -573,17 +574,17 @@ private fun SyllabusTopActionRow(
                     haptics.tick()
                     onAddModule()
                 },
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                shape = actionShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(48.dp)
                     .testTag("syllabus_add_module_btn")
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -600,15 +601,15 @@ private fun SyllabusTopActionRow(
                     haptics.tick()
                     onPasteAndParse()
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = actionShape,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer
                 ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(48.dp)
                     .onGloballyPositioned { coords ->
                         onAutoParseBoundsChanged(coords.boundsInRoot())
                     }
@@ -617,7 +618,7 @@ private fun SyllabusTopActionRow(
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -636,28 +637,39 @@ private fun SyllabusTopActionRow(
                 onShareAsText()
             },
             enabled = hasModules,
-            shape = RoundedCornerShape(14.dp),
+            shape = actionShape,
             color = if (hasModules) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-            modifier = Modifier
-                .height(40.dp)
+            modifier = (if (isReadOnly) Modifier.height(48.dp) else Modifier.size(48.dp))
                 .testTag("syllabus_share_text_btn")
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Share,
-                    contentDescription = "Share as Text",
-                    tint = if (hasModules) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.size(16.dp)
-                )
-                if (isReadOnly) {
+            if (isReadOnly) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = "Share as Text",
+                        tint = if (hasModules) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(
                         text = "Share as Text",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (hasModules) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f)
+                        color = if (hasModules) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = "Share as Text",
+                        tint = if (hasModules) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -1375,12 +1387,13 @@ private fun AddEditSyllabusModuleSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        com.unideck.app.ui.components.ClearImeFocusOnDispose()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1515,8 +1528,9 @@ private fun AddEditSyllabusModuleSheet(
     }
 }
 
-const val UNIDECK_AI_SYLLABUS_PROMPT = """Extract the course syllabus from my attached syllabus PDF, image, or notes and return ONLY plain text in UniDeck's exact format (no markdown fences, no extra commentary):
+const val UNIDECK_AI_SYLLABUS_PROMPT = """Extract the course syllabus from my attached syllabus PDF, image, or notes. Return ONLY a single ```text code block in UniDeck's exact format, with NO text before or after it:
 
+```text
 [Module 1] Module Title Example
 - Topic 1
 - Topic 2
@@ -1525,6 +1539,7 @@ const val UNIDECK_AI_SYLLABUS_PROMPT = """Extract the course syllabus from my at
 [Module 2] Next Module Title
 - Topic 1
 - Topic 2
+```
 
 Rules:
 - Preserve exact module numbering and concise topic lines starting with "- ".
@@ -1570,12 +1585,13 @@ private fun PasteAndParseSyllabusSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        com.unideck.app.ui.components.ClearImeFocusOnDispose()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2039,8 +2055,8 @@ internal fun AutoParseSpotlightTutorialOverlay(
         }
 
         // Highlighted "Auto-Parse" button spotlight halo + crisp unblurred replica
-        val btnShape = RoundedCornerShape(14.dp)
-        val haloShape = RoundedCornerShape(18.dp)
+        val btnShape = RoundedCornerShape(16.dp)
+        val haloShape = RoundedCornerShape(20.dp)
         Surface(
             shape = haloShape,
             color = cs.primary.copy(alpha = 0.24f),
@@ -2070,7 +2086,7 @@ internal fun AutoParseSpotlightTutorialOverlay(
                 .clickable(onClick = onTapHighlightedButton)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -2078,7 +2094,7 @@ internal fun AutoParseSpotlightTutorialOverlay(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = null,
                     tint = cs.onTertiaryContainer,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -2086,7 +2102,8 @@ internal fun AutoParseSpotlightTutorialOverlay(
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onTertiaryContainer,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

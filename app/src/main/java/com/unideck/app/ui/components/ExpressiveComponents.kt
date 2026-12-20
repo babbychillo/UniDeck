@@ -30,6 +30,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -101,6 +102,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -292,13 +296,15 @@ fun ScallopedGradeBadge(
         else -> RoundedCornerShape(12.dp)
     }
 
+    val isLightTheme = cs.background.luminance() > 0.5f
+    val isInspectionMode = LocalInspectionMode.current
     val shimmerEnabled = !isPlaceholder && !isFail && shouldGradeBadgeShine(
         grade = gradeLabel,
         targetGrade = targetGrade
     )
     val celebrateActive = targetMet && shimmerEnabled
 
-    val shineProgress = if (shimmerEnabled) {
+    val shineProgress = if (shimmerEnabled && !isLightTheme && !isInspectionMode) {
         val shineTransition = rememberInfiniteTransition(label = "gradeBadgeShine")
         shineTransition.animateFloat(
             initialValue = -0.8f,
@@ -311,6 +317,21 @@ fun ScallopedGradeBadge(
         ).value
     } else {
         -0.8f
+    }
+
+    val lightPulseFraction = if (shimmerEnabled && isLightTheme && !isInspectionMode) {
+        val pulseTransition = rememberInfiniteTransition(label = "gradeBadgeLightPulse")
+        pulseTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "gradeBadgeLightPulseFraction"
+        ).value
+    } else {
+        0f
     }
 
     val popScale = remember { Animatable(1f) }
@@ -402,24 +423,42 @@ fun ScallopedGradeBadge(
                     rotationZ = popRotation.value
                 }
                 .clip(badgeShape)
-                .background(containerColor),
+                .background(containerColor)
+                .then(
+                    if (shimmerEnabled && isLightTheme) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = sparkleColor.copy(alpha = 0.18f + 0.24f * lightPulseFraction),
+                            shape = badgeShape
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (shimmerEnabled) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.04f),
-                                Color.White.copy(alpha = 0.20f),
-                                Color.White.copy(alpha = 0.04f),
-                                Color.Transparent
-                            ),
-                            start = Offset(x = shineProgress * this.size.width, y = 0f),
-                            end = Offset(x = (shineProgress + 0.32f) * this.size.width, y = this.size.height)
+                if (isLightTheme) {
+                    val washAlpha = 0.04f + 0.06f * lightPulseFraction
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(color = sparkleColor.copy(alpha = washAlpha))
+                    }
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.04f),
+                                    Color.White.copy(alpha = 0.20f),
+                                    Color.White.copy(alpha = 0.04f),
+                                    Color.Transparent
+                                ),
+                                start = Offset(x = shineProgress * this.size.width, y = 0f),
+                                end = Offset(x = (shineProgress + 0.32f) * this.size.width, y = this.size.height)
+                            )
                         )
-                    )
+                    }
                 }
             }
             Text(
@@ -1519,4 +1558,20 @@ fun spotlightScrimColor(
     colorScheme.scrim.copy(alpha = 0.42f)
 } else {
     colorScheme.surfaceContainerLowest.copy(alpha = 0.84f)
+}
+
+/**
+ * Clears IME focus and hides the software keyboard when a sheet or dialog leaves composition,
+ * preventing lingering IME inset animations from oscillating underlying scroll containers.
+ */
+@Composable
+fun ClearImeFocusOnDispose() {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
 }

@@ -4491,7 +4491,7 @@ fun CourseEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(goalPresets) { pct ->
+                        items(items = goalPresets, key = { it }) { pct ->
                             val selected = attendanceTargetPercent == pct
                             FilterChip(
                                 selected = selected,
@@ -4889,12 +4889,13 @@ private fun AddExtraClassBottomSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        com.unideck.app.ui.components.ClearImeFocusOnDispose()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
