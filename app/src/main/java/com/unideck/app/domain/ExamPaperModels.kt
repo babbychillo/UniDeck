@@ -279,6 +279,48 @@ Rules:
         return round(clamped * 100f) / 100f
     }
 
+    /**
+     * Suggests an [ExamPaperCategory] from the paper's total marks (preferring the `[Exam]` header
+     * max marks and falling back to the sum of question max marks) against the course's configured
+     * component max marks, header keyword hints, and standard weight ranges.
+     *
+     * Suggest-only: callers must NEVER auto-apply this over the user's manual selection.
+     */
+    fun suggestCategory(
+        paper: ParsedExamPaper,
+        componentMaxMarks: Map<ExamPaperCategory, Float> = emptyMap()
+    ): ExamPaperCategory? {
+        val total = paper.resolvedMaxMarks()
+        val keywordHint = ExamPaperCategory.inferFromTitle(paper.title)
+            .takeIf { it != ExamPaperCategory.OTHER }
+
+        if (total > 0f && componentMaxMarks.isNotEmpty()) {
+            val matchingCategories = componentMaxMarks.entries
+                .filter { (_, max) -> max > 0f && abs(max - total) < 0.01f }
+                .map { it.key }
+            if (matchingCategories.isNotEmpty()) {
+                return if (keywordHint != null && keywordHint in matchingCategories) {
+                    keywordHint
+                } else {
+                    matchingCategories.first()
+                }
+            }
+        }
+
+        if (keywordHint != null) return keywordHint
+
+        if (total > 0f) {
+            return when {
+                total in 40f..100f -> ExamPaperCategory.END_SEM
+                total in 20f..30f -> ExamPaperCategory.MID_SEM
+                total in 5f..15f -> ExamPaperCategory.QUIZ_1
+                else -> null
+            }
+        }
+
+        return null
+    }
+
     fun formatMark(value: Float): String {
         val rounded = round(value * 100f) / 100f
         return if (abs(rounded - round(rounded)) < 0.001f) {

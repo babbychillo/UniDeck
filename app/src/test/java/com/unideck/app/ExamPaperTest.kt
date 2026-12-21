@@ -159,4 +159,55 @@ class ExamPaperTest {
         val full = parsed as PendingBackupImport.FullBackup
         assertTrue(full.payload.examPapers.isEmpty())
     }
+
+    @Test
+    fun suggestCategory_usesTotalMarksAndComponentWeights_withoutMutatingSelection() {
+        val componentMaxMarks = mapOf(
+            ExamPaperCategory.MID_SEM to 25f,
+            ExamPaperCategory.END_SEM to 50f,
+            ExamPaperCategory.QUIZ_1 to 10f
+        )
+
+        // 50-mark paper with neutral title suggests End-Sem from configured components
+        val fiftyMarkPaper = ExamPaperCodec.parse(
+            """
+            [Exam] Theory Paper 2026 | Max: 50
+            [Q1 | 25] Part A.
+            [Q2 | 25] Part B.
+            """.trimIndent(),
+            fallbackCategory = ExamPaperCategory.OTHER
+        ).getOrThrow()
+        assertEquals(50f, fiftyMarkPaper.resolvedMaxMarks(), 0.01f)
+        // Must NOT auto-mutate the paper's category
+        assertEquals(ExamPaperCategory.OTHER, fiftyMarkPaper.category)
+        assertEquals(
+            ExamPaperCategory.END_SEM,
+            ExamPaperCodec.suggestCategory(fiftyMarkPaper, componentMaxMarks)
+        )
+
+        // Missing header max falls back to sum of question max marks (15 + 10 = 25 -> Mid-Sem)
+        val sumFallbackPaper = ExamPaperCodec.parse(
+            """
+            [Exam] Spring Exam 2026
+            [Q1 | 15] Question one.
+            [Q2 | 10] Question two.
+            """.trimIndent(),
+            fallbackCategory = ExamPaperCategory.OTHER
+        ).getOrThrow()
+        assertEquals(25f, sumFallbackPaper.resolvedMaxMarks(), 0.01f)
+        assertEquals(
+            ExamPaperCategory.MID_SEM,
+            ExamPaperCodec.suggestCategory(sumFallbackPaper, componentMaxMarks)
+        )
+
+        // No component map -> falls back to standard weight range (10 marks -> Quiz I)
+        val tenMarkPaper = ExamPaperCodec.parse(
+            "[Exam] Surprise Test | Max: 10\n[Q1 | 10] Problem.",
+            fallbackCategory = ExamPaperCategory.OTHER
+        ).getOrThrow()
+        assertEquals(
+            ExamPaperCategory.QUIZ_1,
+            ExamPaperCodec.suggestCategory(tenMarkPaper, emptyMap())
+        )
+    }
 }

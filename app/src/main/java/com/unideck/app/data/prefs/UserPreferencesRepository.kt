@@ -177,6 +177,7 @@ data class UserPreferences(
     val hasSeenCramModeTutorial: Boolean = false,
     val hasSeenSyllabusTutorial: Boolean = false,
     val hasSeenWaybackTutorial: Boolean = false,
+    val hasSeenBaselineTutorial: Boolean = false,
     val undoSingleEntryHintShown: Boolean = false,
     val targetCgpa: Float? = null,
     val hasUnlockedSecretIcon: Boolean = false
@@ -253,6 +254,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HAS_SEEN_CRAM_MODE_TUTORIAL = booleanPreferencesKey("has_seen_cram_mode_tutorial")
         val HAS_SEEN_SYLLABUS_TUTORIAL = booleanPreferencesKey("has_seen_syllabus_tutorial")
         val HAS_SEEN_WAYBACK_TUTORIAL = booleanPreferencesKey("has_seen_wayback_tutorial")
+        val HAS_SEEN_BASELINE_TUTORIAL = booleanPreferencesKey("has_seen_baseline_tutorial")
         val UNDO_SINGLE_ENTRY_HINT_SHOWN = booleanPreferencesKey("undo_single_entry_hint_shown")
         val TARGET_CGPA = floatPreferencesKey("target_cgpa")
         val HAS_UNLOCKED_SECRET_ICON = booleanPreferencesKey("has_unlocked_secret_icon")
@@ -418,6 +420,7 @@ class UserPreferencesRepository(private val context: Context) {
             hasSeenCramModeTutorial = prefs[Keys.HAS_SEEN_CRAM_MODE_TUTORIAL] ?: false,
             hasSeenSyllabusTutorial = prefs[Keys.HAS_SEEN_SYLLABUS_TUTORIAL] ?: false,
             hasSeenWaybackTutorial = prefs[Keys.HAS_SEEN_WAYBACK_TUTORIAL] ?: false,
+            hasSeenBaselineTutorial = prefs[Keys.HAS_SEEN_BASELINE_TUTORIAL] ?: false,
             undoSingleEntryHintShown = prefs[Keys.UNDO_SINGLE_ENTRY_HINT_SHOWN] ?: false,
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
             skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439),
@@ -548,9 +551,14 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.HAS_SEEN_WAYBACK_TUTORIAL] = seen }
     }
 
+    suspend fun setBaselineTutorialSeen(seen: Boolean = true) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_BASELINE_TUTORIAL] = seen }
+    }
+
     suspend fun resetAllTutorials() {
         context.dataStore.edit {
             it[Keys.HAS_SEEN_WAYBACK_TUTORIAL] = false
+            it[Keys.HAS_SEEN_BASELINE_TUTORIAL] = false
             it[Keys.HAS_SEEN_SYLLABUS_TUTORIAL] = false
             it[Keys.HAS_SEEN_CRAM_MODE_TUTORIAL] = false
             it[Keys.HAS_SEEN_AUTO_PARSE_TUTORIAL] = false

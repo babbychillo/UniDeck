@@ -15,6 +15,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -108,6 +111,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Brush
@@ -141,6 +145,7 @@ import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.resolvedAttendanceTarget
+import com.unideck.app.data.local.resolvedComponents
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.SemesterEntity
@@ -170,6 +175,8 @@ import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.isValidSpotlightBounds
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.components.safeSegment
+import com.unideck.app.ui.components.spotlightScrimColor
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.LocalDate
@@ -234,7 +241,8 @@ fun SubjectDetailScreen(
     @Suppress("UNUSED_PARAMETER") onOpenScores: (() -> Unit)? = null,
     onMarkAutoParseTutorialSeen: () -> Unit = {},
     onMarkCramModeTutorialSeen: () -> Unit = {},
-    onMarkSyllabusTutorialSeen: (alsoMarkCramMode: Boolean) -> Unit = {}
+    onMarkSyllabusTutorialSeen: (alsoMarkCramMode: Boolean) -> Unit = {},
+    onMarkBaselineTutorialSeen: () -> Unit = {}
 ) {
     if (course == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -454,6 +462,7 @@ fun SubjectDetailScreen(
     var cramModeButtonRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
     var showCramModeTutorial by remember(course.id, selectedTab) { mutableStateOf(false) }
     var cramModeTutorialStep by remember(course.id, selectedTab) { mutableIntStateOf(0) }
+    var baselinePillRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
     val showSyllabusTutorial = !showAuditLogView &&
         selectedTab == SubjectDetailTab.SYLLABUS &&
         !isReadOnly &&
@@ -465,7 +474,15 @@ fun SubjectDetailScreen(
         !isReadOnly &&
         showCramModeTutorial &&
         cramModeButtonRectInRoot.isValidSpotlightBounds()
-    val isAnySpotlightTutorialActive = showSyllabusTutorial || showCramModeSpotlight
+    val showBaselineSpotlight = !showAuditLogView &&
+        !showSyllabusTutorial &&
+        !showCramModeSpotlight &&
+        !showBaselineSheet &&
+        selectedTab == SubjectDetailTab.OVERVIEW &&
+        !isReadOnly &&
+        !preferences.hasSeenBaselineTutorial &&
+        baselinePillRectInRoot.isValidSpotlightBounds()
+    val isAnySpotlightTutorialActive = showSyllabusTutorial || showCramModeSpotlight || showBaselineSpotlight
     val tutorialBlurRadius by animateDpAsState(
         targetValue = if (isAnySpotlightTutorialActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) 12.dp else 0.dp,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -507,7 +524,20 @@ fun SubjectDetailScreen(
             }
     ) {
     if (showPastePaperSheet) {
+        val componentMaxMarks = remember(course, preferences.theoryComponents, preferences.labComponents) {
+            val comps = course.resolvedComponents(preferences.theoryComponents, preferences.labComponents)
+            buildMap {
+                for (comp in comps) {
+                    val matchedCat = com.unideck.app.domain.ExamPaperCategory.entries
+                        .firstOrNull { it.matchesComponentId(comp.id) }
+                    if (matchedCat != null && comp.maxMarks > 0.0) {
+                        put(matchedCat, comp.maxMarks.toFloat())
+                    }
+                }
+            }
+        }
         PasteExamPaperSheet(
+            componentMaxMarks = componentMaxMarks,
             onDismiss = { showPastePaperSheet = false },
             onSaveParsed = { parsed ->
                 sharedViewModel?.saveExamPaper(
@@ -764,7 +794,13 @@ fun SubjectDetailScreen(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (hasBaseline) cs.primaryContainer else cs.surfaceContainerHigh
+                                        color = if (hasBaseline) cs.primaryContainer else cs.surfaceContainerHigh,
+                                        modifier = Modifier.onGloballyPositioned { coords ->
+                                            val rect = coords.boundsInRoot()
+                                            if (rect.isValidSpotlightBounds()) {
+                                                baselinePillRectInRoot = rect
+                                            }
+                                        }
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1383,12 +1419,6 @@ fun SubjectDetailScreen(
                     pyqFiles = coursePyqFiles,
                     isReadOnly = isReadOnly,
                     onOpenPasteSheet = { showPastePaperSheet = true },
-                    onCopyPrompt = {
-                        copyExamExtractionPrompt(context)
-                        uiScope.launch {
-                            snackbarHostState?.showSnackbar("AI exam extraction prompt copied")
-                        }
-                    },
                     onImportPyqClick = { showImportPyqDialog = true },
                     onOpenPaperEstimator = { activeEstimatorPaper = it },
                     onDeletePaper = { sharedViewModel?.deleteExamPaper(it) },
@@ -1504,6 +1534,32 @@ fun SubjectDetailScreen(
                         showCramModeTutorial = false
                         onMarkCramModeTutorialSeen()
                         syllabusTabState.cramMode = true
+                    }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showBaselineSpotlight,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            val localBaselineRect = baselinePillRectInRoot?.translate(-rootOriginInRoot)
+            if (localBaselineRect.isValidSpotlightBounds()) {
+                val hasBaselineNow = course.initialTotal > 0 || course.initialAttended > 0
+                val baselineLabel = if (hasBaselineNow) {
+                    "Baseline +${course.initialAttended}/${course.initialTotal}"
+                } else {
+                    "Set baseline"
+                }
+                BaselineSpotlightTutorialOverlay(
+                    pillRectInLocal = localBaselineRect!!,
+                    pillLabel = baselineLabel,
+                    hasBaseline = hasBaselineNow,
+                    onDismiss = onMarkBaselineTutorialSeen,
+                    onTapHighlightedPill = {
+                        onMarkBaselineTutorialSeen()
+                        showBaselineSheet = true
                     }
                 )
             }
@@ -2714,6 +2770,213 @@ private fun MetricMiniCol(label: String, value: String) {
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_NUMS),
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+@Composable
+private fun BaselineSpotlightTutorialOverlay(
+    pillRectInLocal: Rect,
+    pillLabel: String,
+    hasBaseline: Boolean,
+    onDismiss: () -> Unit,
+    onTapHighlightedPill: () -> Unit
+) {
+    if (!pillRectInLocal.isValidSpotlightBounds()) return
+    BackHandler(onBack = onDismiss)
+
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scrimColor = spotlightScrimColor(cs)
+
+    val arrowDrawProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        arrowDrawProgress.snapTo(0f)
+        arrowDrawProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+        )
+    }
+
+    var cardVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { cardVisible = true }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scrimColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+    ) {
+        val pillWidthDp = with(density) { pillRectInLocal.width.toDp() }
+        val pillHeightDp = with(density) { pillRectInLocal.height.toDp() }
+        val pillCenterX = pillRectInLocal.left + pillRectInLocal.width / 2f
+        val pillBottomY = pillRectInLocal.bottom
+
+        val arrowColor = cs.primary
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val startX = (size.width * 0.56f).coerceAtMost(pillCenterX - 18.dp.toPx())
+            val startY = pillBottomY + 72.dp.toPx()
+            val endX = pillCenterX
+            val endY = pillBottomY + 10.dp.toPx()
+            val dx = endX - startX
+            val dy = startY - endY
+            val cp1X = startX + dx * 0.65f
+            val cp1Y = startY - dy * 0.16f
+            val cp2X = endX - kotlin.math.min(14.dp.toPx(), kotlin.math.abs(dx) * 0.12f)
+            val cp2Y = endY + dy * 0.52f
+
+            val fullPath = androidx.compose.ui.graphics.Path().apply {
+                moveTo(startX, startY)
+                cubicTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY)
+            }
+            val partialPath = androidx.compose.ui.graphics.Path()
+            androidx.compose.ui.graphics.PathMeasure().apply {
+                setPath(fullPath, false)
+                safeSegment(arrowDrawProgress.value, partialPath)
+            }
+            val strokeStyle = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 3.5.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+            drawPath(path = partialPath, color = arrowColor, style = strokeStyle)
+            if (arrowDrawProgress.value > 0.85f) {
+                val headAlpha = ((arrowDrawProgress.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                val angle = kotlin.math.atan2(endY - cp2Y, endX - cp2X)
+                val wingLen = 12.dp.toPx()
+                val spread = Math.toRadians(35.0).toFloat()
+                val headPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(
+                        endX - wingLen * kotlin.math.cos(angle - spread),
+                        endY - wingLen * kotlin.math.sin(angle - spread)
+                    )
+                    lineTo(endX, endY)
+                    moveTo(
+                        endX - wingLen * kotlin.math.cos(angle + spread),
+                        endY - wingLen * kotlin.math.sin(angle + spread)
+                    )
+                    lineTo(endX, endY)
+                }
+                drawPath(path = headPath, color = arrowColor.copy(alpha = headAlpha), style = strokeStyle)
+            }
+        }
+
+        // Halo + crisp unblurred pill replica
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = cs.primary.copy(alpha = 0.24f),
+            border = BorderStroke(2.dp, cs.primary.copy(alpha = 0.7f)),
+            modifier = Modifier
+                .offset {
+                    androidx.compose.ui.unit.IntOffset(
+                        (pillRectInLocal.left - 4.dp.toPx()).toInt(),
+                        (pillRectInLocal.top - 4.dp.toPx()).toInt()
+                    )
+                }
+                .size(width = pillWidthDp + 8.dp, height = pillHeightDp + 8.dp)
+        ) {}
+
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (hasBaseline) cs.primaryContainer else cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .offset {
+                    androidx.compose.ui.unit.IntOffset(
+                        pillRectInLocal.left.toInt(),
+                        pillRectInLocal.top.toInt()
+                    )
+                }
+                .size(width = pillWidthDp, height = pillHeightDp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onTapHighlightedPill)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    tint = if (hasBaseline) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = pillLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = if (hasBaseline) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        val cardTopDp = with(density) { (pillBottomY + 80.dp.toPx()).toDp() }
+        AnimatedVisibility(
+            visible = cardVisible,
+            enter = fadeIn(tween(240)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = cardTopDp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 8.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("baseline_tutorial_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Set Attendance Baseline",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "Joined mid-semester or skipped logging? Enter your attended and total classes from your college portal here—UniDeck adds them to your logs so your target % stays accurate.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Skip")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("baseline_tutorial_got_it")
+                        ) {
+                            Text("Got it")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

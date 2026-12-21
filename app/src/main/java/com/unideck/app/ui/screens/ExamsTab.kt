@@ -11,6 +11,14 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,19 +51,25 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,10 +102,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.unideck.app.data.local.CourseEntity
@@ -102,6 +121,7 @@ import com.unideck.app.domain.ExamPaperCodec
 import com.unideck.app.domain.ParsedExamPaper
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -116,7 +136,6 @@ fun LazyListScope.examsTabItems(
     pyqFiles: List<PyqFileEntity>,
     isReadOnly: Boolean,
     onOpenPasteSheet: () -> Unit,
-    onCopyPrompt: () -> Unit,
     onImportPyqClick: () -> Unit,
     onOpenPaperEstimator: (ExamPaperEntity) -> Unit,
     onDeletePaper: (ExamPaperEntity) -> Unit,
@@ -124,66 +143,68 @@ fun LazyListScope.examsTabItems(
     onDeletePyq: (PyqFileEntity) -> Unit
 ) {
     item(key = "exams_actions_row") {
+        val cs = MaterialTheme.colorScheme
+        val haptics = rememberUniDeckHaptics()
+        val actionShape = RoundedCornerShape(14.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Button(
-                onClick = onOpenPasteSheet,
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    onImportPyqClick()
+                },
                 enabled = !isReadOnly,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("exams_add_paper_button")
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Add Paper",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            OutlinedButton(
-                onClick = onCopyPrompt,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("exams_copy_prompt_button")
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Copy Prompt",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            OutlinedButton(
-                onClick = onImportPyqClick,
-                enabled = !isReadOnly,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                shape = actionShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
                     .testTag("exams_import_pyq_button")
             ) {
-                Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Import PYQ",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    onOpenPasteSheet()
+                },
+                enabled = !isReadOnly,
+                shape = actionShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = cs.tertiaryContainer,
+                    contentColor = cs.onTertiaryContainer
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("exams_auto_parse_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Auto-Parse",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -222,6 +243,7 @@ fun LazyListScope.examsTabItems(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -236,7 +258,7 @@ fun LazyListScope.examsTabItems(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Copy the AI prompt, run it with any exam PDF or photo, and paste the output here to estimate your score.",
+                        text = "Tap Auto-Parse to copy the AI prompt and paste extracted exam questions to estimate your score.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -528,6 +550,7 @@ private fun PyqFileCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PasteExamPaperSheet(
+    componentMaxMarks: Map<ExamPaperCategory, Float> = emptyMap(),
     onDismiss: () -> Unit,
     onSaveParsed: (ParsedExamPaper) -> Unit
 ) {
@@ -540,6 +563,22 @@ fun PasteExamPaperSheet(
     var selectedCategory by remember { mutableStateOf<ExamPaperCategory?>(null) }
     var yearTag by remember { mutableStateOf("") }
     var parseError by remember { mutableStateOf<String?>(null) }
+    var promptCopied by remember { mutableStateOf(false) }
+    var showPromptPreview by remember { mutableStateOf(false) }
+
+    LaunchedEffect(promptCopied) {
+        if (promptCopied) {
+            delay(1800L)
+            promptCopied = false
+        }
+    }
+
+    val livePreviewPaper = remember(rawText) {
+        if (rawText.isBlank()) null else ExamPaperCodec.parse(rawText).getOrNull()
+    }
+    val suggestedCategory = remember(livePreviewPaper, componentMaxMarks) {
+        livePreviewPaper?.let { ExamPaperCodec.suggestCategory(it, componentMaxMarks) }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -558,10 +597,127 @@ fun PasteExamPaperSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Paste & Parse Paper",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                text = "Paste & Auto-Parse Exam",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                 color = cs.onSurface
             )
+
+            // AI Prompt Helper card (matches SyllabusTab.kt)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (promptCopied) "AI Prompt Copied" else "AI Prompt Helper",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                haptics.tick()
+                                showPromptPreview = !showPromptPreview
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("exams_toggle_ai_prompt_preview_btn")
+                        ) {
+                            Text(
+                                text = if (showPromptPreview) "Hide" else "Preview",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = if (showPromptPreview) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.surfaceContainerHigh,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(ExamPaperCodec.AI_EXTRACTION_PROMPT))
+                                    haptics.confirm()
+                                    promptCopied = true
+                                },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .testTag("exams_copy_ai_prompt_btn")
+                            ) {
+                                AnimatedContent(
+                                    targetState = promptCopied,
+                                    transitionSpec = {
+                                        (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f)) togetherWith
+                                            (fadeOut(tween(120)) + scaleOut(targetScale = 0.8f))
+                                    },
+                                    label = "examPromptCopyIcon"
+                                ) { isCopied ->
+                                    Icon(
+                                        imageVector = if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                        contentDescription = if (isCopied) "Prompt copied" else "Copy AI exam prompt",
+                                        tint = if (isCopied) cs.primary else cs.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Copy this prompt, run it on your exam PDF or photo in any AI app, and paste the formatted text below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                    AnimatedVisibility(visible = showPromptPreview) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = cs.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    text = ExamPaperCodec.AI_EXTRACTION_PROMPT,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 16.sp
+                                    ),
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -664,6 +820,57 @@ fun PasteExamPaperSheet(
                     )
                 }
             }
+            if (livePreviewPaper != null && suggestedCategory != null && suggestedCategory != selectedCategory) {
+                val detectedMarks = ExamPaperCodec.formatMark(livePreviewPaper.resolvedMaxMarks())
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.secondaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("exams_suggested_tag_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$detectedMarks marks detected · Suggested: ${suggestedCategory.label}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = EXAMS_TABULAR_NUMS
+                            ),
+                            color = cs.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptics.tick()
+                                    selectedCategory = suggestedCategory
+                                }
+                                .testTag("exams_apply_suggested_tag_btn")
+                        ) {
+                            Text(
+                                text = "Switch to ${suggestedCategory.label}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = yearTag,
                 onValueChange = { yearTag = it.take(12) },
@@ -690,7 +897,7 @@ fun PasteExamPaperSheet(
                     onClick = {
                         ExamPaperCodec.parse(
                             rawInput = rawText,
-                            fallbackCategory = selectedCategory,
+                            fallbackCategory = selectedCategory ?: ExamPaperCategory.OTHER,
                             fallbackYear = yearTag
                         ).onSuccess { parsed ->
                             onSaveParsed(parsed)

@@ -1721,7 +1721,8 @@ fun UniDeckApp(
                         onDeleteLog = viewModel::deleteAttendanceLog,
                         onMarkAutoParseTutorialSeen = viewModel::markAutoParseTutorialSeen,
                         onMarkCramModeTutorialSeen = viewModel::markCramModeTutorialSeen,
-                        onMarkSyllabusTutorialSeen = viewModel::markSyllabusTutorialSeen
+                        onMarkSyllabusTutorialSeen = viewModel::markSyllabusTutorialSeen,
+                        onMarkBaselineTutorialSeen = viewModel::markBaselineTutorialSeen
                     )
             }
 

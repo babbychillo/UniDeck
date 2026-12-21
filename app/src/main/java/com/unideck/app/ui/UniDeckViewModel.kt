@@ -2197,6 +2197,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markBaselineTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setBaselineTutorialSeen(true)
+        }
+    }
+
     fun resetTutorials() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.resetAllTutorials()
