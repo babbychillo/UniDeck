@@ -353,6 +353,41 @@ interface UniDeckDao {
     @Query("DELETE FROM exam_dates")
     suspend fun deleteAllExamDates()
 
+    // --- Parsed Exam Papers (Backed up in .unideck) ---
+    @Query("SELECT * FROM exam_papers ORDER BY updatedAtEpochMs DESC, id DESC")
+    fun observeAllExamPapers(): Flow<List<ExamPaperEntity>>
+
+    @Query("SELECT * FROM exam_papers WHERE courseId = :courseId ORDER BY updatedAtEpochMs DESC, id DESC")
+    fun observeExamPapersByCourse(courseId: Long): Flow<List<ExamPaperEntity>>
+
+    @Query("SELECT * FROM exam_papers ORDER BY id ASC")
+    suspend fun getAllExamPapersSync(): List<ExamPaperEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExamPaper(item: ExamPaperEntity): Long
+
+    @Update
+    suspend fun updateExamPaper(item: ExamPaperEntity)
+
+    @Delete
+    suspend fun deleteExamPaper(item: ExamPaperEntity)
+
+    @Query("DELETE FROM exam_papers")
+    suspend fun deleteAllExamPapers()
+
+    // --- Local PYQ Vault Files (Excluded from .unideck backups) ---
+    @Query("SELECT * FROM pyq_files WHERE courseId = :courseId ORDER BY createdAtEpochMs DESC, id DESC")
+    fun observePyqFilesByCourse(courseId: Long): Flow<List<PyqFileEntity>>
+
+    @Query("SELECT * FROM pyq_files ORDER BY id ASC")
+    suspend fun getAllPyqFilesSync(): List<PyqFileEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPyqFile(item: PyqFileEntity): Long
+
+    @Delete
+    suspend fun deletePyqFile(item: PyqFileEntity)
+
     // --- Bulk Backup Replace ---
     @Query("DELETE FROM attendance_logs")
     suspend fun deleteAllLogs()
@@ -754,7 +789,8 @@ interface UniDeckDao {
         courses: List<CourseEntity>,
         schedules: List<ClassScheduleEntity>,
         examDates: List<ExamDateEntity> = emptyList(),
-        oneOffClasses: List<OneOffClassEntity> = emptyList()
+        oneOffClasses: List<OneOffClassEntity> = emptyList(),
+        holidays: List<HolidayEntity> = emptyList()
     ): SharedSemesterImportResult {
         val existingSemesters = getAllSemestersSync()
         val existingNamesLower = existingSemesters.mapTo(HashSet()) { it.name.trim().lowercase() }
@@ -782,10 +818,11 @@ interface UniDeckDao {
             courses = courses,
             schedules = schedules,
             examDates = examDates,
-            oneOffClasses = oneOffClasses
+            oneOffClasses = oneOffClasses,
+            holidays = holidays
         )
 
-        if (counts.coursesAdded > 0 || counts.schedulesAdded > 0 || counts.examDatesAdded > 0 || counts.oneOffsAdded > 0) {
+        if (counts.coursesAdded > 0 || counts.schedulesAdded > 0 || counts.examDatesAdded > 0 || counts.oneOffsAdded > 0 || counts.holidaysAdded > 0) {
             pruneEmptySemesters()
             val remaining = getAllSemestersSync()
             if (remaining.none { it.isCurrent }) {
@@ -799,7 +836,8 @@ interface UniDeckDao {
             coursesAdded = counts.coursesAdded,
             schedulesAdded = counts.schedulesAdded,
             examDatesAdded = counts.examDatesAdded,
-            oneOffsAdded = counts.oneOffsAdded
+            oneOffsAdded = counts.oneOffsAdded,
+            holidaysAdded = counts.holidaysAdded
         )
     }
 
@@ -809,7 +847,8 @@ interface UniDeckDao {
         courses: List<CourseEntity>,
         schedules: List<ClassScheduleEntity>,
         examDates: List<ExamDateEntity> = emptyList(),
-        oneOffClasses: List<OneOffClassEntity> = emptyList()
+        oneOffClasses: List<OneOffClassEntity> = emptyList(),
+        holidays: List<HolidayEntity> = emptyList()
     ): SharedSemesterImportResult {
         val sem = getAllSemestersSync().firstOrNull { it.id == targetSemesterId }
             ?: error("Current semester not found")
@@ -818,7 +857,8 @@ interface UniDeckDao {
             courses = courses,
             schedules = schedules,
             examDates = examDates,
-            oneOffClasses = oneOffClasses
+            oneOffClasses = oneOffClasses,
+            holidays = holidays
         )
         return SharedSemesterImportResult(
             semesterId = targetSemesterId,
@@ -826,7 +866,8 @@ interface UniDeckDao {
             coursesAdded = counts.coursesAdded,
             schedulesAdded = counts.schedulesAdded,
             examDatesAdded = counts.examDatesAdded,
-            oneOffsAdded = counts.oneOffsAdded
+            oneOffsAdded = counts.oneOffsAdded,
+            holidaysAdded = counts.holidaysAdded
         )
     }
 
@@ -903,9 +944,10 @@ interface UniDeckDao {
                 courses = bundle.courses,
                 schedules = bundle.schedules,
                 examDates = bundle.examDates,
-                oneOffClasses = bundle.oneOffClasses
+                oneOffClasses = bundle.oneOffClasses,
+                holidays = bundle.holidays
             )
-            if (counts.coursesAdded > 0 || counts.schedulesAdded > 0 || counts.examDatesAdded > 0 || counts.oneOffsAdded > 0) {
+            if (counts.coursesAdded > 0 || counts.schedulesAdded > 0 || counts.examDatesAdded > 0 || counts.oneOffsAdded > 0 || counts.holidaysAdded > 0) {
                 anyDataAdded = true
             }
             perSemesterResults.add(
@@ -915,7 +957,8 @@ interface UniDeckDao {
                     coursesAdded = counts.coursesAdded,
                     schedulesAdded = counts.schedulesAdded,
                     examDatesAdded = counts.examDatesAdded,
-                    oneOffsAdded = counts.oneOffsAdded
+                    oneOffsAdded = counts.oneOffsAdded,
+                    holidaysAdded = counts.holidaysAdded
                 )
             )
         }
@@ -942,7 +985,8 @@ interface UniDeckDao {
         courses: List<CourseEntity>,
         schedules: List<ClassScheduleEntity>,
         examDates: List<ExamDateEntity>,
-        oneOffClasses: List<OneOffClassEntity> = emptyList()
+        oneOffClasses: List<OneOffClassEntity> = emptyList(),
+        holidays: List<HolidayEntity> = emptyList()
     ): SharedMergeCounts {
         val existingCourses = getCoursesBySemesterSync(targetSemesterId)
         val existingByKey = existingCourses.associateBy {
@@ -1126,11 +1170,35 @@ interface UniDeckDao {
             }
         }
 
+        val existingHolidaysByDay = getAllHolidaysSync()
+            .associateByTo(HashMap()) { h -> h.dateEpochDay }
+        var holidaysAdded = 0
+        for (holiday in holidays) {
+            val existingHoliday = existingHolidaysByDay[holiday.dateEpochDay]
+            val cleanedName = holiday.name.trim()
+            if (existingHoliday == null) {
+                val inserted = HolidayEntity(
+                    id = 0,
+                    semesterId = targetSemesterId,
+                    dateEpochDay = holiday.dateEpochDay,
+                    name = cleanedName
+                )
+                val newHolidayId = insertHoliday(inserted)
+                existingHolidaysByDay[holiday.dateEpochDay] = inserted.copy(id = newHolidayId)
+                holidaysAdded++
+            } else if (existingHoliday.name.isBlank() && cleanedName.isNotBlank()) {
+                val updatedHoliday = existingHoliday.copy(name = cleanedName)
+                updateHoliday(updatedHoliday)
+                existingHolidaysByDay[holiday.dateEpochDay] = updatedHoliday
+            }
+        }
+
         return SharedMergeCounts(
             coursesAdded = coursesAdded,
             schedulesAdded = schedulesAdded,
             examDatesAdded = examDatesAdded,
-            oneOffsAdded = oneOffsAdded
+            oneOffsAdded = oneOffsAdded,
+            holidaysAdded = holidaysAdded
         )
     }
 
@@ -1209,7 +1277,8 @@ data class SharedSemesterImportResult(
     val coursesAdded: Int,
     val schedulesAdded: Int,
     val examDatesAdded: Int = 0,
-    val oneOffsAdded: Int = 0
+    val oneOffsAdded: Int = 0,
+    val holidaysAdded: Int = 0
 )
 
 data class SharedSemesterImportItem(
@@ -1219,7 +1288,8 @@ data class SharedSemesterImportItem(
     val courses: List<CourseEntity>,
     val schedules: List<ClassScheduleEntity>,
     val examDates: List<ExamDateEntity> = emptyList(),
-    val oneOffClasses: List<OneOffClassEntity> = emptyList()
+    val oneOffClasses: List<OneOffClassEntity> = emptyList(),
+    val holidays: List<HolidayEntity> = emptyList()
 )
 
 data class MultiSharedSemesterImportResult(
@@ -1232,13 +1302,15 @@ data class MultiSharedSemesterImportResult(
     val totalSchedulesAdded: Int get() = semesterResults.sumOf { it.schedulesAdded }
     val totalExamDatesAdded: Int get() = semesterResults.sumOf { it.examDatesAdded }
     val totalOneOffsAdded: Int get() = semesterResults.sumOf { it.oneOffsAdded }
+    val totalHolidaysAdded: Int get() = semesterResults.sumOf { it.holidaysAdded }
 }
 
 private data class SharedMergeCounts(
     val coursesAdded: Int,
     val schedulesAdded: Int,
     val examDatesAdded: Int,
-    val oneOffsAdded: Int
+    val oneOffsAdded: Int,
+    val holidaysAdded: Int
 )
 
 

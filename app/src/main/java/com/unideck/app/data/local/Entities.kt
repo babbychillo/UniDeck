@@ -581,3 +581,66 @@ fun ExamDateEntity.formatDateRange(): String {
     }
 }
 
+@Immutable
+@Serializable
+@Entity(
+    tableName = "exam_papers",
+    foreignKeys = [
+        ForeignKey(
+            entity = CourseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["courseId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = SemesterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["semesterId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("courseId"), Index("semesterId")]
+)
+data class ExamPaperEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val courseId: Long,
+    val semesterId: Long,
+    val title: String,
+    val category: String = "OTHER",
+    val yearTag: String = "",
+    val maxMarks: Float = 0f,
+    val contentJson: String,
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val updatedAtEpochMs: Long = System.currentTimeMillis()
+)
+
+@Immutable
+@Entity(
+    tableName = "pyq_files",
+    foreignKeys = [
+        ForeignKey(
+            entity = CourseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["courseId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = SemesterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["semesterId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("courseId"), Index("semesterId")]
+)
+data class PyqFileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val courseId: Long,
+    val semesterId: Long,
+    val label: String,
+    val yearTag: String = "",
+    val fileName: String,
+    val fileType: String = "PDF",
+    val createdAtEpochMs: Long = System.currentTimeMillis()
+)
+

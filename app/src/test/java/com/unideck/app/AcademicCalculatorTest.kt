@@ -1137,18 +1137,19 @@ class AcademicCalculatorTest {
             assertEquals(0, secondMerge.classNotesAdded)
             assertEquals(0, secondMerge.holidaysAdded)
 
-            // Shared timetable payload must NOT contain classNotes or holidays
+            // Shared timetable payload must NOT contain classNotes (holidays are now shareable)
             val sharedJson = BackupManager.encodeSharedTimetableJson(
                 BackupManager.buildSharedTimetablePayload(
                     semester = incomingSemesters.first(),
                     courses = incomingCourses,
-                    schedules = emptyList()
+                    schedules = emptyList(),
+                    holidays = incomingHolidays
                 )
             )
             assertFalse(sharedJson.contains("classNotes"))
-            assertFalse(sharedJson.contains("holidays"))
             assertFalse(sharedJson.contains("Quiz on trees"))
-            assertFalse(sharedJson.contains("Tech Fest"))
+            assertTrue(sharedJson.contains("holidays"))
+            assertTrue(sharedJson.contains("Tech Fest"))
         }
     }
 
@@ -1453,7 +1454,7 @@ class AcademicCalculatorTest {
             )
             assertEquals(0, merge2.examDatesAdded)
 
-            // 2. Shared Timetable payload includes exam dates while stripping marks/notes/holidays
+            // 2. Shared Timetable payload includes exam dates & holidays while stripping marks/notes/logs
             val sharedPayload = BackupManager.buildSharedTimetablePayload(
                 semester = sem,
                 courses = listOf(course),
@@ -1463,7 +1464,7 @@ class AcademicCalculatorTest {
             val sharedJson = BackupManager.encodeSharedTimetableJson(sharedPayload)
             assertTrue(sharedJson.contains("Mid-Sem Theory"))
             assertFalse(sharedJson.contains("attendanceLogs"))
-            assertFalse(sharedJson.contains("holidays"))
+            assertTrue(sharedJson.contains("holidays"))
 
             val imported = fakeDao.importSharedSemester(
                 semesterName = sharedPayload.semester.name,
@@ -2137,6 +2138,55 @@ class AcademicCalculatorTest {
         )
         assertEquals((10.0 * 2.0 + 9.0 * 1.0) / 3.0, combinedSgpa, 0.0001)
     }
+
+    @Test
+    fun validateAttendanceBaseline_enforcesNonNegativeIntegersAndAttendedLeqTotal() {
+        val blank = AcademicCalculator.validateAttendanceBaseline("", "")
+        assertTrue(blank.isValid)
+        assertEquals(0, blank.attended)
+        assertEquals(0, blank.total)
+
+        val valid = AcademicCalculator.validateAttendanceBaseline("6", "8")
+        assertTrue(valid.isValid)
+        assertEquals(6, valid.attended)
+        assertEquals(8, valid.total)
+
+        val exceeded = AcademicCalculator.validateAttendanceBaseline("9", "8")
+        assertFalse(exceeded.isValid)
+        assertEquals("Attended cannot exceed Total", exceeded.errorMessage)
+
+        val negativeAttended = AcademicCalculator.validateAttendanceBaseline("-1", "5")
+        assertFalse(negativeAttended.isValid)
+        assertEquals("Values cannot be negative", negativeAttended.errorMessage)
+
+        val negativeTotal = AcademicCalculator.validateAttendanceBaseline("0", "-2")
+        assertFalse(negativeTotal.isValid)
+        assertEquals("Values cannot be negative", negativeTotal.errorMessage)
+
+        val nonInteger = AcademicCalculator.validateAttendanceBaseline("3.5", "5")
+        assertFalse(nonInteger.isValid)
+        assertEquals("Enter whole numbers only", nonInteger.errorMessage)
+    }
+
+    @Test
+    fun combinedAttendancePercentage_combinesLoggedAndBaselineClasses() {
+        val logs = listOf(
+            AttendanceLogEntity(courseId = 1L, dateEpochDay = 20001L, status = AttendanceStatus.PRESENT),
+            AttendanceLogEntity(courseId = 1L, dateEpochDay = 20002L, status = AttendanceStatus.PRESENT),
+            AttendanceLogEntity(courseId = 1L, dateEpochDay = 20003L, status = AttendanceStatus.ABSENT),
+            AttendanceLogEntity(courseId = 1L, dateEpochDay = 20004L, status = AttendanceStatus.CANCELLED)
+        )
+        // Logged: 2/3, Baseline: +4/7 => Combined: 6/10 = 60.0%
+        val stats = AcademicCalculator.computeAttendanceStats(
+            logs = logs,
+            thresholdPercent = 75,
+            initialAttended = 4,
+            initialTotal = 7
+        )
+        assertEquals(6, stats.present)
+        assertEquals(10, stats.totalCounted)
+        assertEquals(60.0, stats.percentage, 0.01)
+    }
 }
 
 private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
@@ -2364,6 +2414,41 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
         items.forEach { insertExamDate(it) }
     }
     override suspend fun deleteAllExamDates() { examDates.clear() }
+
+    private val examPapersList = mutableListOf<com.unideck.app.data.local.ExamPaperEntity>()
+    private val pyqFilesList = mutableListOf<com.unideck.app.data.local.PyqFileEntity>()
+    private var nextPaperId = 1L
+    private var nextPyqId = 1L
+
+    override fun observeAllExamPapers() = kotlinx.coroutines.flow.flowOf(examPapersList.toList())
+    override fun observeExamPapersByCourse(courseId: Long) = kotlinx.coroutines.flow.flowOf(examPapersList.filter { it.courseId == courseId })
+    override suspend fun getAllExamPapersSync() = examPapersList.toList()
+    override suspend fun insertExamPaper(item: com.unideck.app.data.local.ExamPaperEntity): Long {
+        val id = if (item.id == 0L) nextPaperId++ else item.id
+        examPapersList.removeAll { it.id == id }
+        examPapersList.add(item.copy(id = id))
+        return id
+    }
+    override suspend fun updateExamPaper(item: com.unideck.app.data.local.ExamPaperEntity) {
+        examPapersList.removeAll { it.id == item.id }
+        examPapersList.add(item)
+    }
+    override suspend fun deleteExamPaper(item: com.unideck.app.data.local.ExamPaperEntity) {
+        examPapersList.removeAll { it.id == item.id }
+    }
+    override suspend fun deleteAllExamPapers() { examPapersList.clear() }
+
+    override fun observePyqFilesByCourse(courseId: Long) = kotlinx.coroutines.flow.flowOf(pyqFilesList.filter { it.courseId == courseId })
+    override suspend fun getAllPyqFilesSync() = pyqFilesList.toList()
+    override suspend fun insertPyqFile(item: com.unideck.app.data.local.PyqFileEntity): Long {
+        val id = if (item.id == 0L) nextPyqId++ else item.id
+        pyqFilesList.removeAll { it.id == id }
+        pyqFilesList.add(item.copy(id = id))
+        return id
+    }
+    override suspend fun deletePyqFile(item: com.unideck.app.data.local.PyqFileEntity) {
+        pyqFilesList.removeAll { it.id == item.id }
+    }
 
     override suspend fun deleteAllLogs() { logs.clear() }
     override suspend fun deleteAllSchedules() { schedules.clear() }

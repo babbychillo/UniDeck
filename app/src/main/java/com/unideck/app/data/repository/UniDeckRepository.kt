@@ -902,6 +902,129 @@ class UniDeckRepository(
         deleteTimetableImageFiles(semesterId)
     }
 
+    // --- Parsed Exam Papers (Room-backed, included in .unideck backups) ---
+    fun observeAllExamPapers(): Flow<List<com.unideck.app.data.local.ExamPaperEntity>> =
+        dao.observeAllExamPapers()
+
+    fun observeExamPapersByCourse(courseId: Long): Flow<List<com.unideck.app.data.local.ExamPaperEntity>> =
+        dao.observeExamPapersByCourse(courseId)
+
+    suspend fun saveExamPaper(paper: com.unideck.app.data.local.ExamPaperEntity): Long =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            if (paper.id == 0L) {
+                dao.insertExamPaper(paper.copy(createdAtEpochMs = now, updatedAtEpochMs = now))
+            } else {
+                dao.updateExamPaper(paper.copy(updatedAtEpochMs = now))
+                paper.id
+            }
+        }
+
+    suspend fun deleteExamPaper(paper: com.unideck.app.data.local.ExamPaperEntity) =
+        withContext(Dispatchers.IO) {
+            dao.deleteExamPaper(paper)
+        }
+
+    // --- Local PYQ Vault (.pdf / .jpg / .jpeg / .png, excluded from .unideck backups) ---
+    private fun getPyqVaultDir(semesterId: Long, courseId: Long): File {
+        val dir = File(context.filesDir, "pyq_vault/sem_${semesterId}_course_${courseId}")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun observePyqFilesByCourse(courseId: Long): Flow<List<com.unideck.app.data.local.PyqFileEntity>> =
+        dao.observePyqFilesByCourse(courseId)
+
+    fun getPyqFile(entity: com.unideck.app.data.local.PyqFileEntity): File =
+        File(getPyqVaultDir(entity.semesterId, entity.courseId), entity.fileName)
+
+    suspend fun importPyqFile(
+        semesterId: Long,
+        courseId: Long,
+        sourceUri: Uri,
+        label: String,
+        yearTag: String
+    ): Result<com.unideck.app.data.local.PyqFileEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            val displayName = queryDisplayName(sourceUri)
+            val mimeType = context.contentResolver.getType(sourceUri)?.trim()?.lowercase()
+            val ext = TimetableImageValidator.extractExtension(displayName)
+            val isPdfHint = ext == "pdf" || mimeType == "application/pdf"
+            val dir = getPyqVaultDir(semesterId, courseId)
+            val temp = File(dir, "pyq_${System.currentTimeMillis()}.tmp")
+            try {
+                val bytesWritten = context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    temp.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: error("Unable to read selected file")
+                if (bytesWritten <= 0L) error("Selected file is empty")
+
+                val header = ByteArray(12)
+                val readCount = temp.inputStream().use { it.read(header) }
+                val isPdfMagic = readCount >= 5 && String(header, 0, 5, Charsets.US_ASCII) == "%PDF-"
+
+                val (resolvedExt, fileType) = if (isPdfMagic || (isPdfHint && readCount >= 5)) {
+                    if (!isPdfMagic) error("Selected file is not a valid PDF document")
+                    "pdf" to "PDF"
+                } else {
+                    val validation = TimetableImageValidator.validateHeaderAndResolveExtension(
+                        header = header,
+                        byteCount = readCount,
+                        displayName = displayName,
+                        mimeType = mimeType
+                    )
+                    val valid = when (validation) {
+                        is TimetableImageValidationResult.Valid -> validation
+                        is TimetableImageValidationResult.Invalid -> error(
+                            "Unsupported file format. Please choose a valid PDF, JPG, JPEG, or PNG."
+                        )
+                    }
+                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(temp.absolutePath, boundsOpts)
+                    if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                        error(TimetableImageValidator.CORRUPTED_FILE_MESSAGE)
+                    }
+                    valid.normalizedExtension to "IMAGE"
+                }
+
+                val targetName = "pyq_${System.currentTimeMillis()}.$resolvedExt"
+                val target = File(dir, targetName)
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
+
+                val safeLabel = label.trim().ifBlank {
+                    displayName?.substringBeforeLast('.')?.trim().orEmpty().ifBlank { "PYQ Paper" }
+                }
+                val entity = com.unideck.app.data.local.PyqFileEntity(
+                    courseId = courseId,
+                    semesterId = semesterId,
+                    label = safeLabel,
+                    yearTag = yearTag.trim(),
+                    fileName = targetName,
+                    fileType = fileType,
+                    createdAtEpochMs = System.currentTimeMillis()
+                )
+                val insertedId = dao.insertPyqFile(entity)
+                entity.copy(id = insertedId)
+            } catch (e: Throwable) {
+                temp.delete()
+                throw e
+            }
+        }
+    }
+
+    suspend fun deletePyqFile(entity: com.unideck.app.data.local.PyqFileEntity) =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val file = getPyqFile(entity)
+                if (file.exists()) file.delete()
+            }
+            dao.deletePyqFile(entity)
+        }
+
     // --- Local .unideck / .json Export, Inspection, Non-Destructive Merge & Rolling Backup ---
     suspend fun exportBackupToUri(uri: Uri): Result<Unit> =
         backupManager.exportBackupToUri(uri)

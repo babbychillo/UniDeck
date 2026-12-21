@@ -76,7 +76,9 @@ import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -1554,6 +1556,7 @@ private fun PasteAndParseSyllabusSheet(
     onImport: (List<SyllabusModule>, replaceExisting: Boolean) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val haptics = rememberUniDeckHaptics()
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1722,19 +1725,78 @@ private fun PasteAndParseSyllabusSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = rawText,
-                onValueChange = { rawText = it },
-                label = { Text("Paste syllabus text here") },
-                placeholder = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        "[Module 1] Scheduling\n- FCFS & SJF\n- Round Robin\n\nUnit II: Memory Management\n• Paging & Segmentation"
+                        text = "Syllabus text",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurfaceVariant
                     )
-                },
-                minLines = 6,
-                maxLines = 12,
-                modifier = Modifier.fillMaxWidth()
-            )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (rawText.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    rawText = ""
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("syllabus_paste_clear_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear syllabus text",
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                val pasted = runCatching { clipboard.getText()?.text }.getOrNull()
+                                    ?.replace(Regex("[\\uFEFF\\u200B\\u200C\\u200D\\u2060]"), "")
+                                if (!pasted.isNullOrBlank()) {
+                                    haptics.tick()
+                                    rawText = pasted
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Nothing to paste from clipboard",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("syllabus_paste_clipboard_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = "Paste from clipboard",
+                                tint = cs.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = rawText,
+                    onValueChange = { rawText = it },
+                    label = { Text("Paste syllabus text here") },
+                    placeholder = {
+                        Text(
+                            "[Module 1] Scheduling\n- FCFS & SJF\n- Round Robin\n\nUnit II: Memory Management\n• Paging & Segmentation"
+                        )
+                    },
+                    minLines = 6,
+                    maxLines = 12,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             if (parsedPreview.isNotEmpty()) {
                 Surface(

@@ -1235,6 +1235,53 @@ object AcademicCalculator {
         }
     }
 
+    data class AttendanceBaselineValidation(
+        val attended: Int,
+        val total: Int,
+        val isValid: Boolean,
+        val errorMessage: String? = null
+    )
+
+    fun validateAttendanceBaseline(
+        attendedRaw: String,
+        totalRaw: String
+    ): AttendanceBaselineValidation {
+        val trimmedAtt = attendedRaw.trim()
+        val trimmedTot = totalRaw.trim()
+        val att = if (trimmedAtt.isEmpty()) 0 else trimmedAtt.toIntOrNull()
+        val tot = if (trimmedTot.isEmpty()) 0 else trimmedTot.toIntOrNull()
+        if (att == null || tot == null) {
+            return AttendanceBaselineValidation(
+                attended = 0,
+                total = 0,
+                isValid = false,
+                errorMessage = "Enter whole numbers only"
+            )
+        }
+        if (att < 0 || tot < 0) {
+            return AttendanceBaselineValidation(
+                attended = att,
+                total = tot,
+                isValid = false,
+                errorMessage = "Values cannot be negative"
+            )
+        }
+        if (att > tot) {
+            return AttendanceBaselineValidation(
+                attended = att,
+                total = tot,
+                isValid = false,
+                errorMessage = "Attended cannot exceed Total"
+            )
+        }
+        return AttendanceBaselineValidation(
+            attended = att,
+            total = tot,
+            isValid = true,
+            errorMessage = null
+        )
+    }
+
     fun formatMark(value: Float): String {
         val rounded = kotlin.math.round(value * 10f) / 10f
         return if (rounded % 1f == 0f) rounded.toInt().toString() else "%.1f".format(rounded)

@@ -7,6 +7,7 @@ import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
+import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.domain.SyllabusCodec
@@ -149,6 +150,28 @@ class MultiSemesterShareBundleTest {
         )
     )
 
+    private val holidays = listOf(
+        HolidayEntity(
+            id = 700L,
+            semesterId = 1L,
+            dateEpochDay = 20020L,
+            name = "Mid Break"
+        ),
+        // Global holiday stored under sem1's semesterId but falling within sem2's date range
+        HolidayEntity(
+            id = 701L,
+            semesterId = 1L,
+            dateEpochDay = 20180L,
+            name = "Republic Day"
+        ),
+        HolidayEntity(
+            id = 702L,
+            semesterId = 2L,
+            dateEpochDay = 20180L,
+            name = " "
+        )
+    )
+
     @Test
     fun singleSemesterExport_remainsBackwardCompatible_andParsesAsTimetableShare() {
         val payload = BackupManager.buildSharedTimetablePayload(
@@ -156,6 +179,7 @@ class MultiSemesterShareBundleTest {
             courses = courses,
             schedules = schedules,
             examDates = exams,
+            holidays = holidays,
             exportedAtEpochMs = 123456L,
             includeSyllabi = true
         )
@@ -169,6 +193,11 @@ class MultiSemesterShareBundleTest {
         assertEquals(1, single.courseCount)
         assertEquals(1, single.slotCount)
         assertEquals(1, single.examDateCount)
+        assertEquals(2, single.holidayCount)
+        assertEquals("Mid Break", single.payload.holidays[0].name)
+        assertEquals(20020L, single.payload.holidays[0].dateEpochDay)
+        assertEquals("Republic Day", single.payload.holidays[1].name)
+        assertEquals(20180L, single.payload.holidays[1].dateEpochDay)
         assertEquals(1, single.syllabusCount)
         assertEquals(0.0, single.payload.courses.first().credits, 0.0)
         assertEquals("IC", single.payload.courses.first().shortName)
@@ -197,6 +226,7 @@ class MultiSemesterShareBundleTest {
         val single = parsed as PendingBackupImport.TimetableShare
         assertEquals("Fall 2025", single.semesterName)
         assertEquals(1, single.courseCount)
+        assertEquals(0, single.holidayCount)
         assertEquals(0.0, single.payload.courses.first().credits, 0.0)
         assertNull(single.payload.courses.first().shortName)
     }
@@ -209,6 +239,7 @@ class MultiSemesterShareBundleTest {
             schedules = schedules,
             examDates = exams,
             oneOffClasses = oneOffs,
+            holidays = holidays,
             bundleLabel = "All Semesters (2)",
             exportedAtEpochMs = 999999L,
             includeSyllabi = true
@@ -226,6 +257,7 @@ class MultiSemesterShareBundleTest {
         assertEquals(2, multi.slotCount)
         assertEquals(2, multi.examDateCount)
         assertEquals(2, multi.oneOffCount)
+        assertEquals(3, multi.holidayCount)
         assertEquals(1, multi.syllabusCount)
         assertEquals("All Semesters (2)", multi.bundleLabel)
 
@@ -236,6 +268,7 @@ class MultiSemesterShareBundleTest {
         assertEquals(10L, first.schedules.single().courseLocalId)
         assertEquals(10L, first.oneOffClasses.single().courseLocalId)
         assertEquals("Sem 1 Mid", first.examDates.single().label)
+        assertEquals(2, first.holidayCount)
         assertEquals(1, first.syllabusCount)
         assertEquals(0.0, first.courses.single().credits, 0.0)
         assertEquals("IC", first.courses.single().shortName)
@@ -248,6 +281,9 @@ class MultiSemesterShareBundleTest {
         assertEquals(20L, second.schedules.single().courseLocalId)
         assertEquals(20L, second.oneOffClasses.single().courseLocalId)
         assertEquals("Sem 2 End", second.examDates.single().label)
+        assertEquals(1, second.holidayCount)
+        assertEquals("Republic Day", second.holidays.single().name)
+        assertEquals(20180L, second.holidays.single().dateEpochDay)
         assertEquals(0, second.syllabusCount)
         assertEquals("DSA", second.courses.single().shortName)
         assertEquals("Dr. B", second.courses.single().instructor)

@@ -4193,9 +4193,12 @@ fun CourseEditorDialog(
     }
     val creditsValid = resolvedCredits != null && resolvedCredits >= 0.0
 
-    val parsedInitAttended = initialAttendedText.toIntOrNull() ?: 0
-    val parsedInitTotal = initialTotalText.toIntOrNull() ?: 0
-    val offsetValid = parsedInitAttended <= parsedInitTotal
+    val offsetValidation = remember(initialAttendedText, initialTotalText) {
+        AcademicCalculator.validateAttendanceBaseline(initialAttendedText, initialTotalText)
+    }
+    val parsedInitAttended = offsetValidation.attended
+    val parsedInitTotal = offsetValidation.total
+    val offsetValid = offsetValidation.isValid
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -4449,15 +4452,15 @@ fun CourseEditorDialog(
                                             .testTag("course_initial_total_input")
                                     )
                                 }
-                                if (!offsetValid) {
+                                if (!offsetValid && offsetValidation.errorMessage != null) {
                                     Text(
-                                        text = "Already Attended cannot exceed Already Held",
+                                        text = offsetValidation.errorMessage,
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 } else {
                                     Text(
-                                        text = "Added automatically to your total attended and held counts.",
+                                        text = "Added to your logged classes when calculating your target %",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

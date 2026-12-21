@@ -2,6 +2,15 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [v2.0.9]
+
+- **Offline Exams Tab & Local PYQ Vault**: Added a third segmented pill (`Overview` | `Syllabus` | `Exams`) inside Course Detail with AI-parsed question papers, interactive decimal score estimation (`OR` best-branch scoring), dimmed "on hold" ghost estimates with one-tap **Apply** in **Scores** (keeping `EST. SGPA` untouched until applied), and a local-only PYQ Vault for `.pdf`, `.jpg`, `.jpeg`, and `.png` files with pinch-to-zoom viewing (excluded from `.unideck` backups). Added non-destructive Room v17 (`MIGRATION_16_17`) and backward-compatible `.unideck` export/import for parsed papers.
+- **Holidays in Share Semester**: User-set holidays are now included in single- and multi-semester `.unideck` `TIMETABLE_SHARE` bundles (matched by semester or date range, deduplicated by `dateEpochDay`), and displayed in import previews and snackbars.
+- **HyperOS-Safe App Icon Switching**: Replaced the large `"App icon updated"` restart dialog with a compact Material 3 bottom closing pill (`Icon set to <IconName>`, `3..1` countdown, **Close now**) that performs strict enable-first/disable-second alias swapping and closes cleanly with `activity.finishAffinity()` — no `Intent.makeRestartActivityTask`, `exitProcess`, or `Process.killProcess`.
+- **Discoverable Attendance Baseline**: Surfaced an interactive `Set baseline` / `Baseline +X/Y` pill and modal bottom sheet directly on the Course Detail attendance card with live combined percentage preview (`tnum`), **Reset to 0**, shared validation (`attended <= total`, non-negative integers), unified **Add/Edit Course** helper copy, and immediate Glance widget refresh.
+- **One-Tap Clipboard Paste**: Added `48.dp` **Paste from clipboard** (`Icons.Rounded.ContentPaste`) and conditional **Clear** (`Icons.Rounded.Close`) icon buttons above the multi-line input boxes in both the Syllabus and Exam Paper paste sheets.
+- **Decluttered Onboarding Stage 1**: Added a compact top-right **Skip** pill button (`Icons.Rounded.SkipNext`), tightened the header to `"Pick a Study Buddy"` / `"Optional — change anytime."`, slimmed `"No companion"` to a single row, removed the bottom instruction banner, and compacted the 2×2 mascot cards to uniform `132.dp` tiles with a subtle check badge.
+
 ## [v2.0.8]
 
 - **Material 3 Drum/Wheel Time Picker & Upgraded Slot Pills**: Replaced the digital stepper-box time picker inside `UniDeckTimePickerDialog` with a snapped vertical `LazyColumn` drum/wheel picker (`H`, `M`, `AM/PM`) featuring `graphicsLayer` depth falloff, a subtle tonal center highlight band, light haptic tick feedback, bi-directional chip sync, and crisp tonal/bordered standard class slot pills.

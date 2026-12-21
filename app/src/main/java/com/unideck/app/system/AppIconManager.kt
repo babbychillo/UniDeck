@@ -3,7 +3,6 @@ package com.unideck.app.system
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.annotation.DrawableRes
 import com.unideck.app.R
@@ -296,20 +295,15 @@ object AppIconManager {
 
     /**
      * Safely swaps the launcher `<activity-alias>` in strict order (enable target FIRST,
-     * disable all others SECOND with `DONT_KILL_APP`) and cleanly restarts the task into
-     * the newly enabled alias without calling `exitProcess` or `Process.killProcess`.
+     * disable all others SECOND with `DONT_KILL_APP`) and closes the app cleanly with
+     * `finishAffinity()` — without auto-restart, `exitProcess`, or `Process.killProcess`.
      */
-    fun applyAndRestart(activity: Activity, selectedKey: String): Result<Unit> = runCatching {
+    fun applyAndClose(activity: Activity, selectedKey: String): Result<Unit> = runCatching {
         val appContext = activity.applicationContext
         val target = resolveIcon(selectedKey)
-        val targetComponent = ComponentName(appContext.packageName, target.aliasClassName)
 
         applyAppIcon(appContext, target.key).getOrThrow()
 
-        val restartIntent = Intent.makeRestartActivityTask(targetComponent).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        }
-        appContext.startActivity(restartIntent)
         activity.finishAffinity()
     }
 

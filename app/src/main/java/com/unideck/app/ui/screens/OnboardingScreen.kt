@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -88,6 +89,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -293,7 +295,7 @@ fun OnboardingScreen(
                     .fillMaxSize()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                // Top Bar: Stage indicator + conditional top-right .unideck Restore action (no Skip button)
+                // Top Bar: Stage indicator + conditional .unideck Restore + compact Skip action
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -314,37 +316,96 @@ fun OnboardingScreen(
                         )
                     }
 
-                    if (detectedBackupUri != null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.secondaryContainer,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (detectedBackupUri != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.secondaryContainer,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptics.tick()
+                                        onRestoreDetectedBackup(detectedBackupUri)
+                                    }
+                                    .testTag("onboarding_restore_detected_backup")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Restore,
+                                        contentDescription = "Restore .unideck backup",
+                                        tint = cs.onSecondaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Restore .unideck",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onSecondaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(CircleShape)
                                 .clickable {
                                     haptics.tick()
-                                    onRestoreDetectedBackup(detectedBackupUri)
+                                    if (isReplay) {
+                                        onFinishReplay()
+                                    } else {
+                                        if (!hasChosenCompanion) {
+                                            onSetCompanionEnabled(false)
+                                        }
+                                        onSaveUserName(draftName.trim())
+                                        onCompleteSetup(
+                                            draftSemesterName.trim().ifBlank { "Sem 1" },
+                                            draftStartEpochDay,
+                                            draftEndEpochDay,
+                                            draftMinAttendance,
+                                            "",
+                                            "",
+                                            null
+                                        )
+                                    }
                                 }
-                                .testTag("onboarding_restore_detected_backup")
+                                .padding(horizontal = 4.dp)
+                                .testTag("onboarding_skip_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.surfaceContainerHigh
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Restore,
-                                    contentDescription = "Restore .unideck backup",
-                                    tint = cs.onSecondaryContainer,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "Restore .unideck",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = cs.onSecondaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "Skip",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -784,8 +845,8 @@ private fun StageCompanionSelect(
     val companions = AnimalCompanionSpecies.entries
 
     StageHeader(
-        title = "Choose Your Study Buddy",
-        subtitle = "Pick a companion to guide your setup and cheer you on during breaks."
+        title = "Pick a Study Buddy",
+        subtitle = "Optional — change anytime."
     )
 
     Column(
@@ -794,80 +855,69 @@ private fun StageCompanionSelect(
     ) {
         companions.chunked(2).forEach { rowItems ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 rowItems.forEach { companion ->
                     val isSelected = !noCompanion && hasSelected && selectedKey == companion.key
                     val cardBg = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = cardBg,
+                        border = if (isSelected) {
+                            BorderStroke(2.dp, cs.primary)
+                        } else {
+                            BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(24.dp))
+                            .height(132.dp)
+                            .clip(RoundedCornerShape(22.dp))
                             .clickable(enabled = !noCompanion) {
                                 haptics.confirm()
                                 onSelect(companion.key)
                             }
                             .testTag("onboarding_character_${companion.key}")
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Selected",
+                                    tint = cs.primary,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(10.dp)
+                                        .size(18.dp)
+                                )
+                            }
+                            Column(
                                 modifier = Modifier
-                                    .size(96.dp)
-                                    .aspectRatio(1f),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                AnimalCompanionView(
-                                    species = companion.key,
-                                    modifier = Modifier.fillMaxSize(),
-                                    interactive = false,
-                                    showBackdrop = false
-                                )
-                            }
-                            Text(
-                                text = companion.label,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (isSelected) cs.primary else cs.surfaceContainerHigh
-                            ) {
+                                Box(
+                                    modifier = Modifier.size(62.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AnimalCompanionView(
+                                        species = companion.key,
+                                        modifier = Modifier.fillMaxSize(),
+                                        interactive = false,
+                                        showBackdrop = false
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = companion.propLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
+                                    text = companion.label,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = companion.traitSubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) {
-                                    cs.onPrimaryContainer.copy(alpha = 0.85f)
-                                } else {
-                                    cs.onSurfaceVariant
-                                },
-                                textAlign = TextAlign.Center,
-                                minLines = 2,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
@@ -876,12 +926,12 @@ private fun StageCompanionSelect(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable {
                 haptics.tick()
                 onToggleNoCompanion(!noCompanion)
@@ -891,27 +941,17 @@ private fun StageCompanionSelect(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "No companion",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = cs.onSurface
-                )
-                Text(
-                    text = "Skip the study buddy and keep a minimal workspace",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "No companion",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             ExpressiveSwitch(
                 checked = noCompanion,
                 onCheckedChange = { checked ->
@@ -919,22 +959,6 @@ private fun StageCompanionSelect(
                     onToggleNoCompanion(checked)
                 },
                 modifier = Modifier.testTag("onboarding_no_companion_switch")
-            )
-        }
-    }
-
-    if (!hasSelected && !noCompanion) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = cs.secondaryContainer,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "Tap any character card above to lock in your buddy, or toggle \"No companion\".",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSecondaryContainer,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
     }

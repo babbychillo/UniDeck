@@ -570,7 +570,7 @@ fun ShareTimetableScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Shared .unideck files include only courses, schedules, extra classes, and exam dates — attendance logs, marks, and personal settings stay private on your device.",
+                            text = "Shared .unideck files include only courses, schedules, extra classes, exam dates, and holidays — attendance logs, marks, and personal settings stay private on your device.",
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                             color = cs.onSurfaceVariant
                         )
@@ -597,7 +597,7 @@ fun ShareTimetableScreen(
                             color = cs.onSurface
                         )
                         Text(
-                            text = "Import a classmate's .unideck file to add their courses, schedules, and exam dates.",
+                            text = "Import a classmate's .unideck file to add their courses, schedules, exam dates, and holidays.",
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                             color = cs.onSurfaceVariant
                         )

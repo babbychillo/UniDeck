@@ -307,23 +307,23 @@ fun AppearanceScreen(
     var showIconSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
     var showCompanionSheet by remember { mutableStateOf(false) }
-    var pendingIconRestartKey by remember { mutableStateOf<String?>(null) }
-    var restartCountdown by remember { mutableIntStateOf(5) }
-    var isRestartingIcon by remember { mutableStateOf(false) }
+    var pendingIconCloseKey by remember { mutableStateOf<String?>(null) }
+    var closeCountdown by remember { mutableIntStateOf(3) }
+    var isClosingForIcon by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    fun performIconRestart(targetKey: String) {
-        if (isRestartingIcon) return
-        isRestartingIcon = true
+    fun performIconClose(targetKey: String) {
+        if (isClosingForIcon) return
+        isClosingForIcon = true
         val activity = context as? android.app.Activity
         val result = if (activity != null) {
-            AppIconManager.applyAndRestart(activity, targetKey)
+            AppIconManager.applyAndClose(activity, targetKey)
         } else {
             AppIconManager.applyAppIcon(context, targetKey)
         }
         result.onFailure {
-            pendingIconRestartKey = null
-            isRestartingIcon = false
+            pendingIconCloseKey = null
+            isClosingForIcon = false
             android.widget.Toast.makeText(
                 context,
                 "Icon saved. Your launcher may take a moment to refresh.",
@@ -332,15 +332,15 @@ fun AppearanceScreen(
         }
     }
 
-    LaunchedEffect(pendingIconRestartKey) {
-        val targetKey = pendingIconRestartKey ?: return@LaunchedEffect
-        restartCountdown = 5
-        while (restartCountdown > 0 && pendingIconRestartKey == targetKey && !isRestartingIcon) {
+    LaunchedEffect(pendingIconCloseKey) {
+        val targetKey = pendingIconCloseKey ?: return@LaunchedEffect
+        closeCountdown = 3
+        while (closeCountdown > 0 && pendingIconCloseKey == targetKey && !isClosingForIcon) {
             kotlinx.coroutines.delay(1_000L)
-            restartCountdown -= 1
+            closeCountdown -= 1
         }
-        if (pendingIconRestartKey == targetKey && !isRestartingIcon) {
-            performIconRestart(targetKey)
+        if (pendingIconCloseKey == targetKey && !isClosingForIcon) {
+            performIconClose(targetKey)
         }
     }
 
@@ -387,47 +387,12 @@ fun AppearanceScreen(
                     onSelectAppIcon(resolved.key)
                     showIconSheet = false
                     if (changed) {
-                        isRestartingIcon = false
-                        pendingIconRestartKey = resolved.key
+                        isClosingForIcon = false
+                        pendingIconCloseKey = resolved.key
                     }
                 }
             )
         }
-    }
-
-    pendingIconRestartKey?.let { targetKey ->
-        val pendingOption = remember(targetKey) { AppIconManager.resolveIcon(targetKey) }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = {},
-            properties = androidx.compose.ui.window.DialogProperties(
-                dismissOnBackPress = false,
-                dismissOnClickOutside = false
-            ),
-            title = {
-                Text(
-                    text = "App icon updated",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Text(
-                    text = if (restartCountdown > 0) {
-                        "Applying ${pendingOption.label} and restarting in $restartCountdown..."
-                    } else {
-                        "Applying ${pendingOption.label} and restarting..."
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.Button(
-                    onClick = { performIconRestart(targetKey) },
-                    enabled = !isRestartingIcon
-                ) {
-                    Text("Restart now")
-                }
-            }
-        )
     }
 
     if (showFontSheet) {
@@ -481,7 +446,8 @@ fun AppearanceScreen(
         }
     }
 
-    Scaffold(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
         topBar = {
             TopAppBar(
                 title = {
@@ -975,6 +941,71 @@ fun AppearanceScreen(
                                 testTags = listOf("attendance_default_view_0", "attendance_default_view_1")
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+        pendingIconCloseKey?.let { targetKey ->
+            val pendingOption = remember(targetKey) { AppIconManager.resolveIcon(targetKey) }
+            androidx.compose.material3.Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("app_icon_close_notice")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = "Icon set to ${pendingOption.label}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (closeCountdown > 0) {
+                                "Closing in $closeCountdown..."
+                            } else {
+                                "Closing..."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    androidx.compose.material3.Button(
+                        onClick = { performIconClose(targetKey) },
+                        enabled = !isClosingForIcon,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(36.dp)
+                            .testTag("app_icon_close_now_button")
+                    ) {
+                        Text(
+                            text = "Close now",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
                     }
                 }
             }

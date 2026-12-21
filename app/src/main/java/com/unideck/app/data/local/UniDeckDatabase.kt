@@ -16,9 +16,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OneOffClassEntity::class,
         ClassNoteEntity::class,
         HolidayEntity::class,
-        ExamDateEntity::class
+        ExamDateEntity::class,
+        ExamPaperEntity::class,
+        PyqFileEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = true
 )
 abstract class UniDeckDatabase : RoomDatabase() {
@@ -233,6 +235,49 @@ abstract class UniDeckDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exam_papers` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `courseId` INTEGER NOT NULL,
+                        `semesterId` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `category` TEXT NOT NULL DEFAULT 'OTHER',
+                        `yearTag` TEXT NOT NULL DEFAULT '',
+                        `maxMarks` REAL NOT NULL DEFAULT 0.0,
+                        `contentJson` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL DEFAULT 0,
+                        `updatedAtEpochMs` INTEGER NOT NULL DEFAULT 0,
+                        FOREIGN KEY(`courseId`) REFERENCES `courses`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`semesterId`) REFERENCES `semesters`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exam_papers_courseId` ON `exam_papers` (`courseId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exam_papers_semesterId` ON `exam_papers` (`semesterId`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pyq_files` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `courseId` INTEGER NOT NULL,
+                        `semesterId` INTEGER NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `yearTag` TEXT NOT NULL DEFAULT '',
+                        `fileName` TEXT NOT NULL,
+                        `fileType` TEXT NOT NULL DEFAULT 'PDF',
+                        `createdAtEpochMs` INTEGER NOT NULL DEFAULT 0,
+                        FOREIGN KEY(`courseId`) REFERENCES `courses`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`semesterId`) REFERENCES `semesters`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pyq_files_courseId` ON `pyq_files` (`courseId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pyq_files_semesterId` ON `pyq_files` (`semesterId`)")
+            }
+        }
+
         fun getInstance(context: Context): UniDeckDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -255,7 +300,8 @@ abstract class UniDeckDatabase : RoomDatabase() {
                         MIGRATION_12_13,
                         MIGRATION_13_14,
                         MIGRATION_14_15,
-                        MIGRATION_15_16
+                        MIGRATION_15_16,
+                        MIGRATION_16_17
                     )
                     .build()
                     .also { INSTANCE = it }

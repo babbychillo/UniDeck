@@ -63,10 +63,13 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -75,6 +78,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -82,6 +86,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -122,6 +127,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -188,7 +194,8 @@ private enum class AuditLogFilter(val label: String) {
 
 private enum class SubjectDetailTab(val label: String) {
     OVERVIEW("Overview"),
-    SYLLABUS("Syllabus")
+    SYLLABUS("Syllabus"),
+    EXAMS("Exams")
 }
 
 internal enum class RemainingClassesFilter {
@@ -218,6 +225,7 @@ fun SubjectDetailScreen(
     onUnlockArchived: () -> Unit = {},
     onBack: () -> Unit,
     onEditCourse: (CourseEntity) -> Unit,
+    onSaveCourseBaseline: (CourseEntity, Int, Int) -> Unit = { _, _, _ -> },
     onOpenAnalytics: (Long) -> Unit,
     onLogManualAttendance: (CourseEntity, String, String) -> Unit,
     onUpdateLogStatus: (Long, String) -> Unit,
@@ -249,8 +257,25 @@ fun SubjectDetailScreen(
 
     val vmHolidays by (sharedViewModel?.activeHolidays?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(emptyList()) })
+    val allVmExamPapers by (sharedViewModel?.allExamPapers?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(emptyList()) })
+    val courseExamPapers = remember(allVmExamPapers, course.id) {
+        allVmExamPapers.filter { it.courseId == course.id }
+    }
+    val pyqFilesFlow = remember(sharedViewModel, course.id) {
+        sharedViewModel?.observePyqFilesForCourse(course.id)
+    }
+    val coursePyqFiles by (pyqFilesFlow?.collectAsStateWithLifecycle(initialValue = emptyList())
+        ?: remember { mutableStateOf(emptyList()) })
+
+    var showPastePaperSheet by remember { mutableStateOf(false) }
+    var activeEstimatorPaper by remember { mutableStateOf<com.unideck.app.data.local.ExamPaperEntity?>(null) }
+    var showImportPyqDialog by remember { mutableStateOf(false) }
+    var activePyqViewer by remember { mutableStateOf<com.unideck.app.data.local.PyqFileEntity?>(null) }
     val vmProjections by (sharedViewModel?.subjectRemainingProjections?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(emptyMap()) })
+
+    var showBaselineSheet by rememberSaveable { mutableStateOf(false) }
 
     val effectiveHolidays = remember(holidays, vmHolidays) {
         if (holidays.isNotEmpty()) holidays else vmHolidays
@@ -481,6 +506,88 @@ fun SubjectDetailScreen(
                 rootOriginInRoot = coords.positionInRoot()
             }
     ) {
+    if (showPastePaperSheet) {
+        PasteExamPaperSheet(
+            onDismiss = { showPastePaperSheet = false },
+            onSaveParsed = { parsed ->
+                sharedViewModel?.saveExamPaper(
+                    com.unideck.app.data.local.ExamPaperEntity(
+                        courseId = course.id,
+                        semesterId = course.semesterId,
+                        title = parsed.title,
+                        category = parsed.category.name,
+                        yearTag = parsed.year,
+                        maxMarks = parsed.resolvedMaxMarks(),
+                        contentJson = com.unideck.app.domain.ExamPaperCodec.encode(parsed)
+                    )
+                )
+                showPastePaperSheet = false
+                uiScope.launch {
+                    snackbarHostState?.showSnackbar("Saved \"${parsed.title}\"")
+                }
+            }
+        )
+    }
+
+    activeEstimatorPaper?.let { paperEntity ->
+        ExamPaperEstimatorSheet(
+            entity = paperEntity,
+            isReadOnly = isReadOnly,
+            onDismiss = { activeEstimatorPaper = null },
+            onSave = { updated ->
+                sharedViewModel?.saveExamPaper(updated)
+                activeEstimatorPaper = null
+                uiScope.launch {
+                    snackbarHostState?.showSnackbar("Estimate saved (on hold until applied in Scores)")
+                }
+            }
+        )
+    }
+
+    if (showImportPyqDialog) {
+        ImportPyqDialog(
+            onDismiss = { showImportPyqDialog = false },
+            onPickFile = { label, yearTag, uri ->
+                showImportPyqDialog = false
+                sharedViewModel?.importPyqFile(
+                    semesterId = course.semesterId,
+                    courseId = course.id,
+                    sourceUri = uri,
+                    label = label,
+                    yearTag = yearTag
+                )
+            }
+        )
+    }
+
+    activePyqViewer?.let { pyqEntity ->
+        val pyqFile = sharedViewModel?.getPyqFile(pyqEntity)
+        if (pyqFile != null) {
+            PyqViewerDialog(
+                entity = pyqEntity,
+                file = pyqFile,
+                onDismiss = { activePyqViewer = null }
+            )
+        }
+    }
+
+    if (showBaselineSheet && !isReadOnly) {
+        val loggedPresent = (stats.present - course.initialAttended).coerceAtLeast(0)
+        val loggedTotal = (stats.totalCounted - course.initialTotal).coerceAtLeast(0)
+        AttendanceBaselineBottomSheet(
+            course = course,
+            loggedPresent = loggedPresent,
+            loggedTotal = loggedTotal,
+            effectiveThreshold = effectiveThreshold,
+            onDismiss = { showBaselineSheet = false },
+            onSave = { attended, total ->
+                haptics.confirm()
+                onSaveCourseBaseline(course, attended, total)
+                showBaselineSheet = false
+            }
+        )
+    }
+
     Scaffold(
         modifier = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
             tutorialBlurRadius > 0.5.dp &&
@@ -643,22 +750,48 @@ fun SubjectDetailScreen(
                                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
                                     color = cs.onSurfaceVariant
                                 )
-                                if (course.initialTotal > 0) {
+                                val hasBaseline = course.initialTotal > 0 || course.initialAttended > 0
+                                Box(
+                                    contentAlignment = Alignment.CenterEnd,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !isReadOnly) {
+                                            haptics.tick()
+                                            showBaselineSheet = true
+                                        }
+                                        .testTag("detail_offset_badge")
+                                ) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = cs.primaryContainer
+                                        color = if (hasBaseline) cs.primaryContainer else cs.surfaceContainerHigh
                                     ) {
-                                        Text(
-                                            text = "Offset: ${course.initialAttended}/${course.initialTotal}",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontFeatureSettings = TABULAR_NUMS
-                                            ),
-                                            color = cs.onPrimaryContainer,
-                                            modifier = Modifier
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                                .testTag("detail_offset_badge")
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Edit,
+                                                contentDescription = null,
+                                                tint = if (hasBaseline) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = if (hasBaseline) {
+                                                    "Baseline +${course.initialAttended}/${course.initialTotal}"
+                                                } else {
+                                                    "Set baseline"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFeatureSettings = TABULAR_NUMS
+                                                ),
+                                                color = if (hasBaseline) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1207,7 +1340,7 @@ fun SubjectDetailScreen(
                         }
                     }
                 }
-            } else {
+            } else if (selectedTab == SubjectDetailTab.SYLLABUS) {
                 syllabusTabItems(
                     course = course,
                     modules = syllabusModules,
@@ -1242,6 +1375,25 @@ fun SubjectDetailScreen(
                             syllabusTabState.cramMode = !syllabusTabState.cramMode
                         }
                     }
+                )
+            } else {
+                examsTabItems(
+                    course = course,
+                    examPapers = courseExamPapers,
+                    pyqFiles = coursePyqFiles,
+                    isReadOnly = isReadOnly,
+                    onOpenPasteSheet = { showPastePaperSheet = true },
+                    onCopyPrompt = {
+                        copyExamExtractionPrompt(context)
+                        uiScope.launch {
+                            snackbarHostState?.showSnackbar("AI exam extraction prompt copied")
+                        }
+                    },
+                    onImportPyqClick = { showImportPyqDialog = true },
+                    onOpenPaperEstimator = { activeEstimatorPaper = it },
+                    onDeletePaper = { sharedViewModel?.deleteExamPaper(it) },
+                    onOpenPyqViewer = { activePyqViewer = it },
+                    onDeletePyq = { sharedViewModel?.deletePyqFile(it) }
                 )
             }
         }
@@ -1609,6 +1761,7 @@ private fun SubjectDetailSegmentedTabs(
                             imageVector = when (tab) {
                                 SubjectDetailTab.OVERVIEW -> Icons.Outlined.Dashboard
                                 SubjectDetailTab.SYLLABUS -> Icons.Outlined.MenuBook
+                                SubjectDetailTab.EXAMS -> Icons.Outlined.Description
                             },
                             contentDescription = null,
                             tint = fg,
@@ -2561,6 +2714,200 @@ private fun MetricMiniCol(label: String, value: String) {
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_NUMS),
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AttendanceBaselineBottomSheet(
+    course: CourseEntity,
+    loggedPresent: Int,
+    loggedTotal: Int,
+    effectiveThreshold: Int,
+    onDismiss: () -> Unit,
+    onSave: (attended: Int, total: Int) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var attendedText by remember(course.id, course.initialAttended, course.initialTotal) {
+        mutableStateOf(
+            if (course.initialAttended == 0 && course.initialTotal == 0) ""
+            else course.initialAttended.toString()
+        )
+    }
+    var totalText by remember(course.id, course.initialAttended, course.initialTotal) {
+        mutableStateOf(
+            if (course.initialTotal == 0) ""
+            else course.initialTotal.toString()
+        )
+    }
+
+    val validation = remember(attendedText, totalText) {
+        AcademicCalculator.validateAttendanceBaseline(attendedText, totalText)
+    }
+    val hasActiveBaseline = course.initialTotal > 0 || course.initialAttended > 0 ||
+        validation.total > 0 || validation.attended > 0
+    val previewPresent = loggedPresent + validation.attended
+    val previewTotal = loggedTotal + validation.total
+    val previewPctText = if (previewTotal == 0) {
+        "0%"
+    } else {
+        PercentageFormatter.formatCourse(previewPresent, previewTotal)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Starting Attendance",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Add classes held before you started logging in UniDeck.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = attendedText,
+                    onValueChange = { raw ->
+                        attendedText = raw.filter { it.isDigit() || it == '-' }.take(5)
+                    },
+                    label = { Text("Attended", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text("0") },
+                    singleLine = true,
+                    isError = !validation.isValid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR_NUMS),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("detail_baseline_attended_input")
+                )
+                OutlinedTextField(
+                    value = totalText,
+                    onValueChange = { raw ->
+                        totalText = raw.filter { it.isDigit() || it == '-' }.take(5)
+                    },
+                    label = { Text("Total", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text("0") },
+                    singleLine = true,
+                    isError = !validation.isValid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR_NUMS),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("detail_baseline_total_input")
+                )
+            }
+
+            if (!validation.isValid && validation.errorMessage != null) {
+                Text(
+                    text = validation.errorMessage,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.error,
+                    modifier = Modifier.testTag("detail_baseline_error")
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cs.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Combined attendance",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (validation.isValid) {
+                                "$previewPresent/$previewTotal classes ($loggedPresent/$loggedTotal logged + ${validation.attended}/${validation.total} baseline)"
+                            } else {
+                                "Fix values above to preview"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                            color = cs.onSurface
+                        )
+                    }
+                    Text(
+                        text = if (validation.isValid) previewPctText else "—",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = if (!validation.isValid) {
+                            cs.onSurfaceVariant
+                        } else if (previewTotal > 0 && (previewPresent * 100.0 / previewTotal) < effectiveThreshold) {
+                            cs.error
+                        } else {
+                            cs.primary
+                        }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (hasActiveBaseline) {
+                    TextButton(
+                        onClick = {
+                            attendedText = "0"
+                            totalText = "0"
+                        },
+                        modifier = Modifier.testTag("detail_baseline_reset_button")
+                    ) {
+                        Text("Reset to 0")
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = {
+                            if (validation.isValid) {
+                                onSave(validation.attended, validation.total)
+                            }
+                        },
+                        enabled = validation.isValid,
+                        modifier = Modifier.testTag("detail_baseline_save_button")
+                    ) {
+                        Text("Save")
+                    }
+                }
+            }
+        }
     }
 }
 

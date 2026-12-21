@@ -16,6 +16,7 @@ import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.DEFAULT_ATTENDANCE_TARGET_PERCENT
 import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.ExamPaperEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.MultiSharedSemesterImportResult
@@ -60,6 +61,7 @@ data class UniDeckBackupPayload(
     val classNotes: List<ClassNoteEntity> = emptyList(),
     val holidays: List<HolidayEntity> = emptyList(),
     val examDates: List<ExamDateEntity> = emptyList(),
+    val examPapers: List<ExamPaperEntity> = emptyList(),
     val preferences: UserPreferences
 )
 
@@ -136,6 +138,12 @@ data class SharedOneOffClassItem(
 )
 
 @Serializable
+data class SharedHolidayItem(
+    val dateEpochDay: Long,
+    val name: String = ""
+)
+
+@Serializable
 data class SharedTimetablePayload(
     val type: String = BackupManager.TYPE_TIMETABLE_SHARE,
     val version: Int = 2,
@@ -144,7 +152,8 @@ data class SharedTimetablePayload(
     val semester: SharedSemesterMeta,
     val courses: List<SharedCourseItem>,
     val schedules: List<SharedTimetableSlot>,
-    val examDates: List<SharedExamDateItem> = emptyList()
+    val examDates: List<SharedExamDateItem> = emptyList(),
+    val holidays: List<SharedHolidayItem> = emptyList()
 )
 
 @Serializable
@@ -153,12 +162,14 @@ data class SharedSemesterBundle(
     val courses: List<SharedCourseItem> = emptyList(),
     val schedules: List<SharedTimetableSlot> = emptyList(),
     val examDates: List<SharedExamDateItem> = emptyList(),
-    val oneOffClasses: List<SharedOneOffClassItem> = emptyList()
+    val oneOffClasses: List<SharedOneOffClassItem> = emptyList(),
+    val holidays: List<SharedHolidayItem> = emptyList()
 ) {
     val courseCount: Int get() = courses.size
     val slotCount: Int get() = schedules.size
     val examDateCount: Int get() = examDates.size
     val oneOffCount: Int get() = oneOffClasses.size
+    val holidayCount: Int get() = holidays.size
     val syllabusCount: Int get() = courses.count { it.syllabusModules.isNotEmpty() }
 }
 
@@ -186,7 +197,8 @@ data class SharedTimetableExportFile(
     val examDateCount: Int = 0,
     val syllabusCount: Int = 0,
     val semesterCount: Int = 1,
-    val oneOffCount: Int = 0
+    val oneOffCount: Int = 0,
+    val holidayCount: Int = 0
 )
 
 enum class ImportMode {
@@ -218,6 +230,7 @@ sealed interface PendingBackupImport {
         val courseCount: Int get() = payload.courses.size
         val slotCount: Int get() = payload.schedules.size
         val examDateCount: Int get() = payload.examDates.size
+        val holidayCount: Int get() = payload.holidays.size
         val syllabusCount: Int get() = payload.courses.count { it.syllabusModules.isNotEmpty() }
     }
 
@@ -232,6 +245,7 @@ sealed interface PendingBackupImport {
         val slotCount: Int get() = payload.semesters.sumOf { it.slotCount }
         val examDateCount: Int get() = payload.semesters.sumOf { it.examDateCount }
         val oneOffCount: Int get() = payload.semesters.sumOf { it.oneOffCount }
+        val holidayCount: Int get() = payload.semesters.sumOf { it.holidayCount }
         val syllabusCount: Int get() = payload.semesters.sumOf { it.syllabusCount }
     }
 }
@@ -259,6 +273,7 @@ class BackupManager(
             classNotes = dao.getAllClassNotesSync(),
             holidays = dao.getAllHolidaysSync(),
             examDates = dao.getAllExamDatesSync(),
+            examPapers = dao.getAllExamPapersSync(),
             preferences = preferences.getPreferencesSync()
         )
         json.encodeToString(payload)
@@ -285,6 +300,7 @@ class BackupManager(
         val slotCount: Int
         val examDateCount: Int
         val oneOffCount: Int
+        val holidayCount: Int
         val syllabusCount: Int
 
         data class Single(val payload: SharedTimetablePayload) : BuiltSharedExport {
@@ -295,6 +311,7 @@ class BackupManager(
             override val slotCount: Int get() = payload.schedules.size
             override val examDateCount: Int get() = payload.examDates.size
             override val oneOffCount: Int get() = 0
+            override val holidayCount: Int get() = payload.holidays.size
             override val syllabusCount: Int get() = payload.courses.count { it.syllabusModules.isNotEmpty() }
         }
 
@@ -307,6 +324,7 @@ class BackupManager(
             override val slotCount: Int get() = payload.semesters.sumOf { it.slotCount }
             override val examDateCount: Int get() = payload.semesters.sumOf { it.examDateCount }
             override val oneOffCount: Int get() = payload.semesters.sumOf { it.oneOffCount }
+            override val holidayCount: Int get() = payload.semesters.sumOf { it.holidayCount }
             override val syllabusCount: Int get() = payload.semesters.sumOf { it.syllabusCount }
         }
     }
@@ -316,6 +334,7 @@ class BackupManager(
         includeSyllabi: Boolean = true
     ): BuiltSharedExport {
         val allSemesters = dao.getAllSemestersSync()
+        val allHolidays = dao.getAllHolidaysSync()
         val targetSemesters = if (!semesterIds.isNullOrEmpty()) {
             val idSet = semesterIds.toSet()
             allSemesters.filter { it.id in idSet }
@@ -332,6 +351,7 @@ class BackupManager(
                     courses = dao.getCoursesBySemesterSync(sem.id),
                     schedules = dao.getSchedulesBySemesterSync(sem.id),
                     examDates = dao.getExamDatesBySemesterSync(sem.id),
+                    holidays = allHolidays,
                     includeSyllabi = includeSyllabi
                 )
             )
@@ -348,6 +368,7 @@ class BackupManager(
                     schedules = dao.getSchedulesBySemesterSync(sem.id),
                     examDates = dao.getExamDatesBySemesterSync(sem.id),
                     oneOffClasses = dao.getOneOffClassesBySemesterSync(sem.id),
+                    holidays = allHolidays,
                     includeSyllabi = includeSyllabi
                 )
             }
@@ -405,7 +426,8 @@ class BackupManager(
                 examDateCount = export.examDateCount,
                 syllabusCount = export.syllabusCount,
                 semesterCount = export.semesterCount,
-                oneOffCount = export.oneOffCount
+                oneOffCount = export.oneOffCount,
+                holidayCount = export.holidayCount
             )
         }
     }
@@ -878,6 +900,35 @@ class BackupManager(
             }
         }
 
+        val existingPapersByKey = dao.getAllExamPapersSync()
+            .associateBy { p ->
+                "${p.courseId}|${p.title.trim().lowercase()}|${p.category.trim().uppercase()}|${p.yearTag.trim().lowercase()}"
+            }
+            .toMutableMap()
+        for (inPaper in payload.examPapers) {
+            val targetSemId = semesterIdMap[inPaper.semesterId] ?: continue
+            val targetCourseId = courseIdMap[inPaper.courseId] ?: continue
+            val key = "$targetCourseId|${inPaper.title.trim().lowercase()}|${inPaper.category.trim().uppercase()}|${inPaper.yearTag.trim().lowercase()}"
+            val existingPaper = existingPapersByKey[key]
+            if (existingPaper == null) {
+                val inserted = inPaper.copy(
+                    id = 0L,
+                    courseId = targetCourseId,
+                    semesterId = targetSemId
+                )
+                val newPaperId = dao.insertExamPaper(inserted)
+                existingPapersByKey[key] = inserted.copy(id = newPaperId)
+            } else if (inPaper.updatedAtEpochMs > existingPaper.updatedAtEpochMs) {
+                val updated = inPaper.copy(
+                    id = existingPaper.id,
+                    courseId = targetCourseId,
+                    semesterId = targetSemId
+                )
+                dao.updateExamPaper(updated)
+                existingPapersByKey[key] = updated
+            }
+        }
+
         return InsertedChildCounts(
             coursesAdded = coursesAdded,
             coursesMatched = coursesMatched,
@@ -1001,6 +1052,18 @@ class BackupManager(
             examDatesAdded++
         }
 
+        for (inPaper in payload.examPapers) {
+            val targetSemId = semesterIdMap[inPaper.semesterId] ?: continue
+            val targetCourseId = courseIdMap[inPaper.courseId] ?: continue
+            dao.insertExamPaper(
+                inPaper.copy(
+                    id = 0L,
+                    courseId = targetCourseId,
+                    semesterId = targetSemId
+                )
+            )
+        }
+
         return InsertedChildCounts(
             coursesAdded = coursesAdded,
             schedulesAdded = schedulesAdded,
@@ -1078,7 +1141,8 @@ class BackupManager(
                     semester = payload.semester,
                     courses = payload.courses,
                     schedules = payload.schedules,
-                    examDates = payload.examDates
+                    examDates = payload.examDates,
+                    holidays = payload.holidays
                 )
             )
             if (targetSemesterId != null) {
@@ -1087,7 +1151,8 @@ class BackupManager(
                     courses = importItem.courses,
                     schedules = importItem.schedules,
                     examDates = importItem.examDates,
-                    oneOffClasses = importItem.oneOffClasses
+                    oneOffClasses = importItem.oneOffClasses,
+                    holidays = importItem.holidays
                 )
             } else {
                 dao.importSharedSemester(
@@ -1097,7 +1162,8 @@ class BackupManager(
                     courses = importItem.courses,
                     schedules = importItem.schedules,
                     examDates = importItem.examDates,
-                    oneOffClasses = importItem.oneOffClasses
+                    oneOffClasses = importItem.oneOffClasses,
+                    holidays = importItem.holidays
                 )
             }
         }
@@ -1213,6 +1279,14 @@ class BackupManager(
                 note = oo.note
             )
         }
+        val holidayEntities = bundle.holidays.map { h ->
+            HolidayEntity(
+                id = 0L,
+                semesterId = 0L,
+                dateEpochDay = h.dateEpochDay,
+                name = h.name.trim()
+            )
+        }
         return SharedSemesterImportItem(
             semesterName = bundle.semester.name.trim(),
             startDateEpochDay = bundle.semester.startDateEpochDay,
@@ -1220,7 +1294,8 @@ class BackupManager(
             courses = courseEntities,
             schedules = scheduleEntities,
             examDates = examEntities,
-            oneOffClasses = oneOffEntities
+            oneOffClasses = oneOffEntities,
+            holidays = holidayEntities
         )
     }
 
@@ -1349,6 +1424,7 @@ class BackupManager(
             schedules: List<ClassScheduleEntity>,
             examDates: List<ExamDateEntity> = emptyList(),
             oneOffClasses: List<OneOffClassEntity> = emptyList(),
+            holidays: List<HolidayEntity> = emptyList(),
             includeSyllabi: Boolean = true
         ): SharedSemesterBundle {
             val semesterCourses = courses.filter { it.semesterId == semester.id }
@@ -1360,6 +1436,22 @@ class BackupManager(
             val semesterOneOffs = oneOffClasses.filter {
                 it.semesterId == semester.id && it.courseId in allowedCourseIds
             }
+            val startDay = semester.startDateEpochDay
+            val endDay = semester.endDateEpochDay
+            val hasBounds = startDay != null && endDay != null
+            val loDay = if (hasBounds) minOf(startDay!!, endDay!!) else 0L
+            val hiDay = if (hasBounds) maxOf(startDay!!, endDay!!) else 0L
+            val semesterHolidays = holidays
+                .filter { h ->
+                    h.semesterId == semester.id || (hasBounds && h.dateEpochDay in loDay..hiDay)
+                }
+                .groupBy { it.dateEpochDay }
+                .entries
+                .sortedBy { it.key }
+                .map { (day, list) ->
+                    val bestName = list.firstOrNull { it.name.isNotBlank() }?.name.orEmpty().trim()
+                    SharedHolidayItem(dateEpochDay = day, name = bestName)
+                }
             return SharedSemesterBundle(
                 semester = SharedSemesterMeta(
                     name = semester.name.trim().ifBlank { "Shared Semester" },
@@ -1410,7 +1502,8 @@ class BackupManager(
                         componentType = oo.componentType,
                         note = oo.note.trim()
                     )
-                }
+                },
+                holidays = semesterHolidays
             )
         }
 
@@ -1419,6 +1512,7 @@ class BackupManager(
             courses: List<CourseEntity>,
             schedules: List<ClassScheduleEntity>,
             examDates: List<ExamDateEntity> = emptyList(),
+            holidays: List<HolidayEntity> = emptyList(),
             exportedAtEpochMs: Long = System.currentTimeMillis(),
             includeSyllabi: Boolean = true
         ): SharedTimetablePayload {
@@ -1427,6 +1521,7 @@ class BackupManager(
                 courses = courses,
                 schedules = schedules,
                 examDates = examDates,
+                holidays = holidays,
                 includeSyllabi = includeSyllabi
             )
             return SharedTimetablePayload(
@@ -1436,7 +1531,8 @@ class BackupManager(
                 semester = bundle.semester,
                 courses = bundle.courses,
                 schedules = bundle.schedules,
-                examDates = bundle.examDates
+                examDates = bundle.examDates,
+                holidays = bundle.holidays
             )
         }
 
@@ -1446,6 +1542,7 @@ class BackupManager(
             schedules: List<ClassScheduleEntity>,
             examDates: List<ExamDateEntity> = emptyList(),
             oneOffClasses: List<OneOffClassEntity> = emptyList(),
+            holidays: List<HolidayEntity> = emptyList(),
             bundleLabel: String = "",
             exportedAtEpochMs: Long = System.currentTimeMillis(),
             includeSyllabi: Boolean = true
@@ -1465,6 +1562,7 @@ class BackupManager(
                         schedules = schedules,
                         examDates = examDates,
                         oneOffClasses = oneOffClasses,
+                        holidays = holidays,
                         includeSyllabi = includeSyllabi
                     )
                 }

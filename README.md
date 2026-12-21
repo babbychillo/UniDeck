@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.8" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.9" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -287,6 +287,16 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 **Is UniDeck available on iOS?**
 > No. UniDeck is currently built exclusively for Android.
+
+---
+
+## What's New in v2.0.9
+
+- **Offline Exams Tab & Local PYQ Vault**: Third segmented pill (`Overview` | `Syllabus` | `Exams`) in Course Detail with AI-parsed papers, `OR`-aware score estimator, dimmed ghost estimates with one-tap **Apply** in **Scores**, local PDF/image PYQ Vault (excluded from `.unideck`), and non-destructive Room v17 (`MIGRATION_16_17`).
+- **Holidays in Share Semester**: User-set holidays now travel with single- and multi-semester `.unideck` `TIMETABLE_SHARE` bundles, deduplicated by date.
+- **HyperOS-Safe App Icon Switching**: Compact bottom closing pill (`3..1` countdown, **Close now**) with clean `finishAffinity()` exit — no auto-restart or force-kill.
+- **Discoverable Attendance Baseline & Quick Paste**: Interactive baseline pill/sheet on Course Detail with live combined preview, plus one-tap **Paste from clipboard** and conditional **Clear** buttons in both Syllabus and Exam Paper paste sheets.
+- **Decluttered Onboarding Stage 1**: Compact top-right **Skip** button, shortened copy, streamlined `"No companion"` row, and uniform `132.dp` mascot cards.
 
 ---
 

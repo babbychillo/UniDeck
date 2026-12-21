@@ -270,6 +270,15 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList()
         )
 
+    val allExamPapers: StateFlow<List<com.unideck.app.data.local.ExamPaperEntity>> = dbIoReady
+        .filter { it }
+        .flatMapLatest { repository.observeAllExamPapers() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     val allClassNotes: StateFlow<List<ClassNoteEntity>> = dbIoReady
         .filter { it }
         .flatMapLatest { repository.allClassNotes }
@@ -1230,6 +1239,60 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             if (course.syllabusJson != encoded) {
                 repository.saveCourse(course.copy(syllabusJson = encoded))
             }
+        }
+    }
+
+    // --- Exam Papers & Local PYQ Vault ---
+    fun observePyqFilesForCourse(courseId: Long): Flow<List<com.unideck.app.data.local.PyqFileEntity>> =
+        dbIoReady
+            .filter { it }
+            .flatMapLatest { repository.observePyqFilesByCourse(courseId) }
+
+    fun getPyqFile(entity: com.unideck.app.data.local.PyqFileEntity): java.io.File =
+        repository.getPyqFile(entity)
+
+    fun saveExamPaper(paper: com.unideck.app.data.local.ExamPaperEntity) {
+        viewModelScope.launch {
+            repository.saveExamPaper(paper)
+        }
+    }
+
+    fun deleteExamPaper(paper: com.unideck.app.data.local.ExamPaperEntity) {
+        viewModelScope.launch {
+            repository.deleteExamPaper(paper)
+            emitMessage("Removed \"${paper.title}\"")
+        }
+    }
+
+    fun importPyqFile(
+        semesterId: Long,
+        courseId: Long,
+        sourceUri: Uri,
+        label: String,
+        yearTag: String,
+        onResult: (Result<com.unideck.app.data.local.PyqFileEntity>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val res = repository.importPyqFile(
+                semesterId = semesterId,
+                courseId = courseId,
+                sourceUri = sourceUri,
+                label = label,
+                yearTag = yearTag
+            )
+            res.onSuccess {
+                emitMessage("Imported PYQ: ${it.label}")
+            }.onFailure { err ->
+                emitMessage(err.localizedMessage ?: "Failed to import PYQ file")
+            }
+            onResult(res)
+        }
+    }
+
+    fun deletePyqFile(entity: com.unideck.app.data.local.PyqFileEntity) {
+        viewModelScope.launch {
+            repository.deletePyqFile(entity)
+            emitMessage("Deleted \"${entity.label}\"")
         }
     }
 
@@ -2551,8 +2614,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             UniDeckWidgetUpdater.updateAll(app)
                             val courseWord = if (result.coursesAdded == 1) "course" else "courses"
                             val slotWord = if (result.schedulesAdded == 1) "slot" else "slots"
+                            val holidayPart = if (result.holidaysAdded > 0) {
+                                val holidayWord = if (result.holidaysAdded == 1) "holiday" else "holidays"
+                                ", ${result.holidaysAdded} $holidayWord"
+                            } else {
+                                ""
+                            }
                             emitMessage(
-                                "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord)"
+                                "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord$holidayPart)"
                             )
                         }
                         .onFailure { err ->
@@ -2578,10 +2647,16 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             val semWord = if (result.totalSemesters == 1) "semester" else "semesters"
                             val courseWord = if (result.totalCoursesAdded == 1) "course" else "courses"
                             val slotWord = if (result.totalSchedulesAdded == 1) "slot" else "slots"
-                            val summary = if (mergeIntoMatchingSemesters && result.semestersMatched > 0) {
-                                "Merged ${result.totalSemesters} $semWord (${result.semestersAdded} new, ${result.semestersMatched} matched · ${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord)"
+                            val holidayPart = if (result.totalHolidaysAdded > 0) {
+                                val holidayWord = if (result.totalHolidaysAdded == 1) "holiday" else "holidays"
+                                ", ${result.totalHolidaysAdded} $holidayWord"
                             } else {
-                                "Imported ${result.totalSemesters} $semWord (${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord)"
+                                ""
+                            }
+                            val summary = if (mergeIntoMatchingSemesters && result.semestersMatched > 0) {
+                                "Merged ${result.totalSemesters} $semWord (${result.semestersAdded} new, ${result.semestersMatched} matched · ${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord$holidayPart)"
+                            } else {
+                                "Imported ${result.totalSemesters} $semWord (${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord$holidayPart)"
                             }
                             emitMessage(summary)
                         }

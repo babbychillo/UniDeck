@@ -254,6 +254,7 @@ fun UniDeckApp(
     val canUndoSelectedDay by viewModel.canUndoSelectedDay.collectAsStateWithLifecycle()
     val activeHolidays by viewModel.activeHolidays.collectAsStateWithLifecycle()
     val allLogs by viewModel.allAttendanceLogs.collectAsStateWithLifecycle()
+    val allExamPapers by viewModel.allExamPapers.collectAsStateWithLifecycle()
     val allExamDates by viewModel.allExamDates.collectAsStateWithLifecycle()
     val attendanceProjection by viewModel.attendanceProjection.collectAsStateWithLifecycle()
     val scoresProjection by viewModel.scoresProjection.collectAsStateWithLifecycle()
@@ -586,6 +587,12 @@ fun UniDeckApp(
                         } else {
                             ""
                         }
+                        val holidaySummary = if (pending.holidayCount > 0) {
+                            val holidayWord = if (pending.holidayCount == 1) "holiday" else "holidays"
+                            ", ${pending.holidayCount} $holidayWord"
+                        } else {
+                            ""
+                        }
                         val syllabusSummary = if (pending.syllabusCount > 0) {
                             val syllabusWord = if (pending.syllabusCount == 1) "course syllabus" else "course syllabi"
                             ", and ${pending.syllabusCount} $syllabusWord"
@@ -593,7 +600,7 @@ fun UniDeckApp(
                             ""
                         }
                         Text(
-                            text = "Contains ${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord$examSummary$syllabusSummary.",
+                            text = "Contains ${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord$examSummary$holidaySummary$syllabusSummary.",
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -716,6 +723,9 @@ fun UniDeckApp(
                                             add("${bundle.slotCount} ${if (bundle.slotCount == 1) "slot" else "slots"}")
                                             if (bundle.examDateCount > 0) {
                                                 add("${bundle.examDateCount} ${if (bundle.examDateCount == 1) "exam" else "exams"}")
+                                            }
+                                            if (bundle.holidayCount > 0) {
+                                                add("${bundle.holidayCount} ${if (bundle.holidayCount == 1) "holiday" else "holidays"}")
                                             }
                                             if (bundle.oneOffCount > 0) {
                                                 add("${bundle.oneOffCount} extra")
@@ -1471,7 +1481,8 @@ fun UniDeckApp(
                                                                 launchSingleTop = true
                                                             }
                                                         },
-                                                        bottomBarInset = floatingNavBottomInset
+                                                        bottomBarInset = floatingNavBottomInset,
+                                                        examPapers = allExamPapers
                                                     )
                                                     else -> TimetableScreen(
                                                         semesterId = activeSemester?.id ?: 0L,
@@ -1690,6 +1701,14 @@ fun UniDeckApp(
                         onUnlockArchived = viewModel::unlockActiveArchivedSemester,
                         onBack = onBack,
                         onEditCourse = { editingCourse = it },
+                        onSaveCourseBaseline = { c, attended, total ->
+                            viewModel.saveCourse(
+                                c.copy(
+                                    initialAttended = attended,
+                                    initialTotal = total
+                                )
+                            )
+                        },
                         onOpenAnalytics = { cid ->
                             navController.navigate(AttendanceAnalyticsRoute(cid)) {
                                 launchSingleTop = true

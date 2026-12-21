@@ -87,6 +87,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -188,6 +189,7 @@ fun ScoresScreen(
     activeSemesterName: String? = null,
     isReadOnly: Boolean = false,
     bottomBarInset: Dp = 0.dp,
+    examPapers: List<com.unideck.app.data.local.ExamPaperEntity> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     var activeFilter by remember { mutableStateOf(ScoreFilter.ALL) }
@@ -940,17 +942,102 @@ fun ScoresScreen(
                                             rowItems.forEach { comp ->
                                                 val maxMarkFloat = comp.maxMarks.toFloat().coerceAtLeast(1f)
                                                 val maxLabel = AcademicCalculator.formatMark(maxMarkFloat)
-                                                ScoreInputBox(
-                                                    label = "${comp.label} /$maxLabel",
-                                                    value = draftCourse.scoreForComponent(comp.id),
-                                                    maxValue = maxMarkFloat,
-                                                    enabled = !isReadOnly,
-                                                    onCommit = { newVal ->
-                                                        draftScores[comp.id] = newVal
-                                                        onUpdateCourse(draftCourse.withUpdatedComponentScore(comp.id, newVal))
-                                                    },
-                                                    modifier = Modifier.weight(1f)
-                                                )
+                                                val currentActualScore = draftCourse.scoreForComponent(comp.id)
+                                                val ghostPaperEstimate = remember(examPapers, course.id, comp.id, currentActualScore) {
+                                                    if (currentActualScore > 0f) {
+                                                        null
+                                                    } else {
+                                                        examPapers
+                                                            .asSequence()
+                                                            .filter { it.courseId == course.id }
+                                                            .filter {
+                                                                com.unideck.app.domain.ExamPaperCategory
+                                                                    .fromStorage(it.category)
+                                                                    .matchesComponentId(comp.id)
+                                                            }
+                                                            .mapNotNull { entity ->
+                                                                val parsed = com.unideck.app.domain.ExamPaperCodec.decode(entity.contentJson)
+                                                                    ?: return@mapNotNull null
+                                                                if (!parsed.hasAnyExpectedMarks()) return@mapNotNull null
+                                                                parsed.computeEstimatedMarks() to parsed.resolvedMaxMarks()
+                                                            }
+                                                            .firstOrNull()
+                                                    }
+                                                }
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    ScoreInputBox(
+                                                        label = "${comp.label} /$maxLabel",
+                                                        value = currentActualScore,
+                                                        maxValue = maxMarkFloat,
+                                                        enabled = !isReadOnly,
+                                                        onCommit = { newVal ->
+                                                            draftScores[comp.id] = newVal
+                                                            onUpdateCourse(draftCourse.withUpdatedComponentScore(comp.id, newVal))
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    if (ghostPaperEstimate != null && !isReadOnly) {
+                                                        val (estRaw, estMax) = ghostPaperEstimate
+                                                        val estClamped = estRaw.coerceIn(0f, maxMarkFloat)
+                                                        val ghostBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f))
+                                                                .drawBehind {
+                                                                    drawRoundRect(
+                                                                        color = ghostBorderColor,
+                                                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+                                                                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                                                            width = 1.dp.toPx(),
+                                                                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                                                                                floatArrayOf(8f, 6f),
+                                                                                0f
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                }
+                                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                                .testTag("scores_ghost_est_${course.id}_${comp.id}"),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = "~${com.unideck.app.domain.ExamPaperCodec.formatMark(estRaw)}/${com.unideck.app.domain.ExamPaperCodec.formatMark(if (estMax > 0f) estMax else maxMarkFloat)} • Est.",
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    fontFeatureSettings = TABULAR_NUMS
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(
+                                                                text = "Apply",
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    fontWeight = FontWeight.ExtraBold
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(6.dp))
+                                                                    .clickable {
+                                                                        draftScores[comp.id] = estClamped
+                                                                        onUpdateCourse(
+                                                                            draftCourse.withUpdatedComponentScore(comp.id, estClamped)
+                                                                        )
+                                                                    }
+                                                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                                                    .testTag("scores_ghost_apply_${course.id}_${comp.id}")
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                             if (rowItems.size == 1) {
                                                 Spacer(modifier = Modifier.weight(1f))
