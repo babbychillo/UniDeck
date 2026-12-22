@@ -52,6 +52,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -80,6 +81,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -91,11 +93,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -116,6 +120,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.TextRange
@@ -727,7 +732,10 @@ fun ScoresScreen(
                 val courseBadge = remember(course.isLab, courseComponents) {
                     formatSchemeBadgeLabel(if (course.isLab) "Lab" else "Theory", courseComponents)
                 }
-                val draftScores = remember(
+                val draftScores = remember(course.id) {
+                    mutableStateMapOf<String, Float>()
+                }
+                LaunchedEffect(
                     course.id,
                     course.midSem,
                     course.quiz1,
@@ -736,7 +744,13 @@ fun ScoresScreen(
                     course.endSem,
                     course.customScoresJson
                 ) {
-                    mutableStateMapOf<String, Float>()
+                    // Sync external DB updates cleanly for any component that matches or was cleared
+                    val keysToRemove = draftScores.entries
+                        .filter { (compId, draftVal) ->
+                            kotlin.math.abs(course.scoreForComponent(compId) - draftVal) < 0.0001f
+                        }
+                        .map { it.key }
+                    keysToRemove.forEach { draftScores.remove(it) }
                 }
                 val draftCourse = remember(course, draftScores.toMap()) {
                     draftScores.entries.fold(course) { acc, (compId, score) ->
@@ -974,10 +988,15 @@ fun ScoresScreen(
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     ScoreInputBox(
+                                                        subjectId = course.id,
+                                                        fieldKey = comp.id,
                                                         label = "${comp.label} /$maxLabel",
                                                         value = currentActualScore,
                                                         maxValue = maxMarkFloat,
                                                         enabled = !isReadOnly,
+                                                        onDraftChange = { newVal ->
+                                                            draftScores[comp.id] = newVal
+                                                        },
                                                         onCommit = { newVal ->
                                                             draftScores[comp.id] = newVal
                                                             onUpdateCourse(draftCourse.withUpdatedComponentScore(comp.id, newVal))
@@ -1395,17 +1414,61 @@ internal fun isValidScoreInput(raw: String, maxValue: Float): Boolean {
 
 @Composable
 private fun ScoreInputBox(
+    subjectId: Long,
+    fieldKey: String,
     label: String,
     value: Float,
     maxValue: Float,
+    onDraftChange: (Float) -> Unit,
     onCommit: (Float) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
     val hapticFeedback = LocalHapticFeedback.current
+    val currentOnCommit by rememberUpdatedState(onCommit)
     val initialText = if (value == 0f) "" else AcademicCalculator.formatMark(value)
-    var fieldValue by remember {
+    var fieldValue by remember(subjectId, fieldKey) {
         mutableStateOf(TextFieldValue(text = initialText, selection = TextRange(initialText.length)))
+    }
+    var isFocused by remember(subjectId, fieldKey) { mutableStateOf(false) }
+    var pendingCommitValue by remember(subjectId, fieldKey) { mutableStateOf<Float?>(null) }
+    var lastCommittedValue by remember(subjectId, fieldKey) { mutableFloatStateOf(value) }
+
+    // Only sync external DB updates (e.g., Apply exam estimate) when not actively typing.
+    LaunchedEffect(value, isFocused) {
+        if (!isFocused && pendingCommitValue == null) {
+            val formatted = if (value == 0f) "" else AcademicCalculator.formatMark(value)
+            if (fieldValue.text != formatted) {
+                fieldValue = TextFieldValue(text = formatted, selection = TextRange(formatted.length))
+            }
+            lastCommittedValue = value
+        }
+    }
+
+    // Debounce Room persistence by 350ms so typing stays instantaneous with zero DB round-trips.
+    LaunchedEffect(pendingCommitValue) {
+        val pending = pendingCommitValue ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(350L)
+        if (kotlin.math.abs(pending - lastCommittedValue) > 0.0001f) {
+            lastCommittedValue = pending
+            currentOnCommit(pending)
+        }
+        pendingCommitValue = null
+    }
+
+    fun flushPendingCommit() {
+        val pending = pendingCommitValue ?: return
+        pendingCommitValue = null
+        if (kotlin.math.abs(pending - lastCommittedValue) > 0.0001f) {
+            lastCommittedValue = pending
+            currentOnCommit(pending)
+        }
+    }
+
+    DisposableEffect(subjectId, fieldKey) {
+        onDispose {
+            flushPendingCommit()
+        }
     }
 
     OutlinedTextField(
@@ -1426,17 +1489,34 @@ private fun ScoreInputBox(
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             fieldValue = incoming.copy(text = sanitized, selection = newSelection)
-            when {
-                sanitized.isEmpty() || sanitized == "." -> onCommit(0f)
-                else -> sanitized.toFloatOrNull()?.let(onCommit)
+            val parsed = when {
+                sanitized.isEmpty() || sanitized == "." -> 0f
+                else -> sanitized.toFloatOrNull()
+            }
+            if (parsed != null) {
+                onDraftChange(parsed)
+                pendingCommitValue = parsed
             }
         },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Decimal,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = { flushPendingCommit() },
+            onNext = { flushPendingCommit() }
+        ),
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMS),
-        modifier = modifier
+        modifier = modifier.onFocusChanged { focusState ->
+            val wasFocused = isFocused
+            isFocused = focusState.isFocused
+            if (wasFocused && !focusState.isFocused) {
+                flushPendingCommit()
+            }
+        }
     )
 }
 

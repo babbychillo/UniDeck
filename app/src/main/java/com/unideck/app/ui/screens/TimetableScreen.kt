@@ -954,6 +954,32 @@ private fun InAppTimetableTab(
     }
 }
 
+private object OfficialTimetableBitmapCache {
+    private const val MAX_CACHE_BYTES = 20 * 1024 * 1024 // 20 MB cap
+
+    private val cache = object : android.util.LruCache<String, Pair<Int, Bitmap>>(MAX_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Pair<Int, Bitmap>): Int =
+            value.second.allocationByteCount.coerceAtLeast(1)
+    }
+
+    fun keyFor(file: File, pageIndex: Int, rotationQuarterTurns: Int): String =
+        "${file.absolutePath}:${file.lastModified()}:$pageIndex:${rotationQuarterTurns % 4}"
+
+    fun get(key: String): Pair<Int, Bitmap>? {
+        val entry = cache.get(key) ?: return null
+        return if (!entry.second.isRecycled) entry else {
+            cache.remove(key)
+            null
+        }
+    }
+
+    fun put(key: String, entry: Pair<Int, Bitmap>) {
+        if (!entry.second.isRecycled && entry.second.allocationByteCount <= MAX_CACHE_BYTES) {
+            cache.put(key, entry)
+        }
+    }
+}
+
 @Composable
 private fun OfflinePdfViewerTab(
     pdfFile: File?,
@@ -1047,18 +1073,48 @@ private fun OfflinePdfViewerTab(
     val activeVersion = if (viewingImage && hasImage) imageVersion else pdfVersion
     val isShowingImage = viewingImage && hasImage
 
+    val screenWidthPx = androidx.compose.ui.platform.LocalConfiguration.current.let { cfg ->
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        with(density) { cfg.screenWidthDp.dp.toPx() }.toInt().coerceAtLeast(720)
+    }
+    val targetMaxDim = remember(screenWidthPx) {
+        (screenWidthPx * 2).coerceIn(1080, 2048)
+    }
+
     var pageIndex by remember(activeFile, activeVersion, isShowingImage) { mutableIntStateOf(0) }
-    var pageCount by remember(activeFile, activeVersion, isShowingImage) { mutableIntStateOf(1) }
     var rotationQuarterTurns by remember(activeFile, activeVersion, isShowingImage) { mutableIntStateOf(0) }
-    var renderedBitmap by remember(activeFile, activeVersion, isShowingImage) { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember(activeFile, activeVersion, isShowingImage) { mutableStateOf(true) }
+    val initialCacheEntry = remember(activeFile, pageIndex, rotationQuarterTurns) {
+        activeFile?.let { file ->
+            OfficialTimetableBitmapCache.get(
+                OfficialTimetableBitmapCache.keyFor(file, pageIndex, rotationQuarterTurns)
+            )
+        }
+    }
+    var pageCount by remember(activeFile, activeVersion, isShowingImage) {
+        mutableIntStateOf(initialCacheEntry?.first ?: 1)
+    }
+    var renderedBitmap by remember(activeFile, activeVersion, isShowingImage) {
+        mutableStateOf(initialCacheEntry?.second)
+    }
+    var isLoading by remember(activeFile, activeVersion, isShowingImage) {
+        mutableStateOf(initialCacheEntry == null)
+    }
     var renderError by remember(activeFile, activeVersion, isShowingImage) { mutableStateOf(false) }
     var scale by remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { mutableFloatStateOf(1f) }
     var offset by remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
-    LaunchedEffect(activeFile, activeVersion, pageIndex, rotationQuarterTurns, isShowingImage) {
+    LaunchedEffect(activeFile, activeVersion, pageIndex, rotationQuarterTurns, isShowingImage, targetMaxDim) {
         val targetFile = activeFile ?: return@LaunchedEffect
+        val cacheKey = OfficialTimetableBitmapCache.keyFor(targetFile, pageIndex, rotationQuarterTurns)
+        val cached = OfficialTimetableBitmapCache.get(cacheKey)
+        if (cached != null) {
+            pageCount = cached.first
+            renderedBitmap = cached.second
+            isLoading = false
+            renderError = false
+            return@LaunchedEffect
+        }
         isLoading = true
         renderError = false
         val result = withContext(Dispatchers.IO) {
@@ -1069,8 +1125,7 @@ private fun OfflinePdfViewerTab(
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
 
                     var sampleSize = 1
-                    val maxDim = 2048
-                    while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
+                    while (bounds.outWidth / sampleSize > targetMaxDim || bounds.outHeight / sampleSize > targetMaxDim) {
                         sampleSize *= 2
                     }
                     val rawBmp = try {
@@ -1103,10 +1158,10 @@ private fun OfflinePdfViewerTab(
                             val count = renderer.pageCount.coerceAtLeast(1)
                             val safePage = pageIndex.coerceIn(0, count - 1)
                             val rawBmp = renderer.openPage(safePage).use { page ->
-                                val maxDim = 2048f
-                                val targetScale = (maxDim / maxOf(page.width, page.height).coerceAtLeast(1)).coerceIn(1.2f, 2.5f)
-                                val bmpWidth = (page.width * targetScale).toInt().coerceIn(1, 2048)
-                                val bmpHeight = (page.height * targetScale).toInt().coerceIn(1, 2048)
+                                val maxDimF = targetMaxDim.toFloat()
+                                val targetScale = (maxDimF / maxOf(page.width, page.height).coerceAtLeast(1)).coerceIn(1.2f, 2.5f)
+                                val bmpWidth = (page.width * targetScale).toInt().coerceIn(1, targetMaxDim)
+                                val bmpHeight = (page.height * targetScale).toInt().coerceIn(1, targetMaxDim)
                                 val bitmap = Bitmap.createBitmap(bmpWidth, bmpHeight, Bitmap.Config.ARGB_8888)
                                 bitmap.eraseColor(android.graphics.Color.WHITE)
                                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -1132,6 +1187,7 @@ private fun OfflinePdfViewerTab(
         }
         isLoading = false
         if (result != null) {
+            OfficialTimetableBitmapCache.put(cacheKey, result)
             pageCount = result.first
             renderedBitmap = result.second
             renderError = false

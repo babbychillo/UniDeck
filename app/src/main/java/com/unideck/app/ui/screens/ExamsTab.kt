@@ -51,6 +51,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -158,6 +159,7 @@ fun LazyListScope.examsTabItems(
     onEditPaper: (ExamPaperEntity) -> Unit = {},
     onDeletePaper: (ExamPaperEntity) -> Unit,
     onOpenPyqViewer: (PyqFileEntity) -> Unit,
+    onSavePyqToDevice: (PyqFileEntity) -> Unit = {},
     onDeletePyq: (PyqFileEntity) -> Unit
 ) {
     item(key = "exams_actions_row") {
@@ -316,7 +318,7 @@ fun LazyListScope.examsTabItems(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Stored only on this device · excluded from .unideck backups",
+                    text = "Stored on this device - optional in .unideck backups",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -358,6 +360,7 @@ fun LazyListScope.examsTabItems(
                 entity = pyq,
                 isReadOnly = isReadOnly,
                 onOpen = { onOpenPyqViewer(pyq) },
+                onSaveToDevice = { onSavePyqToDevice(pyq) },
                 onDelete = { onDeletePyq(pyq) },
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -518,6 +521,7 @@ private fun PyqFileCard(
     entity: PyqFileEntity,
     isReadOnly: Boolean,
     onOpen: () -> Unit,
+    onSaveToDevice: () -> Unit = {},
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -565,10 +569,23 @@ private fun PyqFileCard(
                     maxLines = 1
                 )
             }
+            IconButton(
+                onClick = onSaveToDevice,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("pyq_save_to_device_${entity.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = "Save to device",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             if (!isReadOnly) {
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
@@ -1595,8 +1612,13 @@ private fun ExamMarkInputBox(
     val cs = MaterialTheme.colorScheme
     val hapticFeedback = LocalHapticFeedback.current
     var isFocused by remember { mutableStateOf(false) }
-    var fieldValue by remember(value) {
+    var fieldValue by remember {
         mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
+    }
+    LaunchedEffect(value, isFocused) {
+        if (!isFocused && fieldValue.text != value) {
+            fieldValue = TextFieldValue(text = value, selection = TextRange(value.length))
+        }
     }
     val borderColor = when {
         !enabled -> cs.outlineVariant.copy(alpha = 0.5f)
@@ -1758,6 +1780,7 @@ fun ImportPyqDialog(
 fun PyqViewerDialog(
     entity: PyqFileEntity,
     file: File,
+    onSaveToDevice: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val isImage = entity.fileType.equals("IMAGE", ignoreCase = true)
@@ -1882,8 +1905,22 @@ fun PyqViewerDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { rotationTurns = (rotationTurns + 1) % 4 }) {
-                        Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate", tint = Color.White)
+                    Row {
+                        if (onSaveToDevice != null) {
+                            IconButton(
+                                onClick = onSaveToDevice,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = "Save to device",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        IconButton(onClick = { rotationTurns = (rotationTurns + 1) % 4 }) {
+                            Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate", tint = Color.White)
+                        }
                     }
                 }
 

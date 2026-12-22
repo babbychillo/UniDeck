@@ -73,6 +73,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.rounded.PhotoCamera
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1556,6 +1558,141 @@ fun ClassNoteBottomSheet(
                     .fillMaxWidth()
                     .testTag("class_note_input")
             )
+
+            // Board Notes: Snap Board pill button + horizontal thumbnail strip for this date
+            run {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val shortCourse = remember(item.course.shortName, item.course.code, item.course.name) {
+                    item.course.shortName?.takeIf { it.isNotBlank() }
+                        ?: item.course.code.takeIf { it.isNotBlank() }
+                        ?: item.course.name
+                }
+                val classNumber = remember(item.key) {
+                    (item.partIndex + 1).coerceAtLeast(1)
+                }
+                var refreshTick by remember { mutableIntStateOf(0) }
+                var boardPhotos by remember(item.course.id, selectedDate, refreshTick) {
+                    mutableStateOf(
+                        com.unideck.app.domain.BoardNotesManager.listPhotosForCourseOnDate(
+                            context, item.course.id, selectedDate
+                        )
+                    )
+                }
+                var pendingCaptureFile by remember { mutableStateOf<java.io.File?>(null) }
+                var viewingPhoto by remember { mutableStateOf<java.io.File?>(null) }
+                var saveToGallery by remember { mutableStateOf(true) }
+                LaunchedEffect(context) {
+                    val prefs = (context.applicationContext as? com.unideck.app.UniDeckApplication)
+                        ?.preferencesRepository?.getPreferencesSync()
+                    if (prefs != null) saveToGallery = prefs.boardNotesSaveToGallery
+                }
+
+                val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    contract = androidx.activity.result.contract.ActivityResultContracts.TakePicture()
+                ) { success ->
+                    val tempFile = pendingCaptureFile
+                    pendingCaptureFile = null
+                    if (success && tempFile != null) {
+                        scope.launch {
+                            com.unideck.app.domain.BoardNotesManager.commitCapturedPhoto(
+                                context = context,
+                                tempFile = tempFile,
+                                subjectId = item.course.id,
+                                shortCourse = shortCourse,
+                                date = selectedDate,
+                                classNumber = classNumber,
+                                saveToGallery = saveToGallery
+                            )
+                            refreshTick++
+                        }
+                    } else {
+                        tempFile?.let { runCatching { it.delete() } }
+                    }
+                }
+
+                if (viewingPhoto != null) {
+                    BoardPhotoViewerDialog(
+                        file = viewingPhoto!!,
+                        onDismiss = { viewingPhoto = null },
+                        onDelete = {
+                            viewingPhoto?.let { com.unideck.app.domain.BoardNotesManager.deletePhoto(it) }
+                            refreshTick++
+                        }
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = cs.secondaryContainer,
+                            onClick = {
+                                haptics.tick()
+                                runCatching {
+                                    val (tmp, uri) = com.unideck.app.domain.BoardNotesManager.createTempCaptureTarget(context)
+                                    pendingCaptureFile = tmp
+                                    cameraLauncher.launch(uri)
+                                }
+                            },
+                            modifier = Modifier.testTag("snap_board_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Rounded.PhotoCamera,
+                                    contentDescription = null,
+                                    tint = cs.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Snap Board",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onSecondaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (boardPhotos.isNotEmpty()) {
+                            Text(
+                                text = "${boardPhotos.size} ${if (boardPhotos.size == 1) "photo" else "photos"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (boardPhotos.isNotEmpty()) {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(
+                                count = boardPhotos.size,
+                                key = { boardPhotos[it].absolutePath }
+                            ) { idx ->
+                                val photoFile = boardPhotos[idx]
+                                BoardPhotoThumbnail(
+                                    file = photoFile,
+                                    onClick = { viewingPhoto = photoFile },
+                                    onDelete = {
+                                        com.unideck.app.domain.BoardNotesManager.deletePhoto(photoFile)
+                                        refreshTick++
+                                    },
+                                    modifier = Modifier.size(72.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

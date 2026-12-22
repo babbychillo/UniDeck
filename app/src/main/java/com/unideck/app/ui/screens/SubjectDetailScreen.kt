@@ -53,6 +53,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.ChevronRight
@@ -609,12 +610,79 @@ fun SubjectDetailScreen(
         )
     }
 
+    val pyqExportContext = androidx.compose.ui.platform.LocalContext.current
+    val pyqExportScope = rememberCoroutineScope()
+    var pendingSafExportPyq by remember { mutableStateOf<Pair<com.unideck.app.data.local.PyqFileEntity, java.io.File>?>(null) }
+    val pyqSafExportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("*/*")
+    ) { destUri ->
+        val pending = pendingSafExportPyq
+        pendingSafExportPyq = null
+        if (destUri != null && pending != null) {
+            pyqExportScope.launch {
+                com.unideck.app.domain.PyqExportHelper.exportToUri(pyqExportContext, pending.second, destUri)
+                    .onSuccess {
+                        android.widget.Toast.makeText(pyqExportContext, "Saved to device", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { err ->
+                        android.widget.Toast.makeText(
+                            pyqExportContext,
+                            err.localizedMessage ?: "Could not save file",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+            }
+        }
+    }
+    val handleSavePyqToDevice: (com.unideck.app.data.local.PyqFileEntity) -> Unit = { pyqEntity ->
+        val srcFile = sharedViewModel?.getPyqFile(pyqEntity)
+        if (srcFile == null || !srcFile.isFile || srcFile.length() <= 0L) {
+            android.widget.Toast.makeText(
+                pyqExportContext,
+                "Source file is missing on this device",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            pyqExportScope.launch {
+                com.unideck.app.domain.PyqExportHelper.exportToDownloads(
+                    context = pyqExportContext,
+                    sourceFile = srcFile,
+                    courseCode = course.code.ifBlank { course.shortName.orEmpty().ifBlank { course.name } },
+                    title = pyqEntity.label,
+                    yearTag = pyqEntity.yearTag,
+                    fileType = pyqEntity.fileType
+                ).onSuccess { location ->
+                    android.widget.Toast.makeText(
+                        pyqExportContext,
+                        "Saved to $location",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(
+                        pyqExportContext,
+                        err.localizedMessage ?: "Could not save file",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        } else {
+            val exportName = com.unideck.app.domain.PyqExportHelper.buildExportFileName(
+                title = pyqEntity.label,
+                yearTag = pyqEntity.yearTag,
+                sourceFileName = srcFile.name
+            )
+            pendingSafExportPyq = pyqEntity to srcFile
+            pyqSafExportLauncher.launch(exportName)
+        }
+    }
+
     activePyqViewer?.let { pyqEntity ->
         val pyqFile = sharedViewModel?.getPyqFile(pyqEntity)
         if (pyqFile != null) {
             PyqViewerDialog(
                 entity = pyqEntity,
                 file = pyqFile,
+                onSaveToDevice = { handleSavePyqToDevice(pyqEntity) },
                 onDismiss = { activePyqViewer = null }
             )
         }
@@ -1211,6 +1279,18 @@ fun SubjectDetailScreen(
                     )
                 }
 
+                // 6.75 Board Notes Section (grouped by date, newest first, 3-column grid)
+                item(key = "board_notes_section") {
+                    BoardNotesOverviewSection(
+                        course = course,
+                        saveToGallery = preferences.boardNotesSaveToGallery,
+                        onToggleSaveToGallery = { enabled ->
+                            sharedViewModel?.setBoardNotesSaveToGallery(enabled)
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
                 // 7. Upcoming Classes
                 item(key = "upcoming_header") {
                     Row(
@@ -1443,6 +1523,7 @@ fun SubjectDetailScreen(
                     onEditPaper = { editingExamPaper = it },
                     onDeletePaper = { sharedViewModel?.deleteExamPaper(it) },
                     onOpenPyqViewer = { activePyqViewer = it },
+                    onSavePyqToDevice = handleSavePyqToDevice,
                     onDeletePyq = { sharedViewModel?.deletePyqFile(it) }
                 )
             }
@@ -3187,6 +3268,194 @@ private fun AttendanceBaselineBottomSheet(
                         modifier = Modifier.testTag("detail_baseline_save_button")
                     ) {
                         Text("Save")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardNotesOverviewSection(
+    course: CourseEntity,
+    saveToGallery: Boolean,
+    onToggleSaveToGallery: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val shortCourse = remember(course.shortName, course.code, course.name) {
+        course.shortName?.takeIf { it.isNotBlank() }
+            ?: course.code.takeIf { it.isNotBlank() }
+            ?: course.name
+    }
+    var refreshTick by remember(course.id) { mutableIntStateOf(0) }
+    val photos = remember(course.id, refreshTick) {
+        com.unideck.app.domain.BoardNotesManager.listPhotosForCourse(context, course.id)
+    }
+    val groupedByDate = remember(photos) {
+        photos.groupBy { file ->
+            com.unideck.app.domain.BoardNotesManager.parseDateFromFileName(file.name, file.lastModified())
+        }.toSortedMap(compareByDescending { it })
+    }
+    val groupDateFmt = remember { DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault()) }
+
+    var pendingCaptureFile by remember { mutableStateOf<java.io.File?>(null) }
+    var viewingPhoto by remember { mutableStateOf<java.io.File?>(null) }
+
+    val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.TakePicture()
+    ) { success ->
+        val tempFile = pendingCaptureFile
+        pendingCaptureFile = null
+        if (success && tempFile != null) {
+            scope.launch {
+                com.unideck.app.domain.BoardNotesManager.commitCapturedPhoto(
+                    context = context,
+                    tempFile = tempFile,
+                    subjectId = course.id,
+                    shortCourse = shortCourse,
+                    date = LocalDate.now(),
+                    classNumber = 1,
+                    saveToGallery = saveToGallery
+                )
+                refreshTick++
+            }
+        } else {
+            tempFile?.let { runCatching { it.delete() } }
+        }
+    }
+
+    if (viewingPhoto != null) {
+        com.unideck.app.ui.components.BoardPhotoViewerDialog(
+            file = viewingPhoto!!,
+            onDismiss = { viewingPhoto = null },
+            onDelete = {
+                viewingPhoto?.let { com.unideck.app.domain.BoardNotesManager.deletePhoto(it) }
+                refreshTick++
+            }
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Board Notes",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = if (photos.isEmpty()) {
+                            "Offline board photos for this course"
+                        } else {
+                            "${photos.size} ${if (photos.size == 1) "photo" else "photos"} saved"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = cs.primaryContainer,
+                    onClick = {
+                        haptics.tick()
+                        runCatching {
+                            val (tmp, uri) = com.unideck.app.domain.BoardNotesManager.createTempCaptureTarget(context)
+                            pendingCaptureFile = tmp
+                            cameraLauncher.launch(uri)
+                        }
+                    },
+                    modifier = Modifier.testTag("overview_snap_board_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Rounded.PhotoCamera,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Snap Board",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onPrimaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.FilterChip(
+                    selected = saveToGallery,
+                    onClick = {
+                        haptics.tick()
+                        onToggleSaveToGallery(!saveToGallery)
+                    },
+                    label = {
+                        Text(
+                            text = "Save to Gallery",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    },
+                    modifier = Modifier.testTag("board_notes_save_to_gallery_chip")
+                )
+            }
+
+            if (groupedByDate.isNotEmpty()) {
+                groupedByDate.forEach { (date, datePhotos) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = date.format(groupDateFmt),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurfaceVariant
+                        )
+                        datePhotos.chunked(3).forEach { rowPhotos ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowPhotos.forEach { photoFile ->
+                                    com.unideck.app.ui.components.BoardPhotoThumbnail(
+                                        file = photoFile,
+                                        onClick = { viewingPhoto = photoFile },
+                                        onDelete = {
+                                            com.unideck.app.domain.BoardNotesManager.deletePhoto(photoFile)
+                                            refreshTick++
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(92.dp)
+                                    )
+                                }
+                                repeat(3 - rowPhotos.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }

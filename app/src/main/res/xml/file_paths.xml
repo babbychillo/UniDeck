@@ -6,4 +6,7 @@
     <cache-path
         name="shared_recap"
         path="shared_recap/" />
+    <cache-path
+        name="board_notes_tmp"
+        path="board_notes_tmp/" />
 </paths>

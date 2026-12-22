@@ -466,6 +466,79 @@ class AcademicCalculatorTest {
     }
 
     @Test
+    fun boardNotesManagerGeneratesSanitizedAndCollisionSafeFileNames() {
+        val date = LocalDate.of(2026, 12, 22) // Tuesday
+        assertEquals(
+            "LAM_Tue_22Dec_Class1.jpg",
+            com.unideck.app.domain.BoardNotesManager.buildBoardPhotoFileName(
+                shortCourse = "LAM",
+                date = date,
+                classNumber = 1
+            )
+        )
+        assertEquals(
+            "SDM209_Tue_22Dec_Class2.jpg",
+            com.unideck.app.domain.BoardNotesManager.buildBoardPhotoFileName(
+                shortCourse = "S&DM / 209",
+                date = date,
+                classNumber = 2
+            )
+        )
+        val tmpDir = kotlin.io.path.createTempDirectory("board_notes_test").toFile()
+        try {
+            val first = com.unideck.app.domain.BoardNotesManager.nextAvailableBoardPhotoFile(
+                courseDir = tmpDir,
+                shortCourse = "LAM",
+                date = date,
+                classNumber = 1
+            )
+            assertEquals("LAM_Tue_22Dec_Class1.jpg", first.name)
+            first.writeText("mock")
+            val second = com.unideck.app.domain.BoardNotesManager.nextAvailableBoardPhotoFile(
+                courseDir = tmpDir,
+                shortCourse = "LAM",
+                date = date,
+                classNumber = 1
+            )
+            assertEquals("LAM_Tue_22Dec_Class1_2.jpg", second.name)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pyqExportHelperSanitizesFileNamesAndPreservesExtensions() {
+        assertEquals(
+            "Mid-Sem_2026.pdf",
+            com.unideck.app.domain.PyqExportHelper.buildExportFileName(
+                title = "Mid-Sem",
+                yearTag = "2026",
+                sourceFileName = "pyq_173485.pdf"
+            )
+        )
+        assertEquals(
+            "End_Sem_S_DM_2025.jpg",
+            com.unideck.app.domain.PyqExportHelper.buildExportFileName(
+                title = "End Sem / S&DM",
+                yearTag = "2025",
+                sourceFileName = "pyq_999.jpg"
+            )
+        )
+        assertEquals(
+            "Quiz_I_Notes.png",
+            com.unideck.app.domain.PyqExportHelper.buildExportFileName(
+                title = "Quiz I Notes",
+                yearTag = "",
+                sourceFileName = "pyq_888.PNG"
+            )
+        )
+        assertEquals("MN209A", com.unideck.app.domain.PyqExportHelper.sanitizeCourseFolder("MN 209 / A"))
+        assertEquals("application/pdf", com.unideck.app.domain.PyqExportHelper.resolveMimeType("a.pdf"))
+        assertEquals("image/jpeg", com.unideck.app.domain.PyqExportHelper.resolveMimeType("a.jpg"))
+        assertEquals("image/png", com.unideck.app.domain.PyqExportHelper.resolveMimeType("a.png"))
+    }
+
+    @Test
     fun accentPalettesLeadWithCuratedHighChromaSwatchesAndFallbackToVibrantBlue() {
         assertEquals(16, UniDeckPalettes.size)
         val expectedKeys = listOf(

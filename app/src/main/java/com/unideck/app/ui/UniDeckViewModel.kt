@@ -1209,6 +1209,16 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private var widgetRefreshJob: kotlinx.coroutines.Job? = null
+
+    private fun scheduleDebouncedWidgetRefresh(delayMs: Long = 400L) {
+        widgetRefreshJob?.cancel()
+        widgetRefreshJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            UniDeckWidgetUpdater.updateAll(app)
+        }
+    }
+
     // --- Course Operations ---
     fun saveCourse(course: CourseEntity) {
         viewModelScope.launch {
@@ -1217,9 +1227,23 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 course.semesterId
             }
+            val previous = allCourses.value.firstOrNull { it.id == course.id }
+            val isScoreOnlyUpdate = previous != null &&
+                previous.copy(
+                    midSem = course.midSem,
+                    quiz1 = course.quiz1,
+                    quiz2 = course.quiz2,
+                    assignment = course.assignment,
+                    endSem = course.endSem,
+                    customScoresJson = course.customScoresJson
+                ) == course
             repository.saveCourse(course.copy(semesterId = semId))
-            ReminderScheduler.scheduleNextReminder(app)
-            UniDeckWidgetUpdater.updateAll(app)
+            if (isScoreOnlyUpdate) {
+                scheduleDebouncedWidgetRefresh()
+            } else {
+                ReminderScheduler.scheduleNextReminder(app)
+                UniDeckWidgetUpdater.updateAll(app)
+            }
         }
     }
 
@@ -2515,6 +2539,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun setAutoBackupIncludeMedia(includeMedia: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         prefsRepo.setAutoBackupIncludeMedia(includeMedia)
+    }
+
+    fun setBoardNotesSaveToGallery(enabled: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        prefsRepo.setBoardNotesSaveToGallery(enabled)
     }
 
     // --- Dual .unideck / .json Backup Export & Safe Merge Import ---

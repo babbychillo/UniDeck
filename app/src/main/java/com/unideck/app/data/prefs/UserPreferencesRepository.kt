@@ -181,7 +181,8 @@ data class UserPreferences(
     val hasSeenBaselineTutorial: Boolean = false,
     val undoSingleEntryHintShown: Boolean = false,
     val targetCgpa: Float? = null,
-    val hasUnlockedSecretIcon: Boolean = false
+    val hasUnlockedSecretIcon: Boolean = false,
+    val boardNotesSaveToGallery: Boolean = true
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -260,6 +261,7 @@ class UserPreferencesRepository(private val context: Context) {
         val UNDO_SINGLE_ENTRY_HINT_SHOWN = booleanPreferencesKey("undo_single_entry_hint_shown")
         val TARGET_CGPA = floatPreferencesKey("target_cgpa")
         val HAS_UNLOCKED_SECRET_ICON = booleanPreferencesKey("has_unlocked_secret_icon")
+        val BOARD_NOTES_SAVE_TO_GALLERY = booleanPreferencesKey("board_notes_save_to_gallery")
     }
 
     private val startupBootPrefs by lazy {
@@ -428,7 +430,8 @@ class UserPreferencesRepository(private val context: Context) {
             skipTomorrowAlertEnabled = prefs[Keys.SKIP_TOMORROW_ALERT_ENABLED] ?: false,
             skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439),
             targetCgpa = prefs[Keys.TARGET_CGPA]?.takeIf { it in 0.0f..10.0f },
-            hasUnlockedSecretIcon = prefs[Keys.HAS_UNLOCKED_SECRET_ICON] ?: false
+            hasUnlockedSecretIcon = prefs[Keys.HAS_UNLOCKED_SECRET_ICON] ?: false,
+            boardNotesSaveToGallery = prefs[Keys.BOARD_NOTES_SAVE_TO_GALLERY] ?: true
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -577,6 +580,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setHasUnlockedSecretIcon(unlocked: Boolean = true) {
         context.dataStore.edit { it[Keys.HAS_UNLOCKED_SECRET_ICON] = unlocked }
+    }
+
+    suspend fun setBoardNotesSaveToGallery(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.BOARD_NOTES_SAVE_TO_GALLERY] = enabled }
     }
 
     suspend fun setTargetCgpa(target: Float?) {
