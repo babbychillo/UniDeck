@@ -54,6 +54,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.ChevronRight
@@ -74,7 +78,9 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -243,7 +249,9 @@ fun SubjectDetailScreen(
     onMarkAutoParseTutorialSeen: () -> Unit = {},
     onMarkCramModeTutorialSeen: () -> Unit = {},
     onMarkSyllabusTutorialSeen: (alsoMarkCramMode: Boolean) -> Unit = {},
-    onMarkBaselineTutorialSeen: () -> Unit = {}
+    onMarkBaselineTutorialSeen: () -> Unit = {},
+    onMarkSnapBoardTutorialSeen: () -> Unit = {},
+    onMarkBoardMultiSelectTutorialSeen: () -> Unit = {}
 ) {
     if (course == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -458,6 +466,7 @@ fun SubjectDetailScreen(
 
     val listState = androidx.compose.runtime.key(course.id) { rememberLazyListState() }
     var rootOriginInRoot by remember(course.id) { mutableStateOf(Offset.Zero) }
+    var rootSizePx by remember(course.id) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var actionRowRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
     var examScopeRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
     var syllabusTutorialStep by remember(course.id, selectedTab) { mutableIntStateOf(0) }
@@ -465,6 +474,13 @@ fun SubjectDetailScreen(
     var showCramModeTutorial by remember(course.id, selectedTab) { mutableStateOf(false) }
     var cramModeTutorialStep by remember(course.id, selectedTab) { mutableIntStateOf(0) }
     var baselinePillRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
+    var snapBoardButtonRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
+    var saveToGalleryButtonRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
+    var firstBoardThumbnailRectInRoot by remember(course.id, selectedTab) { mutableStateOf<Rect?>(null) }
+    var boardNotesPhotoCount by remember(course.id) { mutableIntStateOf(0) }
+    var boardNotesSelectionMode by remember(course.id, selectedTab) { mutableStateOf(false) }
+    var boardNotesViewerOpen by remember(course.id, selectedTab) { mutableStateOf(false) }
+    var boardNotesIntroStep by remember(course.id, selectedTab) { mutableIntStateOf(0) }
     val showSyllabusTutorial = !showAuditLogView &&
         selectedTab == SubjectDetailTab.SYLLABUS &&
         !isReadOnly &&
@@ -484,7 +500,42 @@ fun SubjectDetailScreen(
         !isReadOnly &&
         !preferences.hasSeenBaselineTutorial &&
         baselinePillRectInRoot.isValidSpotlightBounds()
-    val isAnySpotlightTutorialActive = showSyllabusTutorial || showCramModeSpotlight || showBaselineSpotlight
+    val localSnapBoardRect = snapBoardButtonRectInRoot?.translate(-rootOriginInRoot)
+    val localSaveGalleryRect = saveToGalleryButtonRectInRoot?.translate(-rootOriginInRoot)
+    val localFirstThumbRect = firstBoardThumbnailRectInRoot?.translate(-rootOriginInRoot)
+    val anyModalOrSheetOpen = showBaselineSheet ||
+        showRemainingClassesSheet ||
+        showPastePaperSheet ||
+        editingExamPaper != null ||
+        activeEstimatorPaper != null ||
+        showImportPyqDialog ||
+        activePyqViewer != null ||
+        boardNotesViewerOpen
+    val boardNotesTutorialOverlay = com.unideck.app.domain.BoardNotesManager.resolveBoardNotesTutorialOverlay(
+        com.unideck.app.domain.BoardNotesTutorialInputs(
+            isOverviewTab = selectedTab == SubjectDetailTab.OVERVIEW,
+            isReadOnly = isReadOnly,
+            isAuditLogVisible = showAuditLogView,
+            isOtherSpotlightActive = showSyllabusTutorial || showCramModeSpotlight || showBaselineSpotlight,
+            hasSeenBaselineTutorial = preferences.hasSeenBaselineTutorial,
+            isBaselineTutorialEligible = !isReadOnly &&
+                selectedTab == SubjectDetailTab.OVERVIEW &&
+                baselinePillRectInRoot.isValidSpotlightBounds(),
+            hasSeenSnapBoardTutorial = preferences.hasSeenSnapBoardTutorial,
+            hasSeenBoardMultiSelectTutorial = preferences.hasSeenBoardMultiSelectTutorial,
+            isSelectionMode = boardNotesSelectionMode,
+            isModalOrSheetOpen = anyModalOrSheetOpen,
+            photoCount = boardNotesPhotoCount,
+            introStep = boardNotesIntroStep,
+            snapBoardTargetVisible = localSnapBoardRect.isRectVisibleInViewport(rootSizePx),
+            saveGalleryTargetVisible = localSaveGalleryRect.isRectVisibleInViewport(rootSizePx),
+            firstThumbnailTargetVisible = localFirstThumbRect.isRectVisibleInViewport(rootSizePx)
+        )
+    )
+    val isAnySpotlightTutorialActive = showSyllabusTutorial ||
+        showCramModeSpotlight ||
+        showBaselineSpotlight ||
+        boardNotesTutorialOverlay != com.unideck.app.domain.BoardNotesTutorialOverlayType.NONE
     val tutorialBlurRadius by animateDpAsState(
         targetValue = if (isAnySpotlightTutorialActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) 12.dp else 0.dp,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -523,6 +574,7 @@ fun SubjectDetailScreen(
             .fillMaxSize()
             .onGloballyPositioned { coords ->
                 rootOriginInRoot = coords.positionInRoot()
+                rootSizePx = coords.size
             }
     ) {
     if (showPastePaperSheet) {
@@ -1283,10 +1335,13 @@ fun SubjectDetailScreen(
                 item(key = "board_notes_section") {
                     BoardNotesOverviewSection(
                         course = course,
-                        saveToGallery = preferences.boardNotesSaveToGallery,
-                        onToggleSaveToGallery = { enabled ->
-                            sharedViewModel?.setBoardNotesSaveToGallery(enabled)
-                        },
+                        snackbarHostState = snackbarHostState,
+                        onPhotoCountChanged = { count -> boardNotesPhotoCount = count },
+                        onSelectionModeChanged = { active -> boardNotesSelectionMode = active },
+                        onViewerOpenChanged = { open -> boardNotesViewerOpen = open },
+                        onSnapBoardBoundsChanged = { rect -> snapBoardButtonRectInRoot = rect },
+                        onSaveGalleryBoundsChanged = { rect -> saveToGalleryButtonRectInRoot = rect },
+                        onFirstThumbnailBoundsChanged = { rect -> firstBoardThumbnailRectInRoot = rect },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -1663,6 +1718,76 @@ fun SubjectDetailScreen(
                         showBaselineSheet = true
                     }
                 )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = boardNotesTutorialOverlay != com.unideck.app.domain.BoardNotesTutorialOverlayType.NONE,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            when (boardNotesTutorialOverlay) {
+                com.unideck.app.domain.BoardNotesTutorialOverlayType.SNAP_BOARD_INTRO_STEP_1 -> {
+                    val target = localSnapBoardRect
+                    if (target.isValidSpotlightBounds()) {
+                        BoardNotesSpotlightTutorialOverlay(
+                            targetRectInLocal = target!!,
+                            viewportSizePx = rootSizePx,
+                            cornerRadiusDp = 50.dp,
+                            title = "Snap the Board",
+                            body = "Capture class board photos right from this subject. Each photo is saved offline and named automatically by course, date, and class number.",
+                            primaryButtonText = "Next",
+                            showSkip = true,
+                            onSkip = onMarkSnapBoardTutorialSeen,
+                            onPrimary = {
+                                if (localSaveGalleryRect.isRectVisibleInViewport(rootSizePx)) {
+                                    boardNotesIntroStep = 1
+                                } else {
+                                    onMarkSnapBoardTutorialSeen()
+                                }
+                            },
+                            onBack = onMarkSnapBoardTutorialSeen,
+                            testTag = "board_notes_tutorial_step1"
+                        )
+                    }
+                }
+                com.unideck.app.domain.BoardNotesTutorialOverlayType.SNAP_BOARD_INTRO_STEP_2 -> {
+                    val target = localSaveGalleryRect
+                    if (target.isValidSpotlightBounds()) {
+                        BoardNotesSpotlightTutorialOverlay(
+                            targetRectInLocal = target!!,
+                            viewportSizePx = rootSizePx,
+                            cornerRadiusDp = 12.dp,
+                            title = "Save or Export as PDF",
+                            body = "Save 1 or 2 snapshots straight to your UniDeck album in Gallery. With 3+ photos, select them to merge into one offline PDF in Downloads/UniDeck/.",
+                            primaryButtonText = "Got it",
+                            showSkip = true,
+                            onSkip = onMarkSnapBoardTutorialSeen,
+                            onPrimary = onMarkSnapBoardTutorialSeen,
+                            onBack = onMarkSnapBoardTutorialSeen,
+                            testTag = "board_notes_tutorial_step2"
+                        )
+                    }
+                }
+                com.unideck.app.domain.BoardNotesTutorialOverlayType.HOLD_TO_SELECT_TIP -> {
+                    val target = localFirstThumbRect
+                    if (target.isValidSpotlightBounds()) {
+                        BoardNotesSpotlightTutorialOverlay(
+                            targetRectInLocal = target!!,
+                            viewportSizePx = rootSizePx,
+                            cornerRadiusDp = 12.dp,
+                            title = "Hold to Select",
+                            body = "Press and hold any snapshot to select multiple photos, use Select All, or tap once to view full screen.",
+                            primaryButtonText = "Got it",
+                            showSkip = false,
+                            onSkip = onMarkBoardMultiSelectTutorialSeen,
+                            onPrimary = onMarkBoardMultiSelectTutorialSeen,
+                            onBack = onMarkBoardMultiSelectTutorialSeen,
+                            testTag = "board_notes_tutorial_multiselect"
+                        )
+                    }
+                }
+                com.unideck.app.domain.BoardNotesTutorialOverlayType.NONE -> Unit
             }
         }
     }
@@ -3275,11 +3400,233 @@ private fun AttendanceBaselineBottomSheet(
     }
 }
 
+private fun Rect?.isRectVisibleInViewport(
+    viewportSizePx: androidx.compose.ui.unit.IntSize
+): Boolean {
+    if (!this.isValidSpotlightBounds()) return false
+    if (viewportSizePx.width <= 0 || viewportSizePx.height <= 0) return false
+    val rect = this!!
+    val marginPx = 8f
+    return rect.left >= -marginPx &&
+        rect.right <= viewportSizePx.width + marginPx &&
+        rect.top >= marginPx &&
+        rect.bottom <= viewportSizePx.height - marginPx
+}
+
+@Composable
+private fun BoardNotesSpotlightTutorialOverlay(
+    targetRectInLocal: Rect,
+    viewportSizePx: androidx.compose.ui.unit.IntSize,
+    cornerRadiusDp: androidx.compose.ui.unit.Dp,
+    title: String,
+    body: String,
+    primaryButtonText: String,
+    showSkip: Boolean,
+    onSkip: () -> Unit,
+    onPrimary: () -> Unit,
+    onBack: () -> Unit,
+    testTag: String
+) {
+    if (!targetRectInLocal.isValidSpotlightBounds()) return
+    BackHandler(onBack = onBack)
+
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scrimColor = spotlightScrimColor(cs)
+
+    val arrowDrawProgress = remember(testTag) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(testTag) {
+        arrowDrawProgress.snapTo(0f)
+        arrowDrawProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+        )
+    }
+
+    var cardVisible by remember(testTag) { mutableStateOf(false) }
+    LaunchedEffect(testTag) { cardVisible = true }
+
+    val viewportHeightPx = viewportSizePx.height.toFloat().coerceAtLeast(targetRectInLocal.bottom + 320f)
+    val spaceBelowPx = viewportHeightPx - targetRectInLocal.bottom
+    val placeBelow = spaceBelowPx >= with(density) { 260.dp.toPx() } || targetRectInLocal.top < viewportHeightPx * 0.45f
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scrimColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+    ) {
+        val targetWidthDp = with(density) { targetRectInLocal.width.toDp() }
+        val targetHeightDp = with(density) { targetRectInLocal.height.toDp() }
+        val targetCenterX = targetRectInLocal.left + targetRectInLocal.width / 2f
+        val arrowColor = cs.primary
+
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val startX = if (targetCenterX > size.width * 0.55f) {
+                (size.width * 0.52f).coerceAtMost(targetCenterX - 18.dp.toPx())
+            } else {
+                (size.width * 0.48f).coerceAtLeast(targetCenterX + 18.dp.toPx())
+            }
+            val startY = if (placeBelow) {
+                targetRectInLocal.bottom + 68.dp.toPx()
+            } else {
+                targetRectInLocal.top - 68.dp.toPx()
+            }
+            val endX = targetCenterX
+            val endY = if (placeBelow) {
+                targetRectInLocal.bottom + 10.dp.toPx()
+            } else {
+                targetRectInLocal.top - 10.dp.toPx()
+            }
+            val dx = endX - startX
+            val dy = endY - startY
+            val cp1X = startX + dx * 0.65f
+            val cp1Y = startY + dy * 0.16f
+            val cp2X = endX - kotlin.math.min(14.dp.toPx(), kotlin.math.abs(dx) * 0.12f)
+            val cp2Y = endY - dy * 0.52f
+
+            val fullPath = androidx.compose.ui.graphics.Path().apply {
+                moveTo(startX, startY)
+                cubicTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY)
+            }
+            val partialPath = androidx.compose.ui.graphics.Path()
+            androidx.compose.ui.graphics.PathMeasure().apply {
+                setPath(fullPath, false)
+                safeSegment(arrowDrawProgress.value, partialPath)
+            }
+            val strokeStyle = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 3.5.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+            drawPath(path = partialPath, color = arrowColor, style = strokeStyle)
+            if (arrowDrawProgress.value > 0.85f) {
+                val headAlpha = ((arrowDrawProgress.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                val angle = kotlin.math.atan2(endY - cp2Y, endX - cp2X)
+                val wingLen = 12.dp.toPx()
+                val spread = Math.toRadians(35.0).toFloat()
+                val headPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(
+                        endX - wingLen * kotlin.math.cos(angle - spread),
+                        endY - wingLen * kotlin.math.sin(angle - spread)
+                    )
+                    lineTo(endX, endY)
+                    moveTo(
+                        endX - wingLen * kotlin.math.cos(angle + spread),
+                        endY - wingLen * kotlin.math.sin(angle + spread)
+                    )
+                    lineTo(endX, endY)
+                }
+                drawPath(path = headPath, color = arrowColor.copy(alpha = headAlpha), style = strokeStyle)
+            }
+        }
+
+        // Halo + crisp cutout highlight
+        Surface(
+            shape = RoundedCornerShape(cornerRadiusDp + 4.dp),
+            color = cs.primary.copy(alpha = 0.24f),
+            border = BorderStroke(2.5.dp, cs.primary.copy(alpha = 0.8f)),
+            modifier = Modifier
+                .offset {
+                    androidx.compose.ui.unit.IntOffset(
+                        (targetRectInLocal.left - 4.dp.toPx()).toInt(),
+                        (targetRectInLocal.top - 4.dp.toPx()).toInt()
+                    )
+                }
+                .size(width = targetWidthDp + 8.dp, height = targetHeightDp + 8.dp)
+        ) {}
+
+        val cardPaddingModifier = if (placeBelow) {
+            val topDp = with(density) { (targetRectInLocal.bottom + 76.dp.toPx()).toDp() }
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = topDp)
+        } else {
+            val bottomDp = with(density) {
+                ((viewportHeightPx - targetRectInLocal.top) + 76.dp.toPx())
+                    .coerceAtLeast(24f)
+                    .toDp()
+            }
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = bottomDp)
+        }
+
+        AnimatedVisibility(
+            visible = cardVisible,
+            enter = fadeIn(tween(240)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            modifier = cardPaddingModifier
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 8.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(testTag)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (showSkip) {
+                            TextButton(onClick = onSkip) {
+                                Text("Skip")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Button(onClick = onPrimary) {
+                            Text(primaryButtonText)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun BoardNotesOverviewSection(
     course: CourseEntity,
-    saveToGallery: Boolean,
-    onToggleSaveToGallery: (Boolean) -> Unit,
+    snackbarHostState: SnackbarHostState?,
+    onPhotoCountChanged: (Int) -> Unit = {},
+    onSelectionModeChanged: (Boolean) -> Unit = {},
+    onViewerOpenChanged: (Boolean) -> Unit = {},
+    onSnapBoardBoundsChanged: (Rect?) -> Unit = {},
+    onSaveGalleryBoundsChanged: (Rect?) -> Unit = {},
+    onFirstThumbnailBoundsChanged: (Rect?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -3304,6 +3651,50 @@ private fun BoardNotesOverviewSection(
 
     var pendingCaptureFile by remember { mutableStateOf<java.io.File?>(null) }
     var viewingPhoto by remember { mutableStateOf<java.io.File?>(null) }
+    var isSelectionMode by remember(course.id) { mutableStateOf(false) }
+    var selectedPaths by remember(course.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var isExporting by remember(course.id) { mutableStateOf(false) }
+
+    fun showFeedback(message: String) {
+        scope.launch {
+            if (snackbarHostState != null) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            } else {
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun exitSelectionMode() {
+        isSelectionMode = false
+        selectedPaths = emptySet()
+    }
+
+    LaunchedEffect(photos.size) {
+        onPhotoCountChanged(photos.size)
+        if (photos.isEmpty()) {
+            onFirstThumbnailBoundsChanged(null)
+            if (isSelectionMode) {
+                exitSelectionMode()
+            }
+        } else {
+            val validPaths = photos.mapTo(HashSet()) { it.absolutePath }
+            if (selectedPaths.any { it !in validPaths }) {
+                selectedPaths = selectedPaths.intersect(validPaths)
+            }
+        }
+    }
+    LaunchedEffect(isSelectionMode) {
+        onSelectionModeChanged(isSelectionMode)
+    }
+    LaunchedEffect(viewingPhoto) {
+        onViewerOpenChanged(viewingPhoto != null)
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        exitSelectionMode()
+    }
 
     val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.TakePicture()
@@ -3312,16 +3703,21 @@ private fun BoardNotesOverviewSection(
         pendingCaptureFile = null
         if (success && tempFile != null) {
             scope.launch {
-                com.unideck.app.domain.BoardNotesManager.commitCapturedPhoto(
+                val result = com.unideck.app.domain.BoardNotesManager.commitCapturedPhoto(
                     context = context,
                     tempFile = tempFile,
                     subjectId = course.id,
                     shortCourse = shortCourse,
                     date = LocalDate.now(),
                     classNumber = 1,
-                    saveToGallery = saveToGallery
+                    saveToGallery = false
                 )
-                refreshTick++
+                result.onSuccess {
+                    refreshTick++
+                    showFeedback("Snapshot saved to Board Notes")
+                }.onFailure { err ->
+                    showFeedback("Could not save snapshot: ${err.localizedMessage ?: "Error"}")
+                }
             }
         } else {
             tempFile?.let { runCatching { it.delete() } }
@@ -3339,6 +3735,114 @@ private fun BoardNotesOverviewSection(
         )
     }
 
+    val exportAction = com.unideck.app.domain.BoardNotesManager.resolveBoardNotesExportAction(
+        totalPhotoCount = photos.size,
+        isSelectionMode = isSelectionMode,
+        selectedCount = selectedPaths.size
+    )
+
+    val actionButtonEnabled = !isExporting &&
+        exportAction != com.unideck.app.domain.BoardNotesExportAction.SelectionDisabled
+    val actionButtonText = when (exportAction) {
+        is com.unideck.app.domain.BoardNotesExportAction.SelectionDisabled -> "Select photos"
+        is com.unideck.app.domain.BoardNotesExportAction.SaveSelectedToGalleryMultiple ->
+            "Save ${exportAction.count} to Gallery"
+        is com.unideck.app.domain.BoardNotesExportAction.ExportSelectedAsPdf ->
+            "Save as PDF (${exportAction.count})"
+        else -> "Save to Gallery"
+    }
+    val actionIsPdf = exportAction is com.unideck.app.domain.BoardNotesExportAction.ExportSelectedAsPdf
+
+    fun handleSaveActionClick() {
+        if (isExporting) return
+        haptics.tick()
+        when (exportAction) {
+            is com.unideck.app.domain.BoardNotesExportAction.ShowEmptyMessage -> {
+                showFeedback(exportAction.message)
+            }
+            is com.unideck.app.domain.BoardNotesExportAction.EnterSelectionMode -> {
+                isSelectionMode = true
+                selectedPaths = emptySet()
+                showFeedback(exportAction.hint)
+            }
+            is com.unideck.app.domain.BoardNotesExportAction.SelectionDisabled -> Unit
+            is com.unideck.app.domain.BoardNotesExportAction.SaveSingleToGallery -> {
+                val target = photos.firstOrNull() ?: run {
+                    showFeedback("No images or snapshots")
+                    return
+                }
+                isExporting = true
+                scope.launch {
+                    val result = com.unideck.app.domain.BoardNotesManager.exportPhotosToGallery(
+                        context = context,
+                        photos = listOf(target)
+                    )
+                    isExporting = false
+                    result.onSuccess {
+                        showFeedback("Image saved to UniDeck album")
+                    }.onFailure { err ->
+                        showFeedback("Save failed: ${err.localizedMessage ?: "Unknown error"}")
+                    }
+                }
+            }
+            is com.unideck.app.domain.BoardNotesExportAction.SaveSelectedToGallerySingle -> {
+                val chosen = photos.filter { it.absolutePath in selectedPaths }.take(1)
+                if (chosen.isEmpty()) return
+                isExporting = true
+                scope.launch {
+                    val result = com.unideck.app.domain.BoardNotesManager.exportPhotosToGallery(
+                        context = context,
+                        photos = chosen
+                    )
+                    isExporting = false
+                    result.onSuccess {
+                        exitSelectionMode()
+                        showFeedback("Image saved to UniDeck album")
+                    }.onFailure { err ->
+                        showFeedback("Save failed: ${err.localizedMessage ?: "Unknown error"}")
+                    }
+                }
+            }
+            is com.unideck.app.domain.BoardNotesExportAction.SaveSelectedToGalleryMultiple -> {
+                val chosen = photos.filter { it.absolutePath in selectedPaths }
+                if (chosen.isEmpty()) return
+                isExporting = true
+                scope.launch {
+                    val result = com.unideck.app.domain.BoardNotesManager.exportPhotosToGallery(
+                        context = context,
+                        photos = chosen
+                    )
+                    isExporting = false
+                    result.onSuccess { saved ->
+                        exitSelectionMode()
+                        showFeedback("${saved.size} images saved to UniDeck album")
+                    }.onFailure { err ->
+                        showFeedback("Save failed: ${err.localizedMessage ?: "Unknown error"}")
+                    }
+                }
+            }
+            is com.unideck.app.domain.BoardNotesExportAction.ExportSelectedAsPdf -> {
+                val chosen = photos.filter { it.absolutePath in selectedPaths }
+                if (chosen.isEmpty()) return
+                isExporting = true
+                scope.launch {
+                    val result = com.unideck.app.domain.BoardNotesManager.exportPhotosToPdf(
+                        context = context,
+                        photos = chosen,
+                        shortCourse = shortCourse
+                    )
+                    isExporting = false
+                    result.onSuccess { pdf ->
+                        exitSelectionMode()
+                        showFeedback("PDF saved to Downloads/UniDeck/ - ${pdf.fileName} (${pdf.pageCount} pages)")
+                    }.onFailure { err ->
+                        showFeedback("PDF export failed: ${err.localizedMessage ?: "Unknown error"}")
+                    }
+                }
+            }
+        }
+    }
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = cs.surfaceContainerLow,
@@ -3350,82 +3854,159 @@ private fun BoardNotesOverviewSection(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Board Notes",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = cs.onSurface
-                    )
-                    Text(
-                        text = if (photos.isEmpty()) {
-                            "Offline board photos for this course"
-                        } else {
-                            "${photos.size} ${if (photos.size == 1) "photo" else "photos"} saved"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = cs.primaryContainer,
-                    onClick = {
-                        haptics.tick()
-                        runCatching {
-                            val (tmp, uri) = com.unideck.app.domain.BoardNotesManager.createTempCaptureTarget(context)
-                            pendingCaptureFile = tmp
-                            cameraLauncher.launch(uri)
-                        }
-                    },
-                    modifier = Modifier.testTag("overview_snap_board_button")
+            if (isSelectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    ) {
-                        Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Rounded.PhotoCamera,
-                            contentDescription = null,
-                            tint = cs.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp)
+                    Text(
+                        text = "${selectedPaths.size} selected",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = cs.primary
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val allSelected = photos.isNotEmpty() && selectedPaths.size == photos.size
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                selectedPaths = if (allSelected) {
+                                    emptySet()
+                                } else {
+                                    photos.mapTo(HashSet()) { it.absolutePath }
+                                }
+                            },
+                            modifier = Modifier.testTag("board_notes_select_all_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SelectAll,
+                                contentDescription = if (allSelected) "Deselect all" else "Select all",
+                                tint = if (allSelected) cs.primary else cs.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                exitSelectionMode()
+                            },
+                            modifier = Modifier.testTag("board_notes_cancel_selection_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Cancel selection",
+                                tint = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Board Notes",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = cs.onSurface
                         )
                         Text(
-                            text = "Snap Board",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = cs.onPrimaryContainer,
-                            maxLines = 1
+                            text = if (photos.isEmpty()) {
+                                "Offline board photos for this course"
+                            } else {
+                                "${photos.size} ${if (photos.size == 1) "photo" else "photos"} saved"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant
                         )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = cs.primaryContainer,
+                        onClick = {
+                            haptics.tick()
+                            runCatching {
+                                val (tmp, uri) = com.unideck.app.domain.BoardNotesManager.createTempCaptureTarget(context)
+                                pendingCaptureFile = tmp
+                                cameraLauncher.launch(uri)
+                            }.onFailure { err ->
+                                showFeedback("Could not open camera: ${err.localizedMessage ?: "Error"}")
+                            }
+                        },
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                val rect = coords.boundsInRoot()
+                                if (rect.isValidSpotlightBounds()) {
+                                    onSnapBoardBoundsChanged(rect)
+                                }
+                            }
+                            .testTag("overview_snap_board_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Rounded.PhotoCamera,
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Snap Board",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onPrimaryContainer,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                androidx.compose.material3.FilterChip(
-                    selected = saveToGallery,
-                    onClick = {
-                        haptics.tick()
-                        onToggleSaveToGallery(!saveToGallery)
-                    },
-                    label = {
-                        Text(
-                            text = "Save to Gallery",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                FilledTonalButton(
+                    onClick = { handleSaveActionClick() },
+                    enabled = actionButtonEnabled,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            val rect = coords.boundsInRoot()
+                            if (rect.isValidSpotlightBounds()) {
+                                onSaveGalleryBoundsChanged(rect)
+                            }
+                        }
+                        .testTag("board_notes_save_to_gallery_chip")
+                ) {
+                    if (isExporting) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                            color = cs.onSecondaryContainer
                         )
-                    },
-                    modifier = Modifier.testTag("board_notes_save_to_gallery_chip")
-                )
+                    } else {
+                        Icon(
+                            imageVector = if (actionIsPdf) Icons.Rounded.PictureAsPdf else Icons.Rounded.SaveAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isExporting && actionIsPdf) "Creating PDF..." else actionButtonText,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                }
             }
 
             if (groupedByDate.isNotEmpty()) {
+                var thumbnailIndex = 0
                 groupedByDate.forEach { (date, datePhotos) ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -3439,9 +4020,38 @@ private fun BoardNotesOverviewSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowPhotos.forEach { photoFile ->
+                                    val isFirst = thumbnailIndex == 0
+                                    thumbnailIndex++
+                                    val isSelected = photoFile.absolutePath in selectedPaths
                                     com.unideck.app.ui.components.BoardPhotoThumbnail(
                                         file = photoFile,
-                                        onClick = { viewingPhoto = photoFile },
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                haptics.tick()
+                                                selectedPaths = if (isSelected) {
+                                                    selectedPaths - photoFile.absolutePath
+                                                } else {
+                                                    selectedPaths + photoFile.absolutePath
+                                                }
+                                            } else {
+                                                viewingPhoto = photoFile
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptics.tick()
+                                            if (!isSelectionMode) {
+                                                isSelectionMode = true
+                                                selectedPaths = setOf(photoFile.absolutePath)
+                                            } else {
+                                                selectedPaths = if (isSelected) {
+                                                    selectedPaths - photoFile.absolutePath
+                                                } else {
+                                                    selectedPaths + photoFile.absolutePath
+                                                }
+                                            }
+                                        },
                                         onDelete = {
                                             com.unideck.app.domain.BoardNotesManager.deletePhoto(photoFile)
                                             refreshTick++
@@ -3449,6 +4059,18 @@ private fun BoardNotesOverviewSection(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(92.dp)
+                                            .then(
+                                                if (isFirst) {
+                                                    Modifier.onGloballyPositioned { coords ->
+                                                        val rect = coords.boundsInRoot()
+                                                        if (rect.isValidSpotlightBounds()) {
+                                                            onFirstThumbnailBoundsChanged(rect)
+                                                        }
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                     )
                                 }
                                 repeat(3 - rowPhotos.size) {

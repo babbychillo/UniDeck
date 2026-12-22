@@ -2227,6 +2227,18 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markSnapBoardTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setSnapBoardTutorialSeen(true)
+        }
+    }
+
+    fun markBoardMultiSelectTutorialSeen() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            prefsRepo.setBoardMultiSelectTutorialSeen(true)
+        }
+    }
+
     fun resetTutorials() = viewModelScope.launch(Dispatchers.IO) {
         runCatching {
             prefsRepo.resetAllTutorials()

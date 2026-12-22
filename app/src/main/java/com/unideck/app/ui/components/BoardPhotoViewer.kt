@@ -3,9 +3,19 @@ package com.unideck.app.ui.components
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.ExifInterface
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -23,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -61,10 +72,22 @@ fun BoardPhotoThumbnail(
     file: File,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onLongClick: () -> Unit = onDelete,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
     var bitmap by remember(file.absolutePath, file.lastModified()) { mutableStateOf<Bitmap?>(null) }
+
+    val scale by animateFloatAsState(
+        targetValue = if (isSelectionMode && isSelected) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "boardPhotoSelectScale"
+    )
 
     LaunchedEffect(file.absolutePath, file.lastModified()) {
         bitmap = withContext(Dispatchers.IO) {
@@ -76,23 +99,50 @@ fun BoardPhotoThumbnail(
                 while (bounds.outWidth / sample > 360 || bounds.outHeight / sample > 360) {
                     sample *= 2
                 }
-                BitmapFactory.decodeFile(
+                val raw = BitmapFactory.decodeFile(
                     file.absolutePath,
                     BitmapFactory.Options().apply { inSampleSize = sample }
-                )
+                ) ?: return@runCatching null
+                val orientation = runCatching {
+                    ExifInterface(file.absolutePath).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+                val matrix = Matrix().apply {
+                    when (orientation) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                        ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                        ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+                        else -> return@runCatching raw
+                    }
+                }
+                val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+                if (rotated !== raw) raw.recycle()
+                rotated
             }.getOrNull()
         }
+    }
+
+    val borderStroke = if (isSelectionMode && isSelected) {
+        BorderStroke(2.5.dp, cs.primary)
+    } else {
+        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
     }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        border = borderStroke,
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = onDelete
+                onLongClick = onLongClick
             )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -112,21 +162,68 @@ fun BoardPhotoThumbnail(
                         .align(Alignment.Center)
                 )
             }
-            Surface(
-                shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.62f),
-                onClick = onDelete,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(22.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Delete photo",
-                        tint = Color.White,
-                        modifier = Modifier.size(13.dp)
+
+            if (isSelectionMode && isSelected) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(cs.primary.copy(alpha = 0.22f))
+                )
+            }
+
+            if (!isSelectionMode) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.62f),
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(22.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Delete photo",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            } else {
+                AnimatedVisibility(
+                    visible = isSelected,
+                    enter = fadeIn() + scaleIn(initialScale = 0.6f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.6f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(cs.primary)
+                            .border(1.5.dp, cs.onPrimary, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            tint = cs.onPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                if (!isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(5.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.28f))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                     )
                 }
             }

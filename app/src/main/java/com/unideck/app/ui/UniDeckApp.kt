@@ -1759,7 +1759,9 @@ fun UniDeckApp(
                         onMarkAutoParseTutorialSeen = viewModel::markAutoParseTutorialSeen,
                         onMarkCramModeTutorialSeen = viewModel::markCramModeTutorialSeen,
                         onMarkSyllabusTutorialSeen = viewModel::markSyllabusTutorialSeen,
-                        onMarkBaselineTutorialSeen = viewModel::markBaselineTutorialSeen
+                        onMarkBaselineTutorialSeen = viewModel::markBaselineTutorialSeen,
+                        onMarkSnapBoardTutorialSeen = viewModel::markSnapBoardTutorialSeen,
+                        onMarkBoardMultiSelectTutorialSeen = viewModel::markBoardMultiSelectTutorialSeen
                     )
             }
 
