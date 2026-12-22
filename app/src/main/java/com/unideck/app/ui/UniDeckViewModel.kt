@@ -2574,6 +2574,29 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             }
     }
 
+    fun handleIncomingShareCodeJson(rawJson: String): Result<PendingBackupImport> {
+        return com.unideck.app.backup.BackupManager.parseAndValidateImportJson(rawJson)
+            .mapCatching { pending ->
+                when (pending) {
+                    is PendingBackupImport.TimetableShare,
+                    is PendingBackupImport.MultiTimetableShare -> {
+                        _pendingImportUri.value = null
+                        _pendingBackupImport.value = pending
+                        pending
+                    }
+                    is PendingBackupImport.FullBackup -> {
+                        throw IllegalArgumentException("Share codes only support timetable shares")
+                    }
+                }
+            }
+    }
+
+    suspend fun createTextOnlySharedTimetableJson(
+        semesterIds: List<Long>? = null,
+        includeSyllabi: Boolean = true
+    ): Result<String> =
+        repository.createTextOnlySharedTimetableJson(semesterIds, includeSyllabi)
+
     fun dismissPendingBackupImport() {
         if (!_isImportingBackup.value) {
             _pendingImportUri.value = null

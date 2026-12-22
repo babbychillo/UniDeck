@@ -2,6 +2,25 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.2.0] - 2026-12-22
+
+### Optional 6-Character Share Codes
+- Added an optional, temporary text-only `TIMETABLE_SHARE` relay client (`ShareCodeRelayClient.kt`, zero new dependencies via `HttpURLConnection` and `org.json.JSONObject`) backed by Cloudflare Worker + KV with a 256 KB UTF-8 limit and 24-hour auto-expiry. Shared payloads travel over HTTPS (encrypted in transit, not end-to-end encrypted).
+- Added **Import via Share Code** directly in main Settings with an animated 6-slot (`3 - 3`) code input dialog featuring spring pop/slide typing, staggered paste ripple, pulsing active slot, loading wave, shake/error states, cascading success pulse, and one-tap **Paste** support.
+- Added a **Generate 6-Character Code** card in **Share Timetable** that uploads a text-only semester bundle (never PDFs/images or personal expected marks) and displays the code with a **Copy Code** button.
+- Added `ShareCodeRelayTest.kt` covering code normalization, validation (excluding `0/O` and `1/I/L`), formatting, and local multi-byte UTF-8 payload limits.
+
+### Board Notes Capture
+- Added offline per-course board photo capture (`<ShortCourse>_<Day>_<DDMMM>_Class<N>.jpg`) from `Class Details & Note` and the Course Detail `Overview` tab, with optional Gallery saving under `Pictures/UniDeck/<ShortCourse>/`.
+
+### Local PYQ Vault Save-to-Device
+- Added one-tap export of stored PYQs to `Downloads/UniDeck/<Course>/` (`MediaStore.Downloads` on API 29+, SAF fallback on older Android) from PYQ cards and the full-screen viewer.
+- Updated the PYQ Vault subtitle to `"Stored on this device - optional in .unideck backups"`.
+
+### Performance Fixes
+- Switched live marks editing in `ScoresScreen.kt` to local-first input state with debounced Room persistence to eliminate typing lag.
+- Added in-memory `LruCache` bitmap caching in `TimetableScreen.kt` for faster Official Timetable PDF loading.
+
 ## [2.1.0] - 2026-12-22
 
 ### Dual-Format `.unideck` Backups & Batch Starter Packs

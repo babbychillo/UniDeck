@@ -711,6 +711,23 @@ class BackupManager(
     }
 
     /**
+     * Serializes a strictly text-only `TIMETABLE_SHARE` JSON payload (never includes PDFs/images
+     * or personal expected marks). Suitable for temporary 6-character share code relay uploads.
+     */
+    suspend fun createTextOnlySharedTimetableJson(
+        semesterIds: List<Long>? = null,
+        includeSyllabi: Boolean = true
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            buildExportForSemesters(
+                semesterIds = semesterIds,
+                includeSyllabi = includeSyllabi,
+                includeMedia = false
+            ).serialized
+        }
+    }
+
+    /**
      * Creates a temporary `.unideck` file in app cache containing either a single semester's
      * zero-personal-data share payload or a multi-semester ordered bundle with zero cross-semester
      * ID flattening. Packs as a streaming ZIP archive when [includeMedia] is true and files exist.

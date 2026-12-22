@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -85,6 +86,7 @@ import com.unideck.app.system.ReleaseInfo
 import com.unideck.app.system.UpdateCheckResult
 import com.unideck.app.system.UpdateChecker
 import com.unideck.app.ui.components.IconAnimationType
+import com.unideck.app.ui.components.ShareCodeImportDialog
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.TABULAR_NUMS
@@ -112,6 +114,7 @@ fun SettingsScreen(
     onOpenAcademic: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenShareTimetable: () -> Unit = {},
+    onShareCodePayloadFetched: (String) -> Unit = {},
     onOpenBackup: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
     onReplayTutorial: () -> Unit,
@@ -119,6 +122,7 @@ fun SettingsScreen(
     onUnlockSecretIcon: () -> Unit = {}
 ) {
     val haptics = rememberUniDeckHaptics()
+    var showShareCodeDialog by remember { mutableStateOf(false) }
 
     val themeSummary = remember(
         preferences.themeMode,
@@ -237,6 +241,20 @@ fun SettingsScreen(
                     haptics.tick()
                     onOpenShareTimetable()
                 }
+            ),
+            SettingsHubItem(
+                key = "settings_row_import_share_code",
+                icon = Icons.Rounded.Key,
+                iconAnimationType = IconAnimationType.CHECK_POP,
+                title = "Import via Share Code",
+                subtitle = "Enter a 6-character semester code",
+                statusText = "6-Char",
+                highlightStatus = false,
+                testTag = "settings_row_import_share_code",
+                onClick = {
+                    haptics.tick()
+                    showShareCodeDialog = true
+                }
             )
         )
     }
@@ -288,6 +306,16 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val currentVersionName = BuildConfig.VERSION_NAME
     var isCheckingUpdates by remember { mutableStateOf(false) }
+
+    if (showShareCodeDialog) {
+        ShareCodeImportDialog(
+            onDismiss = { showShareCodeDialog = false },
+            onPayloadFetched = { jsonPayload ->
+                showShareCodeDialog = false
+                onShareCodePayloadFetched(jsonPayload)
+            }
+        )
+    }
     var updateStatusText by remember { mutableStateOf("v$currentVersionName") }
     var updateHighlight by remember { mutableStateOf(false) }
     var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }

@@ -26,9 +26,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,20 +52,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.backup.ShareCodeRelayClient
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.domain.parseSyllabus
+import com.unideck.app.ui.components.ShareCodeDisplayRow
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.expressiveIconTap
@@ -69,6 +79,7 @@ import com.unideck.app.ui.theme.TABULAR_NUMS
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private enum class ShareTimetableMode(val label: String) {
     SINGLE("Single"),
@@ -88,11 +99,20 @@ fun ShareTimetableScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
     onShareSemesters: (List<Long>, Boolean, Boolean) -> Unit,
+    onGenerateShareCodeJson: suspend (List<Long>, Boolean) -> Result<String> = { _, _ ->
+        Result.failure(IllegalStateException("Share code export unavailable"))
+    },
     onImportUniDeck: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
+    val clipboardManager = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val shortDateFormatter = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
+
+    var isGeneratingCode by remember { mutableStateOf(false) }
+    var generatedShareCode by remember { mutableStateOf<String?>(null) }
+    var shareCodeError by remember { mutableStateOf<String?>(null) }
 
     var selectedModeIndex by rememberSaveable { mutableIntStateOf(0) }
     val mode = ShareTimetableMode.entries[selectedModeIndex.coerceIn(0, ShareTimetableMode.entries.lastIndex)]
@@ -614,6 +634,170 @@ fun ShareTimetableScreen(
                             },
                             enabled = hasSelectedVaultFiles
                         )
+                    }
+                }
+            }
+
+            item(key = "share_code_generate_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = cs.primaryContainer,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Key,
+                                        contentDescription = null,
+                                        tint = cs.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Generate 6-Character Code",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onSurface
+                                )
+                                Text(
+                                    text = "Text-only semester share - expires in 24 hours (excludes PDFs)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        val activeCode = generatedShareCode
+                        if (activeCode != null) {
+                            ShareCodeDisplayRow(code = activeCode)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Valid for 24 hours",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant
+                                )
+                                FilledTonalButton(
+                                    onClick = {
+                                        val formatted = ShareCodeRelayClient.formatShareCode(activeCode)
+                                        clipboardManager.setText(AnnotatedString(formatted))
+                                        haptics.confirm()
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Copied $formatted")
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("share_code_copy_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Copy Code",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                }
+                            }
+                        }
+
+                        val currentError = shareCodeError
+                        if (currentError != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = currentError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error
+                                )
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                if (targetSemesterIds.isEmpty() || isGeneratingCode) return@FilledTonalButton
+                                haptics.tick()
+                                isGeneratingCode = true
+                                shareCodeError = null
+                                scope.launch {
+                                    val jsonResult = onGenerateShareCodeJson(
+                                        targetSemesterIds,
+                                        effectiveIncludeSyllabi
+                                    )
+                                    val uploadResult = jsonResult.fold(
+                                        onSuccess = { jsonPayload ->
+                                            ShareCodeRelayClient.uploadSharePayload(jsonPayload)
+                                        },
+                                        onFailure = { err ->
+                                            Result.failure(err)
+                                        }
+                                    )
+                                    uploadResult.onSuccess { response ->
+                                        generatedShareCode = response.code
+                                        haptics.confirm()
+                                    }.onFailure { err ->
+                                        shareCodeError = err.message ?: "Could not generate share code"
+                                        haptics.reject()
+                                    }
+                                    isGeneratingCode = false
+                                }
+                            },
+                            enabled = targetSemesterIds.isNotEmpty() && !isGeneratingCode,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("share_code_generate_button")
+                        ) {
+                            if (isGeneratingCode) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = cs.onSecondaryContainer
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Generating code...",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                            } else {
+                                Text(
+                                    text = if (activeCode == null) "Generate 6-Character Code" else "Generate New Code",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                        }
                     }
                 }
             }
