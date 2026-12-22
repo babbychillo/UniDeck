@@ -2,6 +2,13 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.2.1] - 2026-12-22
+
+### Share Code Removal
+- Removed the experimental 6-character Share Code UI, relay client, and related tests in favor of `.unideck` file sharing as the single semester-sharing method (supports PDFs, does not expire, and works offline in one tap).
+- Kept full `.unideck` backup/restore and `TIMETABLE_SHARE` JSON schema compatibility with `v2.2.0`.
+- Share Codes remain available in the archived `v2.2.0` release while the relay stays active; updating to `v2.2.1` removes them. If you plan to roll back from `v2.2.1` to `v2.2.0`, export a `.unideck` backup first, as Android typically blocks in-place downgrades.
+
 ## [2.2.0] - 2026-12-22
 
 ### Optional 6-Character Share Codes

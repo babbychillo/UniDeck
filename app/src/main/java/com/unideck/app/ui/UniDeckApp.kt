@@ -1819,7 +1819,6 @@ fun UniDeckApp(
             }
 
                             dest.hasRoute<SettingsRoute>() -> {
-                    val settingsScope = rememberCoroutineScope()
                     SettingsScreen(
                         preferences = preferences,
                         semesterCount = semesters.size,
@@ -1843,17 +1842,6 @@ fun UniDeckApp(
                             navController.navigate(ShareTimetableRoute) {
                                 launchSingleTop = true
                             }
-                        },
-                        onShareCodePayloadFetched = { rawJson ->
-                            viewModel.handleIncomingShareCodeJson(rawJson)
-                                .onFailure { err ->
-                                    settingsScope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            err.localizedMessage?.takeIf { it.isNotBlank() }
-                                                ?: "Invalid share code payload"
-                                        )
-                                    }
-                                }
                         },
                         onOpenBackup = {
                             navController.navigate(BackupSettingsRoute) {
@@ -1963,9 +1951,6 @@ fun UniDeckApp(
                         onBack = onBack,
                         onShareSemesters = { ids, includeSyllabi, includeMedia ->
                             viewModel.shareTimetableForSemesters(ids, includeSyllabi, includeMedia)
-                        },
-                        onGenerateShareCodeJson = { ids, includeSyllabi ->
-                            viewModel.createTextOnlySharedTimetableJson(ids, includeSyllabi)
                         },
                         onImportUniDeck = {
                             importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)

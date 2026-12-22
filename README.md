@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.2.0" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.2.1" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -47,7 +47,7 @@ It is a native Android companion engineered for college students who want instan
 Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores your entire academic history in a local **Room (SQLite)** database. The result: sub-millisecond responsiveness, live home-screen widgets, and complete ownership of your data.
 
 > **Offline-First, Zero Accounts.**
-> No sign-ups, no ERP passwords, no cloud sync, and no trackers. `INTERNET` is declared solely for the optional 6-character Share Code relay (nothing runs in the background; shared text-only semesters travel over HTTPS, auto-expire after 24 hours, and are not end-to-end encrypted).
+> No sign-ups, no ERP passwords, no cloud sync, and no trackers. `INTERNET` is declared solely for optional manual update checks (`UpdateChecker.kt`) with zero background network activity.
 
 ---
 
@@ -55,7 +55,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 
 | | |
 | :--- | :--- |
-| **Offline-First, Zero Accounts** | No sign-ups, no college ERP credentials, no cloud sync, and zero analytics or background network activity. `INTERNET` is used only when you manually tap the optional Share Code relay or Update Check. |
+| **Offline-First, Zero Accounts** | No sign-ups, no college ERP credentials, no cloud sync, and zero analytics or background network activity. `INTERNET` is used only when you manually tap **Check for Updates**. |
 | **Built Around Real Buffer Math** | Forget raw percentages. UniDeck calculates the exact number of safe-to-skip classes per subject and lets you simulate `1d–7d` leaves before you take a single day off. |
 | **Grade Reverse-Engineering** | Enter your mid-sem, quiz, and assignment marks and see the exact end-semester score required to hit `A+`, `A`, `B`, or any custom threshold. |
 | **Native Material 3 Expressive Craft** | Authentic Material You shapes, dynamic wallpaper colors (Monet), 16 hand-tuned palettes, optional pure AMOLED dark mode, and 7 bundled typefaces. |
@@ -218,7 +218,7 @@ UniDeck is built on a simple promise: **your academic life is none of our busine
 - No college ERP / portal credentials requested
 - No analytics, crash reporters, telemetry SDKs, or background network activity
 - **Offline-First, Zero Accounts** - all data lives in a local Room (SQLite) database
-- `INTERNET` is declared solely for the optional 6-character Share Code relay (plus manual update checks); shared text-only semesters travel over HTTPS, auto-expire after 24 hours, and are not end-to-end encrypted
+- `INTERNET` is declared solely for optional manual update checks (no background sync or telemetry)
 - Full export and import under your control
 - Releases are signed (SHA-256) so you can verify what you install
 - Open source under the MIT License - read every line
@@ -232,7 +232,6 @@ Your data is portable by design.
 - **Dual-Format `.unideck` Backups** - Export lightweight plain-text JSON by default, or toggle **Include PDFs & images** to pack Official Timetables and Local PYQ Vault files into a streaming offline ZIP-backed `.unideck` archive with zero RAM bloat.
 - **3-Day Rolling Auto-Backups** - Automatic daily backups default to `.unideck` (with opt-in media bundling) while keeping `.json` export/import and legacy retention cleanup intact.
 - **One-Tap Batch Starter Packs** - Share a semester (`TIMETABLE_SHARE`) as a single `.unideck` file bundling the timetable, holidays, syllabus, AI-parsed exam papers (personal expected marks stripped), and optional Official Timetable & PYQ PDFs.
-- **Optional 6-Character Share Codes** - Generate or import a temporary text-only `TIMETABLE_SHARE` code (256 KB max, expires in 24 hours, HTTPS in transit - not end-to-end encrypted) right from **Share Timetable** or main **Settings**.
 - **Auto-Detect Restore** - Imports automatically detect `PK` (ZIP) vs. `{` (plain-text JSON) payloads across both `.unideck` and `.json` files via Android's **Storage Access Framework (SAF)**.
 
 > **Tip:** Export a backup before switching phones or reinstalling the app.
@@ -280,7 +279,7 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 ## FAQ
 
 **Does UniDeck need an internet connection?**
-> No. UniDeck is **Offline-First, Zero Accounts**. Every core feature works offline with zero background network activity. `INTERNET` is declared only for the optional 6-character Share Code relay (text-only semesters sent over HTTPS, auto-expiring after 24 hours, not end-to-end encrypted) and manual update checks.
+> No. UniDeck is **Offline-First, Zero Accounts**. Every core feature works offline with zero background network activity. `INTERNET` is declared only for optional manual update checks.
 
 **Do I need to log in with my college credentials?**
 > No. There are no accounts, logins, ERP credentials, or cloud sync—everything stays strictly on your device.
@@ -296,9 +295,14 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
+## What's New in v2.2.1
+
+- **Single `.unideck` Sharing Flow**: Removed the experimental 6-character Share Code UI and relay client in favor of `.unideck` file sharing (supports PDFs, never expires, and works offline in one tap). Full `.unideck` backup/restore and `TIMETABLE_SHARE` schema compatibility with `v2.2.0` are preserved.
+
+---
+
 ## What's New in v2.2.0
 
-- **Optional 6-Character Share Codes**: Share and import temporary text-only `TIMETABLE_SHARE` semesters (256 KB cap, 24-hour auto-expiry, HTTPS in transit - not end-to-end encrypted) with an animated 6-slot (`3 - 3`) code input dialog in main **Settings** and a code generator card in **Share Timetable**.
 - **Board Notes Capture**: Offline per-course board photo capture (`<ShortCourse>_<Day>_<DDMMM>_Class<N>.jpg`) from **Class Details & Note** and course **Overview**, with optional Gallery saving under `Pictures/UniDeck/<ShortCourse>/`.
 - **Local PYQ Vault Save-to-Device**: One-tap export to `Downloads/UniDeck/<Course>/` (`MediaStore.Downloads` on API 29+, SAF fallback on older Android) from PYQ cards and the full-screen viewer.
 - **Performance Fixes**: Debounced Room persistence for lag-free live marks editing in `ScoresScreen` and `LruCache` bitmap caching for faster Official Timetable PDF loading.
