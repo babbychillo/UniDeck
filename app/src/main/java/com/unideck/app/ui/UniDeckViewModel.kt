@@ -1092,7 +1092,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         _waybackSemesterId.value = targetSemId
         val initialDay = resolveWaybackStartEpochDay(semester, semesterLogs)
         _waybackSelectedEpochDay.value = initialDay
-        emitMessage("Wayback mode active — editing ${semester.name}")
+        emitMessage("Wayback mode active - editing ${semester.name}")
     }
 
     fun exitWaybackMode() {
@@ -2510,11 +2510,28 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setHasUnlockedSecretIcon(true)
     }
 
+    suspend fun calculateVaultSizeBytes(semesterIds: Set<Long>? = null): Long =
+        repository.calculateVaultSizeBytes(semesterIds)
+
+    fun setAutoBackupIncludeMedia(includeMedia: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        prefsRepo.setAutoBackupIncludeMedia(includeMedia)
+    }
+
     // --- Dual .unideck / .json Backup Export & Safe Merge Import ---
-    fun exportBackup(uri: Uri, formatLabel: String = ".unideck") = viewModelScope.launch(Dispatchers.IO) {
-        repository.exportBackupToUri(uri)
-            .onSuccess { emitMessage("Backup exported ($formatLabel)") }
-            .onFailure { emitMessage("Export failed: ${it.localizedMessage ?: "Error"}") }
+    fun exportBackup(
+        uri: Uri,
+        formatLabel: String = ".unideck",
+        includeMedia: Boolean = false
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        if (_isBackingUpNow.value) return@launch
+        _isBackingUpNow.value = true
+        try {
+            repository.exportBackupToUri(uri, includeMedia)
+                .onSuccess { emitMessage("Backup exported ($formatLabel)") }
+                .onFailure { emitMessage("Export failed: ${it.localizedMessage ?: "Error"}") }
+        } finally {
+            _isBackingUpNow.value = false
+        }
     }
 
     fun handleIncomingBackupUri(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
@@ -2523,9 +2540,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             .onSuccess { pending ->
                 _pendingBackupImport.value = pending
             }
-            .onFailure {
+            .onFailure { err ->
                 _pendingImportUri.value = null
-                emitMessage("Not a valid UniDeck backup file")
+                emitMessage(err.localizedMessage?.takeIf { it.isNotBlank() } ?: "Not a valid UniDeck backup file")
             }
     }
 
@@ -2543,12 +2560,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun shareTimetableForSemesters(
         semesterIds: List<Long>? = null,
-        includeSyllabi: Boolean = true
+        includeSyllabi: Boolean = true,
+        includeMedia: Boolean = false
     ) = viewModelScope.launch(Dispatchers.IO) {
         if (_isSharingSemester.value) return@launch
         _isSharingSemester.value = true
         try {
-            repository.createSharedTimetableFile(semesterIds, includeSyllabi)
+            repository.createSharedTimetableFile(semesterIds, includeSyllabi, includeMedia)
                 .onSuccess { exportFile ->
                     _shareTimetableEvents.tryEmit(exportFile)
                 }
@@ -2571,7 +2589,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         try {
             when (pending) {
                 is PendingBackupImport.FullBackup -> {
-                    repository.importBackupPayload(pending.payload, mode)
+                    repository.importBackupPayload(
+                        payload = pending.payload,
+                        mode = mode,
+                        sourceUri = pending.sourceUri,
+                        isZipContainer = pending.isZipContainer
+                    )
                         .onSuccess { result ->
                             _pendingImportUri.value = null
                             _pendingBackupImport.value = null
@@ -2587,7 +2610,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             val summary = if (mode == ImportMode.REPLACE_ALL) {
                                 "Restored backup (${result.semestersAdded} sem, ${result.coursesAdded} courses)"
                             } else if (totalAdded == 0 && result.semestersMatched == 0) {
-                                "Backup already up to date — existing data preserved"
+                                "Backup already up to date - existing data preserved"
                             } else {
                                 val parts = buildList {
                                     if (result.semestersAdded > 0) add("${result.semestersAdded} sem")
@@ -2609,7 +2632,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 is PendingBackupImport.TimetableShare -> {
-                    repository.importSharedTimetablePayload(pending.payload, targetSemesterId)
+                    repository.importSharedTimetablePayload(
+                        payload = pending.payload,
+                        targetSemesterId = targetSemesterId,
+                        sourceUri = pending.sourceUri,
+                        isZipContainer = pending.isZipContainer
+                    )
                         .onSuccess { result ->
                             _pendingImportUri.value = null
                             _pendingBackupImport.value = null
@@ -2640,7 +2668,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 is PendingBackupImport.MultiTimetableShare -> {
                     repository.importMultiSharedTimetablePayload(
                         payload = pending.payload,
-                        mergeIntoMatchingSemesters = mergeIntoMatchingSemesters
+                        mergeIntoMatchingSemesters = mergeIntoMatchingSemesters,
+                        sourceUri = pending.sourceUri,
+                        isZipContainer = pending.isZipContainer
                     )
                         .onSuccess { result ->
                             _pendingImportUri.value = null
@@ -2732,7 +2762,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
         _isBackingUpNow.value = true
         try {
-            repository.performDailyLocalBackup(treeUri)
+            repository.performDailyLocalBackup(
+                treeUri = treeUri,
+                includeMedia = preferences.value.autoBackupIncludeMedia
+            )
                 .onSuccess { fileName ->
                     emitMessage("Saved $fileName")
                 }

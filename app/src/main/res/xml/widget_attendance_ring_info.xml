@@ -5,7 +5,7 @@
     android:minHeight="110dp"
     android:initialLayout="@layout/widget_placeholder_light"
     android:previewImage="@drawable/widget_preview_img_attendance_ring"
-    android:previewLayout="@layout/widget_placeholder_light"
+    android:previewLayout="@layout/widget_preview_attendance_ring"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

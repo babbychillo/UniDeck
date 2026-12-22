@@ -38,7 +38,7 @@ import kotlin.math.sin
 val PENGUIN_STORY_BEATS = listOf(
     "Scarf wrapped, fish secured, and nowhere to rush today.",
     "Today's forecast: 0% chance of surprise pop quizzes.",
-    "Waddled straight past the morning alarm—today is yours.",
+    "Waddled straight past the morning alarm - today is yours.",
     "Fish-toss practice first, productive hobbies maybe later.",
     "Cozy mode locked in. Stay chill!"
 )

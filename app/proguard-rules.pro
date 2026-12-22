@@ -53,6 +53,7 @@
 # Jetpack Glance AppWidgets, Receivers & DataStore
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
+-keep class com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver { *; }
 -keep class * extends com.unideck.app.widget.core.SafeGlanceAppWidgetReceiver { *; }
 -keep class * extends android.appwidget.AppWidgetProvider { *; }
 -keep class com.unideck.app.widget.** extends android.content.BroadcastReceiver {

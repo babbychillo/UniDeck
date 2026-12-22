@@ -975,19 +975,27 @@ private fun openAppDetailsSettings(context: android.content.Context) {
 fun BackupSettingsScreen(
     preferences: UserPreferences,
     isBackingUpNow: Boolean,
+    vaultSizeBytes: Long = 0L,
     @Suppress("UNUSED_PARAMETER") activeSemesterName: String? = null,
     @Suppress("UNUSED_PARAMETER") isSharingSemester: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit,
+    onSetAutoBackupIncludeMedia: (Boolean) -> Unit = {},
     onAutoBackupFolderSelected: (Uri) -> Unit,
     onRunAutoBackupNow: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onShareCurrentSemester: () -> Unit = {},
-    onExportUniDeck: () -> Unit,
+    onExportUniDeck: (Boolean) -> Unit,
     onExportJson: () -> Unit,
     onImportBackup: () -> Unit
 ) {
     val hasFolder = !preferences.autoBackupFolderUri.isNullOrBlank()
+    val hasVaultFiles = vaultSizeBytes > 0L
+    val formattedVaultSize = remember(vaultSizeBytes) {
+        com.unideck.app.backup.BackupManager.formatSizeLabel(vaultSizeBytes)
+    }
+    var manualIncludeMedia by remember { mutableStateOf(false) }
+    val effectiveManualIncludeMedia = manualIncludeMedia && hasVaultFiles
     val lastBackupText = remember(preferences.lastAutoBackupTimestamp, preferences.use24HourFormat) {
         val ts = preferences.lastAutoBackupTimestamp
         if (ts == null) {
@@ -1072,7 +1080,7 @@ fun BackupSettingsScreen(
                 FlatSettingsSwitchRow(
                     icon = Icons.Filled.Schedule,
                     title = "Auto daily backup",
-                    subtitle = "Rolling 3-day offline JSON backup every 24 hours",
+                    subtitle = "Rolling 3-day offline .unideck backup every 24 hours",
                     checked = preferences.autoBackupEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled && !hasFolder) {
@@ -1083,6 +1091,23 @@ fun BackupSettingsScreen(
                     },
                     switchTestTag = "auto_backup_switch",
                     iconAnimationType = IconAnimationType.CLOCK_TICK
+                )
+            }
+
+            item(key = "row_auto_backup_include_media") {
+                FlatSettingsSwitchRow(
+                    icon = Icons.Filled.Folder,
+                    title = "Include PDFs & images",
+                    subtitle = if (hasVaultFiles) {
+                        "Adds Official Timetables & PYQs (~$formattedVaultSize) - makes 3-day rolling backups much larger"
+                    } else {
+                        "No local files to include"
+                    },
+                    checked = preferences.autoBackupIncludeMedia && hasVaultFiles,
+                    onCheckedChange = onSetAutoBackupIncludeMedia,
+                    enabled = hasVaultFiles,
+                    switchTestTag = "auto_backup_include_media_switch",
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN
                 )
             }
 
@@ -1120,12 +1145,34 @@ fun BackupSettingsScreen(
                 FlatSettingsSectionHeader("Manual Backup & Restore")
             }
 
+            item(key = "row_export_unideck_media_toggle") {
+                FlatSettingsSwitchRow(
+                    icon = Icons.Filled.Folder,
+                    title = if (hasVaultFiles) "Include PDFs & images (~$formattedVaultSize)" else "Include PDFs & images",
+                    subtitle = if (hasVaultFiles) {
+                        "Packs Official Timetables & PYQs into the exported .unideck archive"
+                    } else {
+                        "No local files to include"
+                    },
+                    checked = effectiveManualIncludeMedia,
+                    onCheckedChange = { manualIncludeMedia = it },
+                    enabled = hasVaultFiles && !isBackingUpNow,
+                    switchTestTag = "manual_export_include_media_switch",
+                    iconAnimationType = IconAnimationType.FOLDER_OPEN
+                )
+            }
+
             item(key = "row_export_unideck") {
                 FlatSettingsRow(
                     icon = Icons.Rounded.Upload,
-                    title = "Export Backup (.unideck)",
-                    subtitle = "Recommended — tap or share anywhere to restore",
-                    onClick = onExportUniDeck,
+                    title = if (isBackingUpNow) "Exporting backup..." else "Export Backup (.unideck)",
+                    subtitle = if (effectiveManualIncludeMedia) {
+                        "Full archive with timetables & PYQs (~$formattedVaultSize)"
+                    } else {
+                        "Recommended - lightweight plain-text backup"
+                    },
+                    enabled = !isBackingUpNow,
+                    onClick = { onExportUniDeck(effectiveManualIncludeMedia) },
                     iconAnimationType = IconAnimationType.FOLDER_OPEN,
                     modifier = Modifier.testTag("export_unideck_button"),
                     trailing = {

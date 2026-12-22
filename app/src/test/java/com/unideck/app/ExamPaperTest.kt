@@ -210,4 +210,122 @@ class ExamPaperTest {
             ExamPaperCodec.suggestCategory(tenMarkPaper, emptyMap())
         )
     }
+
+    @Test
+    fun caseStudyBlock_parsesAndRoundTripsThroughJsonAndRawText() {
+        val raw = """
+            [Exam] End-Sem 2026 | Max: 25
+            [Q1 | 15] Case Study
+            [Case] Apex Motors saw a 22% drop in Q3 dealer retention after shifting to direct online booking.
+            - (a) Identify the core channel conflict. | 7
+            - (b) Recommend a two-step recovery plan. | 8
+            [Q2 | 10]
+            Case: Secondary short case passage.
+            - (a) Summarize the risk. | 10
+        """.trimIndent()
+
+        val parsed = ExamPaperCodec.parse(raw).getOrThrow()
+        assertEquals(2, parsed.questions.size)
+        assertEquals(
+            "Apex Motors saw a 22% drop in Q3 dealer retention after shifting to direct online booking.",
+            parsed.questions[0].caseText
+        )
+        assertEquals("Secondary short case passage.", parsed.questions[1].caseText)
+
+        // JSON round-trip preserves caseText
+        val encoded = ExamPaperCodec.encode(parsed)
+        val decoded = ExamPaperCodec.decode(encoded)!!
+        assertEquals(parsed.questions[0].caseText, decoded.questions[0].caseText)
+        assertEquals(parsed.questions[1].caseText, decoded.questions[1].caseText)
+
+        // Raw-text re-serialization + re-parse preserves caseText and blank main prompt
+        val reserialized = ExamPaperCodec.serializeToRawText(decoded)
+        val reparsed = ExamPaperCodec.parse(reserialized).getOrThrow()
+        assertEquals(parsed.questions[0].caseText, reparsed.questions[0].caseText)
+        assertEquals("", reparsed.questions[1].text)
+        assertEquals(parsed.questions[1].caseText, reparsed.questions[1].caseText)
+    }
+
+    @Test
+    fun blankMainPrompt_staysBlankWithoutInventingTopicTitle() {
+        val raw = """
+            [Exam] End-Sem 2026 | Max: 10
+            [Q1 | 10]
+            - (a) Explain stack vs heap. | 5
+            - (b) Derive Merge Sort complexity. | 5
+        """.trimIndent()
+
+        val parsed = ExamPaperCodec.parse(raw).getOrThrow()
+        assertEquals(1, parsed.questions.size)
+        assertEquals("", parsed.questions[0].text)
+        assertEquals(2, parsed.questions[0].parts.size)
+        val serialized = ExamPaperCodec.serializeToRawText(parsed)
+        assertTrue(serialized.contains("[Q1 | 10]\n- (a)"))
+    }
+
+    @Test
+    fun autoApplyCategory_appliesDetectedTagWithoutOverridingManualEdit() {
+        val componentMaxMarks = mapOf(
+            ExamPaperCategory.MID_SEM to 25f,
+            ExamPaperCategory.END_SEM to 50f
+        )
+        val paper = ExamPaperCodec.parse(
+            "[Exam] Theory Paper 2026 | Max: 50\n[Q1 | 50] Full exam."
+        ).getOrThrow()
+
+        // No manual override -> auto-applies End-Sem
+        assertEquals(
+            ExamPaperCategory.END_SEM,
+            ExamPaperCodec.resolveCategoryWithAutoApply(paper, componentMaxMarks, manualCategory = null)
+        )
+        // Manual override -> keeps user's chosen tag
+        assertEquals(
+            ExamPaperCategory.ASSIGNMENT,
+            ExamPaperCodec.resolveCategoryWithAutoApply(paper, componentMaxMarks, manualCategory = ExamPaperCategory.ASSIGNMENT)
+        )
+    }
+
+    @Test
+    fun preserveExpectedMarks_keepsMatchingScoresAndClampsToUpdatedMax() {
+        val original = ExamPaperCodec.parse(
+            """
+            [Exam] Mid-Sem 2026 | Max: 25
+            [Q1 | 10] Explain paging.
+            [Q2 | 15]
+            - (a) Define BCNF. | 7
+            - (b) Normalize schema. | 8
+            """.trimIndent()
+        ).getOrThrow().let { p ->
+            p.copy(
+                questions = listOf(
+                    p.questions[0].copy(expectedMarks = 9f),
+                    p.questions[1].copy(
+                        parts = listOf(
+                            p.questions[1].parts[0].copy(expectedMarks = 6.5f),
+                            p.questions[1].parts[1].copy(expectedMarks = 7f)
+                        )
+                    )
+                )
+            )
+        }
+
+        // Edit lowers Q1 max to 6, Q2(a) max to 5, drops Q2(b), adds Q3
+        val edited = ExamPaperCodec.parse(
+            """
+            [Exam] Mid-Sem 2026 | Max: 20
+            [Q1 | 6] Explain demand paging.
+            [Q2 | 5]
+            - (a) Define BCNF with example. | 5
+            [Q3 | 9] New question.
+            """.trimIndent()
+        ).getOrThrow()
+
+        val merged = ExamPaperCodec.preserveExpectedMarks(original, edited)
+        // Q1 preserved and clamped from 9 -> 6
+        assertEquals(6f, merged.questions[0].expectedMarks!!, 0.01f)
+        // Q2(a) preserved and clamped from 6.5 -> 5
+        assertEquals(5f, merged.questions[1].parts[0].expectedMarks!!, 0.01f)
+        // New Q3 has no expected mark
+        assertEquals(null, merged.questions[2].expectedMarks)
+    }
 }

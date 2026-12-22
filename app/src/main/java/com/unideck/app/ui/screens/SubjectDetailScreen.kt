@@ -277,6 +277,7 @@ fun SubjectDetailScreen(
         ?: remember { mutableStateOf(emptyList()) })
 
     var showPastePaperSheet by remember { mutableStateOf(false) }
+    var editingExamPaper by remember { mutableStateOf<com.unideck.app.data.local.ExamPaperEntity?>(null) }
     var activeEstimatorPaper by remember { mutableStateOf<com.unideck.app.data.local.ExamPaperEntity?>(null) }
     var showImportPyqDialog by remember { mutableStateOf(false) }
     var activePyqViewer by remember { mutableStateOf<com.unideck.app.data.local.PyqFileEntity?>(null) }
@@ -559,11 +560,29 @@ fun SubjectDetailScreen(
         )
     }
 
+    editingExamPaper?.let { paperEntity ->
+        EditExamPaperSheet(
+            entity = paperEntity,
+            onDismiss = { editingExamPaper = null },
+            onSaveEdited = { updated ->
+                sharedViewModel?.saveExamPaper(updated)
+                editingExamPaper = null
+                if (activeEstimatorPaper?.id == updated.id) {
+                    activeEstimatorPaper = updated
+                }
+                uiScope.launch {
+                    snackbarHostState?.showSnackbar("Updated \"${updated.title}\"")
+                }
+            }
+        )
+    }
+
     activeEstimatorPaper?.let { paperEntity ->
         ExamPaperEstimatorSheet(
             entity = paperEntity,
             isReadOnly = isReadOnly,
             onDismiss = { activeEstimatorPaper = null },
+            onEditPaper = { editingExamPaper = paperEntity },
             onSave = { updated ->
                 sharedViewModel?.saveExamPaper(updated)
                 activeEstimatorPaper = null
@@ -1421,6 +1440,7 @@ fun SubjectDetailScreen(
                     onOpenPasteSheet = { showPastePaperSheet = true },
                     onImportPyqClick = { showImportPyqDialog = true },
                     onOpenPaperEstimator = { activeEstimatorPaper = it },
+                    onEditPaper = { editingExamPaper = it },
                     onDeletePaper = { sharedViewModel?.deleteExamPaper(it) },
                     onOpenPyqViewer = { activePyqViewer = it },
                     onDeletePyq = { sharedViewModel?.deletePyqFile(it) }
@@ -2954,7 +2974,7 @@ private fun BaselineSpotlightTutorialOverlay(
                         color = cs.onSurface
                     )
                     Text(
-                        text = "Joined mid-semester or skipped logging? Enter your attended and total classes from your college portal here—UniDeck adds them to your logs so your target % stays accurate.",
+                        text = "Joined mid-semester or skipped logging? Enter your attended and total classes from your college portal here - UniDeck adds them to your logs so your target % stays accurate.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant
                     )
@@ -3119,7 +3139,7 @@ private fun AttendanceBaselineBottomSheet(
                         )
                     }
                     Text(
-                        text = if (validation.isValid) previewPctText else "—",
+                        text = if (validation.isValid) previewPctText else "-",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = TABULAR_NUMS

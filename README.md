@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.0.9" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.1.0" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -142,6 +142,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 - **Flexible Evaluation Schemes** — Built-in `Theory 50/50` (Mid-Sem, Quizzes, Assignment, End-Sem) and `Lab 60/40` templates, plus support for fully custom component weightages.
 - **End-Sem Target Mark Solver** — Pick a target grade (`A+` through `D`) on any course and instantly see the required `/50` end-semester score.
 - **Multi-Semester SGPA & CGPA Tracking** — Track credit-weighted SGPA per semester and cumulative CGPA across your whole degree.
+- **Exam Paper Parser & Score Estimator** - Paste AI-extracted exam papers with collapsible `[Case]` study blocks, in-place paper editing that preserves expected marks, live per-question subtotals, and `OR`-aware score estimation.
 - **Audit / Pass-Fail & Relative Grading Overrides** — Toggle special course types so they're handled correctly in your calculations.
 
 ### Timetable & Exam Radar
@@ -225,9 +226,10 @@ UniDeck is built on a simple promise: **your academic life is none of our busine
 
 Your data is portable by design.
 
-- **Export** a full semester snapshot — courses, schedules, attendance logs, scores, and exam dates — to a `.unideck` or `.json` file.
-- **Restore** it on any device by importing the file.
-- Uses Android's **Storage Access Framework (SAF)**, so you choose exactly where backups are saved (local storage, SD card, or a cloud-drive app of your choice).
+- **Dual-Format `.unideck` Backups** - Export lightweight plain-text JSON by default, or toggle **Include PDFs & images** to pack Official Timetables and Local PYQ Vault files into a streaming offline ZIP-backed `.unideck` archive with zero RAM bloat.
+- **3-Day Rolling Auto-Backups** - Automatic daily backups default to `.unideck` (with opt-in media bundling) while keeping `.json` export/import and legacy retention cleanup intact.
+- **One-Tap Batch Starter Packs** - Share a semester (`TIMETABLE_SHARE`) as a single `.unideck` file bundling the timetable, holidays, syllabus, AI-parsed exam papers (personal expected marks stripped), and optional Official Timetable & PYQ PDFs.
+- **Auto-Detect Restore** - Imports automatically detect `PK` (ZIP) vs. `{` (plain-text JSON) payloads across both `.unideck` and `.json` files via Android's **Storage Access Framework (SAF)**.
 
 > **Tip:** Export a backup before switching phones or reinstalling the app.
 
@@ -287,6 +289,14 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 **Is UniDeck available on iOS?**
 > No. UniDeck is currently built exclusively for Android.
+
+---
+
+## What's New in v2.1.0
+
+- **Dual-Format `.unideck` Backups & Batch Starter Packs**: Optional offline ZIP media bundling (`Include PDFs & images`, off by default) for Official Timetables & PYQs, `.unideck` default for 3-day rolling auto-backups (`.json` kept intact), one-file `TIMETABLE_SHARE` Batch Starter Packs (stripped exam papers + optional PDFs), and auto-detect `PK`/`{` import.
+- **Exam Parser & Score Estimator Overhaul**: Collapsible `[Case]` study blocks, cleaner AI extraction prompt without invented topic headers, in-place editing of saved papers while preserving expected marks, auto-applied exam tags with one-tap change, and live-clamping mark inputs with `Next` keyboard jumping and haptic feedback.
+- **Widget & UI Polish**: Fixed blank/gray widget previews on Samsung One UI and strict OEM launchers across all 7 widgets, auto-hid the Home `+` FAB on downward scroll, removed the redundant Stage 1 onboarding Close button, and standardized punctuation to `-`.
 
 ---
 

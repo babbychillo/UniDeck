@@ -145,14 +145,14 @@ fun ImportViaAiSheet(
                         color = cs.onSurface
                     )
                     Text(
-                        text = "100% offline — runs with your own AI app",
+                        text = "100% offline - runs with your own AI app",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
                 }
             }
 
-            // Step 1 — Copy Prompt
+            // Step 1 - Copy Prompt
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = cs.surfaceContainer,
@@ -265,7 +265,7 @@ fun ImportViaAiSheet(
                 }
             }
 
-            // Step 2 — Paste AI Response
+            // Step 2 - Paste AI Response
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = cs.surfaceContainer,

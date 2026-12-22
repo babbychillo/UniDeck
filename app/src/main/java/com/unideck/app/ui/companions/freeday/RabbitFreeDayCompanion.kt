@@ -37,7 +37,7 @@ import kotlin.math.sin
 
 val RABBIT_STORY_BEATS = listOf(
     "Zero lectures today. Emergency carrot stash is officially on guard duty.",
-    "Checked your timetable twice—not a single bell is ringing.",
+    "Checked your timetable twice - not a single bell is ringing.",
     "Crunch break initiated. Notes can wait until after a quick hop.",
     "Ear radar detects 0% attendance risk in this sector.",
     "Clocking out early. Enjoy the wide-open hours!"

@@ -617,7 +617,7 @@ private fun HeatmapDayDetailFloatingCard(
         HeatmapDayStatus.ABSENT -> "Missed class reducing your attendance percentage and safe buffer."
         HeatmapDayStatus.CANCELLED -> "Cancelled class excluded from the attendance denominator."
         HeatmapDayStatus.NONE -> if (isFuture) {
-            "Future date — no attendance recorded yet."
+            "Future date - no attendance recorded yet."
         } else {
             "No scheduled or logged class on this day."
         }

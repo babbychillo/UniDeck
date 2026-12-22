@@ -424,7 +424,45 @@ class AcademicCalculatorTest {
             listOf("unideck_backup_2026-11-19.json", "unideck_backup_2026-11-18.json"),
             toDelete
         )
-        assertEquals("unideck_backup_2026-11-23.json", BackupManager.dailyBackupFileName(LocalDate.of(2026, 11, 23)))
+        assertEquals("unideck_backup_2026-11-23.unideck", BackupManager.dailyBackupFileName(LocalDate.of(2026, 11, 23)))
+        assertEquals(
+            "unideck_backup_2026-11-23.json",
+            BackupManager.dailyBackupFileName(LocalDate.of(2026, 11, 23), extension = BackupManager.EXTENSION_JSON)
+        )
+        val mixedFiles = listOf(
+            "unideck_backup_2026-11-18.json",
+            "unideck_backup_2026-11-19.unideck",
+            "unideck_backup_2026-11-20.json",
+            "unideck_backup_2026-11-21.unideck",
+            "unideck_backup_2026-11-22.unideck"
+        )
+        assertEquals(
+            listOf("unideck_backup_2026-11-19.unideck", "unideck_backup_2026-11-18.json"),
+            BackupManager.selectFilesToDelete(mixedFiles, maxKeep = 3)
+        )
+    }
+
+    @Test
+    fun backupManagerValidatesZipPathsAndStripsExpectedMarksInSharedExamPapers() {
+        assertTrue(BackupManager.isSafeZipEntryPath("backup.json"))
+        assertTrue(BackupManager.isSafeZipEntryPath("attachments/timetables/1_sem_1.pdf"))
+        assertTrue(BackupManager.isSafeZipEntryPath("attachments/pyqs/4_pyq_123.pdf"))
+        assertFalse(BackupManager.isSafeZipEntryPath("../evil.txt"))
+        assertFalse(BackupManager.isSafeZipEntryPath("attachments/../../evil.txt"))
+        assertFalse(BackupManager.isSafeZipEntryPath("/absolute/path.pdf"))
+        assertFalse(BackupManager.isSafeZipEntryPath("attachments\\windows\\path.pdf"))
+        assertFalse(BackupManager.isSafeZipEntryPath(""))
+
+        val rawPaper = """
+            {"title":"Mid-Sem 2026","maxMarks":25,"year":"2026","category":"MID_SEM","questions":[{"id":"q1","number":"1","text":"Explain ACID","maxMarks":10,"expectedMarks":8.5,"parts":[]},{"id":"q2","number":"2","text":"Case Study","maxMarks":15,"caseText":"Acme Corp case passage","parts":[{"id":"p1","label":"a","text":"Analyze","maxMarks":15,"expectedMarks":12.0}]}]}
+        """.trimIndent()
+        val strippedJson = BackupManager.stripExpectedMarksFromJson(rawPaper)
+        val decoded = com.unideck.app.domain.ExamPaperCodec.decode(strippedJson)
+        assertNotNull(decoded)
+        assertNull(decoded!!.questions[0].expectedMarks)
+        assertEquals("Acme Corp case passage", decoded.questions[1].caseText)
+        assertNull(decoded.questions[1].parts[0].expectedMarks)
+        assertEquals(15f, decoded.questions[1].parts[0].maxMarks, 0.001f)
     }
 
     @Test

@@ -1026,17 +1026,25 @@ class UniDeckRepository(
         }
 
     // --- Local .unideck / .json Export, Inspection, Non-Destructive Merge & Rolling Backup ---
-    suspend fun exportBackupToUri(uri: Uri): Result<Unit> =
-        backupManager.exportBackupToUri(uri)
+    suspend fun calculateVaultSizeBytes(semesterIds: Set<Long>? = null): Long =
+        backupManager.calculateVaultSizeBytes(semesterIds)
+
+    suspend fun exportBackupToUri(
+        uri: Uri,
+        includeMedia: Boolean = false
+    ): Result<Unit> =
+        backupManager.exportBackupToUri(uri, includeMedia)
 
     suspend fun inspectBackupUri(uri: Uri): Result<com.unideck.app.backup.PendingBackupImport> =
         backupManager.inspectBackupUri(uri)
 
     suspend fun importBackupPayload(
         payload: com.unideck.app.backup.UniDeckBackupPayload,
-        mode: com.unideck.app.backup.ImportMode = com.unideck.app.backup.ImportMode.MERGE
+        mode: com.unideck.app.backup.ImportMode = com.unideck.app.backup.ImportMode.MERGE,
+        sourceUri: Uri? = null,
+        isZipContainer: Boolean = false
     ): Result<com.unideck.app.data.local.BackupMergeResult> =
-        backupManager.importBackupPayload(payload, mode)
+        backupManager.importBackupPayload(payload, mode, sourceUri, isZipContainer)
 
     suspend fun mergeBackupPayload(
         payload: com.unideck.app.backup.UniDeckBackupPayload
@@ -1045,9 +1053,10 @@ class UniDeckRepository(
 
     suspend fun createSharedTimetableFile(
         semesterIds: List<Long>? = null,
-        includeSyllabi: Boolean = true
+        includeSyllabi: Boolean = true,
+        includeMedia: Boolean = false
     ): Result<com.unideck.app.backup.SharedTimetableExportFile> =
-        backupManager.createSharedTimetableFile(semesterIds, includeSyllabi)
+        backupManager.createSharedTimetableFile(semesterIds, includeSyllabi, includeMedia)
 
     suspend fun exportCalendarIcsForSemesters(
         context: android.content.Context,
@@ -1077,19 +1086,26 @@ class UniDeckRepository(
 
     suspend fun importSharedTimetablePayload(
         payload: com.unideck.app.backup.SharedTimetablePayload,
-        targetSemesterId: Long? = null
+        targetSemesterId: Long? = null,
+        sourceUri: Uri? = null,
+        isZipContainer: Boolean = false
     ): Result<com.unideck.app.data.local.SharedSemesterImportResult> =
-        backupManager.importSharedTimetablePayload(payload, targetSemesterId)
+        backupManager.importSharedTimetablePayload(payload, targetSemesterId, sourceUri, isZipContainer)
 
     suspend fun importMultiSharedTimetablePayload(
         payload: com.unideck.app.backup.SharedMultiTimetablePayload,
-        mergeIntoMatchingSemesters: Boolean = false
+        mergeIntoMatchingSemesters: Boolean = false,
+        sourceUri: Uri? = null,
+        isZipContainer: Boolean = false
     ): Result<com.unideck.app.data.local.MultiSharedSemesterImportResult> =
-        backupManager.importMultiSharedTimetablePayload(payload, mergeIntoMatchingSemesters)
+        backupManager.importMultiSharedTimetablePayload(payload, mergeIntoMatchingSemesters, sourceUri, isZipContainer)
 
     suspend fun importBackupFromUri(uri: Uri): Result<com.unideck.app.data.local.BackupMergeResult> =
         backupManager.importBackupFromUri(uri)
 
-    suspend fun performDailyLocalBackup(treeUri: Uri): Result<String> =
-        backupManager.writeDailyRollingBackup(treeUri)
+    suspend fun performDailyLocalBackup(
+        treeUri: Uri,
+        includeMedia: Boolean = false
+    ): Result<String> =
+        backupManager.writeDailyRollingBackup(treeUri, includeMedia = includeMedia)
 }

@@ -58,7 +58,8 @@ data class ExamPaperQuestion(
     val text: String,
     val maxMarks: Float,
     val parts: List<ExamPaperPart> = emptyList(),
-    val expectedMarks: Float? = null
+    val expectedMarks: Float? = null,
+    val caseText: String? = null
 ) {
     fun isOrQuestion(): Boolean =
         parts.size >= 2 && (
@@ -119,21 +120,25 @@ object ExamPaperCodec {
 Extract the exam question paper from my attached PDF, image, or notes.
 Return ONLY a single ```text code block in UniDeck's exact format with NO text before or after it:
 
-[Exam] Mid-Sem 2026 | Max: 25
-[Q1 | 5] Explain the difference between stack and heap memory.
-[Q2 | 5] Answer any one:
-- (a) Derive the time complexity of Merge Sort. | 5
-- (b) OR: Explain Red-Black tree balancing rules. | 5
-[Q3 | 10] Database Normalization:
-- (a) Define 1NF, 2NF, and 3NF with examples. | 6
-- (b) Convert the given relation to BCNF. | 4
+[Exam] End-Sem 2026 | Max: 50
+[Q1 | 10]
+- (a) Explain the difference between stack and heap memory. | 5
+- (b) Derive the time complexity of Merge Sort. | 5
+[Q2 | 10] Answer any one:
+- (a) Explain Red-Black tree balancing rules. | 10
+- (b) OR: Explain B-Tree insertion and splitting. | 10
+[Q3 | 15] Case Study
+[Case] Apex Motors saw a 22% drop in Q3 dealer retention after shifting to direct online booking. Regional managers report delayed inventory updates and inconsistent pricing across tiers.
+- (a) Identify the core channel conflict in this case. | 7
+- (b) Recommend a two-step recovery plan for dealer alignment. | 8
 
 Rules:
-- Start with a single [Exam] header: [Exam] <Exam & Type Year> | Max: <Total Marks> (use Mid-Sem, End-Sem, Quiz I, Quiz II, or Assignment when applicable).
-- List every main question as [Q<number> | <max_marks>] <short question summary>.
-- If a question has sub-parts or OR choices, indent them with "- (<part>) <summary> | <marks>".
+- Start with a single [Exam] header: [Exam] <Exam Type Year> | Max: <Total Marks> (use Mid-Sem, End-Sem, Quiz I, Quiz II, or Assignment when applicable).
+- List every main question as [Q<number> | <max_marks>] followed by the question text ONLY if the paper itself has a main prompt. Do NOT invent topic titles or section headings above sub-parts (leave text after [Q<number> | <max_marks>] blank if the question only has (a), (b) sub-parts).
+- For case-based questions, put the case passage on a [Case] line right under the [Q<number> | <max_marks>] line (preserve key facts concisely, do not drop the case).
+- Indent sub-parts and OR choices with "- (<part>) <question text> | <marks>".
 - Preserve exact question numbering and mark weights from the paper; if marks are missing, use "| 0".
-- Keep wording concise, omit college headers/instructions/roll-number blocks, and do not invent questions.
+- Omit college headers, instructions, and roll-number blocks. Do not invent questions or topics.
 """.trimIndent()
 
     private val json: Json = Json {
@@ -147,6 +152,7 @@ Rules:
     private val FENCE_END_REGEX = Regex("\\n?```\\s*$")
     private val EXAM_HEADER_REGEX = Regex("^\\[Exam\\]\\s*(.+?)\\s*(?:\\|\\s*Max\\s*:\\s*([0-9]+(?:\\.[0-9]+)?))?\\s*$", RegexOption.IGNORE_CASE)
     private val QUESTION_REGEX = Regex("^\\[Q([^|\\]]+?)(?:\\s*\\|\\s*([0-9]+(?:\\.[0-9]+)?))?\\]\\s*(.*)$", RegexOption.IGNORE_CASE)
+    private val CASE_REGEX = Regex("^(?:\\[Case\\]|Case\\s*:)\\s*(.+)$", RegexOption.IGNORE_CASE)
     private val PART_REGEX = Regex("^[-*]\\s*(?:\\(([^)]+)\\)|([a-zA-Z0-9]+)\\.)?\\s*(.+?)\\s*(?:\\|\\s*([0-9]+(?:\\.[0-9]+)?))?\\s*$")
     private val YEAR_REGEX = Regex("\\b(20\\d{2})\\b")
 
@@ -210,6 +216,18 @@ Rules:
                     text = qText,
                     maxMarks = qMax
                 )
+                continue
+            }
+
+            val caseMatch = CASE_REGEX.matchEntire(line)
+            if (caseMatch != null && currentQuestion != null) {
+                val snippet = caseMatch.groupValues[1].trim()
+                if (snippet.isNotEmpty()) {
+                    val existing = currentQuestion!!.caseText
+                    currentQuestion = currentQuestion!!.copy(
+                        caseText = if (existing.isNullOrBlank()) snippet else "$existing\n$snippet"
+                    )
+                }
                 continue
             }
 
@@ -280,11 +298,117 @@ Rules:
     }
 
     /**
+     * Re-serializes a [ParsedExamPaper] back into UniDeck's copyable/editable text format.
+     */
+    fun serializeToRawText(paper: ParsedExamPaper): String = buildString {
+        append("[Exam] ")
+        append(paper.title.ifBlank { "Exam Paper" })
+        val resolvedMax = paper.resolvedMaxMarks()
+        if (resolvedMax > 0f) {
+            append(" | Max: ")
+            append(formatMark(resolvedMax))
+        }
+        for (q in paper.questions) {
+            append('\n')
+            append("[Q")
+            append(q.number)
+            append(" | ")
+            append(formatMark(q.maxMarks))
+            append(']')
+            if (q.text.isNotBlank()) {
+                append(' ')
+                append(q.text.trim())
+            }
+            val caseBody = q.caseText?.trim()
+            if (!caseBody.isNullOrEmpty()) {
+                caseBody.lines().filter { it.isNotBlank() }.forEach { line ->
+                    append('\n')
+                    append("[Case] ")
+                    append(line.trim())
+                }
+            }
+            for (part in q.parts) {
+                append('\n')
+                append("- (")
+                append(part.label)
+                append(") ")
+                if (part.isOrChoice && !part.text.startsWith("OR:", ignoreCase = true) && !part.text.startsWith("OR ", ignoreCase = true)) {
+                    // Only prefix OR: when the question text doesn't already imply an OR choice on the first part
+                    if (part != q.parts.first() || !q.text.contains("any one", ignoreCase = true)) {
+                        append("OR: ")
+                    }
+                }
+                append(part.text.trim())
+                append(" | ")
+                append(formatMark(part.maxMarks))
+            }
+        }
+    }
+
+    private fun normalizeQuestionKey(number: String): String =
+        "Q${number.trim().lowercase()}"
+
+    private fun normalizePartKey(number: String, label: String): String =
+        "Q${number.trim().lowercase()}(${label.trim().lowercase()})"
+
+    private fun clampExistingMark(value: Float?, maxMarks: Float): Float? {
+        if (value == null) return null
+        val cap = maxMarks.coerceAtLeast(0f)
+        val clamped = if (cap > 0f) value.coerceIn(0f, cap) else value.coerceAtLeast(0f)
+        return round(clamped * 100f) / 100f
+    }
+
+    /**
+     * Carries over expected marks from [previous] into [updated] for any question (`Q1`, `Q3`)
+     * or sub-part (`Q3(a)`) whose normalized key still exists, clamping to the updated max marks.
+     */
+    fun preserveExpectedMarks(
+        previous: ParsedExamPaper,
+        updated: ParsedExamPaper
+    ): ParsedExamPaper {
+        val prevQuestionMarks = mutableMapOf<String, Float?>()
+        val prevPartMarks = mutableMapOf<String, Float?>()
+        for (q in previous.questions) {
+            if (q.parts.isEmpty() && q.expectedMarks != null) {
+                prevQuestionMarks[normalizeQuestionKey(q.number)] = q.expectedMarks
+            }
+            for (p in q.parts) {
+                if (p.expectedMarks != null) {
+                    prevPartMarks[normalizePartKey(q.number, p.label)] = p.expectedMarks
+                }
+            }
+        }
+        val mergedQuestions = updated.questions.map { q ->
+            if (q.parts.isEmpty()) {
+                val kept = clampExistingMark(prevQuestionMarks[normalizeQuestionKey(q.number)], q.maxMarks)
+                q.copy(expectedMarks = kept)
+            } else {
+                val mergedParts = q.parts.map { p ->
+                    val kept = clampExistingMark(prevPartMarks[normalizePartKey(q.number, p.label)], p.maxMarks)
+                    p.copy(expectedMarks = kept)
+                }
+                q.copy(parts = mergedParts)
+            }
+        }
+        return updated.copy(questions = mergedQuestions)
+    }
+
+    /**
+     * Resolves the effective category when pasting an exam paper:
+     * keeps [manualCategory] if the user already made a manual selection, otherwise auto-applies
+     * [suggestCategory].
+     */
+    fun resolveCategoryWithAutoApply(
+        paper: ParsedExamPaper,
+        componentMaxMarks: Map<ExamPaperCategory, Float> = emptyMap(),
+        manualCategory: ExamPaperCategory? = null
+    ): ExamPaperCategory =
+        manualCategory ?: suggestCategory(paper, componentMaxMarks) ?: ExamPaperCategory.OTHER
+
+    /**
      * Suggests an [ExamPaperCategory] from the paper's total marks (preferring the `[Exam]` header
      * max marks and falling back to the sum of question max marks) against the course's configured
      * component max marks, header keyword hints, and standard weight ranges.
-     *
-     * Suggest-only: callers must NEVER auto-apply this over the user's manual selection.
      */
     fun suggestCategory(
         paper: ParsedExamPaper,

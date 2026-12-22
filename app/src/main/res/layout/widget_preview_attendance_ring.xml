@@ -30,9 +30,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:text="88%"
+            android:fontFamily="sans-serif-condensed"
+            android:text="87.5%"
             android:textColor="@color/widget_preview_on_primary_container"
-            android:textSize="22sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
     </FrameLayout>
 

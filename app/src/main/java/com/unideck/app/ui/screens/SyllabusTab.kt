@@ -2897,7 +2897,7 @@ internal fun SyllabusSpotlightTutorialOverlay(
                             text = when (displayedStep) {
                                 0 -> "Add modules manually or use Auto-Parse with the copyable AI prompt to paste structured topics offline."
                                 1 -> "Tag modules across Mid-Sem, End-Sem, Quiz I, Quiz II, Assignment, and Viva / Lab so nothing slips."
-                                else -> "Filters your syllabus to high-priority and unmastered exam topics for last-minute revision—and keeps a quiet check-in late at night."
+                                else -> "Filters your syllabus to high-priority and unmastered exam topics for last-minute revision - and keeps a quiet check-in late at night."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant

@@ -161,7 +161,7 @@ fun formatTimelineBunkLine(stats: AttendanceStats, componentType: String, thresh
             val word = if (stats.classesNeeded == 1) "class" else "classes"
             "Attend next ${stats.classesNeeded} $word"
         }
-        stats.safeBunks == 0 -> "On edge — don't miss next"
+        stats.safeBunks == 0 -> "On edge - don't miss next"
         else -> {
             val word = if (stats.safeBunks == 1) "class" else "classes"
             "Can miss ${stats.safeBunks} $word"
@@ -1641,7 +1641,7 @@ fun HolidayNameDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 60) name = it },
-                    placeholder = { Text("Holiday name (optional) — e.g., Diwali, Fest") },
+                    placeholder = { Text("Holiday name (optional) - e.g., Diwali, Fest") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()

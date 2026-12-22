@@ -44,6 +44,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -90,22 +93,33 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,9 +133,12 @@ import com.unideck.app.data.local.scoreForComponent
 import com.unideck.app.domain.ExamPaperCategory
 import com.unideck.app.domain.ExamPaperCodec
 import com.unideck.app.domain.ParsedExamPaper
+import com.unideck.app.domain.sanitizeAndClampMarksInput
 import com.unideck.app.ui.components.rememberUniDeckHaptics
+import com.unideck.app.ui.theme.BarlowCondensedFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -138,6 +155,7 @@ fun LazyListScope.examsTabItems(
     onOpenPasteSheet: () -> Unit,
     onImportPyqClick: () -> Unit,
     onOpenPaperEstimator: (ExamPaperEntity) -> Unit,
+    onEditPaper: (ExamPaperEntity) -> Unit = {},
     onDeletePaper: (ExamPaperEntity) -> Unit,
     onOpenPyqViewer: (PyqFileEntity) -> Unit,
     onDeletePyq: (PyqFileEntity) -> Unit
@@ -275,6 +293,7 @@ fun LazyListScope.examsTabItems(
                 entity = entity,
                 isReadOnly = isReadOnly,
                 onClick = { onOpenPaperEstimator(entity) },
+                onEdit = { onEditPaper(entity) },
                 onDelete = { onDeletePaper(entity) },
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -352,6 +371,7 @@ private fun ExamPaperCard(
     entity: ExamPaperEntity,
     isReadOnly: Boolean,
     onClick: () -> Unit,
+    onEdit: () -> Unit = {},
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -462,16 +482,31 @@ private fun ExamPaperCard(
                 )
             }
             if (!isReadOnly) {
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = "Delete paper",
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("exam_paper_edit_${entity.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit paper",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "Delete paper",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -559,8 +594,13 @@ fun PasteExamPaperSheet(
     val haptics = rememberUniDeckHaptics()
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scrollState = rememberScrollState()
+    val tagScrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     var rawText by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<ExamPaperCategory?>(null) }
+    var hasManualCategoryOverride by remember { mutableStateOf(false) }
+    var autoAppliedCategory by remember { mutableStateOf<ExamPaperCategory?>(null) }
     var yearTag by remember { mutableStateOf("") }
     var parseError by remember { mutableStateOf<String?>(null) }
     var promptCopied by remember { mutableStateOf(false) }
@@ -580,6 +620,13 @@ fun PasteExamPaperSheet(
         livePreviewPaper?.let { ExamPaperCodec.suggestCategory(it, componentMaxMarks) }
     }
 
+    LaunchedEffect(suggestedCategory, hasManualCategoryOverride) {
+        if (!hasManualCategoryOverride) {
+            selectedCategory = suggestedCategory
+            autoAppliedCategory = suggestedCategory
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -593,7 +640,7 @@ fun PasteExamPaperSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -801,13 +848,14 @@ fun PasteExamPaperSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(tagScrollState),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ExamPaperCategory.entries.forEach { cat ->
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = {
+                            hasManualCategoryOverride = true
                             selectedCategory = if (selectedCategory == cat) null else cat
                         },
                         label = {
@@ -820,11 +868,11 @@ fun PasteExamPaperSheet(
                     )
                 }
             }
-            if (livePreviewPaper != null && suggestedCategory != null && suggestedCategory != selectedCategory) {
+            if (livePreviewPaper != null && autoAppliedCategory != null && !hasManualCategoryOverride) {
                 val detectedMarks = ExamPaperCodec.formatMark(livePreviewPaper.resolvedMaxMarks())
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = cs.secondaryContainer.copy(alpha = 0.7f),
+                    color = cs.secondaryContainer.copy(alpha = 0.72f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("exams_suggested_tag_banner")
@@ -837,7 +885,60 @@ fun PasteExamPaperSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "$detectedMarks marks detected · Suggested: ${suggestedCategory.label}",
+                            text = "$detectedMarks marks - ${autoAppliedCategory!!.label} detected & applied",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = EXAMS_TABULAR_NUMS
+                            ),
+                            color = cs.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.surfaceContainerLowest,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptics.tick()
+                                    scope.launch {
+                                        tagScrollState.animateScrollTo(0)
+                                    }
+                                    hasManualCategoryOverride = true
+                                }
+                                .testTag("exams_change_applied_tag_btn")
+                        ) {
+                            Text(
+                                text = "Change",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (livePreviewPaper != null && suggestedCategory != null && suggestedCategory != selectedCategory) {
+                val detectedMarks = ExamPaperCodec.formatMark(livePreviewPaper.resolvedMaxMarks())
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.secondaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("exams_suggested_tag_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$detectedMarks marks - Suggested: ${suggestedCategory.label}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = EXAMS_TABULAR_NUMS
@@ -856,11 +957,13 @@ fun PasteExamPaperSheet(
                                 .clickable {
                                     haptics.tick()
                                     selectedCategory = suggestedCategory
+                                    autoAppliedCategory = suggestedCategory
+                                    hasManualCategoryOverride = false
                                 }
                                 .testTag("exams_apply_suggested_tag_btn")
                         ) {
                             Text(
-                                text = "Switch to ${suggestedCategory.label}",
+                                text = "Use ${suggestedCategory.label}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = cs.onPrimary,
                                 maxLines = 1,
@@ -897,10 +1000,19 @@ fun PasteExamPaperSheet(
                     onClick = {
                         ExamPaperCodec.parse(
                             rawInput = rawText,
-                            fallbackCategory = selectedCategory ?: ExamPaperCategory.OTHER,
+                            fallbackCategory = selectedCategory ?: suggestedCategory ?: ExamPaperCategory.OTHER,
                             fallbackYear = yearTag
                         ).onSuccess { parsed ->
-                            onSaveParsed(parsed)
+                            val resolvedCategory = if (hasManualCategoryOverride) {
+                                selectedCategory ?: ExamPaperCategory.OTHER
+                            } else {
+                                ExamPaperCodec.resolveCategoryWithAutoApply(
+                                    paper = parsed,
+                                    componentMaxMarks = componentMaxMarks,
+                                    manualCategory = selectedCategory
+                                )
+                            }
+                            onSaveParsed(parsed.copy(category = resolvedCategory))
                         }.onFailure { err ->
                             parseError = err.localizedMessage ?: "Could not parse exam paper"
                         }
@@ -916,13 +1028,186 @@ fun PasteExamPaperSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun EditExamPaperSheet(
+    entity: ExamPaperEntity,
+    onDismiss: () -> Unit,
+    onSaveEdited: (ExamPaperEntity) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val previousPaper = remember(entity.contentJson) { ExamPaperCodec.decode(entity.contentJson) }
+    var title by remember(entity.id) { mutableStateOf(entity.title) }
+    var selectedCategory by remember(entity.id) { mutableStateOf(ExamPaperCategory.fromStorage(entity.category)) }
+    var yearTag by remember(entity.id) { mutableStateOf(entity.yearTag) }
+    var rawText by remember(entity.id, entity.contentJson) {
+        mutableStateOf(previousPaper?.let { ExamPaperCodec.serializeToRawText(it) }.orEmpty())
+    }
+    var parseError by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Edit Exam Paper",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = cs.onSurface
+            )
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(80) },
+                label = { Text("Paper title") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("exams_edit_title_input")
+            )
+
+            Text(
+                text = "Exam tag",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = cs.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ExamPaperCategory.entries.forEach { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = {
+                            haptics.tick()
+                            selectedCategory = cat
+                        },
+                        label = {
+                            Text(
+                                text = cat.label,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = yearTag,
+                onValueChange = { yearTag = it.take(12) },
+                label = { Text("Year tag (optional, e.g. 2026)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = rawText,
+                onValueChange = {
+                    rawText = it
+                    parseError = null
+                },
+                label = { Text("Formatted exam paper") },
+                minLines = 7,
+                maxLines = 14,
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("exams_edit_raw_input")
+            )
+
+            Text(
+                text = "Matching expected marks (e.g., Q1, Q3(a)) are preserved and clamped to any updated max marks.",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant
+            )
+
+            if (parseError != null) {
+                Text(
+                    text = parseError!!,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.error
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        ExamPaperCodec.parse(
+                            rawInput = rawText,
+                            fallbackCategory = selectedCategory,
+                            fallbackYear = yearTag
+                        ).onSuccess { parsed ->
+                            val cleanTitle = title.trim().ifBlank { parsed.title }
+                            val withMeta = parsed.copy(
+                                title = cleanTitle,
+                                category = selectedCategory,
+                                year = yearTag.trim().ifBlank { parsed.year }
+                            )
+                            val merged = if (previousPaper != null) {
+                                ExamPaperCodec.preserveExpectedMarks(previousPaper, withMeta)
+                            } else {
+                                withMeta
+                            }
+                            onSaveEdited(
+                                entity.copy(
+                                    title = merged.title,
+                                    category = merged.category.name,
+                                    yearTag = merged.year,
+                                    maxMarks = merged.resolvedMaxMarks(),
+                                    contentJson = ExamPaperCodec.encode(merged),
+                                    updatedAtEpochMs = System.currentTimeMillis()
+                                )
+                            )
+                        }.onFailure { err ->
+                            parseError = err.localizedMessage ?: "Could not parse edited exam paper"
+                        }
+                    },
+                    modifier = Modifier.testTag("exams_edit_save_button")
+                ) {
+                    Text("Save Changes")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun ExamPaperEstimatorSheet(
     entity: ExamPaperEntity,
     isReadOnly: Boolean,
     onDismiss: () -> Unit,
+    onEditPaper: () -> Unit = {},
     onSave: (ExamPaperEntity) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
+    val focusManager = LocalFocusManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val initialPaper = remember(entity.contentJson) { ExamPaperCodec.decode(entity.contentJson) }
     var workingPaper by remember(entity.id, entity.contentJson) { mutableStateOf(initialPaper) }
@@ -950,6 +1235,25 @@ fun ExamPaperEstimatorSheet(
 
         val estimatedTotal = paper.computeEstimatedMarks()
         val maxTotal = paper.resolvedMaxMarks()
+        val hasEnteredAnyMarks = estimatedTotal > 0f || paper.hasAnyExpectedMarks()
+
+        // Ordered focus keys across all mark inputs for seamless keyboard Next -> Done flow
+        val inputKeys = remember(paper.questions) {
+            buildList {
+                for (q in paper.questions) {
+                    if (q.parts.isEmpty()) {
+                        add("q:${q.id}")
+                    } else {
+                        for (part in q.parts) {
+                            add("p:${q.id}:${part.id}")
+                        }
+                    }
+                }
+            }
+        }
+        val focusRequesters = remember(inputKeys) {
+            inputKeys.associateWith { FocusRequester() }
+        }
 
         Column(
             modifier = Modifier
@@ -961,7 +1265,7 @@ fun ExamPaperEstimatorSheet(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -975,12 +1279,32 @@ fun ExamPaperEstimatorSheet(
                     Text(
                         text = "Expected marks stay on hold until applied in Scores",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (!isReadOnly) {
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onEditPaper()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("exams_estimator_edit_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit exam paper",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = cs.primaryContainer
+                    color = if (hasEnteredAnyMarks) cs.primaryContainer else cs.surfaceContainerHigh
                 ) {
                     Text(
                         text = "~${ExamPaperCodec.formatMark(estimatedTotal)} / ${ExamPaperCodec.formatMark(maxTotal)}",
@@ -988,13 +1312,15 @@ fun ExamPaperEstimatorSheet(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = EXAMS_TABULAR_NUMS
                         ),
-                        color = cs.onPrimaryContainer,
+                        color = if (hasEnteredAnyMarks) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
 
             LazyColumn(
                 modifier = Modifier
@@ -1007,69 +1333,175 @@ fun ExamPaperEstimatorSheet(
                     items = paper.questions,
                     key = { it.id }
                 ) { q ->
+                    val qSubtotal = q.estimatedMarks()
+                    val qHasMarks = qSubtotal > 0f || q.hasAnyExpectedMarks()
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = cs.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            // Prominent Q header + live subtotal pill
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Text(
-                                        text = "Q${q.number} · ${ExamPaperCodec.formatMark(q.maxMarks)} marks" +
-                                            if (q.isOrQuestion()) " (OR — best branch counts)" else "",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.ExtraBold,
+                                        text = "Q${q.number}",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontFamily = BarlowCondensedFamily,
+                                            fontWeight = FontWeight.Bold,
                                             fontFeatureSettings = EXAMS_TABULAR_NUMS
                                         ),
                                         color = cs.primary
                                     )
-                                    Text(
-                                        text = q.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface
-                                    )
-                                }
-                                if (q.parts.isEmpty()) {
-                                    var inputText by remember(q.id) {
-                                        mutableStateOf(q.expectedMarks?.let { ExamPaperCodec.formatMark(it) }.orEmpty())
-                                    }
-                                    OutlinedTextField(
-                                        value = inputText,
-                                        onValueChange = { raw ->
-                                            val filtered = raw.filter { it.isDigit() || it == '.' }.take(5)
-                                            inputText = filtered
-                                            val clamped = ExamPaperCodec.clampMarks(filtered, q.maxMarks)
-                                            workingPaper = paper.copy(
-                                                questions = paper.questions.map { item ->
-                                                    if (item.id == q.id) item.copy(expectedMarks = clamped) else item
-                                                }
+                                    if (q.isOrQuestion()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = cs.tertiaryContainer
+                                        ) {
+                                            Text(
+                                                text = "OR - best counts",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = cs.onTertiaryContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
-                                        },
-                                        enabled = !isReadOnly,
-                                        label = { Text("/${ExamPaperCodec.formatMark(q.maxMarks)}") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                                            fontFeatureSettings = EXAMS_TABULAR_NUMS
-                                        ),
-                                        modifier = Modifier.width(86.dp)
-                                    )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (q.parts.isEmpty()) {
+                                        val inputKey = "q:${q.id}"
+                                        val inputIndex = inputKeys.indexOf(inputKey)
+                                        val isLastInput = inputIndex == inputKeys.lastIndex
+                                        val nextKey = if (!isLastInput && inputIndex >= 0) inputKeys[inputIndex + 1] else null
+                                        var inputText by remember(q.id) {
+                                            mutableStateOf(q.expectedMarks?.let { ExamPaperCodec.formatMark(it) }.orEmpty())
+                                        }
+                                        ExamMarkInputBox(
+                                            value = inputText,
+                                            maxMarks = q.maxMarks,
+                                            enabled = !isReadOnly,
+                                            imeAction = if (isLastInput) ImeAction.Done else ImeAction.Next,
+                                            focusRequester = focusRequesters[inputKey],
+                                            onNext = {
+                                                if (nextKey != null) {
+                                                    focusRequesters[nextKey]?.requestFocus()
+                                                } else {
+                                                    focusManager.clearFocus()
+                                                }
+                                            },
+                                            onDone = { focusManager.clearFocus() },
+                                            onValueChange = { sanitized ->
+                                                inputText = sanitized
+                                                val clamped = ExamPaperCodec.clampMarks(sanitized, q.maxMarks)
+                                                workingPaper = paper.copy(
+                                                    questions = paper.questions.map { item ->
+                                                        if (item.id == q.id) item.copy(expectedMarks = clamped) else item
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    } else {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (qHasMarks) cs.primaryContainer else cs.surfaceContainer
+                                        ) {
+                                            Text(
+                                                text = "${ExamPaperCodec.formatMark(qSubtotal)} / ${ExamPaperCodec.formatMark(q.maxMarks)}",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFeatureSettings = EXAMS_TABULAR_NUMS
+                                                ),
+                                                color = if (qHasMarks) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Only show main prompt text when non-blank (avoid empty/invented topic clutter)
+                            if (q.text.isNotBlank()) {
+                                Text(
+                                    text = q.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface
+                                )
+                            }
+
+                            // Collapsible [Case] study block
+                            if (!q.caseText.isNullOrBlank()) {
+                                var caseExpanded by remember(q.id) { mutableStateOf(false) }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = cs.surfaceContainer,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Case Study",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = cs.primary
+                                        )
+                                        Text(
+                                            text = q.caseText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = if (caseExpanded) Int.MAX_VALUE else 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (caseExpanded) "Show less" else "Read case",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = cs.primary,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    haptics.tick()
+                                                    caseExpanded = !caseExpanded
+                                                }
+                                                .padding(vertical = 2.dp)
+                                        )
+                                    }
                                 }
                             }
 
                             if (q.parts.isNotEmpty()) {
-                                q.parts.forEach { part ->
+                                q.parts.forEachIndexed { partIdx, part ->
+                                    if (partIdx > 0) {
+                                        HorizontalDivider(
+                                            color = cs.onSurface.copy(alpha = 0.10f),
+                                            modifier = Modifier.padding(vertical = 2.dp)
+                                        )
+                                    }
+                                    val inputKey = "p:${q.id}:${part.id}"
+                                    val inputIndex = inputKeys.indexOf(inputKey)
+                                    val isLastInput = inputIndex == inputKeys.lastIndex
+                                    val nextKey = if (!isLastInput && inputIndex >= 0) inputKeys[inputIndex + 1] else null
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
@@ -1081,12 +1513,23 @@ fun ExamPaperEstimatorSheet(
                                         var partText by remember(part.id) {
                                             mutableStateOf(part.expectedMarks?.let { ExamPaperCodec.formatMark(it) }.orEmpty())
                                         }
-                                        OutlinedTextField(
+                                        ExamMarkInputBox(
                                             value = partText,
-                                            onValueChange = { raw ->
-                                                val filtered = raw.filter { it.isDigit() || it == '.' }.take(5)
-                                                partText = filtered
-                                                val clamped = ExamPaperCodec.clampMarks(filtered, part.maxMarks)
+                                            maxMarks = part.maxMarks,
+                                            enabled = !isReadOnly,
+                                            imeAction = if (isLastInput) ImeAction.Done else ImeAction.Next,
+                                            focusRequester = focusRequesters[inputKey],
+                                            onNext = {
+                                                if (nextKey != null) {
+                                                    focusRequesters[nextKey]?.requestFocus()
+                                                } else {
+                                                    focusManager.clearFocus()
+                                                }
+                                            },
+                                            onDone = { focusManager.clearFocus() },
+                                            onValueChange = { sanitized ->
+                                                partText = sanitized
+                                                val clamped = ExamPaperCodec.clampMarks(sanitized, part.maxMarks)
                                                 workingPaper = paper.copy(
                                                     questions = paper.questions.map { item ->
                                                         if (item.id == q.id) {
@@ -1100,15 +1543,7 @@ fun ExamPaperEstimatorSheet(
                                                         }
                                                     }
                                                 )
-                                            },
-                                            enabled = !isReadOnly,
-                                            label = { Text("/${ExamPaperCodec.formatMark(part.maxMarks)}") },
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                            textStyle = MaterialTheme.typography.bodySmall.copy(
-                                                fontFeatureSettings = EXAMS_TABULAR_NUMS
-                                            ),
-                                            modifier = Modifier.width(86.dp)
+                                            }
                                         )
                                     }
                                 }
@@ -1141,6 +1576,118 @@ fun ExamPaperEstimatorSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ExamMarkInputBox(
+    value: String,
+    maxMarks: Float,
+    enabled: Boolean,
+    onValueChange: (String) -> Unit,
+    imeAction: ImeAction = ImeAction.Next,
+    focusRequester: FocusRequester? = null,
+    onNext: () -> Unit = {},
+    onDone: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val hapticFeedback = LocalHapticFeedback.current
+    var isFocused by remember { mutableStateOf(false) }
+    var fieldValue by remember(value) {
+        mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
+    }
+    val borderColor = when {
+        !enabled -> cs.outlineVariant.copy(alpha = 0.5f)
+        isFocused -> cs.primary
+        else -> cs.outlineVariant
+    }
+    val containerColor = if (enabled) cs.surfaceContainerLowest else cs.surfaceContainerLow
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(width = if (isFocused) 1.5.dp else 1.dp, color = borderColor),
+        modifier = modifier
+            .width(76.dp)
+            .height(46.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                if (fieldValue.text.isEmpty()) {
+                    Text(
+                        text = "0",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFeatureSettings = EXAMS_TABULAR_NUMS,
+                            textAlign = TextAlign.End
+                        ),
+                        color = cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        maxLines = 1
+                    )
+                }
+                BasicTextField(
+                    value = fieldValue,
+                    onValueChange = { incoming ->
+                        val sanitized = sanitizeAndClampMarksInput(incoming.text, maxMarks.toDouble())
+                        val rawNumeric = incoming.text.filter { it.isDigit() || it == '.' }.toDoubleOrNull()
+                        val wasClamped = maxMarks > 0f && rawNumeric != null && rawNumeric > maxMarks.toDouble() + 1e-9
+                        val newSelection = if (wasClamped || sanitized != incoming.text) {
+                            TextRange(sanitized.length)
+                        } else {
+                            TextRange(
+                                incoming.selection.start.coerceIn(0, sanitized.length),
+                                incoming.selection.end.coerceIn(0, sanitized.length)
+                            )
+                        }
+                        if (wasClamped) {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        fieldValue = incoming.copy(text = sanitized, selection = newSelection)
+                        onValueChange(sanitized)
+                    },
+                    enabled = enabled,
+                    singleLine = true,
+                    cursorBrush = SolidColor(cs.primary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = imeAction
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { onNext() },
+                        onDone = { onDone() }
+                    ),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = EXAMS_TABULAR_NUMS,
+                        textAlign = TextAlign.End
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .onFocusChanged { isFocused = it.isFocused }
+                )
+            }
+            Text(
+                text = "/${ExamPaperCodec.formatMark(maxMarks)}",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = EXAMS_TABULAR_NUMS,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 2.dp)
+            )
         }
     }
 }

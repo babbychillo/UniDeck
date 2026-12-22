@@ -84,9 +84,10 @@ fun ShareTimetableScreen(
     allCourses: List<CourseEntity>,
     allSchedules: List<ClassScheduleEntity>,
     isSharingSemester: Boolean,
+    calculateVaultSizeBytes: suspend (Set<Long>) -> Long = { 0L },
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
-    onShareSemesters: (List<Long>, Boolean) -> Unit,
+    onShareSemesters: (List<Long>, Boolean, Boolean) -> Unit,
     onImportUniDeck: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
@@ -138,6 +139,17 @@ fun ShareTimetableScreen(
     var includeSyllabi by rememberSaveable { mutableStateOf(true) }
     val effectiveIncludeSyllabi = includeSyllabi && selectedSyllabusCount > 0
 
+    var selectedVaultSizeBytes by remember { mutableStateOf(0L) }
+    LaunchedEffect(targetIdSet) {
+        selectedVaultSizeBytes = if (targetIdSet.isEmpty()) 0L else calculateVaultSizeBytes(targetIdSet)
+    }
+    val hasSelectedVaultFiles = selectedVaultSizeBytes > 0L
+    val formattedSelectedVaultSize = remember(selectedVaultSizeBytes) {
+        com.unideck.app.backup.BackupManager.formatSizeLabel(selectedVaultSizeBytes)
+    }
+    var includeMedia by rememberSaveable { mutableStateOf(false) }
+    val effectiveIncludeMedia = includeMedia && hasSelectedVaultFiles
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = cs.background,
@@ -187,7 +199,7 @@ fun ShareTimetableScreen(
                         onClick = {
                             haptics.confirm()
                             if (targetSemesterIds.isNotEmpty()) {
-                                onShareSemesters(targetSemesterIds, effectiveIncludeSyllabi)
+                                onShareSemesters(targetSemesterIds, effectiveIncludeSyllabi, effectiveIncludeMedia)
                             }
                         },
                         enabled = targetSemesterIds.isNotEmpty() && !isSharingSemester,
@@ -550,6 +562,62 @@ fun ShareTimetableScreen(
                 }
             }
 
+            item(key = "share_include_media_card") {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = hasSelectedVaultFiles) {
+                                haptics.tick()
+                                includeMedia = !includeMedia
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CalendarMonth,
+                            contentDescription = null,
+                            tint = if (effectiveIncludeMedia) cs.primary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (hasSelectedVaultFiles) {
+                                    "Include Official Timetable & PYQs (~$formattedSelectedVaultSize)"
+                                } else {
+                                    "Include Official Timetable & PYQs"
+                                },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = if (hasSelectedVaultFiles) {
+                                    "Bundles timetables & PYQs into a self-contained Batch Starter Pack (.unideck)"
+                                } else {
+                                    "No local files to include"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = effectiveIncludeMedia,
+                            onCheckedChange = { checked ->
+                                haptics.tick()
+                                includeMedia = checked
+                            },
+                            enabled = hasSelectedVaultFiles
+                        )
+                    }
+                }
+            }
+
             item(key = "share_privacy_card") {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -570,7 +638,7 @@ fun ShareTimetableScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Shared .unideck files include only courses, schedules, extra classes, exam dates, and holidays — attendance logs, marks, and personal settings stay private on your device.",
+                            text = "Shared .unideck files include courses, schedules, extra classes, exam dates, holidays, and parsed exam papers (personal expected marks stripped) - attendance logs, grades, and personal settings stay private on your device.",
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                             color = cs.onSurfaceVariant
                         )

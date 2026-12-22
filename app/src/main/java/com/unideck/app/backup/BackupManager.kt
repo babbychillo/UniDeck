@@ -42,11 +42,43 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipException
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import com.unideck.app.data.local.PyqFileEntity
+import com.unideck.app.domain.ExamPaperCodec
+import com.unideck.app.domain.TimetableImageValidator
+
+@Serializable
+data class BackupAttachmentRef(
+    val archivePath: String,
+    val semesterId: Long,
+    val fileName: String
+)
+
+@Serializable
+data class BackupPyqFileRef(
+    val id: Long = 0,
+    val courseId: Long,
+    val semesterId: Long,
+    val label: String,
+    val yearTag: String = "",
+    val fileName: String,
+    val fileType: String = "PDF",
+    val createdAtEpochMs: Long = 0L,
+    val archivePath: String
+)
 
 @Serializable
 data class UniDeckBackupPayload(
@@ -62,7 +94,9 @@ data class UniDeckBackupPayload(
     val holidays: List<HolidayEntity> = emptyList(),
     val examDates: List<ExamDateEntity> = emptyList(),
     val examPapers: List<ExamPaperEntity> = emptyList(),
-    val preferences: UserPreferences
+    val preferences: UserPreferences,
+    val timetableAttachments: List<BackupAttachmentRef> = emptyList(),
+    val pyqAttachments: List<BackupPyqFileRef> = emptyList()
 )
 
 /**
@@ -144,6 +178,32 @@ data class SharedHolidayItem(
 )
 
 @Serializable
+data class SharedExamPaperItem(
+    val courseLocalId: Long,
+    val title: String,
+    val category: String = "OTHER",
+    val yearTag: String = "",
+    val maxMarks: Float = 0f,
+    val contentJson: String
+)
+
+@Serializable
+data class SharedTimetableAttachmentItem(
+    val fileName: String,
+    val archivePath: String
+)
+
+@Serializable
+data class SharedPyqFileItem(
+    val courseLocalId: Long,
+    val label: String,
+    val yearTag: String = "",
+    val fileName: String,
+    val fileType: String = "PDF",
+    val archivePath: String
+)
+
+@Serializable
 data class SharedTimetablePayload(
     val type: String = BackupManager.TYPE_TIMETABLE_SHARE,
     val version: Int = 2,
@@ -153,7 +213,10 @@ data class SharedTimetablePayload(
     val courses: List<SharedCourseItem>,
     val schedules: List<SharedTimetableSlot>,
     val examDates: List<SharedExamDateItem> = emptyList(),
-    val holidays: List<SharedHolidayItem> = emptyList()
+    val holidays: List<SharedHolidayItem> = emptyList(),
+    val examPapers: List<SharedExamPaperItem> = emptyList(),
+    val timetableAttachments: List<SharedTimetableAttachmentItem> = emptyList(),
+    val pyqAttachments: List<SharedPyqFileItem> = emptyList()
 )
 
 @Serializable
@@ -163,7 +226,10 @@ data class SharedSemesterBundle(
     val schedules: List<SharedTimetableSlot> = emptyList(),
     val examDates: List<SharedExamDateItem> = emptyList(),
     val oneOffClasses: List<SharedOneOffClassItem> = emptyList(),
-    val holidays: List<SharedHolidayItem> = emptyList()
+    val holidays: List<SharedHolidayItem> = emptyList(),
+    val examPapers: List<SharedExamPaperItem> = emptyList(),
+    val timetableAttachments: List<SharedTimetableAttachmentItem> = emptyList(),
+    val pyqAttachments: List<SharedPyqFileItem> = emptyList()
 ) {
     val courseCount: Int get() = courses.size
     val slotCount: Int get() = schedules.size
@@ -171,6 +237,8 @@ data class SharedSemesterBundle(
     val oneOffCount: Int get() = oneOffClasses.size
     val holidayCount: Int get() = holidays.size
     val syllabusCount: Int get() = courses.count { it.syllabusModules.isNotEmpty() }
+    val examPaperCount: Int get() = examPapers.size
+    val attachmentCount: Int get() = timetableAttachments.size + pyqAttachments.size
 }
 
 /**
@@ -198,7 +266,9 @@ data class SharedTimetableExportFile(
     val syllabusCount: Int = 0,
     val semesterCount: Int = 1,
     val oneOffCount: Int = 0,
-    val holidayCount: Int = 0
+    val holidayCount: Int = 0,
+    val examPaperCount: Int = 0,
+    val attachmentCount: Int = 0
 )
 
 enum class ImportMode {
@@ -211,20 +281,28 @@ enum class ImportMode {
  */
 sealed interface PendingBackupImport {
     val displayName: String?
+    val isZipContainer: Boolean
+    val sourceUri: Uri?
+    val attachmentCount: Int
 
     data class FullBackup(
         val payload: UniDeckBackupPayload,
-        override val displayName: String? = null
+        override val displayName: String? = null,
+        override val isZipContainer: Boolean = false,
+        override val sourceUri: Uri? = null
     ) : PendingBackupImport {
         val semesterCount: Int get() = payload.semesters.size
         val courseCount: Int get() = payload.courses.size
         val scheduleCount: Int get() = payload.schedules.size
         val attendanceLogCount: Int get() = payload.attendanceLogs.size
+        override val attachmentCount: Int get() = payload.timetableAttachments.size + payload.pyqAttachments.size
     }
 
     data class TimetableShare(
         val payload: SharedTimetablePayload,
-        override val displayName: String? = null
+        override val displayName: String? = null,
+        override val isZipContainer: Boolean = false,
+        override val sourceUri: Uri? = null
     ) : PendingBackupImport {
         val semesterName: String get() = payload.semester.name
         val courseCount: Int get() = payload.courses.size
@@ -232,11 +310,15 @@ sealed interface PendingBackupImport {
         val examDateCount: Int get() = payload.examDates.size
         val holidayCount: Int get() = payload.holidays.size
         val syllabusCount: Int get() = payload.courses.count { it.syllabusModules.isNotEmpty() }
+        val examPaperCount: Int get() = payload.examPapers.size
+        override val attachmentCount: Int get() = payload.timetableAttachments.size + payload.pyqAttachments.size
     }
 
     data class MultiTimetableShare(
         val payload: SharedMultiTimetablePayload,
-        override val displayName: String? = null
+        override val displayName: String? = null,
+        override val isZipContainer: Boolean = false,
+        override val sourceUri: Uri? = null
     ) : PendingBackupImport {
         val bundleLabel: String
             get() = payload.bundleLabel.ifBlank { "${payload.semesters.size} Semesters" }
@@ -247,6 +329,8 @@ sealed interface PendingBackupImport {
         val oneOffCount: Int get() = payload.semesters.sumOf { it.oneOffCount }
         val holidayCount: Int get() = payload.semesters.sumOf { it.holidayCount }
         val syllabusCount: Int get() = payload.semesters.sumOf { it.syllabusCount }
+        val examPaperCount: Int get() = payload.semesters.sumOf { it.examPaperCount }
+        override val attachmentCount: Int get() = payload.semesters.sumOf { it.attachmentCount }
     }
 }
 
@@ -261,10 +345,127 @@ class BackupManager(
     private val preferences: UserPreferencesRepository,
     private val db: UniDeckDatabase = UniDeckDatabase.getInstance(context)
 ) {
-    suspend fun generateBackupJson(): String = withContext(Dispatchers.IO) {
+    /**
+     * Calculates the total byte size of Official Timetable PDFs/images and Local PYQ Vault files
+     * stored under `context.filesDir`. Optionally scoped to specific [semesterIds].
+     */
+    suspend fun calculateVaultSizeBytes(semesterIds: Set<Long>? = null): Long = withContext(Dispatchers.IO) {
+        var total = 0L
+        val targetSemIds = semesterIds ?: dao.getAllSemestersSync().mapTo(HashSet()) { it.id }
+        val timetablesDir = File(context.filesDir, TIMETABLES_DIR)
+        if (timetablesDir.isDirectory) {
+            for (semId in targetSemIds) {
+                val pdf = File(timetablesDir, "sem_$semId.pdf")
+                if (pdf.isFile) total += pdf.length()
+                TimetableImageValidator.SUPPORTED_EXTENSIONS.forEach { ext ->
+                    val img = File(timetablesDir, TimetableImageValidator.savedFileName(semId, ext))
+                    if (img.isFile) total += img.length()
+                }
+            }
+        }
+        val pyqFiles = dao.getAllPyqFilesSync()
+        for (pyq in pyqFiles) {
+            if (pyq.semesterId in targetSemIds) {
+                val f = resolveLocalPyqFile(pyq.semesterId, pyq.courseId, pyq.fileName)
+                if (f.isFile) total += f.length()
+            }
+        }
+        total
+    }
+
+    private fun resolveLocalPyqFile(semesterId: Long, courseId: Long, fileName: String): File =
+        File(File(context.filesDir, "$PYQ_VAULT_DIR/sem_${semesterId}_course_${courseId}"), fileName)
+
+    private fun resolveTimetableFilesForSemester(semesterId: Long): List<File> {
+        val dir = File(context.filesDir, TIMETABLES_DIR)
+        if (!dir.isDirectory) return emptyList()
+        val found = mutableListOf<File>()
+        val pdf = File(dir, "sem_$semesterId.pdf")
+        if (pdf.isFile && pdf.length() > 0L) found.add(pdf)
+        TimetableImageValidator.SUPPORTED_EXTENSIONS.forEach { ext ->
+            val img = File(dir, TimetableImageValidator.savedFileName(semesterId, ext))
+            if (img.isFile && img.length() > 0L) found.add(img)
+        }
+        return found
+    }
+
+    private fun collectFullBackupData(
+        semesters: List<SemesterEntity>,
+        courses: List<CourseEntity>,
+        schedules: List<ClassScheduleEntity>,
+        attendanceLogs: List<AttendanceLogEntity>,
+        oneOffClasses: List<OneOffClassEntity>,
+        classNotes: List<ClassNoteEntity>,
+        holidays: List<HolidayEntity>,
+        examDates: List<ExamDateEntity>,
+        examPapers: List<ExamPaperEntity>,
+        pyqFiles: List<PyqFileEntity>,
+        prefs: UserPreferences,
+        includeMedia: Boolean
+    ): Pair<UniDeckBackupPayload, List<Pair<String, File>>> {
+        val timetableRefs = mutableListOf<BackupAttachmentRef>()
+        val pyqRefs = mutableListOf<BackupPyqFileRef>()
+        val filesToPack = mutableListOf<Pair<String, File>>()
+
+        if (includeMedia) {
+            for (sem in semesters) {
+                for (file in resolveTimetableFilesForSemester(sem.id)) {
+                    val safeName = sanitizeArchiveSegment(file.name)
+                    val archivePath = "$ARCHIVE_TIMETABLES_PREFIX${sem.id}_$safeName"
+                    timetableRefs.add(
+                        BackupAttachmentRef(
+                            archivePath = archivePath,
+                            semesterId = sem.id,
+                            fileName = safeName
+                        )
+                    )
+                    filesToPack.add(archivePath to file)
+                }
+            }
+            for (pyq in pyqFiles) {
+                val file = resolveLocalPyqFile(pyq.semesterId, pyq.courseId, pyq.fileName)
+                if (file.isFile && file.length() > 0L) {
+                    val safeName = sanitizeArchiveSegment(pyq.fileName)
+                    val archivePath = "$ARCHIVE_PYQS_PREFIX${pyq.id}_$safeName"
+                    pyqRefs.add(
+                        BackupPyqFileRef(
+                            id = pyq.id,
+                            courseId = pyq.courseId,
+                            semesterId = pyq.semesterId,
+                            label = pyq.label,
+                            yearTag = pyq.yearTag,
+                            fileName = safeName,
+                            fileType = pyq.fileType,
+                            createdAtEpochMs = pyq.createdAtEpochMs,
+                            archivePath = archivePath
+                        )
+                    )
+                    filesToPack.add(archivePath to file)
+                }
+            }
+        }
+
         val payload = UniDeckBackupPayload(
-            version = 6,
+            version = 7,
             exportedAtEpochMs = System.currentTimeMillis(),
+            semesters = semesters,
+            courses = courses,
+            schedules = schedules,
+            attendanceLogs = attendanceLogs,
+            oneOffClasses = oneOffClasses,
+            classNotes = classNotes,
+            holidays = holidays,
+            examDates = examDates,
+            examPapers = examPapers,
+            preferences = prefs,
+            timetableAttachments = timetableRefs,
+            pyqAttachments = pyqRefs
+        )
+        return payload to filesToPack
+    }
+
+    suspend fun generateBackupJson(): String = withContext(Dispatchers.IO) {
+        val (payload, _) = collectFullBackupData(
             semesters = dao.getAllSemestersSync(),
             courses = dao.getAllCoursesSync(),
             schedules = dao.getAllSchedulesSync(),
@@ -274,21 +475,78 @@ class BackupManager(
             holidays = dao.getAllHolidaysSync(),
             examDates = dao.getAllExamDatesSync(),
             examPapers = dao.getAllExamPapersSync(),
-            preferences = preferences.getPreferencesSync()
+            pyqFiles = emptyList(),
+            prefs = preferences.getPreferencesSync(),
+            includeMedia = false
         )
         json.encodeToString(payload)
     }
 
-    suspend fun exportBackupToUri(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun exportBackupToUri(
+        uri: Uri,
+        includeMedia: Boolean = false
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val serialized = generateBackupJson()
-            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                out.write(serialized.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(serialized.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: error("Could not open destination file")
+            val (payload, filesToPack) = collectFullBackupData(
+                semesters = dao.getAllSemestersSync(),
+                courses = dao.getAllCoursesSync(),
+                schedules = dao.getAllSchedulesSync(),
+                attendanceLogs = dao.getAllAttendanceLogsSync(),
+                oneOffClasses = dao.getAllOneOffClassesSync(),
+                classNotes = dao.getAllClassNotesSync(),
+                holidays = dao.getAllHolidaysSync(),
+                examDates = dao.getAllExamDatesSync(),
+                examPapers = dao.getAllExamPapersSync(),
+                pyqFiles = if (includeMedia) dao.getAllPyqFilesSync() else emptyList(),
+                prefs = preferences.getPreferencesSync(),
+                includeMedia = includeMedia
+            )
+            val serialized = json.encodeToString(payload)
+            val openMode = if (includeMedia && filesToPack.isNotEmpty()) "w" else "wt"
+            val outputStream = context.contentResolver.openOutputStream(uri, openMode)
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: error("Could not open destination file")
+
+            outputStream.use { out ->
+                if (includeMedia && filesToPack.isNotEmpty()) {
+                    writeZipContainer(out, serialized, filesToPack)
+                } else {
+                    out.write(serialized.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+        }
+    }
+
+    private fun writeZipContainer(
+        outputStream: OutputStream,
+        backupJson: String,
+        filesToPack: List<Pair<String, File>>
+    ) {
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        ZipOutputStream(outputStream).use { zos ->
+            zos.setLevel(Deflater.NO_COMPRESSION)
+            zos.putNextEntry(ZipEntry(ARCHIVE_JSON_ENTRY))
+            zos.write(backupJson.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+
+            val addedPaths = HashSet<String>()
+            for ((entryPath, file) in filesToPack) {
+                if (!file.isFile || !file.canRead()) continue
+                if (!isSafeZipEntryPath(entryPath) || !addedPaths.add(entryPath)) continue
+                runCatching {
+                    FileInputStream(file).use { fis ->
+                        zos.putNextEntry(ZipEntry(entryPath))
+                        while (true) {
+                            val read = fis.read(buffer)
+                            if (read == -1) break
+                            zos.write(buffer, 0, read)
+                        }
+                        zos.closeEntry()
+                    }
+                }
+            }
+            zos.finish()
         }
     }
 
@@ -303,7 +561,14 @@ class BackupManager(
         val holidayCount: Int
         val syllabusCount: Int
 
-        data class Single(val payload: SharedTimetablePayload) : BuiltSharedExport {
+        val examPaperCount: Int
+        val attachmentCount: Int
+        val filesToPack: List<Pair<String, File>>
+
+        data class Single(
+            val payload: SharedTimetablePayload,
+            override val filesToPack: List<Pair<String, File>> = emptyList()
+        ) : BuiltSharedExport {
             override val displayLabel: String get() = payload.semester.name
             override val serialized: String get() = encodeSharedTimetableJson(payload)
             override val semesterCount: Int get() = 1
@@ -313,9 +578,14 @@ class BackupManager(
             override val oneOffCount: Int get() = 0
             override val holidayCount: Int get() = payload.holidays.size
             override val syllabusCount: Int get() = payload.courses.count { it.syllabusModules.isNotEmpty() }
+            override val examPaperCount: Int get() = payload.examPapers.size
+            override val attachmentCount: Int get() = payload.timetableAttachments.size + payload.pyqAttachments.size
         }
 
-        data class Multi(val payload: SharedMultiTimetablePayload) : BuiltSharedExport {
+        data class Multi(
+            val payload: SharedMultiTimetablePayload,
+            override val filesToPack: List<Pair<String, File>> = emptyList()
+        ) : BuiltSharedExport {
             override val displayLabel: String
                 get() = payload.bundleLabel.ifBlank { "${payload.semesters.size} Semesters" }
             override val serialized: String get() = encodeSharedMultiTimetableJson(payload)
@@ -326,15 +596,20 @@ class BackupManager(
             override val oneOffCount: Int get() = payload.semesters.sumOf { it.oneOffCount }
             override val holidayCount: Int get() = payload.semesters.sumOf { it.holidayCount }
             override val syllabusCount: Int get() = payload.semesters.sumOf { it.syllabusCount }
+            override val examPaperCount: Int get() = payload.semesters.sumOf { it.examPaperCount }
+            override val attachmentCount: Int get() = payload.semesters.sumOf { it.attachmentCount }
         }
     }
 
     private suspend fun buildExportForSemesters(
         semesterIds: List<Long>? = null,
-        includeSyllabi: Boolean = true
+        includeSyllabi: Boolean = true,
+        includeMedia: Boolean = false
     ): BuiltSharedExport {
         val allSemesters = dao.getAllSemestersSync()
         val allHolidays = dao.getAllHolidaysSync()
+        val allExamPapers = dao.getAllExamPapersSync()
+        val allPyqFiles = if (includeMedia) dao.getAllPyqFilesSync() else emptyList()
         val targetSemesters = if (!semesterIds.isNullOrEmpty()) {
             val idSet = semesterIds.toSet()
             allSemesters.filter { it.id in idSet }
@@ -343,33 +618,82 @@ class BackupManager(
         }
         require(targetSemesters.isNotEmpty()) { "No semester available to share" }
 
+        fun collectSharedMediaForSemester(semId: Long, allowedCourseIds: Set<Long>): Triple<List<SharedTimetableAttachmentItem>, List<SharedPyqFileItem>, List<Pair<String, File>>> {
+            if (!includeMedia) return Triple(emptyList(), emptyList(), emptyList())
+            val ttRefs = mutableListOf<SharedTimetableAttachmentItem>()
+            val pyqRefs = mutableListOf<SharedPyqFileItem>()
+            val files = mutableListOf<Pair<String, File>>()
+            for (file in resolveTimetableFilesForSemester(semId)) {
+                val safeName = sanitizeArchiveSegment(file.name)
+                val archivePath = "$ARCHIVE_TIMETABLES_PREFIX${semId}_$safeName"
+                ttRefs.add(SharedTimetableAttachmentItem(fileName = safeName, archivePath = archivePath))
+                files.add(archivePath to file)
+            }
+            for (pyq in allPyqFiles) {
+                if (pyq.semesterId == semId && pyq.courseId in allowedCourseIds) {
+                    val file = resolveLocalPyqFile(pyq.semesterId, pyq.courseId, pyq.fileName)
+                    if (file.isFile && file.length() > 0L) {
+                        val safeName = sanitizeArchiveSegment(pyq.fileName)
+                        val archivePath = "$ARCHIVE_PYQS_PREFIX${pyq.id}_$safeName"
+                        pyqRefs.add(
+                            SharedPyqFileItem(
+                                courseLocalId = pyq.courseId,
+                                label = pyq.label,
+                                yearTag = pyq.yearTag,
+                                fileName = safeName,
+                                fileType = pyq.fileType,
+                                archivePath = archivePath
+                            )
+                        )
+                        files.add(archivePath to file)
+                    }
+                }
+            }
+            return Triple(ttRefs, pyqRefs, files)
+        }
+
         return if (targetSemesters.size == 1) {
             val sem = targetSemesters.first()
-            BuiltSharedExport.Single(
-                buildSharedTimetablePayload(
-                    semester = sem,
-                    courses = dao.getCoursesBySemesterSync(sem.id),
-                    schedules = dao.getSchedulesBySemesterSync(sem.id),
-                    examDates = dao.getExamDatesBySemesterSync(sem.id),
-                    holidays = allHolidays,
-                    includeSyllabi = includeSyllabi
-                )
+            val semCourses = dao.getCoursesBySemesterSync(sem.id)
+            val allowedCourseIds = semCourses.mapTo(HashSet()) { it.id }
+            val (ttRefs, pyqRefs, files) = collectSharedMediaForSemester(sem.id, allowedCourseIds)
+            val singlePayload = buildSharedTimetablePayload(
+                semester = sem,
+                courses = semCourses,
+                schedules = dao.getSchedulesBySemesterSync(sem.id),
+                examDates = dao.getExamDatesBySemesterSync(sem.id),
+                holidays = allHolidays,
+                examPapers = allExamPapers,
+                includeSyllabi = includeSyllabi
+            ).copy(
+                timetableAttachments = ttRefs,
+                pyqAttachments = pyqRefs
             )
+            BuiltSharedExport.Single(singlePayload, files)
         } else {
             val label = if (targetSemesters.size == allSemesters.size) {
                 "All Semesters (${targetSemesters.size})"
             } else {
                 "${targetSemesters.size} Semesters"
             }
+            val allFiles = mutableListOf<Pair<String, File>>()
             val bundles = targetSemesters.map { sem ->
+                val semCourses = dao.getCoursesBySemesterSync(sem.id)
+                val allowedCourseIds = semCourses.mapTo(HashSet()) { it.id }
+                val (ttRefs, pyqRefs, files) = collectSharedMediaForSemester(sem.id, allowedCourseIds)
+                allFiles.addAll(files)
                 buildSharedSemesterBundle(
                     semester = sem,
-                    courses = dao.getCoursesBySemesterSync(sem.id),
+                    courses = semCourses,
                     schedules = dao.getSchedulesBySemesterSync(sem.id),
                     examDates = dao.getExamDatesBySemesterSync(sem.id),
                     oneOffClasses = dao.getOneOffClassesBySemesterSync(sem.id),
                     holidays = allHolidays,
+                    examPapers = allExamPapers,
                     includeSyllabi = includeSyllabi
+                ).copy(
+                    timetableAttachments = ttRefs,
+                    pyqAttachments = pyqRefs
                 )
             }
             BuiltSharedExport.Multi(
@@ -380,7 +704,8 @@ class BackupManager(
                     exportedAtEpochMs = System.currentTimeMillis(),
                     bundleLabel = label,
                     semesters = bundles
-                )
+                ),
+                allFiles
             )
         }
     }
@@ -388,14 +713,15 @@ class BackupManager(
     /**
      * Creates a temporary `.unideck` file in app cache containing either a single semester's
      * zero-personal-data share payload or a multi-semester ordered bundle with zero cross-semester
-     * ID flattening.
+     * ID flattening. Packs as a streaming ZIP archive when [includeMedia] is true and files exist.
      */
     suspend fun createSharedTimetableFile(
         semesterIds: List<Long>? = null,
-        includeSyllabi: Boolean = true
+        includeSyllabi: Boolean = true,
+        includeMedia: Boolean = false
     ): Result<SharedTimetableExportFile> = withContext(Dispatchers.IO) {
         runCatching {
-            val export = buildExportForSemesters(semesterIds, includeSyllabi)
+            val export = buildExportForSemesters(semesterIds, includeSyllabi, includeMedia)
 
             val shareDir = File(context.cacheDir, SHARED_TIMETABLES_CACHE_DIR).apply {
                 if (!exists()) mkdirs()
@@ -410,7 +736,13 @@ class BackupManager(
             val displayLabel = export.displayLabel
             val fileName = sharedTimetableFileName(displayLabel)
             val targetFile = File(shareDir, fileName)
-            targetFile.writeText(export.serialized, Charsets.UTF_8)
+            if (includeMedia && export.filesToPack.isNotEmpty()) {
+                FileOutputStream(targetFile).use { fos ->
+                    writeZipContainer(fos, export.serialized, export.filesToPack)
+                }
+            } else {
+                targetFile.writeText(export.serialized, Charsets.UTF_8)
+            }
 
             val contentUri = FileProvider.getUriForFile(
                 context,
@@ -427,14 +759,16 @@ class BackupManager(
                 syllabusCount = export.syllabusCount,
                 semesterCount = export.semesterCount,
                 oneOffCount = export.oneOffCount,
-                holidayCount = export.holidayCount
+                holidayCount = export.holidayCount,
+                examPaperCount = export.examPaperCount,
+                attachmentCount = export.attachmentCount
             )
         }
     }
 
     /**
-     * Reads an incoming `content://` or `file://` URI safely (with a strict size limit)
-     * and validates it against either UniDeck's full backup schema or `TIMETABLE_SHARE` schema.
+     * Reads an incoming `content://` or `file://` URI safely, auto-detecting ZIP-backed `.unideck`
+     * containers (`0x50 0x4B`) vs plain-text JSON backups (`{`), and validates the payload.
      */
     suspend fun inspectBackupUri(uri: Uri): Result<PendingBackupImport> = withContext(Dispatchers.IO) {
         runCatching {
@@ -442,32 +776,79 @@ class BackupManager(
             require(scheme == "content" || scheme == "file") {
                 "Unsupported backup URI scheme"
             }
-            val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                readBoundedBytes(input, MAX_BACKUP_BYTES)
-            } ?: error("Could not read backup file")
-            val rawText = rawBytes.toString(Charsets.UTF_8)
             val displayName = resolveFileDisplayName(context, uri)
+            val (rawText, isZip) = context.contentResolver.openInputStream(uri)?.use { rawStream ->
+                val buffered = BufferedInputStream(rawStream, STREAM_BUFFER_BYTES)
+                when (detectContainerFormat(buffered)) {
+                    ContainerFormat.ZIP -> {
+                        val jsonText = readBackupJsonFromZip(buffered)
+                        jsonText to true
+                    }
+                    ContainerFormat.JSON -> {
+                        val rawBytes = readBoundedBytes(buffered, MAX_BACKUP_BYTES)
+                        rawBytes.toString(Charsets.UTF_8) to false
+                    }
+                    ContainerFormat.UNKNOWN -> {
+                        error("Not a valid UniDeck backup file")
+                    }
+                }
+            } ?: error("Could not read backup file")
+
             when (val parsed = parseAndValidateImportJson(rawText).getOrThrow()) {
-                is PendingBackupImport.FullBackup -> parsed.copy(displayName = displayName)
-                is PendingBackupImport.TimetableShare -> parsed.copy(displayName = displayName)
-                is PendingBackupImport.MultiTimetableShare -> parsed.copy(displayName = displayName)
+                is PendingBackupImport.FullBackup -> parsed.copy(
+                    displayName = displayName,
+                    isZipContainer = isZip,
+                    sourceUri = if (isZip) uri else null
+                )
+                is PendingBackupImport.TimetableShare -> parsed.copy(
+                    displayName = displayName,
+                    isZipContainer = isZip,
+                    sourceUri = if (isZip) uri else null
+                )
+                is PendingBackupImport.MultiTimetableShare -> parsed.copy(
+                    displayName = displayName,
+                    isZipContainer = isZip,
+                    sourceUri = if (isZip) uri else null
+                )
             }
         }
     }
 
+    private data class InternalBackupImportResult(
+        val result: BackupMergeResult,
+        val courseIdMap: Map<Long, Long>
+    )
+
     /**
      * Imports a validated full backup payload into Room and DataStore using the chosen [ImportMode].
+     * When [isZipContainer] is true and [sourceUri] is provided, extracts timetable & PYQ attachments
+     * safely with Zip Slip protection and remaps them to the newly assigned semester/course IDs.
      */
     suspend fun importBackupPayload(
         payload: UniDeckBackupPayload,
-        mode: ImportMode = ImportMode.MERGE
+        mode: ImportMode = ImportMode.MERGE,
+        sourceUri: Uri? = null,
+        isZipContainer: Boolean = false
     ): Result<BackupMergeResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val result = db.withTransaction {
+            val internal = db.withTransaction {
                 when (mode) {
                     ImportMode.REPLACE_ALL -> replaceAllInTransaction(payload)
                     ImportMode.MERGE -> mergeInTransaction(payload)
                 }
+            }
+            val result = internal.result
+            if (isZipContainer && sourceUri != null &&
+                (payload.timetableAttachments.isNotEmpty() || payload.pyqAttachments.isNotEmpty())
+            ) {
+                extractFullBackupAttachments(
+                    sourceUri = sourceUri,
+                    timetableRefs = payload.timetableAttachments,
+                    pyqRefs = payload.pyqAttachments,
+                    semesterIdMap = result.semesterIdMap,
+                    courseIdMap = internal.courseIdMap,
+                    replaceAll = mode == ImportMode.REPLACE_ALL
+                )
             }
             if (mode == ImportMode.REPLACE_ALL) {
                 val remappedPrefs = payload.preferences.copy(
@@ -497,12 +878,12 @@ class BackupManager(
     }
 
     /**
-     * Non-destructively merges a validated full backup payload into Room and DataStore.
+     * Non-destructive merge import directly from a full backup payload.
      */
     suspend fun mergeBackupPayload(payload: UniDeckBackupPayload): Result<BackupMergeResult> =
         importBackupPayload(payload, ImportMode.MERGE)
 
-    private suspend fun replaceAllInTransaction(payload: UniDeckBackupPayload): BackupMergeResult {
+    private suspend fun replaceAllInTransaction(payload: UniDeckBackupPayload): InternalBackupImportResult {
         db.clearAllTables()
         val semesterIdMap = LinkedHashMap<Long, Long>()
         var semestersAdded = 0
@@ -519,22 +900,25 @@ class BackupManager(
         }
         val childCounts = insertChildEntitiesForMappedSemesters(payload, semesterIdMap)
         ensureSingleCurrentSemester()
-        return BackupMergeResult(
-            semestersAdded = semestersAdded,
-            semestersMatched = 0,
-            coursesAdded = childCounts.coursesAdded,
-            coursesMatched = 0,
-            schedulesAdded = childCounts.schedulesAdded,
-            logsAdded = childCounts.logsAdded,
-            oneOffsAdded = childCounts.oneOffsAdded,
-            classNotesAdded = childCounts.classNotesAdded,
-            holidaysAdded = childCounts.holidaysAdded,
-            examDatesAdded = childCounts.examDatesAdded,
-            semesterIdMap = semesterIdMap
+        return InternalBackupImportResult(
+            result = BackupMergeResult(
+                semestersAdded = semestersAdded,
+                semestersMatched = 0,
+                coursesAdded = childCounts.coursesAdded,
+                coursesMatched = 0,
+                schedulesAdded = childCounts.schedulesAdded,
+                logsAdded = childCounts.logsAdded,
+                oneOffsAdded = childCounts.oneOffsAdded,
+                classNotesAdded = childCounts.classNotesAdded,
+                holidaysAdded = childCounts.holidaysAdded,
+                examDatesAdded = childCounts.examDatesAdded,
+                semesterIdMap = semesterIdMap
+            ),
+            courseIdMap = childCounts.courseIdMap
         )
     }
 
-    private suspend fun mergeInTransaction(payload: UniDeckBackupPayload): BackupMergeResult {
+    private suspend fun mergeInTransaction(payload: UniDeckBackupPayload): InternalBackupImportResult {
         val existingSemesters = dao.getAllSemestersSync().toMutableList()
         val existingCourses = dao.getAllCoursesSync()
         val existingNamesLower = existingSemesters.mapTo(HashSet()) { it.name.trim().lowercase() }
@@ -641,18 +1025,21 @@ class BackupManager(
         }
         ensureSingleCurrentSemester()
 
-        return BackupMergeResult(
-            semestersAdded = semestersAdded,
-            semestersMatched = semestersMatched,
-            coursesAdded = childCounts.coursesAdded,
-            coursesMatched = childCounts.coursesMatched,
-            schedulesAdded = childCounts.schedulesAdded,
-            logsAdded = childCounts.logsAdded,
-            oneOffsAdded = childCounts.oneOffsAdded,
-            classNotesAdded = childCounts.classNotesAdded,
-            holidaysAdded = childCounts.holidaysAdded,
-            examDatesAdded = childCounts.examDatesAdded,
-            semesterIdMap = semesterIdMap
+        return InternalBackupImportResult(
+            result = BackupMergeResult(
+                semestersAdded = semestersAdded,
+                semestersMatched = semestersMatched,
+                coursesAdded = childCounts.coursesAdded,
+                coursesMatched = childCounts.coursesMatched,
+                schedulesAdded = childCounts.schedulesAdded,
+                logsAdded = childCounts.logsAdded,
+                oneOffsAdded = childCounts.oneOffsAdded,
+                classNotesAdded = childCounts.classNotesAdded,
+                holidaysAdded = childCounts.holidaysAdded,
+                examDatesAdded = childCounts.examDatesAdded,
+                semesterIdMap = semesterIdMap
+            ),
+            courseIdMap = childCounts.courseIdMap
         )
     }
 
@@ -664,7 +1051,8 @@ class BackupManager(
         val oneOffsAdded: Int,
         val classNotesAdded: Int,
         val holidaysAdded: Int,
-        val examDatesAdded: Int
+        val examDatesAdded: Int,
+        val courseIdMap: Map<Long, Long> = emptyMap()
     )
 
     private suspend fun mergeChildEntitiesForMappedSemesters(
@@ -937,7 +1325,8 @@ class BackupManager(
             oneOffsAdded = oneOffsAdded,
             classNotesAdded = classNotesAdded,
             holidaysAdded = holidaysAdded,
-            examDatesAdded = examDatesAdded
+            examDatesAdded = examDatesAdded,
+            courseIdMap = courseIdMap
         )
     }
 
@@ -1071,8 +1460,140 @@ class BackupManager(
             oneOffsAdded = oneOffsAdded,
             classNotesAdded = classNotesAdded,
             holidaysAdded = holidaysAdded,
-            examDatesAdded = examDatesAdded
+            examDatesAdded = examDatesAdded,
+            courseIdMap = courseIdMap
         )
+    }
+
+    private suspend fun extractFullBackupAttachments(
+        sourceUri: Uri,
+        timetableRefs: List<BackupAttachmentRef>,
+        pyqRefs: List<BackupPyqFileRef>,
+        semesterIdMap: Map<Long, Long>,
+        courseIdMap: Map<Long, Long>,
+        replaceAll: Boolean
+    ) {
+        val ttByArchivePath = timetableRefs.associateBy { it.archivePath }
+        val pyqByArchivePath = pyqRefs.associateBy { it.archivePath }
+        val existingPyqsByKey = if (replaceAll) {
+            HashSet<String>()
+        } else {
+            dao.getAllPyqFilesSync().mapTo(HashSet()) { p ->
+                "${p.semesterId}|${p.courseId}|${p.label.trim().lowercase()}|${p.yearTag.trim().lowercase()}|${p.fileName.trim().lowercase()}"
+            }
+        }
+        val timetablesDir = File(context.filesDir, TIMETABLES_DIR).apply { if (!exists()) mkdirs() }
+        val canonicalTimetablesDir = timetablesDir.canonicalFile
+        val pyqVaultRoot = File(context.filesDir, PYQ_VAULT_DIR).apply { if (!exists()) mkdirs() }
+        val canonicalPyqRoot = pyqVaultRoot.canonicalFile
+
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        var totalExtracted = 0L
+
+        runCatching {
+            context.contentResolver.openInputStream(sourceUri)?.use { raw ->
+                ZipInputStream(BufferedInputStream(raw, STREAM_BUFFER_BYTES)).use { zis ->
+                    while (true) {
+                        val entry = zis.nextEntry ?: break
+                        val name = entry.name
+                        if (!entry.isDirectory && isSafeZipEntryPath(name)) {
+                            val ttRef = ttByArchivePath[name]
+                            val pyqRef = pyqByArchivePath[name]
+                            if (ttRef != null) {
+                                val mappedSemId = semesterIdMap[ttRef.semesterId]
+                                if (mappedSemId != null) {
+                                    val targetFileName = remapTimetableFileName(ttRef.fileName, mappedSemId)
+                                    val dest = File(timetablesDir, targetFileName)
+                                    if (dest.canonicalPath.startsWith(canonicalTimetablesDir.path + File.separator)) {
+                                        val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
+                                        if (written != null) totalExtracted += written
+                                    }
+                                }
+                            } else if (pyqRef != null) {
+                                val mappedSemId = semesterIdMap[pyqRef.semesterId]
+                                val mappedCourseId = courseIdMap[pyqRef.courseId]
+                                if (mappedSemId != null && mappedCourseId != null) {
+                                    val key = "$mappedSemId|$mappedCourseId|${pyqRef.label.trim().lowercase()}|${pyqRef.yearTag.trim().lowercase()}|${pyqRef.fileName.trim().lowercase()}"
+                                    if (existingPyqsByKey.add(key)) {
+                                        val destDir = File(pyqVaultRoot, "sem_${mappedSemId}_course_${mappedCourseId}").apply {
+                                            if (!exists()) mkdirs()
+                                        }
+                                        val safeName = sanitizeArchiveSegment(pyqRef.fileName)
+                                        val dest = File(destDir, safeName)
+                                        if (dest.canonicalPath.startsWith(canonicalPyqRoot.path + File.separator)) {
+                                            val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
+                                            if (written != null && written > 0L) {
+                                                totalExtracted += written
+                                                dao.insertPyqFile(
+                                                    PyqFileEntity(
+                                                        id = 0L,
+                                                        courseId = mappedCourseId,
+                                                        semesterId = mappedSemId,
+                                                        label = pyqRef.label.trim().ifBlank { "PYQ Paper" },
+                                                        yearTag = pyqRef.yearTag.trim(),
+                                                        fileName = safeName,
+                                                        fileType = pyqRef.fileType.trim().ifBlank { "PDF" },
+                                                        createdAtEpochMs = if (pyqRef.createdAtEpochMs > 0L) pyqRef.createdAtEpochMs else System.currentTimeMillis()
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        zis.closeEntry()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun remapTimetableFileName(originalName: String, newSemesterId: Long): String {
+        val safe = sanitizeArchiveSegment(originalName)
+        val ext = safe.substringAfterLast('.', "pdf").lowercase()
+        return if (ext == "pdf") {
+            "sem_$newSemesterId.pdf"
+        } else {
+            TimetableImageValidator.savedFileName(newSemesterId, ext)
+        }
+    }
+
+    private fun streamZipEntryToFile(
+        zis: ZipInputStream,
+        dest: File,
+        buffer: ByteArray,
+        alreadyExtracted: Long
+    ): Long? {
+        var entryBytes = 0L
+        return try {
+            val tmp = File(dest.parentFile, "${dest.name}.tmp")
+            try {
+                FileOutputStream(tmp).use { fos ->
+                    while (true) {
+                        val read = zis.read(buffer)
+                        if (read == -1) break
+                        entryBytes += read
+                        if (entryBytes > MAX_ZIP_ENTRY_BYTES || alreadyExtracted + entryBytes > MAX_ZIP_TOTAL_BYTES) {
+                            throw ZipException("Archive exceeds safe extraction size limit")
+                        }
+                        fos.write(buffer, 0, read)
+                    }
+                    fos.flush()
+                }
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+                entryBytes
+            } catch (e: Throwable) {
+                tmp.delete()
+                throw e
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private suspend fun pruneEmptySemestersIfNonEmptyExists(): Set<Long> {
@@ -1128,24 +1649,30 @@ class BackupManager(
 
     /**
      * Strictly additive import for a shared semester timetable (`TIMETABLE_SHARE`).
-     * Inserts a brand-new semester with freshly generated IDs without altering existing records or settings.
+     * Inserts a brand-new semester (or merges into [targetSemesterId]) with freshly generated IDs
+     * without altering existing personal records or settings. Also restores stripped AI-parsed
+     * exam papers and optional Batch Starter Pack timetable/PYQ attachments.
      */
     suspend fun importSharedTimetablePayload(
         payload: SharedTimetablePayload,
-        targetSemesterId: Long? = null
+        targetSemesterId: Long? = null,
+        sourceUri: Uri? = null,
+        isZipContainer: Boolean = false
     ): Result<SharedSemesterImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             require(payload.semester.name.isNotBlank()) { "Shared semester has no name" }
-            val importItem = mapBundleToImportItem(
-                SharedSemesterBundle(
-                    semester = payload.semester,
-                    courses = payload.courses,
-                    schedules = payload.schedules,
-                    examDates = payload.examDates,
-                    holidays = payload.holidays
-                )
+            val bundle = SharedSemesterBundle(
+                semester = payload.semester,
+                courses = payload.courses,
+                schedules = payload.schedules,
+                examDates = payload.examDates,
+                holidays = payload.holidays,
+                examPapers = payload.examPapers,
+                timetableAttachments = payload.timetableAttachments,
+                pyqAttachments = payload.pyqAttachments
             )
-            if (targetSemesterId != null) {
+            val importItem = mapBundleToImportItem(bundle)
+            val result = if (targetSemesterId != null) {
                 dao.importSharedIntoExistingSemester(
                     targetSemesterId = targetSemesterId,
                     courses = importItem.courses,
@@ -1166,6 +1693,39 @@ class BackupManager(
                     holidays = importItem.holidays
                 )
             }
+
+            val courseIdMap = buildCourseIdMapForSemester(result.semesterId, bundle.courses)
+            insertSharedExamPapersForSemester(result.semesterId, courseIdMap, bundle.examPapers)
+
+            if (isZipContainer && sourceUri != null &&
+                (bundle.timetableAttachments.isNotEmpty() || bundle.pyqAttachments.isNotEmpty())
+            ) {
+                val ttRefs = bundle.timetableAttachments.map {
+                    BackupAttachmentRef(archivePath = it.archivePath, semesterId = 0L, fileName = it.fileName)
+                }
+                val pyqRefs = bundle.pyqAttachments.map {
+                    BackupPyqFileRef(
+                        id = 0L,
+                        courseId = it.courseLocalId,
+                        semesterId = 0L,
+                        label = it.label,
+                        yearTag = it.yearTag,
+                        fileName = it.fileName,
+                        fileType = it.fileType,
+                        createdAtEpochMs = System.currentTimeMillis(),
+                        archivePath = it.archivePath
+                    )
+                }
+                extractFullBackupAttachments(
+                    sourceUri = sourceUri,
+                    timetableRefs = ttRefs,
+                    pyqRefs = pyqRefs,
+                    semesterIdMap = mapOf(0L to result.semesterId),
+                    courseIdMap = courseIdMap,
+                    replaceAll = false
+                )
+            }
+            result
         }
     }
 
@@ -1179,7 +1739,9 @@ class BackupManager(
      */
     suspend fun importMultiSharedTimetablePayload(
         payload: SharedMultiTimetablePayload,
-        mergeIntoMatchingSemesters: Boolean = false
+        mergeIntoMatchingSemesters: Boolean = false,
+        sourceUri: Uri? = null,
+        isZipContainer: Boolean = false
     ): Result<MultiSharedSemesterImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             require(payload.semesters.isNotEmpty()) { "Shared bundle contains no semesters" }
@@ -1187,10 +1749,117 @@ class BackupManager(
                 require(bundle.semester.name.isNotBlank()) { "Shared semester has no name" }
                 mapBundleToImportItem(bundle)
             }
-            dao.importSharedSemestersBundle(
+            val multiResult = dao.importSharedSemestersBundle(
                 bundles = importItems,
                 mergeIntoMatchingSemesters = mergeIntoMatchingSemesters
             )
+            val allTtRefs = mutableListOf<BackupAttachmentRef>()
+            val allPyqRefs = mutableListOf<BackupPyqFileRef>()
+            val semIdMap = LinkedHashMap<Long, Long>()
+            val combinedCourseIdMap = LinkedHashMap<Long, Long>()
+            var syntheticCourseKey = 1L
+
+            payload.semesters.forEachIndexed { index, bundle ->
+                val semResult = multiResult.semesterResults.getOrNull(index) ?: return@forEachIndexed
+                val syntheticSemId = (index + 1).toLong()
+                semIdMap[syntheticSemId] = semResult.semesterId
+                val localCourseMap = buildCourseIdMapForSemester(semResult.semesterId, bundle.courses)
+                insertSharedExamPapersForSemester(semResult.semesterId, localCourseMap, bundle.examPapers)
+
+                if (isZipContainer && sourceUri != null) {
+                    bundle.timetableAttachments.forEach { tt ->
+                        allTtRefs.add(
+                            BackupAttachmentRef(
+                                archivePath = tt.archivePath,
+                                semesterId = syntheticSemId,
+                                fileName = tt.fileName
+                            )
+                        )
+                    }
+                    bundle.pyqAttachments.forEach { pyq ->
+                        val mappedCourseId = localCourseMap[pyq.courseLocalId] ?: return@forEach
+                        val synthCourseId = syntheticCourseKey++
+                        combinedCourseIdMap[synthCourseId] = mappedCourseId
+                        allPyqRefs.add(
+                            BackupPyqFileRef(
+                                id = 0L,
+                                courseId = synthCourseId,
+                                semesterId = syntheticSemId,
+                                label = pyq.label,
+                                yearTag = pyq.yearTag,
+                                fileName = pyq.fileName,
+                                fileType = pyq.fileType,
+                                createdAtEpochMs = System.currentTimeMillis(),
+                                archivePath = pyq.archivePath
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (isZipContainer && sourceUri != null && (allTtRefs.isNotEmpty() || allPyqRefs.isNotEmpty())) {
+                extractFullBackupAttachments(
+                    sourceUri = sourceUri,
+                    timetableRefs = allTtRefs,
+                    pyqRefs = allPyqRefs,
+                    semesterIdMap = semIdMap,
+                    courseIdMap = combinedCourseIdMap,
+                    replaceAll = false
+                )
+            }
+            multiResult
+        }
+    }
+
+    private suspend fun buildCourseIdMapForSemester(
+        targetSemesterId: Long,
+        sharedCourses: List<SharedCourseItem>
+    ): Map<Long, Long> {
+        val existing = dao.getCoursesBySemesterSync(targetSemesterId)
+        val byKey = existing.associateBy { "${it.code.trim().lowercase()}|${it.name.trim().lowercase()}" }
+        val byCode = existing.filter { it.code.trim().isNotEmpty() }.associateBy { it.code.trim().lowercase() }
+        val map = LinkedHashMap<Long, Long>()
+        for (c in sharedCourses) {
+            val normCode = c.code.trim().lowercase()
+            val match = byKey["$normCode|${c.name.trim().lowercase()}"]
+                ?: if (normCode.isNotEmpty()) byCode[normCode] else null
+            if (match != null) {
+                map[c.localId] = match.id
+            }
+        }
+        return map
+    }
+
+    private suspend fun insertSharedExamPapersForSemester(
+        targetSemesterId: Long,
+        courseIdMap: Map<Long, Long>,
+        examPapers: List<SharedExamPaperItem>
+    ) {
+        if (examPapers.isEmpty()) return
+        val existingKeys = dao.getAllExamPapersSync().mapTo(HashSet()) { p ->
+            "${p.courseId}|${p.title.trim().lowercase()}|${p.category.trim().uppercase()}|${p.yearTag.trim().lowercase()}"
+        }
+        val now = System.currentTimeMillis()
+        for (paper in examPapers) {
+            val mappedCourseId = courseIdMap[paper.courseLocalId] ?: continue
+            val key = "$mappedCourseId|${paper.title.trim().lowercase()}|${paper.category.trim().uppercase()}|${paper.yearTag.trim().lowercase()}"
+            if (existingKeys.add(key)) {
+                val sanitizedContent = stripExpectedMarksFromJson(paper.contentJson)
+                dao.insertExamPaper(
+                    ExamPaperEntity(
+                        id = 0L,
+                        courseId = mappedCourseId,
+                        semesterId = targetSemesterId,
+                        title = paper.title.trim(),
+                        category = paper.category.trim().ifBlank { "OTHER" },
+                        yearTag = paper.yearTag.trim(),
+                        maxMarks = paper.maxMarks.coerceAtLeast(0f),
+                        contentJson = sanitizedContent,
+                        createdAtEpochMs = now,
+                        updatedAtEpochMs = now
+                    )
+                )
+            }
         }
     }
 
@@ -1325,7 +1994,8 @@ class BackupManager(
 
     suspend fun writeDailyRollingBackup(
         treeUri: Uri,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        includeMedia: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (!hasPersistedWritePermission(treeUri)) {
@@ -1337,22 +2007,44 @@ class BackupManager(
                 error("Backup folder is not writable")
             }
 
-            val serialized = generateBackupJson()
+            val (payload, filesToPack) = collectFullBackupData(
+                semesters = dao.getAllSemestersSync(),
+                courses = dao.getAllCoursesSync(),
+                schedules = dao.getAllSchedulesSync(),
+                attendanceLogs = dao.getAllAttendanceLogsSync(),
+                oneOffClasses = dao.getAllOneOffClassesSync(),
+                classNotes = dao.getAllClassNotesSync(),
+                holidays = dao.getAllHolidaysSync(),
+                examDates = dao.getAllExamDatesSync(),
+                examPapers = dao.getAllExamPapersSync(),
+                pyqFiles = if (includeMedia) dao.getAllPyqFilesSync() else emptyList(),
+                prefs = preferences.getPreferencesSync(),
+                includeMedia = includeMedia
+            )
+            val serialized = json.encodeToString(payload)
             val fileName = dailyBackupFileName(today)
+            val useZip = includeMedia && filesToPack.isNotEmpty()
+            val mimeType = if (useZip) MIME_UNIDECK else MIME_JSON
 
             val existing = rootDir.findFile(fileName)
-            val targetFile = existing ?: rootDir.createFile("application/json", fileName)
+            val targetFile = existing ?: rootDir.createFile(mimeType, fileName)
                 ?: error("Could not create $fileName in selected folder")
 
-            context.contentResolver.openOutputStream(targetFile.uri, "wt")?.use { out ->
-                out.write(serialized.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: context.contentResolver.openOutputStream(targetFile.uri)?.use { out ->
-                out.write(serialized.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: error("Could not write to $fileName")
+            val openMode = if (useZip) "w" else "wt"
+            val outputStream = context.contentResolver.openOutputStream(targetFile.uri, openMode)
+                ?: context.contentResolver.openOutputStream(targetFile.uri)
+                ?: error("Could not write to $fileName")
 
-            // Enforce rolling retention: keep latest 3 daily files, delete older ones
+            outputStream.use { out ->
+                if (useZip) {
+                    writeZipContainer(out, serialized, filesToPack)
+                } else {
+                    out.write(serialized.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+
+            // Enforce rolling retention: keep latest 3 daily files across BOTH .unideck and legacy .json
             val allFiles = rootDir.listFiles().filter { it.isFile && it.name != null }
             val toDeleteNames = selectFilesToDelete(
                 fileNames = allFiles.mapNotNull { it.name },
@@ -1367,9 +2059,70 @@ class BackupManager(
         }
     }
 
+    private enum class ContainerFormat {
+        ZIP, JSON, UNKNOWN
+    }
+
+    private fun detectContainerFormat(input: BufferedInputStream): ContainerFormat {
+        input.mark(64)
+        val probe = ByteArray(64)
+        val read = input.read(probe)
+        input.reset()
+        if (read <= 0) return ContainerFormat.UNKNOWN
+        if (read >= 2 && probe[0] == 0x50.toByte() && probe[1] == 0x4B.toByte()) {
+            return ContainerFormat.ZIP
+        }
+        var idx = 0
+        // Skip optional UTF-8 BOM (EF BB BF)
+        if (read >= 3 &&
+            probe[0] == 0xEF.toByte() &&
+            probe[1] == 0xBB.toByte() &&
+            probe[2] == 0xBF.toByte()
+        ) {
+            idx = 3
+        }
+        while (idx < read) {
+            val b = probe[idx].toInt() and 0xFF
+            if (b == ' '.code || b == '\t'.code || b == '\n'.code || b == '\r'.code) {
+                idx++
+                continue
+            }
+            return if (b == '{'.code) ContainerFormat.JSON else ContainerFormat.UNKNOWN
+        }
+        return ContainerFormat.UNKNOWN
+    }
+
+    private fun readBackupJsonFromZip(input: BufferedInputStream): String {
+        try {
+            ZipInputStream(input).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    val entryName = entry.name
+                    if (!entry.isDirectory && isSafeZipEntryPath(entryName) && entryName == ARCHIVE_JSON_ENTRY) {
+                        val bytes = readBoundedBytes(zis, MAX_BACKUP_BYTES)
+                        zis.closeEntry()
+                        return bytes.toString(Charsets.UTF_8)
+                    }
+                    zis.closeEntry()
+                }
+            }
+        } catch (e: ZipException) {
+            throw IllegalArgumentException("Backup archive appears corrupted or incomplete", e)
+        }
+        throw IllegalArgumentException("Backup archive is missing $ARCHIVE_JSON_ENTRY")
+    }
+
     companion object {
         const val MAX_ROLLING_DAILY_BACKUPS = 3
-        const val MAX_BACKUP_BYTES = 10 * 1024 * 1024 // 10 MB upper bound for untrusted files
+        const val MAX_BACKUP_BYTES = 20 * 1024 * 1024 // 20 MB upper bound for JSON payload
+        const val MAX_ZIP_ENTRY_BYTES = 100L * 1024 * 1024 // 100 MB per single attachment
+        const val MAX_ZIP_TOTAL_BYTES = 500L * 1024 * 1024 // 500 MB total extracted guard
+        const val STREAM_BUFFER_BYTES = 8192
+        const val ARCHIVE_JSON_ENTRY = "backup.json"
+        const val TIMETABLES_DIR = "timetables"
+        const val PYQ_VAULT_DIR = "pyq_vault"
+        const val ARCHIVE_TIMETABLES_PREFIX = "attachments/timetables/"
+        const val ARCHIVE_PYQS_PREFIX = "attachments/pyqs/"
         const val TYPE_TIMETABLE_SHARE = "TIMETABLE_SHARE"
         const val SCHEMA_VERSION_SINGLE_TIMETABLE_SHARE = 2
         const val SCHEMA_VERSION_MULTI_TIMETABLE_SHARE = 3
@@ -1382,12 +2135,50 @@ class BackupManager(
         val IMPORT_MIME_TYPES: Array<String> = arrayOf(
             MIME_UNIDECK,
             MIME_JSON,
+            "application/zip",
             "text/plain",
             "*/*"
         )
 
-        private val DAILY_BACKUP_REGEX = Regex("""^unideck_backup_\d{4}-\d{2}-\d{2}\.json$""")
+        private val DAILY_BACKUP_REGEX = Regex("""^unideck_backup_\d{4}-\d{2}-\d{2}\.(?:unideck|json)$""")
         private val FILENAME_SANITIZE_REGEX = Regex("""[^A-Za-z0-9_-]+""")
+
+        fun isSafeZipEntryPath(entryName: String): Boolean {
+            if (entryName.isBlank()) return false
+            if (entryName.startsWith("/") || entryName.contains("\\")) return false
+            if (entryName.contains('\u0000')) return false
+            val segments = entryName.split('/')
+            if (segments.any { it.isEmpty() || it == "." || it == ".." }) return false
+            return true
+        }
+
+        fun sanitizeArchiveSegment(raw: String): String {
+            val cleaned = raw.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("""[^A-Za-z0-9._-]+"""), "_")
+                .trim('_')
+            return cleaned.ifBlank { "file" }
+        }
+
+        fun stripExpectedMarksFromJson(contentJson: String): String {
+            val decoded = ExamPaperCodec.decode(contentJson) ?: return contentJson
+            val stripped = decoded.copy(
+                questions = decoded.questions.map { q ->
+                    q.copy(
+                        expectedMarks = null,
+                        parts = q.parts.map { p -> p.copy(expectedMarks = null) }
+                    )
+                }
+            )
+            return ExamPaperCodec.encode(stripped)
+        }
+
+        fun formatSizeLabel(bytes: Long): String {
+            if (bytes <= 0L) return "0 B"
+            val kb = bytes / 1024.0
+            if (kb < 1024.0) return String.format(java.util.Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
+            val mb = kb / 1024.0
+            return String.format(java.util.Locale.US, "%.1f MB", mb)
+        }
 
         val json: Json = Json {
             prettyPrint = true
@@ -1425,6 +2216,7 @@ class BackupManager(
             examDates: List<ExamDateEntity> = emptyList(),
             oneOffClasses: List<OneOffClassEntity> = emptyList(),
             holidays: List<HolidayEntity> = emptyList(),
+            examPapers: List<ExamPaperEntity> = emptyList(),
             includeSyllabi: Boolean = true
         ): SharedSemesterBundle {
             val semesterCourses = courses.filter { it.semesterId == semester.id }
@@ -1435,6 +2227,18 @@ class BackupManager(
             val semesterExamDates = examDates.filter { it.semesterId == semester.id }
             val semesterOneOffs = oneOffClasses.filter {
                 it.semesterId == semester.id && it.courseId in allowedCourseIds
+            }
+            val semesterExamPapers = examPapers.filter {
+                it.semesterId == semester.id && it.courseId in allowedCourseIds
+            }.map { paper ->
+                SharedExamPaperItem(
+                    courseLocalId = paper.courseId,
+                    title = paper.title,
+                    category = paper.category,
+                    yearTag = paper.yearTag,
+                    maxMarks = paper.maxMarks,
+                    contentJson = stripExpectedMarksFromJson(paper.contentJson)
+                )
             }
             val startDay = semester.startDateEpochDay
             val endDay = semester.endDateEpochDay
@@ -1503,7 +2307,8 @@ class BackupManager(
                         note = oo.note.trim()
                     )
                 },
-                holidays = semesterHolidays
+                holidays = semesterHolidays,
+                examPapers = semesterExamPapers
             )
         }
 
@@ -1513,6 +2318,7 @@ class BackupManager(
             schedules: List<ClassScheduleEntity>,
             examDates: List<ExamDateEntity> = emptyList(),
             holidays: List<HolidayEntity> = emptyList(),
+            examPapers: List<ExamPaperEntity> = emptyList(),
             exportedAtEpochMs: Long = System.currentTimeMillis(),
             includeSyllabi: Boolean = true
         ): SharedTimetablePayload {
@@ -1522,6 +2328,7 @@ class BackupManager(
                 schedules = schedules,
                 examDates = examDates,
                 holidays = holidays,
+                examPapers = examPapers,
                 includeSyllabi = includeSyllabi
             )
             return SharedTimetablePayload(
@@ -1532,7 +2339,8 @@ class BackupManager(
                 courses = bundle.courses,
                 schedules = bundle.schedules,
                 examDates = bundle.examDates,
-                holidays = bundle.holidays
+                holidays = bundle.holidays,
+                examPapers = bundle.examPapers
             )
         }
 
@@ -1543,6 +2351,7 @@ class BackupManager(
             examDates: List<ExamDateEntity> = emptyList(),
             oneOffClasses: List<OneOffClassEntity> = emptyList(),
             holidays: List<HolidayEntity> = emptyList(),
+            examPapers: List<ExamPaperEntity> = emptyList(),
             bundleLabel: String = "",
             exportedAtEpochMs: Long = System.currentTimeMillis(),
             includeSyllabi: Boolean = true
@@ -1563,6 +2372,7 @@ class BackupManager(
                         examDates = examDates,
                         oneOffClasses = oneOffClasses,
                         holidays = holidays,
+                        examPapers = examPapers,
                         includeSyllabi = includeSyllabi
                     )
                 }
@@ -1672,8 +2482,16 @@ class BackupManager(
             return "UniDeck_Backup_${date.format(DateTimeFormatter.ISO_LOCAL_DATE)}.$safeExt"
         }
 
-        fun dailyBackupFileName(date: LocalDate): String {
-            return "unideck_backup_${date.format(DateTimeFormatter.ISO_LOCAL_DATE)}.json"
+        fun dailyBackupFileName(
+            date: LocalDate,
+            extension: String = EXTENSION_UNIDECK
+        ): String {
+            val safeExt = if (extension.equals(EXTENSION_JSON, ignoreCase = true)) {
+                EXTENSION_JSON
+            } else {
+                EXTENSION_UNIDECK
+            }
+            return "unideck_backup_${date.format(DateTimeFormatter.ISO_LOCAL_DATE)}.$safeExt"
         }
 
         fun selectFilesToDelete(fileNames: List<String>, maxKeep: Int = MAX_ROLLING_DAILY_BACKUPS): List<String> {

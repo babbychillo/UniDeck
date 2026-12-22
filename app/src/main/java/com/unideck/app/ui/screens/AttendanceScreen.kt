@@ -251,10 +251,10 @@ private val CALENDAR_DAY_HEADERS = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fr
 private val HUB_NOTE_CATEGORIES = listOf("Assignments", "Exam", "Faculty", "Pinned")
 
 private val MASCOT_NOTIFICATION_NUDGE_MESSAGES = listOf(
-    "Psst — class reminders are off! Turn them on so you don't miss attendance.",
+    "Psst - class reminders are off! Turn them on so you don't miss attendance.",
     "Still no alerts? Let me ping you 10m before class!",
-    "Don't risk a bunk slip-up — enable notifications.",
-    "Alerts are muted right now — tap Enable so I can keep you on track!"
+    "Don't risk a bunk slip-up - enable notifications.",
+    "Alerts are muted right now - tap Enable so I can keep you on track!"
 )
 
 private fun companionDayLines(speciesKey: String, dayType: String): List<String> =
@@ -262,78 +262,78 @@ private fun companionDayLines(speciesKey: String, dayType: String): List<String>
         "cat" -> when (dayType) {
             "HOLIDAY" -> listOf(
                 "Purr-fect day off! Curl up and enjoy every quiet minute.",
-                "Zero lectures today — claim the coziest sunbeam.",
+                "Zero lectures today - claim the coziest sunbeam.",
                 "Holiday naps are strictly recommended by your Study Buddy.",
                 "Stretch, snack, and soak up the calm today."
             )
             "SEMESTER_BREAK" -> listOf(
-                "You landed on your paws this semester — enjoy the break!",
+                "You landed on your paws this semester - enjoy the break!",
                 "Long nap season is officially open. You earned it.",
-                "No deadlines chasing you today — just pure cozy vibes.",
+                "No deadlines chasing you today - just pure cozy vibes.",
                 "Rest well now so next semester feels effortless."
             )
             else -> listOf(
                 "A wide-open day! Stretch out and move at your own pace.",
-                "No classes on the radar — perfect for a slow, cozy recharge.",
+                "No classes on the radar - perfect for a slow, cozy recharge.",
                 "Purr-fect time for a hobby, a walk, or an extra nap.",
-                "Breathe easy — quiet days make the busy ones lighter."
+                "Breathe easy - quiet days make the busy ones lighter."
             )
         }
         "bee" -> when (dayType) {
             "HOLIDAY" -> listOf(
-                "No buzzing to class today — enjoy the sweet holiday!",
+                "No buzzing to class today - enjoy the sweet holiday!",
                 "Even the busiest bees take a sunny break in the garden.",
-                "Pollinate your joy today — zero lectures on the schedule!",
+                "Pollinate your joy today - zero lectures on the schedule!",
                 "Rest your wings and soak up the good vibes."
             )
             "SEMESTER_BREAK" -> listOf(
-                "What a harvest of hard work — enjoy your semester break!",
+                "What a harvest of hard work - enjoy your semester break!",
                 "Time to hang up the backpack and enjoy sweet calm days.",
-                "You kept buzzing all term — now rest those wings.",
+                "You kept buzzing all term - now rest those wings.",
                 "Great seasons grow from good rest. Enjoy every day!"
             )
             else -> listOf(
-                "Clear skies and no classes — buzz gently today!",
+                "Clear skies and no classes - buzz gently today!",
                 "A calm flower patch of a day. Rest up and recharge.",
-                "No rush anywhere — savor the quiet hum of a free day.",
+                "No rush anywhere - savor the quiet hum of a free day.",
                 "Little breaks keep your wings strong for what's next."
             )
         }
         "penguin" -> when (dayType) {
             "HOLIDAY" -> listOf(
                 "Happy day off! Waddle slow and enjoy the chill vibes.",
-                "No lectures today — grab a warm drink and stay cozy.",
+                "No lectures today - grab a warm drink and stay cozy.",
                 "Slide into a peaceful holiday. You deserve every bit!",
                 "Cool breeze, zero classes, maximum comfort today."
             )
             "SEMESTER_BREAK" -> listOf(
-                "You glided through the semester — enjoy the break!",
+                "You glided through the semester - enjoy the break!",
                 "Time for cool, unhurried mornings and long cozy rests.",
-                "No early alarms calling — celebrate how far you've come.",
+                "No early alarms calling - celebrate how far you've come.",
                 "Recharge in the calm before the next big adventure."
             )
             else -> listOf(
-                "Smooth ice ahead — no classes scheduled today.",
+                "Smooth ice ahead - no classes scheduled today.",
                 "Waddle at your own pace and enjoy the open day.",
                 "A crisp, quiet free day to rest, read, or relax.",
-                "Take a deep breath — you're doing great, really."
+                "Take a deep breath - you're doing great, really."
             )
         }
         else -> when (dayType) { // rabbit (default)
             "HOLIDAY" -> listOf(
-                "Hop into a happy day off — zero classes today!",
+                "Hop into a happy day off - zero classes today!",
                 "Time to slow down, sip something warm, and smile.",
-                "Holiday magic is on — enjoy every cozy moment.",
+                "Holiday magic is on - enjoy every cozy moment.",
                 "Rest your paws today; tomorrow can wait."
             )
             "SEMESTER_BREAK" -> listOf(
-                "You hopped across the finish line — enjoy your break!",
+                "You hopped across the finish line - enjoy your break!",
                 "Proud of every step you took this term. Rest up!",
-                "Bright, quiet days ahead — soak in the breather.",
+                "Bright, quiet days ahead - soak in the breather.",
                 "Great energy grows from gentle rest. You earned this."
             )
             else -> listOf(
-                "A wide-open free day — hop gently and recharge!",
+                "A wide-open free day - hop gently and recharge!",
                 "No lectures today, just calm space to breathe.",
                 "Pick one small thing that makes you smile today.",
                 "Quiet days are the secret fuel for bright weeks."
@@ -484,17 +484,30 @@ fun AttendanceScreen(
         resetKey = selectedSubTab to activeSemester?.id
     )
 
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }
-            .collect { scrolling ->
-                if (scrolling) {
-                    onFabMenuExpandedChange(false)
-                    onScrollActiveChanged(true)
-                } else {
-                    delay(220L)
-                    onScrollActiveChanged(false)
-                }
+    LaunchedEffect(listState, isScrollingDown) {
+        snapshotFlow {
+            Triple(
+                listState.isScrollInProgress,
+                listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0,
+                isScrollingDown
+            )
+        }.collect { (scrolling, atTop, scrollingDown) ->
+            if (scrolling) {
+                onFabMenuExpandedChange(false)
             }
+            val shouldHideFab = when {
+                atTop -> false
+                scrollingDown -> true
+                scrolling -> true
+                else -> false
+            }
+            if (shouldHideFab) {
+                onScrollActiveChanged(true)
+            } else {
+                delay(180L)
+                onScrollActiveChanged(false)
+            }
+        }
     }
 
     LaunchedEffect(selectedSubTab, isReadOnly) {
@@ -1381,9 +1394,9 @@ fun AttendanceScreen(
                                 primaryExam != null -> {
                                     emptyKey = "exam_day_empty_${primaryExam.id}"
                                     emptyTitle = "$dateHeadingPrefix • ${primaryExam.label.ifBlank { "Exam Day" }}"
-                                    emptySubtitle = "Regular classes are paused — breathe easy, you've got this!"
+                                    emptySubtitle = "Regular classes are paused - breathe easy, you've got this!"
                                     emptySupportLines = listOf(
-                                        "You've prepared for this — trust yourself!",
+                                        "You've prepared for this - trust yourself!",
                                         "Stay hydrated and take it one question at a time.",
                                         "Rooting for you all the way today!"
                                     )
@@ -2024,7 +2037,7 @@ fun AttendanceScreen(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Add your courses to track equal-weight attendance, plan safe bunks, record exam scores, and simulate SGPA — 100% offline.",
+                                    text = "Add your courses to track equal-weight attendance, plan safe bunks, record exam scores, and simulate SGPA - 100% offline.",
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

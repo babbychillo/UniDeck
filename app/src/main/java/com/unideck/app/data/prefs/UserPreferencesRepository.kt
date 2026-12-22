@@ -152,6 +152,7 @@ data class UserPreferences(
     val gradeCutoffs: GradeCutoffs = GradeCutoffs(),
     val completedSemesterIds: Set<Long> = emptySet(),
     val autoBackupEnabled: Boolean = false,
+    val autoBackupIncludeMedia: Boolean = false,
     val autoBackupFolderUri: String? = null,
     val autoBackupFolderName: String? = null,
     val lastAutoBackupTimestamp: Long? = null,
@@ -229,6 +230,7 @@ class UserPreferencesRepository(private val context: Context) {
         val CUTOFF_E = intPreferencesKey("scale2_cutoff_e")
         val COMPLETED_SEMESTER_IDS = stringSetPreferencesKey("completed_semester_ids")
         val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_INCLUDE_MEDIA = booleanPreferencesKey("auto_backup_include_media")
         val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
         val AUTO_BACKUP_FOLDER_NAME = stringPreferencesKey("auto_backup_folder_name")
         val LAST_AUTO_BACKUP_TS = longPreferencesKey("last_auto_backup_timestamp")
@@ -381,6 +383,7 @@ class UserPreferencesRepository(private val context: Context) {
             ),
             completedSemesterIds = completedIds,
             autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+            autoBackupIncludeMedia = prefs[Keys.AUTO_BACKUP_INCLUDE_MEDIA] ?: false,
             autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI],
             autoBackupFolderName = prefs[Keys.AUTO_BACKUP_FOLDER_NAME],
             lastAutoBackupTimestamp = prefs[Keys.LAST_AUTO_BACKUP_TS],
@@ -1000,6 +1003,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAutoBackupEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_BACKUP_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoBackupIncludeMedia(includeMedia: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_BACKUP_INCLUDE_MEDIA] = includeMedia }
     }
 
     suspend fun setAutoBackupFolder(uriString: String?, displayName: String?, enable: Boolean) {

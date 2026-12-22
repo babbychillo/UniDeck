@@ -7,7 +7,7 @@
     android:minResizeHeight="56dp"
     android:initialLayout="@layout/widget_placeholder_neutral"
     android:previewImage="@drawable/widget_preview_img_sgpa_card"
-    android:previewLayout="@layout/widget_placeholder_neutral"
+    android:previewLayout="@layout/widget_preview_sgpa_card"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="1"

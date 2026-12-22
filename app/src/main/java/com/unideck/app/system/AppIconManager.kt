@@ -296,7 +296,7 @@ object AppIconManager {
     /**
      * Safely swaps the launcher `<activity-alias>` in strict order (enable target FIRST,
      * disable all others SECOND with `DONT_KILL_APP`) and closes the app cleanly with
-     * `finishAffinity()` — without auto-restart, `exitProcess`, or `Process.killProcess`.
+     * `finishAffinity()` - without auto-restart, `exitProcess`, or `Process.killProcess`.
      */
     fun applyAndClose(activity: Activity, selectedKey: String): Result<Unit> = runCatching {
         val appContext = activity.applicationContext

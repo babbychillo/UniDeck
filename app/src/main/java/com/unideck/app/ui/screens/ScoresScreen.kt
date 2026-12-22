@@ -105,6 +105,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -112,12 +113,15 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -133,6 +137,7 @@ import com.unideck.app.data.prefs.CourseGradingConfig
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.CourseScoreSummary
+import com.unideck.app.domain.sanitizeAndClampMarksInput
 import com.unideck.app.domain.GradeLetter
 import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.domain.SubjectNameFormatter
@@ -838,7 +843,7 @@ fun ScoresScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (isState1Blank) "—" else PercentageFormatter.formatInt(liveSummary.totalPercentage),
+                                        text = if (isState1Blank) "-" else PercentageFormatter.formatInt(liveSummary.totalPercentage),
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.ExtraBold,
                                             fontFeatureSettings = TABULAR_NUMS
@@ -1397,21 +1402,33 @@ private fun ScoreInputBox(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    var text by remember {
-        mutableStateOf(if (value == 0f) "" else AcademicCalculator.formatMark(value))
+    val hapticFeedback = LocalHapticFeedback.current
+    val initialText = if (value == 0f) "" else AcademicCalculator.formatMark(value)
+    var fieldValue by remember {
+        mutableStateOf(TextFieldValue(text = initialText, selection = TextRange(initialText.length)))
     }
 
     OutlinedTextField(
-        value = text,
-        onValueChange = { raw ->
-            if (!isValidScoreInput(raw, maxValue)) {
-                return@OutlinedTextField
-            }
-            text = raw
-            if (raw.isEmpty()) {
-                onCommit(0f)
+        value = fieldValue,
+        onValueChange = { incoming ->
+            val sanitized = sanitizeAndClampMarksInput(incoming.text, maxValue.toDouble())
+            val rawNumeric = incoming.text.filter { it.isDigit() || it == '.' }.toDoubleOrNull()
+            val wasClamped = maxValue > 0f && rawNumeric != null && rawNumeric > maxValue.toDouble() + 1e-9
+            val newSelection = if (wasClamped || sanitized != incoming.text) {
+                TextRange(sanitized.length)
             } else {
-                raw.toFloatOrNull()?.let(onCommit)
+                TextRange(
+                    incoming.selection.start.coerceIn(0, sanitized.length),
+                    incoming.selection.end.coerceIn(0, sanitized.length)
+                )
+            }
+            if (wasClamped) {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            fieldValue = incoming.copy(text = sanitized, selection = newSelection)
+            when {
+                sanitized.isEmpty() || sanitized == "." -> onCommit(0f)
+                else -> sanitized.toFloatOrNull()?.let(onCommit)
             }
         },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -1663,7 +1680,7 @@ private fun ScoresInsightsSheetContent(
                 summaries.forEachIndexed { index, s ->
                     val currentText = when {
                         s.isAuditOrPassFail -> "Audit"
-                        !s.hasAnyComponentEntered -> "—"
+                        !s.hasAnyComponentEntered -> "-"
                         !s.isAllComponentsFilled -> PercentageFormatter.formatCourse(s.totalPercentage)
                         else -> "${s.resolvedGrade.label} · ${PercentageFormatter.formatCourse(s.totalPercentage)}"
                     }

@@ -38,7 +38,7 @@ import kotlin.math.sin
 
 val CAT_STORY_BEATS = listOf(
     "Claimed the best sunbeam. This yarn ball isn't going to bat itself.",
-    "No classes on radar—switching straight to airplane-ears mode.",
+    "No classes on radar - switching straight to airplane-ears mode.",
     "Tangled in yarn, untangled from deadlines. Pure bliss.",
     "Checking the schedule... nope, still my nap window.",
     "Official decree: hydrate, stretch, and loaf like a pro."

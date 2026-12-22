@@ -265,8 +265,8 @@ fun MarkingSchemeBottomSheet(
             val bannerFg = if (activeTotalValid) cs.onPrimaryContainer else cs.onErrorContainer
             val totalHeadline = when {
                 activeTotalValid -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks"
-                totalMaxSum < 100.0 -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks — add ${AcademicCalculator.formatMark((100.0 - totalMaxSum).toFloat())} more"
-                else -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks — remove ${AcademicCalculator.formatMark((totalMaxSum - 100.0).toFloat())}"
+                totalMaxSum < 100.0 -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks - add ${AcademicCalculator.formatMark((100.0 - totalMaxSum).toFloat())} more"
+                else -> "Total: ${AcademicCalculator.formatMark(totalMaxSum.toFloat())} / 100 marks - remove ${AcademicCalculator.formatMark((totalMaxSum - 100.0).toFloat())}"
             }
             Surface(
                 shape = RoundedCornerShape(14.dp),

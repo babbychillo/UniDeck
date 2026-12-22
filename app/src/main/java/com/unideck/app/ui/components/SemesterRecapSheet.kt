@@ -620,7 +620,7 @@ private object SemesterRecapExporter {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "${summary.semesterName} Recap — ${summary.overallPercentageLabel} attendance (${summary.totalSummaryLabel})"
+                    "${summary.semesterName} Recap - ${summary.overallPercentageLabel} attendance (${summary.totalSummaryLabel})"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

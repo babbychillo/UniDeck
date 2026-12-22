@@ -103,7 +103,7 @@ private fun SgpaCardContent(
     val sgpaText = if (snapshot.hasEnteredScores && snapshot.estimatedSgpa != null) {
         String.format(Locale.US, "%.2f", snapshot.estimatedSgpa)
     } else {
-        "—"
+        "-"
     }
     val courseCount = snapshot.courseScores.size
     val countLabel = when {

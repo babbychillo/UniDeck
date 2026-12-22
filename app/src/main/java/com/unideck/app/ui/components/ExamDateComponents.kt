@@ -684,7 +684,7 @@ fun ExamDateBottomSheet(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "No subjects in this semester yet — switch to Others to type a custom label",
+                                    text = "No subjects in this semester yet - switch to Others to type a custom label",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)

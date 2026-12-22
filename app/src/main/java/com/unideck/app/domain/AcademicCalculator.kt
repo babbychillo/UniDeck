@@ -542,7 +542,7 @@ object AcademicCalculator {
 
         val hint = when {
             pct < thresholdPercent -> "Attend next $classesNeeded ${if (classesNeeded == 1) "class" else "classes"} for $thresholdPercent%"
-            safeBunks == 0 -> "On the edge — don't miss the next class"
+            safeBunks == 0 -> "On the edge - don't miss the next class"
             else -> "Can safely miss $safeBunks ${if (safeBunks == 1) "class" else "classes"}"
         }
 

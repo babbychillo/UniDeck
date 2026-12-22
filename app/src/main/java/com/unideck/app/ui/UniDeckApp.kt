@@ -344,10 +344,17 @@ fun UniDeckApp(
     }
 
     // SAF Launchers for Dual .unideck & .json Offline Export and Safe Merge Import
+    var pendingManualExportIncludeMedia by remember { mutableStateOf(false) }
     val exportUniDeckLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(BackupManager.MIME_UNIDECK)
     ) { uri ->
-        if (uri != null) viewModel.exportBackup(uri, formatLabel = ".unideck")
+        if (uri != null) {
+            viewModel.exportBackup(
+                uri = uri,
+                formatLabel = ".unideck",
+                includeMedia = pendingManualExportIncludeMedia
+            )
+        }
     }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
@@ -495,6 +502,19 @@ fun UniDeckApp(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        if (pending.attachmentCount > 0) {
+                            val fileWord = if (pending.attachmentCount == 1) "file" else "files"
+                            Text(
+                                text = "Includes ${pending.attachmentCount} bundled timetable/PYQ $fileWord.",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (isImportingBackup) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Text(
                             text = "Merge keeps existing semesters and smartly resolves matching or colliding semester names.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -599,11 +619,28 @@ fun UniDeckApp(
                         } else {
                             ""
                         }
+                        val examPaperSummary = if (pending.examPaperCount > 0) {
+                            val paperWord = if (pending.examPaperCount == 1) "exam paper" else "exam papers"
+                            ", ${pending.examPaperCount} $paperWord"
+                        } else {
+                            ""
+                        }
+                        val attachmentSummary = if (pending.attachmentCount > 0) {
+                            val fileWord = if (pending.attachmentCount == 1) "attached file" else "attached files"
+                            ", ${pending.attachmentCount} $fileWord"
+                        } else {
+                            ""
+                        }
                         Text(
-                            text = "Contains ${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord$examSummary$holidaySummary$syllabusSummary.",
+                            text = "Contains ${pending.courseCount} $courseWord, ${pending.slotCount} $slotWord$examSummary$holidaySummary$syllabusSummary$examPaperSummary$attachmentSummary.",
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        if (isImportingBackup) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Text(
                             text = "Choose whether to add this as a new semester or merge into your current semester. Existing attendance logs and marks stay untouched.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1909,10 +1946,11 @@ fun UniDeckApp(
                         allCourses = allCourses,
                         allSchedules = allSchedules,
                         isSharingSemester = isSharingSemester,
+                        calculateVaultSizeBytes = { ids -> viewModel.calculateVaultSizeBytes(ids) },
                         snackbarHostState = snackbarHostState,
                         onBack = onBack,
-                        onShareSemesters = { ids, includeSyllabi ->
-                            viewModel.shareTimetableForSemesters(ids, includeSyllabi)
+                        onShareSemesters = { ids, includeSyllabi, includeMedia ->
+                            viewModel.shareTimetableForSemesters(ids, includeSyllabi, includeMedia)
                         },
                         onImportUniDeck = {
                             importBackupLauncher.launch(BackupManager.IMPORT_MIME_TYPES)
@@ -1921,15 +1959,22 @@ fun UniDeckApp(
             }
 
                             dest.hasRoute<BackupSettingsRoute>() -> {
+                    var vaultSizeBytes by remember { mutableStateOf(0L) }
+                    LaunchedEffect(Unit) {
+                        vaultSizeBytes = viewModel.calculateVaultSizeBytes()
+                    }
                     BackupSettingsScreen(
                         preferences = preferences,
                         isBackingUpNow = isBackingUpNow,
+                        vaultSizeBytes = vaultSizeBytes,
                         snackbarHostState = snackbarHostState,
                         onBack = onBack,
                         onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
+                        onSetAutoBackupIncludeMedia = viewModel::setAutoBackupIncludeMedia,
                         onAutoBackupFolderSelected = viewModel::onAutoBackupFolderSelected,
                         onRunAutoBackupNow = viewModel::runAutoBackupNow,
-                        onExportUniDeck = {
+                        onExportUniDeck = { includeMedia ->
+                            pendingManualExportIncludeMedia = includeMedia
                             exportUniDeckLauncher.launch(
                                 BackupManager.manualBackupFileName(extension = BackupManager.EXTENSION_UNIDECK)
                             )

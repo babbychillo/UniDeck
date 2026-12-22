@@ -32,7 +32,7 @@
             android:textSize="10sp"
             android:textStyle="bold" />
 
-        <View
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
@@ -44,7 +44,7 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="2dp"
             android:text="6/6 safe"
-            android:textColor="#FFFFFFFF"
+            android:textColor="@color/white"
             android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -80,10 +80,11 @@
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
-                <View
+                <ImageView
                     android:layout_width="7dp"
                     android:layout_height="7dp"
-                    android:background="@drawable/bg_widget_preview_dot_amber" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/bg_widget_preview_dot_amber" />
             </LinearLayout>
 
             <TextView
@@ -96,7 +97,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <View
+        <FrameLayout
             android:layout_width="6dp"
             android:layout_height="1dp" />
 
@@ -124,10 +125,11 @@
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
-                <View
+                <ImageView
                     android:layout_width="7dp"
                     android:layout_height="7dp"
-                    android:background="@drawable/bg_widget_preview_dot_green" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/bg_widget_preview_dot_green" />
             </LinearLayout>
 
             <TextView
@@ -172,10 +174,11 @@
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
-                <View
+                <ImageView
                     android:layout_width="7dp"
                     android:layout_height="7dp"
-                    android:background="@drawable/bg_widget_preview_dot_green" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/bg_widget_preview_dot_green" />
             </LinearLayout>
 
             <TextView
@@ -188,7 +191,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <View
+        <FrameLayout
             android:layout_width="6dp"
             android:layout_height="1dp" />
 
@@ -216,10 +219,11 @@
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
-                <View
+                <ImageView
                     android:layout_width="7dp"
                     android:layout_height="7dp"
-                    android:background="@drawable/bg_widget_preview_dot_green" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/bg_widget_preview_dot_green" />
             </LinearLayout>
 
             <TextView

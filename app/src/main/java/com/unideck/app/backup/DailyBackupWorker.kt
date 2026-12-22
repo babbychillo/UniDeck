@@ -8,7 +8,7 @@ import com.unideck.app.UniDeckApplication
 
 /**
  * Offline background worker running every 24 hours via WorkManager to write a
- * rolling daily local JSON backup into the user's chosen SAF folder.
+ * rolling daily local `.unideck` backup into the user's chosen SAF folder.
  */
 class DailyBackupWorker(
     appContext: Context,
@@ -36,7 +36,10 @@ class DailyBackupWorker(
             return Result.success()
         }
 
-        val result = app.backupManager.writeDailyRollingBackup(treeUri)
+        val result = app.backupManager.writeDailyRollingBackup(
+            treeUri = treeUri,
+            includeMedia = prefs.autoBackupIncludeMedia
+        )
         return if (result.isSuccess) {
             Result.success()
         } else if (runAttemptCount < 2) {

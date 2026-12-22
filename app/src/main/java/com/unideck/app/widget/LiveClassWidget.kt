@@ -115,7 +115,7 @@ private fun LiveClassPillContent(
     val nowMinutes = nowTime.hour * 60 + nowTime.minute
     val nowLabel = AcademicCalculator.formatMinutes(nowMinutes, use24Hour)
 
-    // Tapping the pill marks nothing — it only opens Today.
+    // Tapping the pill marks nothing - it only opens Today.
     val tapAction = openAppDestinationAction(context, WidgetDestination.TODAY)
 
     val containerBg = GlanceTheme.colors.primaryContainer

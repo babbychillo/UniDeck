@@ -125,7 +125,7 @@ private fun GpaTargetContent(
     val heroText = if (state.hasScores && state.primaryValue != null) {
         String.format(Locale.US, "%.2f", state.primaryValue)
     } else {
-        "—"
+        "-"
     }
 
     val heroBitmap = WidgetExpressiveGraphics.renderTabularGpaTextBitmap(

@@ -175,7 +175,7 @@ fun bloomAttendancePillLabel(
     return when (normalizedButton) {
         AttendanceStatus.PRESENT -> if (isSelected) "✓ Pre" else "Pre"
         AttendanceStatus.ABSENT -> if (isSelected) "✕ Abs" else "Abs"
-        AttendanceStatus.CANCELLED -> if (isSelected) "— Can" else "Can"
+        AttendanceStatus.CANCELLED -> if (isSelected) "- Can" else "Can"
         else -> buttonStatus
     }
 }

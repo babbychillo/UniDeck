@@ -227,15 +227,18 @@ internal fun FlatSettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     switchTestTag: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     iconAnimationType: IconAnimationType = IconAnimationType.CHECK_POP
 ) {
     val haptics = rememberUniDeckHaptics()
     val interactionSource = remember { MutableInteractionSource() }
+    val contentAlpha = if (enabled) 1f else 0.45f
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
             .clickable(
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current
             ) {
@@ -248,7 +251,7 @@ internal fun FlatSettingsSwitchRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
             modifier = Modifier
                 .size(24.dp)
                 .expressiveIconTap(
@@ -262,7 +265,7 @@ internal fun FlatSettingsSwitchRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -270,7 +273,7 @@ internal fun FlatSettingsSwitchRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -279,6 +282,7 @@ internal fun FlatSettingsSwitchRow(
         ExpressiveSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             modifier = Modifier.testTag(switchTestTag)
         )
     }
@@ -1263,7 +1267,7 @@ private fun FontFamilyPickerSheet(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "75% attendance, +3 buffer — UniDeck keeps every class on track.",
+                text = "75% attendance, +3 buffer - UniDeck keeps every class on track.",
                 style = TextStyle(
                     fontFamily = selectedOption.family,
                     fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,

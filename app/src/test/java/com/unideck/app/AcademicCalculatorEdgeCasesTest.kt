@@ -44,7 +44,7 @@ class AcademicCalculatorEdgeCasesTest {
         assertEquals(AttendanceHealth.MARGIN, stats.health)
         assertEquals(0, stats.safeBunks)
         assertEquals(0, stats.classesNeeded)
-        assertEquals("On the edge — don't miss the next class", stats.statusHint)
+        assertEquals("On the edge - don't miss the next class", stats.statusHint)
     }
 
     @Test

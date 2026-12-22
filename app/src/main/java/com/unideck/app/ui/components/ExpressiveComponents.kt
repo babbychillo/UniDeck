@@ -246,7 +246,7 @@ fun ScallopedGradeBadge(
     targetGrade: String? = null,
     targetMet: Boolean = shouldGradeBadgeShine(grade = gradeLabel, targetGrade = targetGrade)
 ) {
-    val isPlaceholder = gradeLabel == "--" || gradeLabel == "—"
+    val isPlaceholder = gradeLabel == "--" || gradeLabel == "-" || gradeLabel == "—"
     val isFail = gradeLabel == "F"
     val isAPlus = gradeLabel == "A+"
     val isA = gradeLabel == "A"
@@ -1498,7 +1498,7 @@ val LocalTabActive = compositionLocalOf { true }
 
 /**
  * Returns true only when the current tab is visible, the host Activity is RESUMED,
- * and Android Battery Saver mode is off — eliminating idle 60/120Hz GPU wakeups.
+ * and Android Battery Saver mode is off - eliminating idle 60/120Hz GPU wakeups.
  */
 @Composable
 fun rememberShouldAnimateInTab(extraCondition: Boolean = true): Boolean {

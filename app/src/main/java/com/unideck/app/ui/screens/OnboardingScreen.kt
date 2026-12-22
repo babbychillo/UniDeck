@@ -548,17 +548,6 @@ fun OnboardingScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Back", fontWeight = FontWeight.Bold)
                         }
-                    } else if (isReplay) {
-                        OutlinedButton(
-                            onClick = {
-                                haptics.tick()
-                                onFinishReplay()
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.testTag("onboarding_close_replay_button")
-                        ) {
-                            Text("Close", fontWeight = FontWeight.Bold)
-                        }
                     } else {
                         Spacer(modifier = Modifier.width(84.dp))
                     }
@@ -846,7 +835,7 @@ private fun StageCompanionSelect(
 
     StageHeader(
         title = "Pick a Study Buddy",
-        subtitle = "Optional — change anytime."
+        subtitle = "Optional - change anytime."
     )
 
     Column(
@@ -977,16 +966,16 @@ private fun StageCharacterName(
         if (trimmed.isNotEmpty()) {
             when (species) {
                 AnimalCompanionSpecies.RABBIT -> "Hop-hop, $trimmed! Ready to keep your semester hopping smoothly!"
-                AnimalCompanionSpecies.BEE -> "Bzzz, $trimmed! Sweet name—let's make this term golden!"
+                AnimalCompanionSpecies.BEE -> "Bzzz, $trimmed! Sweet name - let's make this term golden!"
                 AnimalCompanionSpecies.PENGUIN -> "Nice to meet you, $trimmed! We'll glide right through classes!"
-                AnimalCompanionSpecies.CAT -> "Mrrrow, $trimmed! Cozy vibes ahead—let's get started!"
+                AnimalCompanionSpecies.CAT -> "Mrrrow, $trimmed! Cozy vibes ahead - let's get started!"
             }
         } else {
             when (species) {
-                AnimalCompanionSpecies.RABBIT -> "Hop-hop! Nice to meet you—what should I call you?"
-                AnimalCompanionSpecies.BEE -> "Bzzz! I'm buzzing to meet you—what's your name?"
+                AnimalCompanionSpecies.RABBIT -> "Hop-hop! Nice to meet you - what should I call you?"
+                AnimalCompanionSpecies.BEE -> "Bzzz! I'm buzzing to meet you - what's your name?"
                 AnimalCompanionSpecies.PENGUIN -> "Waddle-hey! What should I call you, friend?"
-                AnimalCompanionSpecies.CAT -> "Mrrrow~ Nice to meet you—what's your name?"
+                AnimalCompanionSpecies.CAT -> "Mrrrow~ Nice to meet you - what's your name?"
             }
         }
     }
@@ -1586,10 +1575,10 @@ private fun StageCompanionWalkthrough(
                 1 -> "Step 2 of 3 • Tap Abs" to
                     "Nice! Now tap Abs (Absent) to see how skipping shifts your stats and recovery count."
                 2 -> "Step 3 of 3 • Tap Can" to
-                    "Got it! Now tap Can (Cancelled) — cancelled classes never hurt your attendance."
+                    "Got it! Now tap Can (Cancelled) - cancelled classes never hurt your attendance."
                 else -> "Tutorial Complete!" to when (selectedStatus) {
-                    AttendanceStatus.PRESENT -> "Awesome! ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) — safe above 75%. Keep experimenting!"
-                    AttendanceStatus.ABSENT -> "Oof! ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) — ${stats.classesNeeded} class needed to recover."
+                    AttendanceStatus.PRESENT -> "Awesome! ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) - safe above 75%. Keep experimenting!"
+                    AttendanceStatus.ABSENT -> "Oof! ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) - ${stats.classesNeeded} class needed to recover."
                     AttendanceStatus.CANCELLED -> "Class cancelled! Stays at ${stats.present}/${stats.totalCounted} (${PercentageFormatter.formatInt(stats.present, stats.totalCounted)}) with zero penalty."
                     else -> "Try tapping Pre, Abs, or Can anytime to see live attendance updates!"
                 }
@@ -1642,7 +1631,7 @@ private fun StageCompanionWalkthrough(
                 icon = Icons.Rounded.Security,
                 summary = "100% private on your device.",
                 details = listOf(
-                    "All attendance, scores, and notes live locally in Room & DataStore—zero accounts or tracking.",
+                    "All attendance, scores, and notes live locally in Room & DataStore - zero accounts or tracking.",
                     "Export or restore full semesters anytime using portable .unideck and .json backups.",
                     "Share clean, zero-personal-data timetable files with classmates."
                 )
@@ -2433,7 +2422,7 @@ private fun StageInteractiveSemesterSetup(
 
     StageHeader(
         title = "First Semester & Class",
-        subtitle = "${species.label} is ready—set your target (75% default) and log your first class."
+        subtitle = "${species.label} is ready - set your target (75% default) and log your first class."
     )
 
     // Semester & Optional Dates + 75% Default Target Card

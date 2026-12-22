@@ -33,14 +33,14 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 val BEE_STORY_BEATS = listOf(
-    "Schedule's empty—clocking in for honey-pot patrol.",
+    "Schedule's empty - clocking in for honey-pot patrol.",
     "Buzzed past every lecture hall. All doors are quiet today.",
     "Pollen levels: high. Stress levels: zero.",
     "Sweetest math of the week: zero classes to miss today.",
     "Hovering on standby. Go grab a real break!"
 )
 
-val BEE_WARNING_CAPTION = "Easy—you'll spill the honey!"
+val BEE_WARNING_CAPTION = "Easy - you'll spill the honey!"
 val BEE_TANTRUM_CAPTION = "Bzzzt! Too many pokes!"
 val BEE_PEEK_CAPTION = "Is it safe to come back?"
 

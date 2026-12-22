@@ -381,7 +381,7 @@ object UniDeckWidgetRepository {
                 code = summary.course.code.ifBlank { summary.course.name },
                 name = summary.course.name,
                 totalScore = summary.totalPercentage,
-                gradeLabel = if (hasMarks) summary.resolvedGrade.label else "—",
+                gradeLabel = if (hasMarks) summary.resolvedGrade.label else "-",
                 hasMarks = hasMarks
             )
         }

@@ -41,7 +41,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
+            android:fontFamily="sans-serif-condensed"
             android:maxLines="1"
             android:text="8.53"
             android:textColor="@color/widget_preview_on_primary_container"
@@ -61,14 +61,14 @@
     </LinearLayout>
 
     <ProgressBar
-        style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="6dp"
         android:layout_marginTop="6dp"
         android:indeterminate="false"
+        android:indeterminateOnly="false"
         android:max="100"
         android:progress="85"
-        android:progressTint="@color/widget_preview_primary" />
+        android:progressDrawable="@drawable/bg_widget_preview_progress_bar" />
 
     <TextView
         android:layout_width="wrap_content"

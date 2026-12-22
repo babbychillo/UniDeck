@@ -610,7 +610,7 @@ private fun SlotDraftCard(
                     }
                 }
                 Text(
-                    text = "${slot.courseCode} — ${slot.courseName}",
+                    text = "${slot.courseCode} - ${slot.courseName}",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
                     maxLines = 1,

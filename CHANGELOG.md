@@ -2,6 +2,24 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.1.0] - 2026-12-22
+
+### Dual-Format `.unideck` Backups & Batch Starter Packs
+- Added optional streaming ZIP container support inside `.unideck` backups (`Include PDFs & images` toggle, off by default) to bundle Official Timetables and Local PYQ Vault files 100% offline with zero RAM bloat.
+- Made `.unideck` the default format for 3-day rolling auto-backups while keeping `.json` export/import and legacy retention cleanup intact.
+- Upgraded Share Semester (`TIMETABLE_SHARE`) into one-file Batch Starter Packs with AI-parsed exam papers (personal expected marks stripped) and optional Official Timetable & PYQ PDFs.
+- Added automatic `PK` (ZIP) vs. `{` (plain-text JSON) detection on import for 100% backward compatibility.
+
+### Exam Parser & Score Estimator Overhaul
+- Updated the AI extraction prompt to remove invented topic headers and added collapsible `[Case]` study blocks for case-based questions.
+- Added in-place editing for saved parsed papers while preserving matching expected marks.
+- Auto-applied detected exam tags with a non-blocking banner and one-tap change option.
+- Added live per-question subtotals, hairline sub-part dividers, compact mark inputs with `Next` keyboard jumping, and live-clamping marks input with haptic feedback across Scores and Exam Estimator.
+
+### Widget & UI Polish
+- Fixed blank/gray widget previews on Samsung One UI and strict OEM launchers across all 7 widgets (`RemoteViews`-safe preview layouts, `keep.xml`, and ProGuard rules).
+- Auto-hid the Home `+` FAB on downward scroll, removed the redundant Stage 1 onboarding Close button, and standardized punctuation to `-` across the app.
+
 ## [v2.0.9]
 
 - **Offline Exams Tab & Local PYQ Vault**: Added a third segmented pill (`Overview` | `Syllabus` | `Exams`) inside Course Detail with AI-parsed question papers, interactive decimal score estimation (`OR` best-branch scoring), dimmed "on hold" ghost estimates with one-tap **Apply** in **Scores** (keeping `EST. SGPA` untouched until applied), and a local-only PYQ Vault for `.pdf`, `.jpg`, `.jpeg`, and `.png` files with pinch-to-zoom viewing (excluded from `.unideck` backups). Added non-destructive Room v17 (`MIGRATION_16_17`) and backward-compatible `.unideck` export/import for parsed papers.
