@@ -1825,6 +1825,7 @@ fun UniDeckApp(
                         preferences = preferences,
                         semesterCount = semesters.size,
                         onBack = onBack,
+                        onSetSyllabusProgressMode = viewModel::setSyllabusProgressMode,
                         onOpenAppearance = {
                             navController.navigate(AppearanceRoute) {
                                 launchSingleTop = true

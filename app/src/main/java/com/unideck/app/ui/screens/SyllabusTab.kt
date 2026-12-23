@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -14,8 +15,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -153,6 +159,9 @@ import com.unideck.app.domain.SyllabusCodec
 import com.unideck.app.domain.SyllabusExamTag
 import com.unideck.app.domain.SyllabusMasteryState
 import com.unideck.app.domain.SyllabusModule
+import com.unideck.app.domain.SyllabusProgressCalculator
+import com.unideck.app.domain.SyllabusProgressMode
+import com.unideck.app.domain.SyllabusProgressResult
 import com.unideck.app.domain.SyllabusTopic
 import com.unideck.app.ui.components.isValidSpotlightBounds
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -219,6 +228,7 @@ fun LazyListScope.syllabusTabItems(
     modules: List<SyllabusModule>,
     state: SyllabusTabStateHolder,
     isReadOnly: Boolean,
+    progressMode: SyllabusProgressMode = SyllabusProgressMode.EQUAL_MODULE,
     onUpdateModules: (List<SyllabusModule>) -> Unit,
     onShareAsText: () -> Unit,
     onAttachPdf: (String) -> Unit,
@@ -284,6 +294,25 @@ fun LazyListScope.syllabusTabItems(
 
     val filteredModules = modules.filter { module ->
         state.scopeFilter.tag == null || state.scopeFilter.tag in module.examTags
+    }
+    val progressResult = SyllabusProgressCalculator.calculate(
+        modules = filteredModules,
+        mode = progressMode
+    )
+
+    if (progressResult.totalModules > 0) {
+        item(key = "syllabus_wavy_progress_strip") {
+            val scopeLabel = if (state.scopeFilter == SyllabusScopeFilter.ALL) {
+                "All Syllabus"
+            } else {
+                state.scopeFilter.label
+            }
+            SyllabusProgressStrip(
+                scopeLabel = scopeLabel,
+                result = progressResult,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
     }
 
     if (modules.isEmpty()) {
@@ -521,8 +550,13 @@ fun SyllabusTabOverlays(
     }
 }
 
-fun shareSyllabusPlainText(context: Context, course: CourseEntity, modules: List<SyllabusModule>) {
-    val plainText = SyllabusCodec.formatAsPlainText(course, modules)
+fun shareSyllabusPlainText(
+    context: Context,
+    course: CourseEntity,
+    modules: List<SyllabusModule>,
+    progressMode: SyllabusProgressMode = SyllabusProgressMode.EQUAL_MODULE
+) {
+    val plainText = SyllabusCodec.formatAsPlainText(course, modules, progressMode)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, "${course.code} Syllabus")
@@ -751,6 +785,240 @@ private fun SyllabusFilterRow(
                         onCramModeBoundsChanged(coords.boundsInRoot())
                     }
                     .testTag("syllabus_cram_mode_chip")
+            )
+        }
+    }
+}
+
+@Composable
+fun SyllabusProgressStrip(
+    scopeLabel: String,
+    result: SyllabusProgressResult,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalUniDeckColors.current
+    val accentColor by animateColorAsState(
+        targetValue = if (result.isComplete) ext.safe else cs.primary,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "syllabus_progress_strip_color"
+    )
+    val moduleWord = if (result.totalModules == 1) "module" else "modules"
+    val summaryText = "$scopeLabel - ${result.completedModules}/${result.totalModules} $moduleWord complete"
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (result.isComplete) {
+                ext.safe.copy(alpha = 0.35f)
+            } else {
+                cs.outlineVariant.copy(alpha = 0.28f)
+            }
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("syllabus_progress_strip")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TABULAR_NUMS
+                    ),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                if (result.isComplete) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = ext.safe.copy(alpha = 0.16f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Complete",
+                                tint = ext.safe,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "100%",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = TABULAR_NUMS
+                                ),
+                                color = ext.safe,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "${result.percent}%",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = accentColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+            WavySyllabusProgressBar(
+                progress = result.fraction,
+                isComplete = result.isComplete,
+                activeColor = accentColor
+            )
+        }
+    }
+}
+
+@Composable
+fun WavySyllabusProgressBar(
+    progress: Float,
+    isComplete: Boolean,
+    modifier: Modifier = Modifier,
+    activeColor: Color = if (isComplete) LocalUniDeckColors.current.safe else MaterialTheme.colorScheme.primary,
+    trackColor: Color = activeColor.copy(alpha = 0.22f)
+) {
+    val context = LocalContext.current
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clampedProgress,
+        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        label = "wavy_syllabus_progress"
+    )
+    val shouldWave = clampedProgress > 0f && !isComplete
+    val targetAmplitudeDp = if (shouldWave) 3f else 0f
+    val currentAmplitudeDp by animateFloatAsState(
+        targetValue = targetAmplitudeDp,
+        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+        label = "wavy_syllabus_amplitude"
+    )
+
+    val animatorScale = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+        }.getOrDefault(1f)
+    }
+    val reduceMotion = animatorScale == 0f
+    val shouldAnimatePhase = shouldWave && !reduceMotion
+
+    val phase = if (shouldAnimatePhase) {
+        val infiniteTransition = rememberInfiniteTransition(label = "wavy_syllabus_phase_transition")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "wavy_syllabus_phase"
+        ).value
+    } else {
+        0f
+    }
+
+    val wavePath = remember { Path() }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .testTag("wavy_syllabus_progress_bar")
+    ) {
+        val strokeWidthPx = 3.5.dp.toPx()
+        val halfStrokePx = strokeWidthPx / 2f
+        val wavelengthPx = 34.dp.toPx()
+        val stepPx = 2.dp.toPx().coerceAtLeast(1f)
+        val gapPx = 6.dp.toPx()
+        val stopDotRadiusPx = 2.dp.toPx() // 4.dp diameter
+        val centerY = size.height / 2f
+        val startX = halfStrokePx
+        val endX = (size.width - halfStrokePx).coerceAtLeast(startX)
+        val usableWidth = (endX - startX).coerceAtLeast(0f)
+
+        if (usableWidth <= 0f) return@Canvas
+
+        val amplitudePx = currentAmplitudeDp.dp.toPx()
+            .coerceAtMost((size.height / 2f - halfStrokePx).coerceAtLeast(0f))
+        val activeEndX = (startX + usableWidth * animatedProgress).coerceIn(startX, endX)
+
+        // Draw active wavy segment
+        if (animatedProgress > 0f && activeEndX > startX) {
+            wavePath.reset()
+            var x = startX
+            val firstY = centerY + sin((x / wavelengthPx) * (2.0 * PI) + phase).toFloat() * amplitudePx
+            wavePath.moveTo(x, firstY)
+            while (x < activeEndX) {
+                val nextX = (x + stepPx).coerceAtMost(activeEndX)
+                val y = centerY + sin((nextX / wavelengthPx) * (2.0 * PI) + phase).toFloat() * amplitudePx
+                wavePath.lineTo(nextX, y)
+                x = nextX
+            }
+            drawPath(
+                path = wavePath,
+                color = activeColor,
+                style = Stroke(
+                    width = strokeWidthPx,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+        }
+
+        // Draw flat remaining track with a 6.dp gap (if progress > 0)
+        val trackStartX = if (animatedProgress > 0f) {
+            (activeEndX + gapPx).coerceAtMost(endX)
+        } else {
+            startX
+        }
+        val trackEndX = if (!isComplete) {
+            (endX - stopDotRadiusPx * 2f).coerceAtLeast(trackStartX)
+        } else {
+            endX
+        }
+        if (trackEndX > trackStartX + halfStrokePx) {
+            drawLine(
+                color = trackColor,
+                start = Offset(trackStartX, centerY),
+                end = Offset(trackEndX, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Stop indicator dot at the far right edge when not complete
+        if (!isComplete) {
+            drawCircle(
+                color = activeColor,
+                radius = stopDotRadiusPx,
+                center = Offset(endX - stopDotRadiusPx, centerY)
             )
         }
     }

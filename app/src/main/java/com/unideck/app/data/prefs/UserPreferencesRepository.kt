@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.unideck.app.domain.SyllabusProgressMode
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.ui.theme.UniDeckPalettes
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
@@ -184,7 +185,8 @@ data class UserPreferences(
     val undoSingleEntryHintShown: Boolean = false,
     val targetCgpa: Float? = null,
     val hasUnlockedSecretIcon: Boolean = false,
-    val boardNotesSaveToGallery: Boolean = true
+    val boardNotesSaveToGallery: Boolean = true,
+    val syllabusProgressMode: SyllabusProgressMode = SyllabusProgressMode.EQUAL_MODULE
 ) {
     fun resolvedWeekendSwap(epochDay: Long): DayOfWeek? =
         weekendDaySwaps.resolvedWeekendSwap(epochDay)
@@ -266,6 +268,7 @@ class UserPreferencesRepository(private val context: Context) {
         val TARGET_CGPA = floatPreferencesKey("target_cgpa")
         val HAS_UNLOCKED_SECRET_ICON = booleanPreferencesKey("has_unlocked_secret_icon")
         val BOARD_NOTES_SAVE_TO_GALLERY = booleanPreferencesKey("board_notes_save_to_gallery")
+        val SYLLABUS_PROGRESS_MODE = stringPreferencesKey("syllabus_progress_mode")
     }
 
     private val startupBootPrefs by lazy {
@@ -437,7 +440,8 @@ class UserPreferencesRepository(private val context: Context) {
             skipTomorrowAlertMinutes = (prefs[Keys.SKIP_TOMORROW_ALERT_MINUTES] ?: (20 * 60)).coerceIn(0, 1439),
             targetCgpa = prefs[Keys.TARGET_CGPA]?.takeIf { it in 0.0f..10.0f },
             hasUnlockedSecretIcon = prefs[Keys.HAS_UNLOCKED_SECRET_ICON] ?: false,
-            boardNotesSaveToGallery = prefs[Keys.BOARD_NOTES_SAVE_TO_GALLERY] ?: true
+            boardNotesSaveToGallery = prefs[Keys.BOARD_NOTES_SAVE_TO_GALLERY] ?: true,
+            syllabusProgressMode = SyllabusProgressMode.fromStorage(prefs[Keys.SYLLABUS_PROGRESS_MODE])
         )
         mirrorThemeToBootCache(
             themeMode = resolved.themeMode,
@@ -600,6 +604,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setBoardNotesSaveToGallery(enabled: Boolean) {
         context.dataStore.edit { it[Keys.BOARD_NOTES_SAVE_TO_GALLERY] = enabled }
+    }
+
+    suspend fun setSyllabusProgressMode(mode: SyllabusProgressMode) {
+        context.dataStore.edit { it[Keys.SYLLABUS_PROGRESS_MODE] = mode.name }
     }
 
     suspend fun setTargetCgpa(target: Float?) {
@@ -873,6 +881,7 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.LIVE_CLASS_NOTIFICATION] = false
             it[Keys.SKIP_TOMORROW_ALERT_ENABLED] = prefs.skipTomorrowAlertEnabled
             it[Keys.SKIP_TOMORROW_ALERT_MINUTES] = prefs.skipTomorrowAlertMinutes.coerceIn(0, 1439)
+            it[Keys.SYLLABUS_PROGRESS_MODE] = prefs.syllabusProgressMode.name
             it[Keys.COMPLETED_SEMESTER_IDS] = prefs.completedSemesterIds.map { id -> id.toString() }.toSet()
             it[Keys.CUTOFF_A_PLUS] = prefs.gradeCutoffs.aPlusMin
             it[Keys.CUTOFF_A] = prefs.gradeCutoffs.aMin

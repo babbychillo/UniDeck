@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import com.unideck.app.BuildConfig
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.domain.SyllabusProgressMode
 import com.unideck.app.system.ReleaseInfo
 import com.unideck.app.system.UpdateCheckResult
 import com.unideck.app.system.UpdateChecker
@@ -116,7 +117,8 @@ fun SettingsScreen(
     @Suppress("UNUSED_PARAMETER") onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
     onReplayTutorial: () -> Unit,
     onResetTutorials: () -> Unit = {},
-    onUnlockSecretIcon: () -> Unit = {}
+    onUnlockSecretIcon: () -> Unit = {},
+    onSetSyllabusProgressMode: (SyllabusProgressMode) -> Unit = {}
 ) {
     val haptics = rememberUniDeckHaptics()
 
@@ -648,7 +650,20 @@ fun SettingsScreen(
             item(key = "settings_group_academics") {
                 SettingsGroupCard(
                     title = "Academics & Schedule",
-                    items = academicItems
+                    items = academicItems,
+                    footerContent = {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                        SyllabusProgressModeSelector(
+                            selectedMode = preferences.syllabusProgressMode,
+                            onSelectMode = { mode ->
+                                haptics.tick()
+                                onSetSyllabusProgressMode(mode)
+                            }
+                        )
+                    }
                 )
             }
 
@@ -740,7 +755,8 @@ fun SettingsScreen(
 @Composable
 private fun SettingsGroupCard(
     title: String,
-    items: List<SettingsHubItem>
+    items: List<SettingsHubItem>,
+    footerContent: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -826,6 +842,99 @@ private fun SettingsGroupCard(
                             modifier = Modifier.padding(horizontal = 18.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         )
+                    }
+                }
+                footerContent?.invoke()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyllabusProgressModeSelector(
+    selectedMode: SyllabusProgressMode,
+    onSelectMode: (SyllabusProgressMode) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val options = listOf(
+        Triple(
+            SyllabusProgressMode.EQUAL_MODULE,
+            "Equal per module",
+            "Each module carries equal weight regardless of topic count"
+        ),
+        Triple(
+            SyllabusProgressMode.TOPIC_COUNT,
+            "By topic count",
+            "Every topic counts equally across modules"
+        )
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .testTag("settings_syllabus_progress_mode"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Syllabus progress weighting",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = cs.onSurface
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (mode, title, description) ->
+                val isSelected = selectedMode == mode
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainerHigh.copy(alpha = 0.55f),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelectMode(mode) }
+                        .testTag("syllabus_mode_${mode.name.lowercase()}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                ),
+                                color = if (isSelected) cs.onPrimaryContainer else cs.onSurface
+                            )
+                            Text(
+                                text = description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isSelected) {
+                                    cs.onPrimaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    cs.onSurfaceVariant
+                                }
+                            )
+                        }
+                        if (isSelected) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = cs.primary
+                            ) {
+                                Text(
+                                    text = "Active",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

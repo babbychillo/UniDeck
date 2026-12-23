@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,10 +22,16 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,6 +117,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -134,6 +144,9 @@ import com.unideck.app.data.local.scoreForComponent
 import com.unideck.app.domain.ExamPaperCategory
 import com.unideck.app.domain.ExamPaperCodec
 import com.unideck.app.domain.ParsedExamPaper
+import com.unideck.app.domain.PdfZoomMath
+import com.unideck.app.domain.PdfZoomTransform
+import com.unideck.app.domain.PyqEditValidator
 import com.unideck.app.domain.sanitizeAndClampMarksInput
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.BarlowCondensedFamily
@@ -159,6 +172,7 @@ fun LazyListScope.examsTabItems(
     onEditPaper: (ExamPaperEntity) -> Unit = {},
     onDeletePaper: (ExamPaperEntity) -> Unit,
     onOpenPyqViewer: (PyqFileEntity) -> Unit,
+    onEditPyq: (PyqFileEntity) -> Unit = {},
     onSavePyqToDevice: (PyqFileEntity) -> Unit = {},
     onDeletePyq: (PyqFileEntity) -> Unit
 ) {
@@ -360,6 +374,7 @@ fun LazyListScope.examsTabItems(
                 entity = pyq,
                 isReadOnly = isReadOnly,
                 onOpen = { onOpenPyqViewer(pyq) },
+                onLongPressEdit = { onEditPyq(pyq) },
                 onSaveToDevice = { onSavePyqToDevice(pyq) },
                 onDelete = { onDeletePyq(pyq) },
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -516,16 +531,19 @@ private fun ExamPaperCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PyqFileCard(
     entity: PyqFileEntity,
     isReadOnly: Boolean,
     onOpen: () -> Unit,
+    onLongPressEdit: () -> Unit = {},
     onSaveToDevice: () -> Unit = {},
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val haptics = rememberUniDeckHaptics()
     val isPdf = entity.fileType.equals("PDF", ignoreCase = true)
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -534,7 +552,18 @@ private fun PyqFileCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onOpen)
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = if (!isReadOnly) {
+                    {
+                        haptics.tick()
+                        onLongPressEdit()
+                    }
+                } else {
+                    null
+                },
+                onLongClickLabel = if (!isReadOnly) "Edit PYQ details" else null
+            )
             .testTag("pyq_file_card_${entity.id}")
     ) {
         Row(
@@ -1777,6 +1806,108 @@ fun ImportPyqDialog(
 }
 
 @Composable
+fun EditPyqDialog(
+    entity: PyqFileEntity,
+    fileSizeBytes: Long? = null,
+    onDismiss: () -> Unit,
+    onSave: (updatedLabel: String, updatedYearTag: String) -> Unit
+) {
+    var label by remember(entity.id) { mutableStateOf(entity.label) }
+    var yearTag by remember(entity.id) { mutableStateOf(entity.yearTag) }
+    val validation = remember(label, yearTag) {
+        PyqEditValidator.validate(label = label, yearTag = yearTag)
+    }
+    val hasChanges = remember(entity.label, entity.yearTag, validation) {
+        PyqEditValidator.hasChanges(
+            originalLabel = entity.label,
+            originalYearTag = entity.yearTag,
+            sanitizedLabel = validation.sanitizedLabel,
+            sanitizedYearTag = validation.sanitizedYearTag
+        )
+    }
+    val fileMetaCaption = remember(entity.fileType, entity.fileName, fileSizeBytes) {
+        buildList {
+            add(if (entity.fileType.equals("PDF", ignoreCase = true)) "PDF" else "Image")
+            if (entity.fileName.isNotBlank()) add(entity.fileName)
+            if (fileSizeBytes != null && fileSizeBytes > 0L) {
+                val kb = fileSizeBytes / 1024.0
+                val formatted = if (kb >= 1024.0) {
+                    String.format(java.util.Locale.US, "%.1f MB", kb / 1024.0)
+                } else {
+                    String.format(java.util.Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
+                }
+                add(formatted)
+            }
+        }.joinToString(" · ")
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Edit PYQ",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it.take(PyqEditValidator.MAX_LABEL_LENGTH) },
+                    label = { Text("Label / Title") },
+                    singleLine = true,
+                    isError = validation.labelError != null,
+                    supportingText = validation.labelError?.let { err -> { Text(err) } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_pyq_label_input")
+                )
+                OutlinedTextField(
+                    value = yearTag,
+                    onValueChange = { input ->
+                        yearTag = input.filter { it.isDigit() }.take(PyqEditValidator.MAX_YEAR_LENGTH)
+                    },
+                    label = { Text("Year (optional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = validation.yearError != null,
+                    supportingText = validation.yearError?.let { err -> { Text(err) } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_pyq_year_input")
+                )
+                Text(
+                    text = fileMetaCaption,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = EXAMS_TABULAR_NUMS),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (!validation.isValid) return@Button
+                    if (!hasChanges) {
+                        onDismiss()
+                    } else {
+                        onSave(validation.sanitizedLabel, validation.sanitizedYearTag)
+                    }
+                },
+                enabled = validation.isValid,
+                modifier = Modifier.testTag("edit_pyq_save_button")
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
 fun PyqViewerDialog(
     entity: PyqFileEntity,
     file: File,
@@ -1791,9 +1922,25 @@ fun PyqViewerDialog(
     var isLoading by remember(file) { mutableStateOf(true) }
     var renderError by remember(file) { mutableStateOf(false) }
 
-    var scale by remember(file, pageIndex) { mutableFloatStateOf(1f) }
-    var offsetX by remember(file, pageIndex) { mutableFloatStateOf(0f) }
-    var offsetY by remember(file, pageIndex) { mutableFloatStateOf(0f) }
+    val zoomScope = rememberCoroutineScope()
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val scaleAnim = remember { Animatable(PdfZoomMath.MIN_SCALE) }
+    val offsetXAnim = remember { Animatable(0f) }
+    val offsetYAnim = remember { Animatable(0f) }
+
+    val resetZoomImmediate: () -> Unit = {
+        zoomScope.launch {
+            scaleAnim.snapTo(PdfZoomMath.MIN_SCALE)
+            offsetXAnim.snapTo(0f)
+            offsetYAnim.snapTo(0f)
+        }
+    }
+
+    LaunchedEffect(file, pageIndex, rotationTurns) {
+        scaleAnim.snapTo(PdfZoomMath.MIN_SCALE)
+        offsetXAnim.snapTo(0f)
+        offsetYAnim.snapTo(0f)
+    }
 
     DisposableEffect(renderedBitmap) {
         val current = renderedBitmap
@@ -1918,7 +2065,12 @@ fun PyqViewerDialog(
                                 )
                             }
                         }
-                        IconButton(onClick = { rotationTurns = (rotationTurns + 1) % 4 }) {
+                        IconButton(
+                            onClick = {
+                                rotationTurns = (rotationTurns + 1) % 4
+                                resetZoomImmediate()
+                            }
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate", tint = Color.White)
                         }
                     }
@@ -1928,17 +2080,57 @@ fun PyqViewerDialog(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .pointerInput(file, pageIndex) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val nextScale = (scale * zoom).coerceIn(1f, 5f)
-                                scale = nextScale
-                                if (nextScale > 1f) {
-                                    offsetX += pan.x
-                                    offsetY += pan.y
-                                } else {
-                                    offsetX = 0f
-                                    offsetY = 0f
+                        .onSizeChanged { containerSize = it }
+                        .pointerInput(file, pageIndex, rotationTurns) {
+                            detectTapGestures(
+                                onDoubleTap = { tapOffset ->
+                                    val target = PdfZoomMath.computeDoubleTapTarget(
+                                        currentScale = scaleAnim.value,
+                                        tapX = tapOffset.x,
+                                        tapY = tapOffset.y,
+                                        containerWidth = containerSize.width.toFloat(),
+                                        containerHeight = containerSize.height.toFloat()
+                                    )
+                                    val animSpec = tween<Float>(
+                                        durationMillis = 260,
+                                        easing = FastOutSlowInEasing
+                                    )
+                                    zoomScope.launch { scaleAnim.animateTo(target.scale, animSpec) }
+                                    zoomScope.launch { offsetXAnim.animateTo(target.offsetX, animSpec) }
+                                    zoomScope.launch { offsetYAnim.animateTo(target.offsetY, animSpec) }
                                 }
+                            )
+                        }
+                        .pointerInput(file, pageIndex, rotationTurns) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    val isMultiTouch = event.changes.size > 1
+                                    val isPinching = isMultiTouch || kotlin.math.abs(zoomChange - 1f) > 0.01f
+                                    if (isPinching || scaleAnim.value > PdfZoomMath.ZOOM_RESET_THRESHOLD) {
+                                        val next = PdfZoomMath.applyTransform(
+                                            current = PdfZoomTransform(
+                                                scale = scaleAnim.value,
+                                                offsetX = offsetXAnim.value,
+                                                offsetY = offsetYAnim.value
+                                            ),
+                                            zoomChange = zoomChange,
+                                            panX = panChange.x,
+                                            panY = panChange.y,
+                                            containerWidth = containerSize.width.toFloat(),
+                                            containerHeight = containerSize.height.toFloat()
+                                        )
+                                        zoomScope.launch {
+                                            scaleAnim.snapTo(next.scale)
+                                            offsetXAnim.snapTo(next.offsetX)
+                                            offsetYAnim.snapTo(next.offsetY)
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } while (event.changes.any { it.pressed })
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -1956,10 +2148,10 @@ fun PyqViewerDialog(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                    translationX = offsetX
-                                    translationY = offsetY
+                                    scaleX = scaleAnim.value
+                                    scaleY = scaleAnim.value
+                                    translationX = offsetXAnim.value
+                                    translationY = offsetYAnim.value
                                 }
                         )
                     }

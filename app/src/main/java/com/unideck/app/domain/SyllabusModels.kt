@@ -118,22 +118,25 @@ object SyllabusCodec {
         return json.encodeToString(modules)
     }
 
-    fun computeReadinessPercent(modules: List<SyllabusModule>): Int? {
-        val totalTopics = modules.sumOf { it.topics.size }
-        if (totalTopics == 0) return null
-        val masteredTopics = modules.sumOf { module ->
-            module.topics.count { it.masteryState == SyllabusMasteryState.MASTERED }
-        }
-        return ((masteredTopics * 100f) / totalTopics).roundToInt().coerceIn(0, 100)
+    fun computeReadinessPercent(
+        modules: List<SyllabusModule>,
+        mode: SyllabusProgressMode = SyllabusProgressMode.EQUAL_MODULE
+    ): Int? {
+        val result = SyllabusProgressCalculator.calculate(modules, mode)
+        return if (result.totalModules == 0) null else result.percent
     }
 
-    fun formatAsPlainText(course: CourseEntity, modules: List<SyllabusModule>): String {
+    fun formatAsPlainText(
+        course: CourseEntity,
+        modules: List<SyllabusModule>,
+        mode: SyllabusProgressMode = SyllabusProgressMode.EQUAL_MODULE
+    ): String {
         val header = buildString {
             append(course.code.ifBlank { "Course" })
             if (course.name.isNotBlank()) {
                 append(" - ").append(course.name)
             }
-            val readiness = computeReadinessPercent(modules)
+            val readiness = computeReadinessPercent(modules, mode)
             if (readiness != null) {
                 append(" (Readiness: ").append(readiness).append("%)")
             }
@@ -350,5 +353,6 @@ fun CourseEntity.parseSyllabus(): List<SyllabusModule> = SyllabusCodec.decode(sy
 fun CourseEntity.withSyllabus(modules: List<SyllabusModule>): CourseEntity =
     copy(syllabusJson = SyllabusCodec.encode(modules))
 
-fun CourseEntity.syllabusReadinessPercent(): Int? =
-    SyllabusCodec.computeReadinessPercent(parseSyllabus())
+fun CourseEntity.syllabusReadinessPercent(
+    mode: SyllabusProgressMode = SyllabusProgressMode.EQUAL_MODULE
+): Int? = SyllabusCodec.computeReadinessPercent(parseSyllabus(), mode)

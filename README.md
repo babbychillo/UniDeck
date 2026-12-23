@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.2.1" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.2.2" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -292,6 +292,14 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 **Is UniDeck available on iOS?**
 > No. UniDeck is currently built exclusively for Android.
+
+---
+
+## What's New in v2.2.2
+
+- **Wavy Syllabus Progress Strip**: Removed the cramped percentage pill from the **Syllabus** segmented tab and added an animated Material You wavy progress strip below the exam filter chips with reduced-motion support and a true-100% completion guard.
+- **Equal-Weight Module Progress**: Syllabus progress now weights each non-empty module equally by default, with an optional Settings toggle to switch back to topic-count weighting.
+- **PYQ Vault Edit & PDF Double-Tap Zoom**: Added press-and-hold editing on Local PYQ Vault cards (no extra icon) and smooth focal-point double-tap zoom in both the PYQ Vault and Official Timetable PDF viewers.
 
 ---
 

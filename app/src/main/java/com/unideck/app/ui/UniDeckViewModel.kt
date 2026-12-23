@@ -1313,6 +1313,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updatePyqFile(entity: com.unideck.app.data.local.PyqFileEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updatePyqFile(entity)
+            emitMessage("PYQ updated")
+        }
+    }
+
     fun deletePyqFile(entity: com.unideck.app.data.local.PyqFileEntity) {
         viewModelScope.launch {
             repository.deletePyqFile(entity)
@@ -2555,6 +2562,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun setBoardNotesSaveToGallery(enabled: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         prefsRepo.setBoardNotesSaveToGallery(enabled)
+    }
+
+    fun setSyllabusProgressMode(mode: com.unideck.app.domain.SyllabusProgressMode) = viewModelScope.launch(Dispatchers.IO) {
+        prefsRepo.setSyllabusProgressMode(mode)
     }
 
     // --- Dual .unideck / .json Backup Export & Safe Merge Import ---

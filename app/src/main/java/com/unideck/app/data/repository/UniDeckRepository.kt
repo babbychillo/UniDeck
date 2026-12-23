@@ -1016,6 +1016,11 @@ class UniDeckRepository(
         }
     }
 
+    suspend fun updatePyqFile(entity: com.unideck.app.data.local.PyqFileEntity) =
+        withContext(Dispatchers.IO) {
+            dao.updatePyqFile(entity)
+        }
+
     suspend fun deletePyqFile(entity: com.unideck.app.data.local.PyqFileEntity) =
         withContext(Dispatchers.IO) {
             runCatching {

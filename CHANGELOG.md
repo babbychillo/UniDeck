@@ -2,6 +2,17 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.2.2] - 2026-12-23
+
+### Syllabus Progress & Equal-Weight Calculation
+- Removed the inline percentage pill from inside the **Syllabus** liquid glass tab segment in `SubjectDetailScreen` so `Overview`, `Syllabus`, and `Exams` stay symmetrical.
+- Added a Material You wavy syllabus progress strip (`WavySyllabusProgressBar`) directly below the exam filter chips on the Syllabus tab with smooth sine-wave animation, reduced-motion support, and emerald green completion state at true 100%.
+- Switched syllabus percentage calculation to equal weight per module by default via shared `SyllabusProgressCalculator`, with a 99% rounding guard for incomplete modules and an optional Settings toggle (`Equal per module` vs `By topic count`) stored in DataStore.
+
+### Local PYQ Vault & PDF Viewer UX
+- Added press-and-hold **Edit PYQ** dialog on Local PYQ Vault cards (via `combinedClickable` with haptic tick) to edit title and optional year without adding extra card buttons.
+- Added shared `PdfZoomMath` and smooth animated focal-point double-tap zoom (`1f` <-> `2.5f`, clamped within bounds, reset on Rotate) in both the Local PYQ Vault viewer and the Official Timetable PDF viewer.
+
 ## [2.2.1] - 2026-12-22
 
 ### Share Code Removal

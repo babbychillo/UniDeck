@@ -289,6 +289,7 @@ fun SubjectDetailScreen(
     var editingExamPaper by remember { mutableStateOf<com.unideck.app.data.local.ExamPaperEntity?>(null) }
     var activeEstimatorPaper by remember { mutableStateOf<com.unideck.app.data.local.ExamPaperEntity?>(null) }
     var showImportPyqDialog by remember { mutableStateOf(false) }
+    var editingPyq by remember { mutableStateOf<com.unideck.app.data.local.PyqFileEntity?>(null) }
     var activePyqViewer by remember { mutableStateOf<com.unideck.app.data.local.PyqFileEntity?>(null) }
     val vmProjections by (sharedViewModel?.subjectRemainingProjections?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(emptyMap()) })
@@ -349,9 +350,6 @@ fun SubjectDetailScreen(
     var selectedTab by rememberSaveable(course.id) { mutableStateOf(SubjectDetailTab.OVERVIEW) }
     var showAuditLogView by rememberSaveable(course.id) { mutableStateOf(false) }
     val syllabusModules = remember(course.syllabusJson) { course.parseSyllabus() }
-    val syllabusReadinessPercent = remember(syllabusModules) {
-        SyllabusCodec.computeReadinessPercent(syllabusModules)
-    }
     val syllabusTabState = androidx.compose.runtime.key(course.id) { rememberSyllabusTabController() }
     val uiScope = rememberCoroutineScope()
     val onUpdateSyllabus: (List<SyllabusModule>) -> Unit = remember(course.id, sharedViewModel) {
@@ -728,6 +726,30 @@ fun SubjectDetailScreen(
         }
     }
 
+    editingPyq?.let { pyqEntity ->
+        val pyqFileSize = remember(pyqEntity) {
+            runCatching {
+                sharedViewModel?.getPyqFile(pyqEntity)?.takeIf { it.isFile }?.length()
+            }.getOrNull()
+        }
+        EditPyqDialog(
+            entity = pyqEntity,
+            fileSizeBytes = pyqFileSize,
+            onDismiss = { editingPyq = null },
+            onSave = { updatedLabel, updatedYearTag ->
+                val updated = pyqEntity.copy(
+                    label = updatedLabel,
+                    yearTag = updatedYearTag
+                )
+                sharedViewModel?.updatePyqFile(updated)
+                if (activePyqViewer?.id == updated.id) {
+                    activePyqViewer = updated
+                }
+                editingPyq = null
+            }
+        )
+    }
+
     activePyqViewer?.let { pyqEntity ->
         val pyqFile = sharedViewModel?.getPyqFile(pyqEntity)
         if (pyqFile != null) {
@@ -1019,7 +1041,6 @@ fun SubjectDetailScreen(
             item(key = "detail_segmented_tabs") {
                 SubjectDetailSegmentedTabs(
                     selectedTab = selectedTab,
-                    syllabusReadinessPercent = syllabusReadinessPercent,
                     hapticsEnabled = preferences.hapticsEnabled,
                     onSelectTab = { tab ->
                         haptics.tick()
@@ -1536,9 +1557,10 @@ fun SubjectDetailScreen(
                     modules = syllabusModules,
                     state = syllabusTabState,
                     isReadOnly = isReadOnly,
+                    progressMode = preferences.syllabusProgressMode,
                     onUpdateModules = onUpdateSyllabus,
                     onShareAsText = {
-                        shareSyllabusPlainText(context, course, syllabusModules)
+                        shareSyllabusPlainText(context, course, syllabusModules, preferences.syllabusProgressMode)
                     },
                     onAttachPdf = { moduleId ->
                         syllabusTabState.pendingPdfModuleId = moduleId
@@ -1578,6 +1600,7 @@ fun SubjectDetailScreen(
                     onEditPaper = { editingExamPaper = it },
                     onDeletePaper = { sharedViewModel?.deleteExamPaper(it) },
                     onOpenPyqViewer = { activePyqViewer = it },
+                    onEditPyq = { editingPyq = it },
                     onSavePyqToDevice = handleSavePyqToDevice,
                     onDeletePyq = { sharedViewModel?.deletePyqFile(it) }
                 )
@@ -1814,7 +1837,6 @@ fun SubjectDetailScreen(
 @Composable
 private fun SubjectDetailSegmentedTabs(
     selectedTab: SubjectDetailTab,
-    syllabusReadinessPercent: Int?,
     hapticsEnabled: Boolean,
     onSelectTab: (SubjectDetailTab) -> Unit,
     onScrubSelectTab: (SubjectDetailTab) -> Unit,
@@ -2059,26 +2081,6 @@ private fun SubjectDetailSegmentedTabs(
                             maxLines = 1,
                             softWrap = false
                         )
-                        if (tab == SubjectDetailTab.SYLLABUS && syllabusReadinessPercent != null) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) cs.primary else cs.secondaryContainer
-                            ) {
-                                Text(
-                                    text = "$syllabusReadinessPercent%",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 10.sp,
-                                        fontFeatureSettings = TABULAR_NUMS
-                                    ),
-                                    color = if (isSelected) cs.onPrimary else cs.onSecondaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
                     }
                 }
             }

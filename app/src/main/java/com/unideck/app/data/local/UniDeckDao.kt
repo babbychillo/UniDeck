@@ -385,6 +385,9 @@ interface UniDeckDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPyqFile(item: PyqFileEntity): Long
 
+    @Update
+    suspend fun updatePyqFile(item: PyqFileEntity)
+
     @Delete
     suspend fun deletePyqFile(item: PyqFileEntity)
 

@@ -116,6 +116,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -155,6 +156,8 @@ import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
+import com.unideck.app.domain.PdfZoomMath
+import com.unideck.app.domain.PdfZoomTransform
 import com.unideck.app.ui.components.ArchivedSemesterBanner
 import com.unideck.app.ui.components.LocalTabActive
 import com.unideck.app.ui.components.excludeFromDragBack
@@ -174,6 +177,7 @@ import com.unideck.app.ui.components.spotlightScrimColor
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -1102,6 +1106,10 @@ private fun OfflinePdfViewerTab(
     var renderError by remember(activeFile, activeVersion, isShowingImage) { mutableStateOf(false) }
     var scale by remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { mutableFloatStateOf(1f) }
     var offset by remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { mutableStateOf(Offset.Zero) }
+    val zoomScope = rememberCoroutineScope()
+    val scaleAnim = remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { Animatable(1f) }
+    val offsetXAnim = remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { Animatable(0f) }
+    val offsetYAnim = remember(pageIndex, activeVersion, rotationQuarterTurns, isShowingImage) { Animatable(0f) }
     var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
     LaunchedEffect(activeFile, activeVersion, pageIndex, rotationQuarterTurns, isShowingImage, targetMaxDim) {
@@ -1371,13 +1379,42 @@ private fun OfflinePdfViewerTab(
                 .onSizeChanged { containerSize = it }
                 .pointerInput(pageIndex, pageCount, pdfVersion, rotationQuarterTurns, bmp) {
                     detectTapGestures(
-                        onDoubleTap = {
-                            if (scale > 1.2f) {
-                                scale = 1f
-                                offset = Offset.Zero
+                        onDoubleTap = { tapOffset ->
+                            val rawTarget = PdfZoomMath.computeDoubleTapTarget(
+                                currentScale = scale,
+                                tapX = tapOffset.x,
+                                tapY = tapOffset.y,
+                                containerWidth = containerSize.width.toFloat(),
+                                containerHeight = containerSize.height.toFloat()
+                            )
+                            val clampedTargetOffset = if (rawTarget.scale > PdfZoomMath.MIN_SCALE) {
+                                clampOffset(Offset(rawTarget.offsetX, rawTarget.offsetY), rawTarget.scale)
                             } else {
-                                scale = 2.5f
-                                offset = clampOffset(offset, 2.5f)
+                                Offset.Zero
+                            }
+                            val animSpec = tween<Float>(durationMillis = 260, easing = FastOutSlowInEasing)
+                            zoomScope.launch {
+                                scaleAnim.snapTo(scale)
+                                offsetXAnim.snapTo(offset.x)
+                                offsetYAnim.snapTo(offset.y)
+                                val scaleJob = launch {
+                                    scaleAnim.animateTo(rawTarget.scale, animSpec) {
+                                        scale = value
+                                    }
+                                }
+                                val xJob = launch {
+                                    offsetXAnim.animateTo(clampedTargetOffset.x, animSpec) {
+                                        offset = Offset(value, offset.y)
+                                    }
+                                }
+                                val yJob = launch {
+                                    offsetYAnim.animateTo(clampedTargetOffset.y, animSpec) {
+                                        offset = Offset(offset.x, value)
+                                    }
+                                }
+                                scaleJob.join()
+                                xJob.join()
+                                yJob.join()
                             }
                         }
                     )
@@ -1393,11 +1430,18 @@ private fun OfflinePdfViewerTab(
                             val panChange = event.calculatePan()
                             val isPinching = event.changes.size > 1 || kotlin.math.abs(zoomChange - 1f) > 0.01f
 
-                            if (isPinching || scale > 1.01f) {
+                            if (isPinching || scale > 1.05f) {
+                                if (!didZoomOrPan) {
+                                    zoomScope.launch {
+                                        scaleAnim.stop()
+                                        offsetXAnim.stop()
+                                        offsetYAnim.stop()
+                                    }
+                                }
                                 didZoomOrPan = true
-                                val newScale = (scale * zoomChange).coerceIn(1f, 4f)
+                                val newScale = (scale * zoomChange).coerceIn(PdfZoomMath.MIN_SCALE, PdfZoomMath.MAX_SCALE)
                                 scale = newScale
-                                offset = if (newScale > 1f) {
+                                offset = if (newScale > PdfZoomMath.MIN_SCALE) {
                                     clampOffset(offset + panChange, newScale)
                                 } else {
                                     Offset.Zero

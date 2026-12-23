@@ -2557,6 +2557,12 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
         pyqFilesList.add(item.copy(id = id))
         return id
     }
+    override suspend fun updatePyqFile(item: com.unideck.app.data.local.PyqFileEntity) {
+        val idx = pyqFilesList.indexOfFirst { it.id == item.id }
+        if (idx >= 0) {
+            pyqFilesList[idx] = item
+        }
+    }
     override suspend fun deletePyqFile(item: com.unideck.app.data.local.PyqFileEntity) {
         pyqFilesList.removeAll { it.id == item.id }
     }

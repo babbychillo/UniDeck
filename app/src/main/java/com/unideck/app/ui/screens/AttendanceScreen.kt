@@ -2212,7 +2212,9 @@ fun AttendanceScreen(
                                 }
                             }
                             val crLabel = remember(course.credits) { AcademicCalculator.formatCredits(course.credits) }
-                            val syllabusReadiness = remember(course.syllabusJson) { course.syllabusReadinessPercent() }
+                            val syllabusReadiness = remember(course.syllabusJson, preferences.syllabusProgressMode) {
+                                course.syllabusReadinessPercent(preferences.syllabusProgressMode)
+                            }
                             ExpressiveGroupedCard(
                                 index = idx,
                                 count = courses.size,
