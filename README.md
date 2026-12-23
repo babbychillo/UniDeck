@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="posters-unidck/banner.jpg" alt="UniDeck — Offline Academic & Attendance Manager" width="100%" />
+<img src="posters-unidck/banner.jpg" alt="UniDeck - Offline Academic & Attendance Manager" width="100%" />
 
 <br />
 
@@ -8,7 +8,7 @@
 
 ### Your semester. Your data. Your device. Zero compromise.
 
-**An offline-first attendance tracker, grade target calculator, and exam planner for Android — built with Jetpack Compose & Material 3 Expressive.**
+**An offline-first attendance tracker, grade target calculator, and exam planner for Android - built with Jetpack Compose & Material 3 Expressive.**
 
 <br />
 
@@ -31,6 +31,7 @@
   <a href="#why-unideck"><strong>Why UniDeck?</strong></a> &nbsp;•&nbsp;
   <a href="#features"><strong>Features</strong></a> &nbsp;•&nbsp;
   <a href="#home-screen-widgets"><strong>Widgets</strong></a> &nbsp;•&nbsp;
+  <a href="#how-unideck-works"><strong>How It Works</strong></a> &nbsp;•&nbsp;
   <a href="#build-from-source"><strong>Build</strong></a>
 </p>
 
@@ -42,7 +43,7 @@
 
 **UniDeck is the academic command center that lives entirely in your pocket.**
 
-It is a native Android companion engineered for college students who want instant clarity over their attendance margins, internal marks, and semester targets — without handing their schedule over to bloated portals or ad-heavy trackers.
+It is a native Android companion engineered for college students who want instant clarity over their attendance margins, internal marks, and semester targets - without handing their schedule over to bloated portals or ad-heavy trackers.
 
 Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores your entire academic history in a local **Room (SQLite)** database. The result: sub-millisecond responsiveness, live home-screen widgets, and complete ownership of your data.
 
@@ -68,9 +69,9 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 
 1. **Download** the latest signed APK from the [Releases page](https://github.com/babbychillo/UniDeck/releases/latest).
 2. **Install** it (you may need to allow installs from your browser or file manager when prompted).
-3. **Set up your semester** — add your courses, set your attendance target (default `75%`), and build your weekly timetable.
-4. **Start marking** — tap `Present`, `Absent`, or `Cancelled` from your daily timetable or the home-screen widget.
-5. **Add widgets** — long-press your home screen, open the widget picker, and pick any of the 7 UniDeck widgets.
+3. **Set up your semester** - add your courses, set your attendance target (default `75%`), and build your weekly timetable.
+4. **Start marking** - tap `Present`, `Absent`, or `Cancelled` from your daily timetable or the home-screen widget.
+5. **Add widgets** - long-press your home screen, open the widget picker, and pick any of the 7 UniDeck widgets.
 
 > **Requires Android 8.0 (API 26) or newer.**
 
@@ -83,7 +84,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 <p>
   <img src="posters-unidck/unideck-poster-lime-4k.png" alt="Daily Attendance & Safe Bunk Buffer" width="640" />
   <br />
-  <sub><strong>Daily Attendance</strong> — One-tap check-ins, safe skip limits &amp; shareable semester recaps</sub>
+  <sub><strong>Daily Attendance</strong> - One-tap check-ins, safe skip limits &amp; shareable semester recaps</sub>
 </p>
 
 <br />
@@ -91,7 +92,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 <p>
   <img src="posters-unidck/unideck-poster-green-4k.png" alt="12-Week Heatmap & Day-Wise Insights" width="640" />
   <br />
-  <sub><strong>Visual Insights</strong> — 12-week activity heatmap &amp; weekday breakdown</sub>
+  <sub><strong>Visual Insights</strong> - 12-week activity heatmap &amp; weekday breakdown</sub>
 </p>
 
 <br />
@@ -99,7 +100,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 <p>
   <img src="posters-unidck/unideck-poster-sky-4k.png" alt="Live SGPA & End-Sem Target Solver" width="640" />
   <br />
-  <sub><strong>Grades &amp; Targets</strong> — Live SGPA simulation &amp; end-sem mark solver</sub>
+  <sub><strong>Grades &amp; Targets</strong> - Live SGPA simulation &amp; end-sem mark solver</sub>
 </p>
 
 <br />
@@ -107,7 +108,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 <p>
   <img src="posters-unidck/unideck-poster-amber-4k.png" alt="Multi-Day Leave Simulator & Exam Radar" width="640" />
   <br />
-  <sub><strong>Leave &amp; Exam Planner</strong> — 1d–7d leave impact &amp; exam countdowns</sub>
+  <sub><strong>Leave &amp; Exam Planner</strong> - 1d–7d leave impact &amp; exam countdowns</sub>
 </p>
 
 <br />
@@ -115,7 +116,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 <p>
   <img src="posters-unidck/unideck-poster-violet-4k.png" alt="7 Glance Home Widgets & Material 3 Expressive" width="640" />
   <br />
-  <sub><strong>Material 3 Expressive</strong> — 7 Glance home widgets, 16 palettes &amp; 7 custom typefaces</sub>
+  <sub><strong>Material 3 Expressive</strong> - 7 Glance home widgets, 16 palettes &amp; 7 custom typefaces</sub>
 </p>
 
 </div>
@@ -126,24 +127,24 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 
 ### Attendance & Smart Leave Planning
 
-- **One-Tap Daily Marking** — Mark classes as `Present`, `Absent`, or `Cancelled` straight from your daily timetable or home-screen widget. Extra and makeup sessions are fully supported.
-- **Per-Course Safe Skip Buffer** — Live progress rings and exact class counts show how many lectures or labs you can safely miss while staying above your target (default `75%`, customizable per semester).
-- **Recovery Guidance** — Below target? UniDeck tells you how many consecutive classes you need to attend to climb back above the line.
-- **1d–7d Multi-Day Leave Simulator** — Preview the exact attendance drop across every affected subject before planning a trip or taking consecutive days off.
-- **Shareable Semester Recap Cards** — Generate styled summary cards highlighting your overall attendance, longest streak, best-attended course, and total classes logged.
+- **One-Tap Daily Marking** - Mark classes as `Present`, `Absent`, or `Cancelled` straight from your daily timetable or home-screen widget. Extra and makeup sessions are fully supported.
+- **Per-Course Safe Skip Buffer** - Live progress rings and exact class counts show how many lectures or labs you can safely miss while staying above your target (default `75%`, customizable per semester).
+- **Recovery Guidance** - Below target? UniDeck tells you how many consecutive classes you need to attend to climb back above the line.
+- **1d–7d Multi-Day Leave Simulator** - Preview the exact attendance drop across every affected subject before planning a trip or taking consecutive days off.
+- **Shareable Semester Recap Cards** - Generate styled summary cards highlighting your overall attendance, longest streak, best-attended course, and total classes logged.
 
 ### Visual Insights & Drill-Down Analytics
 
-- **12-Week Activity Heatmap** — A GitHub-style contribution grid visualizing daily attendance density across the semester. Tap any square to inspect that date's exact status.
-- **Day-of-Week Breakdown** — Discover which weekdays you skip most often, then tap any day bar to audit individual course sessions.
+- **12-Week Activity Heatmap** - A GitHub-style contribution grid visualizing daily attendance density across the semester. Tap any square to inspect that date's exact status.
+- **Day-of-Week Breakdown** - Discover which weekdays you skip most often, then tap any day bar to audit individual course sessions.
 
 ### Grades, SGPA/CGPA & Target Solver
 
-- **Flexible Evaluation Schemes** — Built-in `Theory 50/50` (Mid-Sem, Quizzes, Assignment, End-Sem) and `Lab 60/40` templates, plus support for fully custom component weightages.
-- **End-Sem Target Mark Solver** — Pick a target grade (`A+` through `D`) on any course and instantly see the required `/50` end-semester score.
-- **Multi-Semester SGPA & CGPA Tracking** — Track credit-weighted SGPA per semester and cumulative CGPA across your whole degree.
+- **Flexible Evaluation Schemes** - Built-in `Theory 50/50` (Mid-Sem, Quizzes, Assignment, End-Sem) and `Lab 60/40` templates, plus support for fully custom component weightages.
+- **End-Sem Target Mark Solver** - Pick a target grade (`A+` through `D`) on any course and instantly see the required `/50` end-semester score.
+- **Multi-Semester SGPA & CGPA Tracking** - Track credit-weighted SGPA per semester and cumulative CGPA across your whole degree.
 - **Exam Paper Parser & Score Estimator** - Paste AI-extracted exam papers with collapsible `[Case]` study blocks, in-place paper editing that preserves expected marks, live per-question subtotals, and `OR`-aware score estimation.
-- **Audit / Pass-Fail & Relative Grading Overrides** — Toggle special course types so they're handled correctly in your calculations.
+- **Audit / Pass-Fail & Relative Grading Overrides** - Toggle special course types so they're handled correctly in your calculations.
 
 ### Timetable & Exam Radar
 
@@ -158,13 +159,13 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 
 UniDeck shows its work. Here is the logic behind the headline numbers, where `a` = classes attended, `t` = total classes held, and `p` = your target percentage (as a decimal, e.g. `0.75`).
 
-**Safe-to-skip classes** — how many future classes you can miss without dropping below target:
+**Safe-to-skip classes** - how many future classes you can miss without dropping below target:
 
 ```text
 safe_skips = floor( a / p − t )
 ```
 
-**Classes needed to recover** — how many consecutive classes you must attend to get back to target:
+**Classes needed to recover** - how many consecutive classes you must attend to get back to target:
 
 ```text
 needed = ceil( (p × t − a) / (1 − p) )
@@ -178,7 +179,7 @@ safe_skips = floor( 30 / 0.75 − 36 ) = floor( 40 − 36 ) = 4
 
 You can skip **4 more classes** and still sit at exactly `75%`.
 
-**End-sem target solver** — UniDeck sums your weighted internal marks, compares them against the cutoff for your chosen grade, and returns the minimum end-semester score (out of `50`) required to reach it.
+**End-sem target solver** - UniDeck sums your weighted internal marks, compares them against the cutoff for your chosen grade, and returns the minimum end-semester score (out of `50`) required to reach it.
 
 ---
 
@@ -202,11 +203,11 @@ UniDeck ships with **7 Jetpack Glance home-screen widgets**, kept in sync automa
 
 UniDeck is designed to look like *your* phone, not a generic template.
 
-- **Dynamic Color (Monet)** — Pull a palette straight from your wallpaper on supported devices.
-- **16 Hand-Tuned Palettes** — A curated set of color schemes for when you want something specific.
-- **Pure AMOLED Dark Mode** — True-black surfaces for OLED displays and late-night study sessions.
-- **7 Bundled Typefaces** — `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Outfit`, `DM Sans`, `JetBrains Mono`, and more — all bundled, no downloads needed.
-- **Material 3 Expressive Shapes** — Authentic Material You components throughout.
+- **Dynamic Color (Monet)** - Pull a palette straight from your wallpaper on supported devices.
+- **16 Hand-Tuned Palettes** - A curated set of color schemes for when you want something specific.
+- **Pure AMOLED Dark Mode** - True-black surfaces for OLED displays and late-night study sessions.
+- **7 Bundled Typefaces** - `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Outfit`, `DM Sans`, `JetBrains Mono`, and more - all bundled, no downloads needed.
+- **Material 3 Expressive Shapes** - Authentic Material You components throughout.
 
 ---
 
@@ -229,12 +230,90 @@ UniDeck is built on a simple promise: **your academic life is none of our busine
 
 Your data is portable by design.
 
-- **Dual-Format `.unideck` Backups** - Export lightweight plain-text JSON by default, or toggle **Include PDFs & images** to pack Official Timetables and Local PYQ Vault files into a streaming offline ZIP-backed `.unideck` archive with zero RAM bloat.
-- **3-Day Rolling Auto-Backups** - Automatic daily backups default to `.unideck` (with opt-in media bundling) while keeping `.json` export/import and legacy retention cleanup intact.
-- **One-Tap Batch Starter Packs** - Share a semester (`TIMETABLE_SHARE`) as a single `.unideck` file bundling the timetable, holidays, syllabus, AI-parsed exam papers (personal expected marks stripped), and optional Official Timetable & PYQ PDFs.
-- **Auto-Detect Restore** - Imports automatically detect `PK` (ZIP) vs. `{` (plain-text JSON) payloads across both `.unideck` and `.json` files via Android's **Storage Access Framework (SAF)**.
+- **Dual-Format `.unideck` Backups** - Export a lightweight backup file by default, or toggle **Include PDFs & images** to pack your Official Timetables and past papers into a single offline `.unideck` archive.
+- **3-Day Rolling Auto-Backups** - Automatic daily backups default to `.unideck` (with optional PDF/image bundling) while keeping `.json` export and import working too.
+- **One-Tap Batch Starter Packs** - Share a semester as a single `.unideck` file with your timetable, holidays, syllabus, parsed exam papers (without your personal expected marks), and optional PDFs.
+- **Auto-Detect Restore** - Imports automatically recognize both archive and plain-text backup files through Android's built-in file picker.
 
-> **Tip:** Export a backup before switching phones or reinstalling the app.
+> [!NOTE]
+> Export a backup before switching phones or reinstalling the app. Because everything stays on your device, UniDeck cannot recover data after an uninstall without one.
+
+**Quick Backup / Restore**
+1. **Export** - **Settings -> Backup & Restore -> Export `.unideck`** (turn on **Include PDFs & images** if you want timetables and past papers included).
+2. **Save** - Save it anywhere you like: a local folder, Google Drive, or a USB drive.
+3. **Import** - On your new phone, tap **Restore / Import** and pick the file. UniDeck handles the rest automatically.
+
+---
+
+## Permissions & Privacy
+
+UniDeck only asks for what it needs to keep your schedule and reminders working offline:
+
+| Permission | What it's used for |
+| :--- | :--- |
+| **Internet** | Only when you manually tap **Check for Updates**. No background network activity, ads, or cloud sync. |
+| **Notifications** | Sends class reminders, skip-tomorrow alerts, and birthday banners. |
+| **Run at startup** | Re-arms your local reminders automatically after restarting your phone. |
+| **Exact alarms** | Makes sure class reminders arrive on time before each lecture or lab. |
+
+No camera, storage, contacts, or location permissions are requested - importing files, exporting backups, and snapping board photos all go through Android's built-in pickers.
+
+---
+
+## How UniDeck Works
+
+Everything in UniDeck runs locally on your phone - no servers, no logins, and no sync delays:
+
+```mermaid
+flowchart TD
+    subgraph UI["What You See"]
+        Screens["Home, Timetable, Courses, Scores & Settings"]
+        Tabs["Course Tabs: Overview, Syllabus & Exams"]
+        Viewers["Built-in PDF, Image & Board Photo Viewers"]
+    end
+
+    subgraph Brain["App Brain"]
+        ViewModel["UniDeckViewModel (Keeps screens in sync)"]
+    end
+
+    subgraph Logic["Smart Calculators"]
+        Calc["Attendance, Safe Skip & SGPA Math"]
+        Syllabus["Syllabus Progress (Equal Module or Topic Weight)"]
+        Exams["Exam Paper Parser & PYQ Editing"]
+        Zoom["Smooth Pinch & Double-Tap Zoom"]
+        Skip["Leave Simulator & Holiday Rules"]
+    end
+
+    subgraph Storage["Stored on Your Phone"]
+        Repo["Local Data Manager"]
+        Room["Course, Log, Schedule & Exam Database"]
+        Prefs["Theme, Targets & App Settings"]
+        Files["Private Folder for Timetables, PYQs & Board Photos"]
+        Backup["Offline .unideck / .json Backups"]
+    end
+
+    subgraph Helpers["Widgets & Reminders"]
+        Widgets["7 Home-Screen Widgets"]
+        Workers["Daily Auto-Backups & Birthday Alerts"]
+        Alarms["On-Time Class Reminders"]
+        Updates["Manual Update Check (only when tapped)"]
+    end
+
+    Screens --> ViewModel
+    Tabs --> ViewModel
+    Viewers --> Zoom
+    ViewModel --> Logic
+    ViewModel --> Repo
+    ViewModel --> Prefs
+    Repo --> Room
+    Repo --> Files
+    Repo --> Backup
+    Room --> Widgets
+    Prefs --> Widgets
+    Repo --> Workers
+    Repo --> Alarms
+    ViewModel -.->|"Manual Check Only"| Updates
+```
 
 ---
 
@@ -247,7 +326,7 @@ Your data is portable by design.
 | **Persistence** | Room (SQLite), Jetpack DataStore Preferences |
 | **Widgets** | Jetpack Glance |
 | **Background Work** | WorkManager |
-| **Typography** | Bundled variable/static fonts — Plus Jakarta Sans, Inter, Space Grotesk, Outfit, DM Sans, JetBrains Mono |
+| **Typography** | Bundled variable/static fonts - Plus Jakarta Sans, Inter, Space Grotesk, Outfit, DM Sans, JetBrains Mono |
 | **Backups** | Android SAF + JSON serialization |
 
 ---
@@ -274,15 +353,13 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
----
-
 ## FAQ
 
 **Does UniDeck need an internet connection?**
 > No. UniDeck is **Offline-First, Zero Accounts**. Every core feature works offline with zero background network activity. `INTERNET` is declared only for optional manual update checks.
 
 **Do I need to log in with my college credentials?**
-> No. There are no accounts, logins, ERP credentials, or cloud sync—everything stays strictly on your device.
+> No. There are no accounts, logins, ERP credentials, or cloud sync - everything stays strictly on your device.
 
 **Can I change my attendance target?**
 > Yes. The default target is 75%, and you can customize your target threshold per course anytime.
@@ -297,11 +374,16 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ## What's New in v2.2.2
 
-- **Wavy Syllabus Progress Strip**: Removed the cramped percentage pill from the **Syllabus** segmented tab and added an animated Material You wavy progress strip below the exam filter chips with reduced-motion support and a true-100% completion guard.
-- **Equal-Weight Module Progress**: Syllabus progress now weights each non-empty module equally by default, with an optional Settings toggle to switch back to topic-count weighting.
-- **PYQ Vault Edit & PDF Double-Tap Zoom**: Added press-and-hold editing on Local PYQ Vault cards (no extra icon) and smooth focal-point double-tap zoom in both the PYQ Vault and Official Timetable PDF viewers.
+- **Cleaner Syllabus Progress**: Moved the syllabus percentage out of the **Syllabus** tab pill and into a smooth wavy progress bar right below the exam filter chips. It turns emerald green with a checkmark only when every topic is actually done.
+- **Fairer Module Progress**: Each module now counts equally by default regardless of how many topics it has, with an optional Settings toggle to switch back to counting by individual topics.
+- **Edit Saved PYQs & Double-Tap Zoom**: Press and hold any card in your Local PYQ Vault to rename it or update its year, and double-tap to smoothly zoom in and out in both the PYQ Vault and Official Timetable viewers.
 
----
+See the full history in [CHANGELOG.md](CHANGELOG.md).
+
+<details>
+<summary><strong>Older Releases (v2.0.8 - v2.2.1)</strong></summary>
+
+<br />
 
 ## What's New in v2.2.1
 
@@ -329,7 +411,7 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 - **Offline Exams Tab & Local PYQ Vault**: Third segmented pill (`Overview` | `Syllabus` | `Exams`) in Course Detail with AI-parsed papers, `OR`-aware score estimator, dimmed ghost estimates with one-tap **Apply** in **Scores**, local PDF/image PYQ Vault (excluded from `.unideck`), and non-destructive Room v17 (`MIGRATION_16_17`).
 - **Holidays in Share Semester**: User-set holidays now travel with single- and multi-semester `.unideck` `TIMETABLE_SHARE` bundles, deduplicated by date.
-- **HyperOS-Safe App Icon Switching**: Compact bottom closing pill (`3..1` countdown, **Close now**) with clean `finishAffinity()` exit — no auto-restart or force-kill.
+- **HyperOS-Safe App Icon Switching**: Compact bottom closing pill (`3..1` countdown, **Close now**) with clean `finishAffinity()` exit - no auto-restart or force-kill.
 - **Discoverable Attendance Baseline & Quick Paste**: Interactive baseline pill/sheet on Course Detail with live combined preview, plus one-tap **Paste from clipboard** and conditional **Clear** buttons in both Syllabus and Exam Paper paste sheets.
 - **Decluttered Onboarding Stage 1**: Compact top-right **Skip** button, shortened copy, streamlined `"No companion"` row, and uniform `132.dp` mascot cards.
 
@@ -342,6 +424,8 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 - **Crash-Free App Icon Switching**: Replaced the external `"App icon updated"` notification with a non-dismissible in-app 5-second countdown restart dialog using strict enable-first/disable-second alias swapping and `Intent.makeRestartActivityTask`.
 - **Cross-Screen Scroll, UI & Contrast Polish**: Moved animated insets outside `verticalScroll` across modal sheets with `ClearImeFocusOnDispose()`, made Timetable **AI Import** icon-only, aligned **Syllabus** action controls (`48.dp`), and swapped light-mode shine sweeps for subtle tonal/border pulses.
 - **Wayback, Syllabus Parser & Barlow Condensed**: Added Wayback auto-scroll to top and vivid `P`/`A`/`C` semantic colors, fenced-code-block sanitization and a single ```` ```text ```` prompt for Syllabus Auto-Parse, offline **Barlow Condensed** font replacing `Outfit`, a bottom-of-scroll Settings companion peek easter egg, and hardened receiver/PDF resource safety.
+
+</details>
 
 ---
 
