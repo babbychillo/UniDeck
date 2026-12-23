@@ -71,6 +71,7 @@ import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
@@ -138,6 +139,7 @@ import com.unideck.app.data.prefs.GradeCutoffs
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.SemesterRecapCalculator
+import com.unideck.app.domain.SyllabusProgressMode
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.notifications.ReminderScheduler
 import com.unideck.app.ui.UniDeckViewModel
@@ -188,11 +190,13 @@ fun AcademicSettingsScreen(
     onSaveUserProfile: (String, Int?, Int?) -> Unit = { _, _, _ -> },
     onSetTheoryComponents: (List<AssessmentComponent>) -> Unit = {},
     onSetLabComponents: (List<AssessmentComponent>) -> Unit = {},
+    onSetSyllabusProgressMode: (SyllabusProgressMode) -> Unit = {},
     onOpenManageSemesters: () -> Unit = {}
 ) {
     var showAttendanceDialog by remember { mutableStateOf(false) }
     var showCutoffsDialog by remember { mutableStateOf(false) }
     var showMarkingSchemeSheet by remember { mutableStateOf(false) }
+    var showSyllabusWeightingDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
 
@@ -252,6 +256,18 @@ fun AcademicSettingsScreen(
             onDismiss = { showMarkingSchemeSheet = false },
             onSaveTheory = onSetTheoryComponents,
             onSaveLab = onSetLabComponents
+        )
+    }
+
+    if (showSyllabusWeightingDialog) {
+        SyllabusProgressWeightingDialog(
+            selectedMode = preferences.syllabusProgressMode,
+            onDismiss = { showSyllabusWeightingDialog = false },
+            onSelectMode = { mode ->
+                haptics.tick()
+                onSetSyllabusProgressMode(mode)
+                showSyllabusWeightingDialog = false
+            }
         )
     }
 
@@ -358,6 +374,30 @@ fun AcademicSettingsScreen(
                     onClick = { showMarkingSchemeSheet = true },
                     iconAnimationType = IconAnimationType.SLIDERS_NUDGE,
                     modifier = Modifier.testTag("open_marking_scheme_sheet")
+                )
+            }
+
+            item(key = "row_syllabus_weighting") {
+                val isEqualModule = preferences.syllabusProgressMode == SyllabusProgressMode.EQUAL_MODULE
+                FlatSettingsRow(
+                    icon = Icons.Rounded.MenuBook,
+                    title = "Syllabus progress weighting",
+                    subtitle = if (isEqualModule) {
+                        "Equal per module - Each module weighs the same"
+                    } else {
+                        "By topic count - Every topic weighs the same"
+                    },
+                    onClick = { showSyllabusWeightingDialog = true },
+                    modifier = Modifier.testTag("open_syllabus_weighting_dialog"),
+                    trailing = {
+                        Text(
+                            text = if (isEqualModule) "Module" else "Topics",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 )
             }
 
@@ -1276,6 +1316,97 @@ private fun MinAttendanceTargetDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun SyllabusProgressWeightingDialog(
+    selectedMode: SyllabusProgressMode,
+    onDismiss: () -> Unit,
+    onSelectMode: (SyllabusProgressMode) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val options = remember {
+        listOf(
+            Triple(
+                SyllabusProgressMode.EQUAL_MODULE,
+                "Equal per module",
+                "Each module carries equal weight regardless of topic count"
+            ),
+            Triple(
+                SyllabusProgressMode.TOPIC_COUNT,
+                "By topic count",
+                "Every topic counts equally across modules"
+            )
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Syllabus progress weighting", style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_syllabus_progress_mode"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                options.forEach { (mode, title, description) ->
+                    val isSelected = selectedMode == mode
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) {
+                            cs.primaryContainer.copy(alpha = 0.72f)
+                        } else {
+                            cs.surfaceContainerHigh.copy(alpha = 0.55f)
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSelectMode(mode) }
+                            .testTag("syllabus_mode_${mode.name.lowercase()}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { onSelectMode(mode) }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                    ),
+                                    color = if (isSelected) cs.onPrimaryContainer else cs.onSurface
+                                )
+                                Text(
+                                    text = description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isSelected) {
+                                        cs.onPrimaryContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        cs.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
 }

@@ -11,6 +11,9 @@ object PdfZoomMath {
     const val DOUBLE_TAP_SCALE = 2.5f
     const val MAX_SCALE = 4f
     const val ZOOM_RESET_THRESHOLD = 1.05f
+    const val NEAR_FIT_SETTLE_THRESHOLD = 1.08f
+
+    fun shouldSettleToFit(scale: Float): Boolean = scale < NEAR_FIT_SETTLE_THRESHOLD
 
     fun clampOffset(
         offsetX: Float,

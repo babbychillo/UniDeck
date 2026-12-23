@@ -103,6 +103,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,6 +152,7 @@ import com.unideck.app.domain.sanitizeAndClampMarksInput
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.BarlowCondensedFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1924,19 +1926,45 @@ fun PyqViewerDialog(
 
     val zoomScope = rememberCoroutineScope()
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val latestContainerSize by rememberUpdatedState(containerSize)
     val scaleAnim = remember { Animatable(PdfZoomMath.MIN_SCALE) }
     val offsetXAnim = remember { Animatable(0f) }
     val offsetYAnim = remember { Animatable(0f) }
+    val zoomJobHolder = remember { object { var job: Job? = null } }
 
-    val resetZoomImmediate: () -> Unit = {
-        zoomScope.launch {
-            scaleAnim.snapTo(PdfZoomMath.MIN_SCALE)
-            offsetXAnim.snapTo(0f)
-            offsetYAnim.snapTo(0f)
+    fun cancelActiveZoom() {
+        zoomJobHolder.job?.cancel()
+        zoomJobHolder.job = null
+    }
+
+    fun animateZoomTo(target: PdfZoomTransform, durationMillis: Int = 260) {
+        cancelActiveZoom()
+        zoomJobHolder.job = zoomScope.launch {
+            val animSpec = tween<Float>(
+                durationMillis = durationMillis,
+                easing = FastOutSlowInEasing
+            )
+            launch { scaleAnim.animateTo(target.scale, animSpec) }
+            launch { offsetXAnim.animateTo(target.offsetX, animSpec) }
+            launch { offsetYAnim.animateTo(target.offsetY, animSpec) }
         }
     }
 
+    fun snapZoomTo(target: PdfZoomTransform) {
+        cancelActiveZoom()
+        zoomJobHolder.job = zoomScope.launch {
+            scaleAnim.snapTo(target.scale)
+            offsetXAnim.snapTo(target.offsetX)
+            offsetYAnim.snapTo(target.offsetY)
+        }
+    }
+
+    val resetZoomImmediate: () -> Unit = {
+        snapZoomTo(PdfZoomTransform(scale = PdfZoomMath.MIN_SCALE, offsetX = 0f, offsetY = 0f))
+    }
+
     LaunchedEffect(file, pageIndex, rotationTurns) {
+        cancelActiveZoom()
         scaleAnim.snapTo(PdfZoomMath.MIN_SCALE)
         offsetXAnim.snapTo(0f)
         offsetYAnim.snapTo(0f)
@@ -2081,36 +2109,38 @@ fun PyqViewerDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .onSizeChanged { containerSize = it }
-                        .pointerInput(file, pageIndex, rotationTurns) {
+                        .pointerInput(Unit) {
                             detectTapGestures(
                                 onDoubleTap = { tapOffset ->
+                                    val size = latestContainerSize
                                     val target = PdfZoomMath.computeDoubleTapTarget(
                                         currentScale = scaleAnim.value,
                                         tapX = tapOffset.x,
                                         tapY = tapOffset.y,
-                                        containerWidth = containerSize.width.toFloat(),
-                                        containerHeight = containerSize.height.toFloat()
+                                        containerWidth = size.width.toFloat(),
+                                        containerHeight = size.height.toFloat()
                                     )
-                                    val animSpec = tween<Float>(
-                                        durationMillis = 260,
-                                        easing = FastOutSlowInEasing
-                                    )
-                                    zoomScope.launch { scaleAnim.animateTo(target.scale, animSpec) }
-                                    zoomScope.launch { offsetXAnim.animateTo(target.offsetX, animSpec) }
-                                    zoomScope.launch { offsetYAnim.animateTo(target.offsetY, animSpec) }
+                                    animateZoomTo(target, durationMillis = 260)
                                 }
                             )
                         }
-                        .pointerInput(file, pageIndex, rotationTurns) {
+                        .pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
+                                var didPinchInGesture = false
                                 do {
                                     val event = awaitPointerEvent()
+                                    val pressedCount = event.changes.count { it.pressed }
                                     val zoomChange = event.calculateZoom()
                                     val panChange = event.calculatePan()
-                                    val isMultiTouch = event.changes.size > 1
+                                    val isMultiTouch = pressedCount > 1 || event.changes.size > 1
                                     val isPinching = isMultiTouch || kotlin.math.abs(zoomChange - 1f) > 0.01f
-                                    if (isPinching || scaleAnim.value > PdfZoomMath.ZOOM_RESET_THRESHOLD) {
+                                    if (isPinching || didPinchInGesture || scaleAnim.value > PdfZoomMath.ZOOM_RESET_THRESHOLD) {
+                                        if (isPinching) {
+                                            didPinchInGesture = true
+                                        }
+                                        cancelActiveZoom()
+                                        val size = latestContainerSize
                                         val next = PdfZoomMath.applyTransform(
                                             current = PdfZoomTransform(
                                                 scale = scaleAnim.value,
@@ -2120,17 +2150,27 @@ fun PyqViewerDialog(
                                             zoomChange = zoomChange,
                                             panX = panChange.x,
                                             panY = panChange.y,
-                                            containerWidth = containerSize.width.toFloat(),
-                                            containerHeight = containerSize.height.toFloat()
+                                            containerWidth = size.width.toFloat(),
+                                            containerHeight = size.height.toFloat()
                                         )
-                                        zoomScope.launch {
-                                            scaleAnim.snapTo(next.scale)
-                                            offsetXAnim.snapTo(next.offsetX)
-                                            offsetYAnim.snapTo(next.offsetY)
-                                        }
+                                        snapZoomTo(next)
                                         event.changes.forEach { it.consume() }
                                     }
                                 } while (event.changes.any { it.pressed })
+
+                                if (didPinchInGesture &&
+                                    scaleAnim.value > PdfZoomMath.MIN_SCALE &&
+                                    PdfZoomMath.shouldSettleToFit(scaleAnim.value)
+                                ) {
+                                    animateZoomTo(
+                                        PdfZoomTransform(
+                                            scale = PdfZoomMath.MIN_SCALE,
+                                            offsetX = 0f,
+                                            offsetY = 0f
+                                        ),
+                                        durationMillis = 200
+                                    )
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center

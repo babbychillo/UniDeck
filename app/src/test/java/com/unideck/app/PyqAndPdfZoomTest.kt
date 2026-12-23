@@ -157,4 +157,51 @@ class PyqAndPdfZoomTest {
         assertEquals(0f, reset.offsetX, 0.0001f)
         assertEquals(0f, reset.offsetY, 0.0001f)
     }
+
+    @Test
+    fun doubleTap_fromZoomedScales_resetsTo1fAndZeroOffset() {
+        for (scale in listOf(2.5f, 1.8f, 3.6f)) {
+            val target = PdfZoomMath.computeDoubleTapTarget(
+                currentScale = scale,
+                tapX = 300f,
+                tapY = 250f,
+                containerWidth = 1000f,
+                containerHeight = 800f
+            )
+            assertEquals(1f, target.scale, 0.0001f)
+            assertEquals(0f, target.offsetX, 0.0001f)
+            assertEquals(0f, target.offsetY, 0.0001f)
+        }
+    }
+
+    @Test
+    fun pinchScale_clampsBetweenMinAndMax_andNearFitSettleThreshold() {
+        val base = PdfZoomTransform(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val tooSmall = PdfZoomMath.applyTransform(
+            current = base,
+            zoomChange = 0.5f,
+            panX = 10f,
+            panY = 10f,
+            containerWidth = 1000f,
+            containerHeight = 800f
+        )
+        assertEquals(1f, tooSmall.scale, 0.0001f)
+        assertEquals(0f, tooSmall.offsetX, 0.0001f)
+        assertEquals(0f, tooSmall.offsetY, 0.0001f)
+
+        val tooLarge = PdfZoomMath.applyTransform(
+            current = base,
+            zoomChange = 5f,
+            panX = 0f,
+            panY = 0f,
+            containerWidth = 1000f,
+            containerHeight = 800f
+        )
+        assertEquals(4f, tooLarge.scale, 0.0001f)
+
+        assertTrue(PdfZoomMath.shouldSettleToFit(1.00f))
+        assertTrue(PdfZoomMath.shouldSettleToFit(1.07f))
+        assertFalse(PdfZoomMath.shouldSettleToFit(1.08f))
+        assertFalse(PdfZoomMath.shouldSettleToFit(2.5f))
+    }
 }
