@@ -32,7 +32,8 @@
   <a href="#features"><strong>Features</strong></a> &nbsp;•&nbsp;
   <a href="#home-screen-widgets"><strong>Widgets</strong></a> &nbsp;•&nbsp;
   <a href="#how-unideck-works"><strong>How It Works</strong></a> &nbsp;•&nbsp;
-  <a href="#build-from-source"><strong>Build</strong></a>
+  <a href="#build-from-source"><strong>Build</strong></a> &nbsp;•&nbsp;
+  <a href="#support-unideck"><strong>Support</strong></a>
 </p>
 
 </div>
@@ -149,8 +150,8 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 ### Timetable & Exam Radar
 
 - **Recurring Weekly Timetable** - Organize lectures, tutorials, and labs by day and time slot, with automatic daily class generation and fast cached Official Timetable PDF viewing.
-- **Board Notes Capture** - Snap offline per-course board photos (`<ShortCourse>_<Day>_<DDMMM>_Class<N>.jpg`) right from **Class Details & Note** or the course **Overview** tab, with optional saving to `Pictures/UniDeck/<ShortCourse>/`.
-- **Local PYQ Vault & Save-to-Device** - Keep `.pdf`, `.jpg`, `.jpeg`, and `.png` past papers offline inside each course's **Exams** tab with one-tap export to `Downloads/UniDeck/<Course>/`.
+- **Board Notes Capture** - Snap offline per-course board photos (`<ShortCourse>_<Day>_<DDMMM>_Class<N>.jpg`) right from **Class Details & Note** or the course **Overview** tab, with optional saving to `Pictures/UniDeck/` and offline PDF export for 3+ photos to `Downloads/UniDeck/`.
+- **Local PYQ Vault & Save-to-Device** - Keep `.pdf`, `.jpg`, `.jpeg`, and `.png` past papers offline inside each course's **Exams** tab with one-tap export to `Downloads/UniDeck/`.
 - **Exam Countdown Radar** - Upcoming mid-sem and end-sem exam dates stay pinned to the top of your dashboard with live day countdowns.
 
 ---
@@ -206,7 +207,7 @@ UniDeck is designed to look like *your* phone, not a generic template.
 - **Dynamic Color (Monet)** - Pull a palette straight from your wallpaper on supported devices.
 - **16 Hand-Tuned Palettes** - A curated set of color schemes for when you want something specific.
 - **Pure AMOLED Dark Mode** - True-black surfaces for OLED displays and late-night study sessions.
-- **7 Bundled Typefaces** - `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Outfit`, `DM Sans`, `JetBrains Mono`, and more - all bundled, no downloads needed.
+- **7 Bundled Typefaces** - `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Barlow Condensed`, `DM Sans`, `JetBrains Mono`, and more - all bundled, no downloads needed.
 - **Material 3 Expressive Shapes** - Authentic Material You components throughout.
 
 ---
@@ -326,7 +327,7 @@ flowchart TD
 | **Persistence** | Room (SQLite), Jetpack DataStore Preferences |
 | **Widgets** | Jetpack Glance |
 | **Background Work** | WorkManager |
-| **Typography** | Bundled variable/static fonts - Plus Jakarta Sans, Inter, Space Grotesk, Outfit, DM Sans, JetBrains Mono |
+| **Typography** | Bundled variable/static fonts - Plus Jakarta Sans, Inter, Space Grotesk, Barlow Condensed, DM Sans, JetBrains Mono |
 | **Backups** | Android SAF + JSON serialization |
 
 ---
@@ -426,6 +427,35 @@ See the full history in [CHANGELOG.md](CHANGELOG.md).
 - **Wayback, Syllabus Parser & Barlow Condensed**: Added Wayback auto-scroll to top and vivid `P`/`A`/`C` semantic colors, fenced-code-block sanitization and a single ```` ```text ```` prompt for Syllabus Auto-Parse, offline **Barlow Condensed** font replacing `Outfit`, a bottom-of-scroll Settings companion peek easter egg, and hardened receiver/PDF resource safety.
 
 </details>
+
+---
+
+## Support UniDeck
+
+<div align="center">
+
+UniDeck is built by a student and will always stay **100% free, offline, and ad-free** - no subscriptions, paywalls, or tracking.
+
+Right now, I am raising the **one-time Google Play Console developer fee ($25 / ~₹2,400)** so anyone can install and update UniDeck in one tap from the Play Store without sideloading warnings.
+
+<p><strong>Play Store Goal: ₹0 / ₹2,400 (0%)</strong></p>
+
+<p><code>[░░░░░░░░░░░░░░░░░░░░] 0%</code></p>
+
+<p>
+  <img src="posters-unidck/upi-qr.jpeg" width="210" alt="UPI QR Code for UniDeck Play Store Fund" />
+</p>
+
+<p>
+  <strong>UPI ID:</strong> <code>supportunideck@upi</code>
+  <br />
+  <sub>Works with GPay, PhonePe, Paytm, and any UPI app</sub>
+</p>
+
+</div>
+
+> [!NOTE]
+> **100% transparency:** Every rupee goes directly toward the one-time $25 Google Play Console registration fee. Once the goal is reached, this section will be replaced with the official Play Store badge. Zero pressure - starring the repo or sharing `.unideck` files with classmates helps just as much.
 
 ---
 
