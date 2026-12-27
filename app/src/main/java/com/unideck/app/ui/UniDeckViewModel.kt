@@ -2673,14 +2673,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                                 }.ifEmpty { listOf("$totalAdded items") }
                                 "Merged into UniDeck (${parts.joinToString(", ")})"
                             }
-                            val failedCount = result.missingOrFailedAttachments.size
-                            val attachmentWarning = if (failedCount > 0) {
-                                val attachmentWord = if (failedCount == 1) "attachment" else "attachments"
-                                ", but $failedCount $attachmentWord could not be recovered"
-                            } else {
-                                ""
-                            }
-                            emitMessage(summary + attachmentWarning)
+                            emitMessage(summary)
                         }
                         .onFailure { err ->
                             _pendingImportUri.value = null
@@ -2712,15 +2705,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             } else {
                                 ""
                             }
-                            val failedCount = result.missingOrFailedAttachments.size
-                            val attachmentWarning = if (failedCount > 0) {
-                                val attachmentWord = if (failedCount == 1) "attachment" else "attachments"
-                                ", but $failedCount $attachmentWord could not be recovered"
-                            } else {
-                                ""
-                            }
                             emitMessage(
-                                "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord$holidayPart)$attachmentWarning"
+                                "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord$holidayPart)"
                             )
                         }
                         .onFailure { err ->
@@ -2759,14 +2745,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             } else {
                                 "Imported ${result.totalSemesters} $semWord (${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord$holidayPart)"
                             }
-                            val failedCount = result.missingOrFailedAttachments.size
-                            val attachmentWarning = if (failedCount > 0) {
-                                val attachmentWord = if (failedCount == 1) "attachment" else "attachments"
-                                ", but $failedCount $attachmentWord could not be recovered"
-                            } else {
-                                ""
-                            }
-                            emitMessage(summary + attachmentWarning)
+                            emitMessage(summary)
                         }
                         .onFailure { err ->
                             _pendingImportUri.value = null

@@ -819,11 +819,6 @@ class BackupManager(
         val courseIdMap: Map<Long, Long>
     )
 
-    data class AttachmentExtractionResult(
-        val restoredCount: Int = 0,
-        val missingOrFailed: List<String> = emptyList()
-    )
-
     /**
      * Imports a validated full backup payload into Room and DataStore using the chosen [ImportMode].
      * When [isZipContainer] is true and [sourceUri] is provided, extracts timetable & PYQ attachments
@@ -843,7 +838,7 @@ class BackupManager(
                 }
             }
             val result = internal.result
-            val attachmentReport = if (isZipContainer && sourceUri != null &&
+            if (isZipContainer && sourceUri != null &&
                 (payload.timetableAttachments.isNotEmpty() || payload.pyqAttachments.isNotEmpty())
             ) {
                 extractFullBackupAttachments(
@@ -854,8 +849,6 @@ class BackupManager(
                     courseIdMap = internal.courseIdMap,
                     replaceAll = mode == ImportMode.REPLACE_ALL
                 )
-            } else {
-                AttachmentExtractionResult()
             }
             if (mode == ImportMode.REPLACE_ALL) {
                 val remappedPrefs = payload.preferences.copy(
@@ -880,10 +873,7 @@ class BackupManager(
                     semesterIdMap = result.semesterIdMap
                 )
             }
-            result.copy(
-                restoredAttachmentCount = attachmentReport.restoredCount,
-                missingOrFailedAttachments = attachmentReport.missingOrFailed
-            )
+            result
         }
     }
 
@@ -1482,30 +1472,9 @@ class BackupManager(
         semesterIdMap: Map<Long, Long>,
         courseIdMap: Map<Long, Long>,
         replaceAll: Boolean
-    ): AttachmentExtractionResult {
-        val stream = try {
-            context.contentResolver.openInputStream(sourceUri)
-        } catch (_: Throwable) {
-            null
-        }
-        return extractAttachmentsFromStream(
-            rawStream = stream,
-            timetableRefs = timetableRefs,
-            pyqRefs = pyqRefs,
-            semesterIdMap = semesterIdMap,
-            courseIdMap = courseIdMap,
-            replaceAll = replaceAll
-        )
-    }
-
-    internal suspend fun extractAttachmentsFromStream(
-        rawStream: InputStream?,
-        timetableRefs: List<BackupAttachmentRef>,
-        pyqRefs: List<BackupPyqFileRef>,
-        semesterIdMap: Map<Long, Long>,
-        courseIdMap: Map<Long, Long>,
-        replaceAll: Boolean
-    ): AttachmentExtractionResult {
+    ) {
+        val ttByArchivePath = timetableRefs.associateBy { it.archivePath }
+        val pyqByArchivePath = pyqRefs.associateBy { it.archivePath }
         val existingPyqsByKey = if (replaceAll) {
             HashSet<String>()
         } else {
@@ -1513,35 +1482,6 @@ class BackupManager(
                 "${p.semesterId}|${p.courseId}|${p.label.trim().lowercase()}|${p.yearTag.trim().lowercase()}|${p.fileName.trim().lowercase()}"
             }
         }
-        val expectedTimetables = LinkedHashMap<String, BackupAttachmentRef>()
-        for (ref in timetableRefs) {
-            if (semesterIdMap[ref.semesterId] != null) {
-                expectedTimetables[ref.archivePath] = ref
-            }
-        }
-        val expectedPyqs = LinkedHashMap<String, BackupPyqFileRef>()
-        val pyqKeysByArchivePath = HashMap<String, String>()
-        for (ref in pyqRefs) {
-            val mappedSemId = semesterIdMap[ref.semesterId] ?: continue
-            val mappedCourseId = courseIdMap[ref.courseId] ?: continue
-            val key = "$mappedSemId|$mappedCourseId|${ref.label.trim().lowercase()}|${ref.yearTag.trim().lowercase()}|${ref.fileName.trim().lowercase()}"
-            if (key !in existingPyqsByKey) {
-                expectedPyqs[ref.archivePath] = ref
-                pyqKeysByArchivePath[ref.archivePath] = key
-            }
-        }
-        if (expectedTimetables.isEmpty() && expectedPyqs.isEmpty()) {
-            runCatching { rawStream?.close() }
-            return AttachmentExtractionResult()
-        }
-        if (rawStream == null) {
-            val allMissing = buildList {
-                expectedTimetables.forEach { (path, ref) -> add(ref.fileName.ifBlank { path }) }
-                expectedPyqs.forEach { (path, ref) -> add(ref.fileName.ifBlank { ref.label.ifBlank { path } }) }
-            }
-            return AttachmentExtractionResult(restoredCount = 0, missingOrFailed = allMissing)
-        }
-
         val timetablesDir = File(context.filesDir, TIMETABLES_DIR).apply { if (!exists()) mkdirs() }
         val canonicalTimetablesDir = timetablesDir.canonicalFile
         val pyqVaultRoot = File(context.filesDir, PYQ_VAULT_DIR).apply { if (!exists()) mkdirs() }
@@ -1549,83 +1489,55 @@ class BackupManager(
 
         val buffer = ByteArray(STREAM_BUFFER_BYTES)
         var totalExtracted = 0L
-        var restoredCount = 0
-        val handledPaths = HashSet<String>()
-        val missingOrFailed = mutableListOf<String>()
 
-        try {
-            rawStream.use { raw ->
+        runCatching {
+            context.contentResolver.openInputStream(sourceUri)?.use { raw ->
                 ZipInputStream(BufferedInputStream(raw, STREAM_BUFFER_BYTES)).use { zis ->
                     while (true) {
                         val entry = zis.nextEntry ?: break
                         val name = entry.name
-                        val ttRef = expectedTimetables[name]
-                        val pyqRef = expectedPyqs[name]
-                        if (ttRef != null) {
-                            handledPaths.add(name)
-                            val label = ttRef.fileName.ifBlank { name }
-                            val mappedSemId = semesterIdMap[ttRef.semesterId]
-                            if (entry.isDirectory || !isSafeZipEntryPath(name) || mappedSemId == null) {
-                                missingOrFailed.add(label)
-                            } else {
-                                val targetFileName = remapTimetableFileName(ttRef.fileName, mappedSemId)
-                                val dest = File(timetablesDir, targetFileName)
-                                if (!dest.canonicalPath.startsWith(canonicalTimetablesDir.path + File.separator)) {
-                                    missingOrFailed.add(label)
-                                } else {
-                                    val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
-                                    if (written != null && written > 0L) {
-                                        totalExtracted += written
-                                        restoredCount++
-                                    } else {
-                                        missingOrFailed.add(label)
+                        if (!entry.isDirectory && isSafeZipEntryPath(name)) {
+                            val ttRef = ttByArchivePath[name]
+                            val pyqRef = pyqByArchivePath[name]
+                            if (ttRef != null) {
+                                val mappedSemId = semesterIdMap[ttRef.semesterId]
+                                if (mappedSemId != null) {
+                                    val targetFileName = remapTimetableFileName(ttRef.fileName, mappedSemId)
+                                    val dest = File(timetablesDir, targetFileName)
+                                    if (dest.canonicalPath.startsWith(canonicalTimetablesDir.path + File.separator)) {
+                                        val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
+                                        if (written != null) totalExtracted += written
                                     }
                                 }
-                            }
-                        } else if (pyqRef != null) {
-                            handledPaths.add(name)
-                            val label = pyqRef.fileName.ifBlank { pyqRef.label.ifBlank { name } }
-                            val mappedSemId = semesterIdMap[pyqRef.semesterId]
-                            val mappedCourseId = courseIdMap[pyqRef.courseId]
-                            val key = pyqKeysByArchivePath[name]
-                            if (entry.isDirectory || !isSafeZipEntryPath(name) || mappedSemId == null || mappedCourseId == null) {
-                                missingOrFailed.add(label)
-                            } else if (key != null && existingPyqsByKey.add(key)) {
-                                val destDir = File(pyqVaultRoot, "sem_${mappedSemId}_course_${mappedCourseId}").apply {
-                                    if (!exists()) mkdirs()
-                                }
-                                val safeName = sanitizeArchiveSegment(pyqRef.fileName)
-                                val dest = File(destDir, safeName)
-                                if (!dest.canonicalPath.startsWith(canonicalPyqRoot.path + File.separator)) {
-                                    missingOrFailed.add(label)
-                                } else {
-                                    val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
-                                    if (written != null && written > 0L) {
-                                        val inserted = try {
-                                            dao.insertPyqFile(
-                                                PyqFileEntity(
-                                                    id = 0L,
-                                                    courseId = mappedCourseId,
-                                                    semesterId = mappedSemId,
-                                                    label = pyqRef.label.trim().ifBlank { "PYQ Paper" },
-                                                    yearTag = pyqRef.yearTag.trim(),
-                                                    fileName = safeName,
-                                                    fileType = pyqRef.fileType.trim().ifBlank { "PDF" },
-                                                    createdAtEpochMs = if (pyqRef.createdAtEpochMs > 0L) pyqRef.createdAtEpochMs else System.currentTimeMillis()
+                            } else if (pyqRef != null) {
+                                val mappedSemId = semesterIdMap[pyqRef.semesterId]
+                                val mappedCourseId = courseIdMap[pyqRef.courseId]
+                                if (mappedSemId != null && mappedCourseId != null) {
+                                    val key = "$mappedSemId|$mappedCourseId|${pyqRef.label.trim().lowercase()}|${pyqRef.yearTag.trim().lowercase()}|${pyqRef.fileName.trim().lowercase()}"
+                                    if (existingPyqsByKey.add(key)) {
+                                        val destDir = File(pyqVaultRoot, "sem_${mappedSemId}_course_${mappedCourseId}").apply {
+                                            if (!exists()) mkdirs()
+                                        }
+                                        val safeName = sanitizeArchiveSegment(pyqRef.fileName)
+                                        val dest = File(destDir, safeName)
+                                        if (dest.canonicalPath.startsWith(canonicalPyqRoot.path + File.separator)) {
+                                            val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
+                                            if (written != null && written > 0L) {
+                                                totalExtracted += written
+                                                dao.insertPyqFile(
+                                                    PyqFileEntity(
+                                                        id = 0L,
+                                                        courseId = mappedCourseId,
+                                                        semesterId = mappedSemId,
+                                                        label = pyqRef.label.trim().ifBlank { "PYQ Paper" },
+                                                        yearTag = pyqRef.yearTag.trim(),
+                                                        fileName = safeName,
+                                                        fileType = pyqRef.fileType.trim().ifBlank { "PDF" },
+                                                        createdAtEpochMs = if (pyqRef.createdAtEpochMs > 0L) pyqRef.createdAtEpochMs else System.currentTimeMillis()
+                                                    )
                                                 )
-                                            )
-                                            true
-                                        } catch (_: Throwable) {
-                                            false
+                                            }
                                         }
-                                        if (inserted) {
-                                            totalExtracted += written
-                                            restoredCount++
-                                        } else {
-                                            missingOrFailed.add(label)
-                                        }
-                                    } else {
-                                        missingOrFailed.add(label)
                                     }
                                 }
                             }
@@ -1634,25 +1546,7 @@ class BackupManager(
                     }
                 }
             }
-        } catch (_: Throwable) {
-            // Corrupt/truncated archive: fall through so all unhandled entries are reported below.
         }
-
-        expectedTimetables.forEach { (path, ref) ->
-            if (path !in handledPaths) {
-                missingOrFailed.add(ref.fileName.ifBlank { path })
-            }
-        }
-        expectedPyqs.forEach { (path, ref) ->
-            if (path !in handledPaths) {
-                missingOrFailed.add(ref.fileName.ifBlank { ref.label.ifBlank { path } })
-            }
-        }
-
-        return AttachmentExtractionResult(
-            restoredCount = restoredCount,
-            missingOrFailed = missingOrFailed
-        )
     }
 
     private fun remapTimetableFileName(originalName: String, newSemesterId: Long): String {
@@ -1672,72 +1566,32 @@ class BackupManager(
         alreadyExtracted: Long
     ): Long? {
         var entryBytes = 0L
-        val parent = dest.parentFile ?: return null
-        val tmp = File(parent, "${dest.name}.tmp")
-        val backup = if (dest.exists()) File(parent, "${dest.name}.bak") else null
         return try {
-            FileOutputStream(tmp).use { fos ->
-                while (true) {
-                    val read = zis.read(buffer)
-                    if (read == -1) break
-                    entryBytes += read
-                    if (entryBytes > MAX_ZIP_ENTRY_BYTES || alreadyExtracted + entryBytes > MAX_ZIP_TOTAL_BYTES) {
-                        throw ZipException("Archive exceeds safe extraction size limit")
-                    }
-                    fos.write(buffer, 0, read)
-                }
-                fos.flush()
-            }
-            if (entryBytes <= 0L || !tmp.exists() || tmp.length() != entryBytes) {
-                runCatching { tmp.delete() }
-                return null
-            }
-            // Preserve existing file until replacement is verified written and non-empty.
-            if (backup != null) {
-                if (backup.exists()) backup.delete()
-                if (!dest.renameTo(backup)) {
-                    dest.copyTo(backup, overwrite = true)
-                }
-            }
-            val replaced = try {
-                if (tmp.renameTo(dest)) {
-                    true
-                } else {
-                    tmp.copyTo(dest, overwrite = true)
-                    runCatching { tmp.delete() }
-                    true
-                }
-            } catch (_: Throwable) {
-                false
-            }
-            if (!replaced || !dest.exists() || dest.length() != entryBytes) {
-                if (backup != null && backup.exists()) {
-                    runCatching {
-                        if (dest.exists()) dest.delete()
-                        if (!backup.renameTo(dest)) {
-                            backup.copyTo(dest, overwrite = true)
-                            backup.delete()
+            val tmp = File(dest.parentFile, "${dest.name}.tmp")
+            try {
+                FileOutputStream(tmp).use { fos ->
+                    while (true) {
+                        val read = zis.read(buffer)
+                        if (read == -1) break
+                        entryBytes += read
+                        if (entryBytes > MAX_ZIP_ENTRY_BYTES || alreadyExtracted + entryBytes > MAX_ZIP_TOTAL_BYTES) {
+                            throw ZipException("Archive exceeds safe extraction size limit")
                         }
+                        fos.write(buffer, 0, read)
                     }
+                    fos.flush()
                 }
-                runCatching { tmp.delete() }
-                return null
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+                entryBytes
+            } catch (e: Throwable) {
+                tmp.delete()
+                throw e
             }
-            if (backup != null && backup.exists()) {
-                runCatching { backup.delete() }
-            }
-            entryBytes
         } catch (_: Throwable) {
-            runCatching { tmp.delete() }
-            if (backup != null && backup.exists() && (!dest.exists() || dest.length() == 0L)) {
-                runCatching {
-                    if (dest.exists()) dest.delete()
-                    if (!backup.renameTo(dest)) {
-                        backup.copyTo(dest, overwrite = true)
-                        backup.delete()
-                    }
-                }
-            }
             null
         }
     }
@@ -1843,7 +1697,7 @@ class BackupManager(
             val courseIdMap = buildCourseIdMapForSemester(result.semesterId, bundle.courses)
             insertSharedExamPapersForSemester(result.semesterId, courseIdMap, bundle.examPapers)
 
-            val attachmentReport = if (isZipContainer && sourceUri != null &&
+            if (isZipContainer && sourceUri != null &&
                 (bundle.timetableAttachments.isNotEmpty() || bundle.pyqAttachments.isNotEmpty())
             ) {
                 val ttRefs = bundle.timetableAttachments.map {
@@ -1862,10 +1716,7 @@ class BackupManager(
                         archivePath = it.archivePath
                     )
                 }
-                val unmappedPyqs = pyqRefs
-                    .filter { courseIdMap[it.courseId] == null }
-                    .map { it.fileName.ifBlank { it.label.ifBlank { it.archivePath } } }
-                val extracted = extractFullBackupAttachments(
+                extractFullBackupAttachments(
                     sourceUri = sourceUri,
                     timetableRefs = ttRefs,
                     pyqRefs = pyqRefs,
@@ -1873,14 +1724,8 @@ class BackupManager(
                     courseIdMap = courseIdMap,
                     replaceAll = false
                 )
-                extracted.copy(missingOrFailed = extracted.missingOrFailed + unmappedPyqs)
-            } else {
-                AttachmentExtractionResult()
             }
-            result.copy(
-                restoredAttachmentCount = attachmentReport.restoredCount,
-                missingOrFailedAttachments = attachmentReport.missingOrFailed
-            )
+            result
         }
     }
 
@@ -1910,7 +1755,6 @@ class BackupManager(
             )
             val allTtRefs = mutableListOf<BackupAttachmentRef>()
             val allPyqRefs = mutableListOf<BackupPyqFileRef>()
-            val unmappedPyqs = mutableListOf<String>()
             val semIdMap = LinkedHashMap<Long, Long>()
             val combinedCourseIdMap = LinkedHashMap<Long, Long>()
             var syntheticCourseKey = 1L
@@ -1933,11 +1777,7 @@ class BackupManager(
                         )
                     }
                     bundle.pyqAttachments.forEach { pyq ->
-                        val mappedCourseId = localCourseMap[pyq.courseLocalId]
-                        if (mappedCourseId == null) {
-                            unmappedPyqs.add(pyq.fileName.ifBlank { pyq.label.ifBlank { pyq.archivePath } })
-                            return@forEach
-                        }
+                        val mappedCourseId = localCourseMap[pyq.courseLocalId] ?: return@forEach
                         val synthCourseId = syntheticCourseKey++
                         combinedCourseIdMap[synthCourseId] = mappedCourseId
                         allPyqRefs.add(
@@ -1957,8 +1797,8 @@ class BackupManager(
                 }
             }
 
-            val attachmentReport = if (isZipContainer && sourceUri != null && (allTtRefs.isNotEmpty() || allPyqRefs.isNotEmpty())) {
-                val extracted = extractFullBackupAttachments(
+            if (isZipContainer && sourceUri != null && (allTtRefs.isNotEmpty() || allPyqRefs.isNotEmpty())) {
+                extractFullBackupAttachments(
                     sourceUri = sourceUri,
                     timetableRefs = allTtRefs,
                     pyqRefs = allPyqRefs,
@@ -1966,14 +1806,8 @@ class BackupManager(
                     courseIdMap = combinedCourseIdMap,
                     replaceAll = false
                 )
-                extracted.copy(missingOrFailed = extracted.missingOrFailed + unmappedPyqs)
-            } else {
-                AttachmentExtractionResult(restoredCount = 0, missingOrFailed = unmappedPyqs)
             }
-            multiResult.copy(
-                restoredAttachmentCount = attachmentReport.restoredCount,
-                missingOrFailedAttachments = attachmentReport.missingOrFailed
-            )
+            multiResult
         }
     }
 

@@ -82,8 +82,6 @@ jobs:
 
       - name: Assemble APK
         env:
-          GITHUB_REF: ${{ github.ref }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
           HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
           HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
           HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
@@ -92,52 +90,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS != '' && secrets.KEY_ALIAS || 'upload' }}
         run: |
-          set -euo pipefail
           mkdir -p dist
-          rm -f dist/unideck.apk
-
-          IS_RELEASE_BUILD="false"
-          if [[ "${GITHUB_REF}" == refs/tags/* ]] || [ "${GITHUB_EVENT_NAME}" = "release" ]; then
-            IS_RELEASE_BUILD="true"
-          fi
-
-          if [ "${IS_RELEASE_BUILD}" = "true" ]; then
-            if [ "${HAS_KEYSTORE}" != "true" ] || [ "${HAS_STORE_PASS}" != "true" ] || [ "${HAS_KEY_PASS}" != "true" ]; then
-              echo "::error::Tagged/release builds require KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets. Refusing to fall back to a debug APK."
-              exit 1
-            fi
-            if [ ! -s "${KEYSTORE_PATH}" ]; then
-              echo "::error::Decoded release keystore is missing or empty at ${KEYSTORE_PATH}. Refusing to fall back to a debug APK."
-              exit 1
-            fi
+          if [ "${HAS_KEYSTORE}" = "true" ] && [ "${HAS_STORE_PASS}" = "true" ] && [ "${HAS_KEY_PASS}" = "true" ]; then
             ./gradlew assembleRelease --no-daemon --stacktrace
-            RELEASE_APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*unsigned*' | sort | head -n 1 || true)
-            if [ -z "${RELEASE_APK}" ] || [ ! -s "${RELEASE_APK}" ]; then
-              echo "::error::Signed release APK was not produced under app/build/outputs/apk/release/. Refusing to fall back to a debug APK."
-              exit 1
-            fi
-            cp "${RELEASE_APK}" dist/unideck.apk
-            test -s dist/unideck.apk
-            echo "Copied signed release APK (${RELEASE_APK}) to dist/unideck.apk"
-          elif [ "${HAS_KEYSTORE}" = "true" ] && [ "${HAS_STORE_PASS}" = "true" ] && [ "${HAS_KEY_PASS}" = "true" ] && [ -s "${KEYSTORE_PATH}" ]; then
-            ./gradlew assembleRelease --no-daemon --stacktrace
-            RELEASE_APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*unsigned*' | sort | head -n 1 || true)
-            if [ -z "${RELEASE_APK}" ] || [ ! -s "${RELEASE_APK}" ]; then
-              echo "::error::Release APK was not produced under app/build/outputs/apk/release/."
-              exit 1
-            fi
-            cp "${RELEASE_APK}" dist/unideck.apk
-            test -s dist/unideck.apk
+            cp app/build/outputs/apk/release/*.apk dist/unideck.apk
           else
-            echo "Release signing secrets not configured on non-tag CI run; falling back to assembleDebug."
+            echo "Release signing secrets not configured; falling back to assembleDebug."
             ./gradlew assembleDebug --no-daemon --stacktrace
-            DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | sort | head -n 1 || true)
-            if [ -z "${DEBUG_APK}" ] || [ ! -s "${DEBUG_APK}" ]; then
-              echo "::error::Debug APK was not produced under app/build/outputs/apk/debug/."
-              exit 1
-            fi
-            cp "${DEBUG_APK}" dist/unideck.apk
-            test -s dist/unideck.apk
+            cp app/build/outputs/apk/debug/*.apk dist/unideck.apk
           fi
 
       - name: Clean Up Decoded Keystores

@@ -839,8 +839,8 @@ fun RemindersSettingsScreen(
                 item(key = "live_widget_exact_alarm_helper") {
                     FlatSettingsRow(
                         icon = Icons.Filled.Schedule,
-                        title = "Exact-minute class & widget alerts",
-                        subtitle = "Allow exact alarms for exact-minute class alerts and Live Class widget updates",
+                        title = "Live widget minute updates",
+                        subtitle = "Allow exact alarms so the 4×1 Live Class widget ticks every minute on time",
                         onClick = {
                             val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                                 data = Uri.parse("package:${context.packageName}")
