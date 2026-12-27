@@ -492,6 +492,97 @@ object AcademicCalculator {
     }
 
     /**
+     * Exact integer comparison for `present / total >= thresholdPercent / 100`.
+     * Uses `Long` cross-multiplication to eliminate IEEE-754 rounding errors.
+     */
+    fun meetsAttendanceTarget(
+        present: Int,
+        total: Int,
+        thresholdPercent: Int
+    ): Boolean {
+        if (total <= 0) return false
+        val p = thresholdPercent.coerceIn(0, 100).toLong()
+        return present.toLong() * 100L >= p * total.toLong()
+    }
+
+    /**
+     * Exact integer count of additional classes that can be missed while keeping
+     * attendance >= [thresholdPercent]%.
+     * Solves `100 * present >= P * (total + k)` using exact floor division.
+     */
+    fun computeSafeBunks(
+        present: Int,
+        total: Int,
+        thresholdPercent: Int
+    ): Int {
+        if (total <= 0 || thresholdPercent <= 0) return 0
+        val p = thresholdPercent.toLong()
+        val numerator = present.toLong() * 100L - p * total.toLong()
+        if (numerator < 0L) return 0
+        if (p >= 100L) return (numerator / 100L).toInt().coerceAtLeast(0)
+        return Math.floorDiv(numerator, p).toInt().coerceAtLeast(0)
+    }
+
+    /**
+     * Exact [BigDecimal] count of additional classes that can be missed while keeping
+     * attendance >= [targetPercent]% (supports fractional targets such as `75.5`).
+     */
+    fun computeSafeBunks(
+        present: Int,
+        total: Int,
+        targetPercent: BigDecimal
+    ): Int {
+        if (total <= 0 || targetPercent.compareTo(BigDecimal.ZERO) <= 0) return 0
+        val hundred = BigDecimal.valueOf(100)
+        val numerator = BigDecimal.valueOf(present.toLong()).multiply(hundred)
+            .subtract(targetPercent.multiply(BigDecimal.valueOf(total.toLong())))
+        if (numerator.compareTo(BigDecimal.ZERO) < 0) return 0
+        return numerator.divide(targetPercent, 0, RoundingMode.FLOOR).toInt().coerceAtLeast(0)
+    }
+
+    /**
+     * Exact integer count of consecutive classes that must be attended to reach at least
+     * [thresholdPercent]%.
+     * Solves `100 * (present + k) >= P * (total + k)` using exact integer ceil.
+     * Returns `0` when already meeting target, when `total <= 0`, or when `P >= 100`.
+     */
+    fun computeClassesNeeded(
+        present: Int,
+        total: Int,
+        thresholdPercent: Int
+    ): Int {
+        if (total <= 0 || thresholdPercent !in 1..99) return 0
+        val p = thresholdPercent.toLong()
+        val deficit = p * total.toLong() - present.toLong() * 100L
+        if (deficit <= 0L) return 0
+        val denom = 100L - p
+        return ((deficit + denom - 1L) / denom).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * Exact [BigDecimal] count of consecutive classes that must be attended to reach at least
+     * [targetPercent]% (supports fractional targets such as `75.5`).
+     */
+    fun computeClassesNeeded(
+        present: Int,
+        total: Int,
+        targetPercent: BigDecimal
+    ): Int {
+        val hundred = BigDecimal.valueOf(100)
+        if (total <= 0 ||
+            targetPercent.compareTo(BigDecimal.ZERO) <= 0 ||
+            targetPercent.compareTo(hundred) >= 0
+        ) {
+            return 0
+        }
+        val deficit = targetPercent.multiply(BigDecimal.valueOf(total.toLong()))
+            .subtract(BigDecimal.valueOf(present.toLong()).multiply(hundred))
+        if (deficit.compareTo(BigDecimal.ZERO) <= 0) return 0
+        val denom = hundred.subtract(targetPercent)
+        return deficit.divide(denom, 0, RoundingMode.CEILING).toInt().coerceAtLeast(1)
+    }
+
+    /**
      * Equal-weight attendance math (confirmed): every logged PRESENT or ABSENT session counts as 1.
      * CANCELLED classes are excluded from the denominator.
      * Optional mid-semester starting offsets (initialAttended / initialTotal) are folded seamlessly into totals.
@@ -524,24 +615,26 @@ object AcademicCalculator {
             )
         }
         val pct = (present * 100.0) / total
-        val target = thresholdPercent / 100.0
+        val meetsTarget = meetsAttendanceTarget(present, total, thresholdPercent)
+        val meetsSafeMargin = present.toLong() * 100L >= (thresholdPercent.toLong() + 5L) * total.toLong()
 
         val health = when {
-            pct < thresholdPercent -> AttendanceHealth.DANGER
-            pct < thresholdPercent + 5.0 -> AttendanceHealth.MARGIN
+            !meetsTarget -> AttendanceHealth.DANGER
+            !meetsSafeMargin -> AttendanceHealth.MARGIN
             else -> AttendanceHealth.SAFE
         }
 
-        val safeBunks = if (pct >= thresholdPercent && target > 0.0) {
-            floor((present / target) - total).toInt().coerceAtLeast(0)
+        val safeBunks = if (meetsTarget) {
+            computeSafeBunks(present, total, thresholdPercent)
         } else 0
 
-        val classesNeeded = if (pct < thresholdPercent && target < 1.0) {
-            ceil((target * total - present) / (1.0 - target)).toInt().coerceAtLeast(1)
+        val classesNeeded = if (!meetsTarget) {
+            computeClassesNeeded(present, total, thresholdPercent)
         } else 0
 
         val hint = when {
-            pct < thresholdPercent -> "Attend next $classesNeeded ${if (classesNeeded == 1) "class" else "classes"} for $thresholdPercent%"
+            !meetsTarget && thresholdPercent >= 100 -> "100% target cannot be recovered after an absence"
+            !meetsTarget -> "Attend next $classesNeeded ${if (classesNeeded == 1) "class" else "classes"} for $thresholdPercent%"
             safeBunks == 0 -> "On the edge - don't miss the next class"
             else -> "Can safely miss $safeBunks ${if (safeBunks == 1) "class" else "classes"}"
         }
@@ -1166,7 +1259,6 @@ object AcademicCalculator {
             safetyDays++
         }
 
-        val target = thresholdPercent / 100.0
         return courses.mapNotNull { course ->
             val missed = missedByCourse[course.id] ?: 0
             if (missed <= 0) return@mapNotNull null
@@ -1178,9 +1270,9 @@ object AcademicCalculator {
             )
             val afterTotal = before.totalCounted + missed
             val afterPct = if (afterTotal == 0) 0.0 else (before.present * 100.0) / afterTotal
-            val drops = afterTotal > 0 && afterPct < thresholdPercent
-            val neededAfter = if (drops && target < 1.0) {
-                ceil((target * afterTotal - before.present) / (1.0 - target)).toInt().coerceAtLeast(1)
+            val drops = afterTotal > 0 && !meetsAttendanceTarget(before.present, afterTotal, thresholdPercent)
+            val neededAfter = if (drops) {
+                computeClassesNeeded(before.present, afterTotal, thresholdPercent)
             } else 0
             CourseLeaveImpact(
                 course = course,

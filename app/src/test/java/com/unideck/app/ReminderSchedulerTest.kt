@@ -1,5 +1,11 @@
 package com.unideck.app
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.test.core.app.ApplicationProvider
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
@@ -7,6 +13,7 @@ import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.notifications.ClassReminderReceiver
 import com.unideck.app.notifications.ReminderScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,11 +21,17 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.TIRAMISU])
 class ReminderSchedulerTest {
 
     private val zone: ZoneId = ZoneId.of("UTC")
@@ -492,5 +505,64 @@ class ReminderSchedulerTest {
         )
         assertNotNull(afterVacation)
         assertEquals(nextMondayTrigger, afterVacation!!.triggerMillis)
+    }
+
+    @Test
+    fun scheduleAlarmReliableUsesAlarmClockWhenExactAlarmsGranted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val shadowAlarmManager = shadowOf(alarmManager)
+
+        val triggerMillis = System.currentTimeMillis() + 60_000L
+        val pi = PendingIntent.getBroadcast(
+            context,
+            9001,
+            Intent(context, ClassReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        ReminderScheduler.scheduleAlarmReliable(
+            context = context,
+            alarmManager = alarmManager,
+            triggerMillis = triggerMillis,
+            pendingIntent = pi,
+            showRequestCode = 9002,
+            canScheduleExact = true
+        )
+
+        val next = shadowAlarmManager.nextScheduledAlarm
+        assertNotNull(next)
+        assertEquals(triggerMillis, next!!.triggerAtTime)
+        assertNotNull(next.showIntent)
+    }
+
+    @Test
+    fun scheduleAlarmReliableFallsBackToInexactWhenExactAlarmsDenied() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val shadowAlarmManager = shadowOf(alarmManager)
+
+        val triggerMillis = System.currentTimeMillis() + 60_000L
+        val pi = PendingIntent.getBroadcast(
+            context,
+            9003,
+            Intent(context, ClassReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        ReminderScheduler.scheduleAlarmReliable(
+            context = context,
+            alarmManager = alarmManager,
+            triggerMillis = triggerMillis,
+            pendingIntent = pi,
+            showRequestCode = 9004,
+            canScheduleExact = false
+        )
+
+        val next = shadowAlarmManager.nextScheduledAlarm
+        assertNotNull(next)
+        assertEquals(triggerMillis, next!!.triggerAtTime)
+        assertNull(next.showIntent)
+        assertTrue(next.allowWhileIdle)
     }
 }

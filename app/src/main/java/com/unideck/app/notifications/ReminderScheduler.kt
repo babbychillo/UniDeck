@@ -478,14 +478,15 @@ object ReminderScheduler {
         return triggerMillis
     }
 
-    private fun scheduleAlarmReliable(
+    internal fun scheduleAlarmReliable(
         context: Context,
         alarmManager: AlarmManager,
         triggerMillis: Long,
         pendingIntent: PendingIntent,
-        showRequestCode: Int
+        showRequestCode: Int,
+        canScheduleExact: Boolean = canScheduleExactAlarms(context)
     ) {
-        if (canScheduleExactAlarms(context)) {
+        if (canScheduleExact) {
             val showIntent = PendingIntent.getActivity(
                 context,
                 showRequestCode,
@@ -494,27 +495,37 @@ object ReminderScheduler {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            runCatching {
+            try {
                 alarmManager.setAlarmClock(
                     AlarmManager.AlarmClockInfo(triggerMillis, showIntent),
                     pendingIntent
                 )
-            }.onFailure {
-                runCatching {
+            } catch (_: SecurityException) {
+                scheduleInexactFallback(alarmManager, triggerMillis, pendingIntent)
+            } catch (_: Throwable) {
+                try {
                     alarmManager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
                         triggerMillis,
                         pendingIntent
                     )
-                }.onFailure {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        triggerMillis,
-                        pendingIntent
-                    )
+                } catch (_: SecurityException) {
+                    scheduleInexactFallback(alarmManager, triggerMillis, pendingIntent)
+                } catch (_: Throwable) {
+                    scheduleInexactFallback(alarmManager, triggerMillis, pendingIntent)
                 }
             }
         } else {
+            scheduleInexactFallback(alarmManager, triggerMillis, pendingIntent)
+        }
+    }
+
+    private fun scheduleInexactFallback(
+        alarmManager: AlarmManager,
+        triggerMillis: Long,
+        pendingIntent: PendingIntent
+    ) {
+        runCatching {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 triggerMillis,

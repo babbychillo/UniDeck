@@ -300,4 +300,102 @@ class SkipTomorrowEvaluatorTest {
         assertEquals(SkipTomorrowSuppressReason.ALL_CANCELLED, result.suppressReason)
         assertFalse(result.isVisible)
     }
+
+    @Test
+    fun `computes exact safe skips and recovery counts for tricky float targets`() {
+        val selected = LocalDate.of(2026, 9, 14) // Monday
+        val tuesdaySlot = { courseId: Long, id: Long ->
+            ClassScheduleEntity(
+                id = id,
+                semesterId = 1L,
+                courseId = courseId,
+                dayOfWeek = DayOfWeek.TUESDAY.value,
+                startTime = 540,
+                endTime = 600
+            )
+        }
+
+        // 95% target trap: 19/18 impossible, use 19/19 -> missing 1 = 19/20 = 95.0% EXACT (0 safe skips after, NOT below!)
+        val c95Exact = makeCourse(1L, "T95A", initialAttended = 19, initialTotal = 19)
+        val eval95Exact = SkipTomorrowEvaluator.evaluate(
+            activeSemester = activeSemester,
+            courses = listOf(c95Exact),
+            schedules = listOf(tuesdaySlot(1L, 1L)),
+            oneOffClasses = emptyList(),
+            allLogs = emptyList(),
+            holidays = emptyList(),
+            preferences = UserPreferences(minAttendanceThreshold = 95),
+            selectedDate = selected,
+            referenceToday = selected
+        )
+        assertFalse(eval95Exact.courseRisks.first().dropsBelowTarget)
+        assertEquals(0, eval95Exact.courseRisks.first().safeSkipsAfter)
+        assertTrue(eval95Exact.courseRisks.first().reachesZeroSafeSkips)
+
+        // 95% target trap: 38/38 -> missing 1 = 38/39 = 97.44% -> exact safe skips after = 1 (38/40 = 95%)
+        val c95Safe = makeCourse(2L, "T95B", initialAttended = 38, initialTotal = 38)
+        val eval95Safe = SkipTomorrowEvaluator.evaluate(
+            activeSemester = activeSemester,
+            courses = listOf(c95Safe),
+            schedules = listOf(tuesdaySlot(2L, 2L)),
+            oneOffClasses = emptyList(),
+            allLogs = emptyList(),
+            holidays = emptyList(),
+            preferences = UserPreferences(minAttendanceThreshold = 95),
+            selectedDate = selected,
+            referenceToday = selected
+        )
+        assertFalse(eval95Safe.courseRisks.first().dropsBelowTarget)
+        assertEquals(1, eval95Safe.courseRisks.first().safeSkipsAfter)
+
+        // 80% target trap: 5/9 -> missing 1 = 5/10 -> exact classesNeededAfter = 15 (IEEE-754 ceil gives 16!)
+        val c80 = makeCourse(3L, "T80", initialAttended = 5, initialTotal = 9)
+        val eval80 = SkipTomorrowEvaluator.evaluate(
+            activeSemester = activeSemester,
+            courses = listOf(c80),
+            schedules = listOf(tuesdaySlot(3L, 3L)),
+            oneOffClasses = emptyList(),
+            allLogs = emptyList(),
+            holidays = emptyList(),
+            preferences = UserPreferences(minAttendanceThreshold = 80),
+            selectedDate = selected,
+            referenceToday = selected
+        )
+        assertTrue(eval80.courseRisks.first().dropsBelowTarget)
+        assertEquals(15, eval80.courseRisks.first().classesNeededAfter)
+
+        // 70% target boundary: 14/19 -> missing 1 = 14/20 = 70% exact (tight buffer, 0 safe skips left)
+        // 65% target boundary: 13/19 -> missing 1 = 13/20 = 65% exact (tight buffer, 0 safe skips left)
+        // 60% target boundary: 12/19 -> missing 1 = 12/20 = 60% exact (tight buffer, 0 safe skips left)
+        // 85% target boundary: 17/19 -> missing 1 = 17/20 = 85% exact (tight buffer, 0 safe skips left)
+        // 90% target boundary: 18/19 -> missing 1 = 18/20 = 90% exact (tight buffer, 0 safe skips left)
+        val boundaryPairs = listOf(
+            60 to 12,
+            65 to 13,
+            70 to 14,
+            75 to 15,
+            80 to 16,
+            85 to 17,
+            90 to 18,
+            95 to 19
+        )
+        boundaryPairs.forEachIndexed { idx, (target, present) ->
+            val course = makeCourse(100L + idx, "B$target", initialAttended = present, initialTotal = 19)
+            val eval = SkipTomorrowEvaluator.evaluate(
+                activeSemester = activeSemester,
+                courses = listOf(course),
+                schedules = listOf(tuesdaySlot(course.id, 100L + idx)),
+                oneOffClasses = emptyList(),
+                allLogs = emptyList(),
+                holidays = emptyList(),
+                preferences = UserPreferences(minAttendanceThreshold = target),
+                selectedDate = selected,
+                referenceToday = selected
+            )
+            val risk = eval.courseRisks.first()
+            assertFalse("Expected $present/20 to meet $target%", risk.dropsBelowTarget)
+            assertEquals("Expected 0 safe skips for $present/20 @ $target%", 0, risk.safeSkipsAfter)
+            assertTrue("Expected tight buffer for $present/20 @ $target%", risk.reachesZeroSafeSkips)
+        }
+    }
 }

@@ -7,7 +7,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:name=".UniDeckApplication"
@@ -58,16 +57,18 @@
                 <data android:pathPattern=".*\\..*\\..*\\.unideck" />
             </intent-filter>
 
-            <!-- Direct open .json and binary backup files from messengers & file managers -->
+            <!-- Direct open .json backup files from messengers & file managers -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
+                <data android:host="*" />
                 <data android:mimeType="application/json" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.json" />
+                <data android:pathPattern=".*\\..*\\.json" />
+                <data android:pathPattern=".*\\..*\\..*\\.json" />
             </intent-filter>
 
             <!-- Share -> UniDeck for .unideck and .json files -->

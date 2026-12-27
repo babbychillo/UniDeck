@@ -1271,7 +1271,9 @@ data class BackupMergeResult(
     val classNotesAdded: Int = 0,
     val holidaysAdded: Int = 0,
     val examDatesAdded: Int = 0,
-    val semesterIdMap: Map<Long, Long>
+    val semesterIdMap: Map<Long, Long>,
+    val restoredAttachmentCount: Int = 0,
+    val missingOrFailedAttachments: List<String> = emptyList()
 )
 
 data class SharedSemesterImportResult(
@@ -1281,7 +1283,9 @@ data class SharedSemesterImportResult(
     val schedulesAdded: Int,
     val examDatesAdded: Int = 0,
     val oneOffsAdded: Int = 0,
-    val holidaysAdded: Int = 0
+    val holidaysAdded: Int = 0,
+    val restoredAttachmentCount: Int = 0,
+    val missingOrFailedAttachments: List<String> = emptyList()
 )
 
 data class SharedSemesterImportItem(
@@ -1298,7 +1302,9 @@ data class SharedSemesterImportItem(
 data class MultiSharedSemesterImportResult(
     val semestersAdded: Int,
     val semestersMatched: Int,
-    val semesterResults: List<SharedSemesterImportResult>
+    val semesterResults: List<SharedSemesterImportResult>,
+    val restoredAttachmentCount: Int = 0,
+    val missingOrFailedAttachments: List<String> = emptyList()
 ) {
     val totalSemesters: Int get() = semesterResults.size
     val totalCoursesAdded: Int get() = semesterResults.sumOf { it.coursesAdded }

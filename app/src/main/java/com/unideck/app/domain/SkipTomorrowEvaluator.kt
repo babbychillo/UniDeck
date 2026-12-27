@@ -13,8 +13,6 @@ import com.unideck.app.data.local.isDateWithinSemester
 import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.prefs.UserPreferences
 import java.time.LocalDate
-import kotlin.math.ceil
-import kotlin.math.floor
 
 enum class SkipTomorrowSuppressReason {
     NONE,
@@ -186,7 +184,6 @@ object SkipTomorrowEvaluator {
 
         val logsByCourse = allLogs.groupBy { it.courseId }
         val targetPercent = preferences.minAttendanceThreshold
-        val targetRatio = targetPercent / 100.0
         val risks = effectiveCounts.mapNotNull { (courseId, missCount) ->
             val course = coursesById[courseId] ?: return@mapNotNull null
             val stats = AcademicCalculator.computeAttendanceStats(
@@ -201,14 +198,15 @@ object SkipTomorrowEvaluator {
                 total = stats.totalCounted,
                 deltaClasses = -missCount
             )
-            val dropsBelow = afterTotal > 0 && projected < targetPercent.toDouble()
-            val safeSkipsAfter = if (afterTotal > 0 && !dropsBelow && targetRatio > 0.0) {
-                floor((stats.present / targetRatio) - afterTotal).toInt().coerceAtLeast(0)
+            val dropsBelow = afterTotal > 0 &&
+                !AcademicCalculator.meetsAttendanceTarget(stats.present, afterTotal, targetPercent)
+            val safeSkipsAfter = if (afterTotal > 0 && !dropsBelow && targetPercent > 0) {
+                AcademicCalculator.computeSafeBunks(stats.present, afterTotal, targetPercent)
             } else {
                 0
             }
-            val classesNeededAfter = if (dropsBelow && targetRatio < 1.0) {
-                ceil((targetRatio * afterTotal - stats.present) / (1.0 - targetRatio)).toInt().coerceAtLeast(1)
+            val classesNeededAfter = if (dropsBelow) {
+                AcademicCalculator.computeClassesNeeded(stats.present, afterTotal, targetPercent)
             } else {
                 0
             }

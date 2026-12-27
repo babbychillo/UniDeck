@@ -2673,7 +2673,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                                 }.ifEmpty { listOf("$totalAdded items") }
                                 "Merged into UniDeck (${parts.joinToString(", ")})"
                             }
-                            emitMessage(summary)
+                            val failedCount = result.missingOrFailedAttachments.size
+                            val attachmentWarning = if (failedCount > 0) {
+                                val attachmentWord = if (failedCount == 1) "attachment" else "attachments"
+                                ", but $failedCount $attachmentWord could not be recovered"
+                            } else {
+                                ""
+                            }
+                            emitMessage(summary + attachmentWarning)
                         }
                         .onFailure { err ->
                             _pendingImportUri.value = null
@@ -2705,8 +2712,15 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             } else {
                                 ""
                             }
+                            val failedCount = result.missingOrFailedAttachments.size
+                            val attachmentWarning = if (failedCount > 0) {
+                                val attachmentWord = if (failedCount == 1) "attachment" else "attachments"
+                                ", but $failedCount $attachmentWord could not be recovered"
+                            } else {
+                                ""
+                            }
                             emitMessage(
-                                "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord$holidayPart)"
+                                "Added \"${result.semesterName}\" (${result.coursesAdded} $courseWord, ${result.schedulesAdded} $slotWord$holidayPart)$attachmentWarning"
                             )
                         }
                         .onFailure { err ->
@@ -2745,7 +2759,14 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                             } else {
                                 "Imported ${result.totalSemesters} $semWord (${result.totalCoursesAdded} $courseWord, ${result.totalSchedulesAdded} $slotWord$holidayPart)"
                             }
-                            emitMessage(summary)
+                            val failedCount = result.missingOrFailedAttachments.size
+                            val attachmentWarning = if (failedCount > 0) {
+                                val attachmentWord = if (failedCount == 1) "attachment" else "attachments"
+                                ", but $failedCount $attachmentWord could not be recovered"
+                            } else {
+                                ""
+                            }
+                            emitMessage(summary + attachmentWarning)
                         }
                         .onFailure { err ->
                             _pendingImportUri.value = null
@@ -3058,11 +3079,12 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val total = stats.totalCounted
             val finalTotal = total + remaining
             val maxPossiblePct = if (finalTotal == 0) 0.0 else ((present + remaining) * 100.0) / finalTotal
-            val target = (thresholdPercent.coerceIn(0, 100)) / 100.0
-            val bunkBudget = if (finalTotal == 0 || remaining == 0 || target <= 0.0) {
+            val safeTarget = thresholdPercent.coerceIn(0, 100).toLong()
+            val bunkBudget = if (finalTotal == 0 || remaining == 0 || safeTarget <= 0L) {
                 0
             } else {
-                kotlin.math.floor((present + remaining) - target * finalTotal)
+                val numerator = (present + remaining).toLong() * 100L - safeTarget * finalTotal.toLong()
+                Math.floorDiv(numerator, 100L)
                     .toInt()
                     .coerceIn(0, remaining)
             }

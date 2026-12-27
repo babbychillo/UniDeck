@@ -169,4 +169,147 @@ class AcademicCalculatorEdgeCasesTest {
         )
         assertEquals(10.0, whatIfSgpa, 0.001)
     }
+
+    @Test
+    fun exactAttendanceMathAvoidsFloatingPointOffByOneForBinaryFloatTargets() {
+        val trickyTargets = listOf(60, 65, 70, 75, 80, 85, 90, 95)
+
+        // Specific known IEEE-754 traps:
+        // 19 / 0.95 = 19.999999999999996 -> floor(0.9999999999999964) = 0, exact = 1 (19/20 = 95%)
+        val stats95 = AcademicCalculator.computeAttendanceStats(
+            logs = emptyList(),
+            thresholdPercent = 95,
+            initialAttended = 19,
+            initialTotal = 19
+        )
+        assertEquals(1, stats95.safeBunks)
+        assertEquals(0, stats95.classesNeeded)
+
+        // (0.8 * 10 - 5) / (1.0 - 0.8) = 3.0 / 0.19999999999999996 = 15.000000000000004 -> ceil = 16, exact = 15
+        val stats80 = AcademicCalculator.computeAttendanceStats(
+            logs = emptyList(),
+            thresholdPercent = 80,
+            initialAttended = 5,
+            initialTotal = 10
+        )
+        assertEquals(0, stats80.safeBunks)
+        assertEquals(15, stats80.classesNeeded)
+
+        // Exhaustive boundary check around exact target, 1 below, and 1 above across all tricky targets
+        for (target in trickyTargets) {
+            for (total in 1..60) {
+                for (present in 0..total) {
+                    val stats = AcademicCalculator.computeAttendanceStats(
+                        logs = emptyList(),
+                        thresholdPercent = target,
+                        initialAttended = present,
+                        initialTotal = total
+                    )
+                    val meets = present * 100 >= target * total
+                    if (meets) {
+                        assertEquals(0, stats.classesNeeded)
+                        val k = stats.safeBunks
+                        // k must be valid: present / (total + k) >= target / 100
+                        assertEquals(
+                            "safeBunks too high for $present/$total @ $target%: k=$k",
+                            true,
+                            present * 100 >= target * (total + k)
+                        )
+                        // k + 1 must fail: present / (total + k + 1) < target / 100
+                        assertEquals(
+                            "safeBunks too low for $present/$total @ $target%: k=$k",
+                            true,
+                            present * 100 < target * (total + k + 1)
+                        )
+                    } else {
+                        assertEquals(0, stats.safeBunks)
+                        val k = stats.classesNeeded
+                        // k must be sufficient: (present + k) / (total + k) >= target / 100
+                        assertEquals(
+                            "classesNeeded too low for $present/$total @ $target%: k=$k",
+                            true,
+                            (present + k) * 100 >= target * (total + k)
+                        )
+                        // k - 1 must be insufficient: (present + k - 1) / (total + k - 1) < target / 100
+                        assertEquals(
+                            "classesNeeded too high for $present/$total @ $target%: k=$k",
+                            true,
+                            (present + k - 1) * 100 < target * (total + k - 1)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun exactAttendanceMathHandlesHundredPercentAndFractionalTargets() {
+        val perfectAt100 = AcademicCalculator.computeAttendanceStats(
+            logs = emptyList(),
+            thresholdPercent = 100,
+            initialAttended = 10,
+            initialTotal = 10
+        )
+        assertEquals(0, perfectAt100.safeBunks)
+        assertEquals(0, perfectAt100.classesNeeded)
+        assertEquals(AttendanceHealth.MARGIN, perfectAt100.health)
+
+        val missedAt100 = AcademicCalculator.computeAttendanceStats(
+            logs = emptyList(),
+            thresholdPercent = 100,
+            initialAttended = 9,
+            initialTotal = 10
+        )
+        assertEquals(0, missedAt100.safeBunks)
+        assertEquals(0, missedAt100.classesNeeded)
+        assertEquals(AttendanceHealth.DANGER, missedAt100.health)
+
+        // Fractional target 75.5%:
+        // 151/200 = 75.5% exact -> 0 safe skips, 0 needed
+        val targetFrac = java.math.BigDecimal("75.5")
+        assertEquals(0, AcademicCalculator.computeSafeBunks(151, 200, targetFrac))
+        assertEquals(0, AcademicCalculator.computeClassesNeeded(151, 200, targetFrac))
+        // 151/199 = 75.879% -> can miss 1 (151/200 = 75.5%), cannot miss 2 (151/201 = 75.124%)
+        assertEquals(1, AcademicCalculator.computeSafeBunks(151, 199, targetFrac))
+        // 150/200 = 75.0% -> need 1 (151/201 = 75.124% < 75.5%) -> need 3 (153/203 = 75.369%) -> need 5 (155/205 = 75.609%)
+        assertEquals(5, AcademicCalculator.computeClassesNeeded(150, 200, targetFrac))
+        // 0 total classes
+        assertEquals(0, AcademicCalculator.computeSafeBunks(0, 0, targetFrac))
+        assertEquals(0, AcademicCalculator.computeClassesNeeded(0, 0, targetFrac))
+    }
+
+    @Test
+    fun leaveImpactUsesExactRecoveryCountsForTrickyTargets() {
+        val monday = java.time.LocalDate.of(2026, 9, 14)
+        // Course starts at 5/9 (missing 1 -> 5/10 = 50% @ 80% target -> exact recovery is 15, not 16)
+        val course = CourseEntity(
+            id = 1L,
+            semesterId = 1L,
+            code = "CS301",
+            name = "Operating Systems",
+            initialAttended = 5,
+            initialTotal = 9
+        )
+        val slot = com.unideck.app.data.local.ClassScheduleEntity(
+            id = 1L,
+            semesterId = 1L,
+            courseId = 1L,
+            dayOfWeek = monday.dayOfWeek.value,
+            startTime = 540,
+            endTime = 600
+        )
+        val impacts = AcademicCalculator.simulateMultiDayLeave(
+            courses = listOf(course),
+            schedules = listOf(slot),
+            logs = emptyList(),
+            startDate = monday,
+            endDate = monday,
+            thresholdPercent = 80,
+            holidayEpochDays = emptySet(),
+            semesterStartEpochDay = monday.minusDays(30).toEpochDay(),
+            semesterEndEpochDay = monday.plusDays(30).toEpochDay()
+        )
+        assertEquals(1, impacts.size)
+        assertEquals(15, impacts.first().classesNeededAfter)
+    }
 }
