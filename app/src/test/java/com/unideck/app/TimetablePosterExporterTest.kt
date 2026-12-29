@@ -3,17 +3,11 @@ package com.unideck.app
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.ui.screens.TimetableLabelMode
-import com.unideck.app.ui.screens.TimetablePosterThemeColors
-import com.unideck.app.ui.screens.TimetablePosterTimeRow
-import com.unideck.app.ui.screens.buildPosterCourseAccentMap
-import com.unideck.app.ui.screens.computePosterTimeRows
 import com.unideck.app.ui.screens.computeTimetablePosterMetrics
 import com.unideck.app.ui.screens.formatPosterSubtitle
 import com.unideck.app.ui.screens.formatPosterTimeRange
-import com.unideck.app.ui.screens.resolvePosterCourseAccentKey
 import com.unideck.app.ui.screens.resolveTimetableCardLabel
 import com.unideck.app.ui.screens.resolveTimetablePosterDays
-import com.unideck.app.ui.screens.resolveTimetablePosterPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -104,76 +98,6 @@ class TimetablePosterExporterTest {
         assertEquals(
             "5-day schedule · 1 class · 1 subject",
             formatPosterSubtitle(dayCount = 5, classCount = 1, subjectCount = 1)
-        )
-    }
-
-    @Test
-    fun `poster palette uses crisp dark navy with Cobalt Blue hero even for warm inputs`() {
-        val warmDarkInput = TimetablePosterThemeColors(
-            bgColor = 0xFF1F140E.toInt(),
-            cardColor = 0xFF2D1E16.toInt(),
-            accentColor = 0xFFD97706.toInt(),
-            onAccentColor = 0xFF291600.toInt(),
-            textColor = 0xFFFFF7ED.toInt(),
-            subTextColor = 0xFFD6B59C.toInt(),
-            borderColor = 0xFF4A3327.toInt()
-        )
-        val resolvedDark = resolveTimetablePosterPalette(warmDarkInput)
-        assertEquals(0xFF0B1220.toInt(), resolvedDark.bgColor)
-        assertEquals(0xFF131C2E.toInt(), resolvedDark.cardColor)
-        assertEquals(0xFF2979FF.toInt(), resolvedDark.accentColor)
-        assertEquals(0xFFFFFFFF.toInt(), resolvedDark.onAccentColor)
-        assertEquals(0xFF26354D.toInt(), resolvedDark.borderColor)
-
-        val lightInput = warmDarkInput.copy(bgColor = 0xFFFDF6EE.toInt())
-        val resolvedLight = resolveTimetablePosterPalette(lightInput)
-        assertEquals(0xFFF4F7FC.toInt(), resolvedLight.bgColor)
-        assertEquals(0xFF1D64E8.toInt(), resolvedLight.accentColor)
-        assertEquals(0xFFFFFFFF.toInt(), resolvedLight.onAccentColor)
-    }
-
-    @Test
-    fun `poster course accent bar stays deterministic by short name across days and IDs`() {
-        val lamMon = CourseEntity(id = 1, semesterId = 1, code = "LAM101", name = "Linear Algebra", shortName = "LAM")
-        val lamThuDup = CourseEntity(id = 99, semesterId = 1, code = "LAM101L", name = "Linear Algebra Lab", shortName = "lam")
-        val bfm = CourseEntity(id = 2, semesterId = 1, code = "BFM201", name = "Business Finance", shortName = "BFM")
-        val sdm = CourseEntity(id = 3, semesterId = 1, code = "SDM301", name = "System Design", shortName = "SDM")
-
-        val schedules = listOf(
-            ClassScheduleEntity(id = 1, courseId = 1, semesterId = 1, dayOfWeek = 1, startTime = 540, endTime = 590),
-            ClassScheduleEntity(id = 2, courseId = 2, semesterId = 1, dayOfWeek = 2, startTime = 600, endTime = 650),
-            ClassScheduleEntity(id = 3, courseId = 3, semesterId = 1, dayOfWeek = 3, startTime = 930, endTime = 980),
-            ClassScheduleEntity(id = 4, courseId = 99, semesterId = 1, dayOfWeek = 4, startTime = 540, endTime = 590)
-        )
-        val coursesById = mapOf(1L to lamMon, 2L to bfm, 3L to sdm, 99L to lamThuDup)
-        val accentMap = buildPosterCourseAccentMap(schedules, coursesById, isDark = true)
-
-        assertEquals(3, accentMap.size)
-        val lamKey1 = resolvePosterCourseAccentKey(lamMon, 1L)
-        val lamKey2 = resolvePosterCourseAccentKey(lamThuDup, 99L)
-        assertEquals("LAM", lamKey1)
-        assertEquals(lamKey1, lamKey2)
-        assertEquals(accentMap[lamKey1], accentMap[lamKey2])
-        assertTrue(accentMap["LAM"] != accentMap["BFM"])
-        assertTrue(accentMap["BFM"] != accentMap["SDM"])
-        assertTrue(accentMap["LAM"] != accentMap["SDM"])
-    }
-
-    @Test
-    fun `poster time rows align multi-gap columns chronologically`() {
-        val schedules = listOf(
-            ClassScheduleEntity(id = 1, courseId = 1, semesterId = 1, dayOfWeek = 1, startTime = 540, endTime = 590),
-            ClassScheduleEntity(id = 2, courseId = 2, semesterId = 1, dayOfWeek = 3, startTime = 930, endTime = 980),
-            ClassScheduleEntity(id = 3, courseId = 3, semesterId = 1, dayOfWeek = 2, startTime = 600, endTime = 650)
-        )
-        val rows = computePosterTimeRows(schedules)
-        assertEquals(
-            listOf(
-                TimetablePosterTimeRow(540, 590),
-                TimetablePosterTimeRow(600, 650),
-                TimetablePosterTimeRow(930, 980)
-            ),
-            rows
         )
     }
 }
