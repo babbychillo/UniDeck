@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,8 +52,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -169,6 +173,9 @@ import com.unideck.app.ui.RemainingClassStatus
 import com.unideck.app.ui.SubjectRemainingProjection
 import com.unideck.app.ui.UniDeckViewModel
 import com.unideck.app.ui.components.ArchivedSemesterBanner
+import com.unideck.app.ui.components.ClearImeFocusOnDispose
+import com.unideck.app.ui.components.SheetImeContainer
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.AttendanceActionRow
 import com.unideck.app.ui.components.AttendancePillOrder
@@ -839,6 +846,8 @@ fun SubjectDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
         ) {
         LazyColumn(
             state = listState,
@@ -2289,7 +2298,9 @@ private fun CourseAuditLogSubView(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -3251,15 +3262,19 @@ private fun AttendanceBaselineBottomSheet(
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        ClearImeFocusOnDispose()
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Starting Attendance",
@@ -3290,6 +3305,7 @@ private fun AttendanceBaselineBottomSheet(
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR_NUMS),
                     modifier = Modifier
                         .weight(1f)
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("detail_baseline_attended_input")
                 )
                 OutlinedTextField(
@@ -3305,6 +3321,7 @@ private fun AttendanceBaselineBottomSheet(
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = TABULAR_NUMS),
                     modifier = Modifier
                         .weight(1f)
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("detail_baseline_total_input")
                 )
             }
@@ -3397,6 +3414,7 @@ private fun AttendanceBaselineBottomSheet(
                         Text("Save")
                     }
                 }
+            }
             }
         }
     }

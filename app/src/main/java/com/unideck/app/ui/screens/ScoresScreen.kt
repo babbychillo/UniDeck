@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,6 +100,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -117,6 +121,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -161,6 +166,8 @@ import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.ScallopedGradeBadge
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
+import com.unideck.app.ui.components.rememberIsImeVisible
 import com.unideck.app.ui.components.shouldGradeBadgeShine
 import com.unideck.app.ui.components.SubjectComparisonBarChart
 import com.unideck.app.ui.components.expressiveIconTap
@@ -208,6 +215,9 @@ fun ScoresScreen(
     var showWhatIfCalculator by remember { mutableStateOf(false) }
     var editingSchemeCourse by remember { mutableStateOf<CourseEntity?>(null) }
     val expandedIds = remember { mutableStateMapOf<Long, Boolean>() }
+    val listState = rememberLazyListState()
+    val isImeVisible = rememberIsImeVisible()
+    val focusManager = LocalFocusManager.current
     val haptics = rememberUniDeckHaptics()
     var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var whatIfButtonRectInRoot by remember { mutableStateOf<Rect?>(null) }
@@ -321,6 +331,7 @@ fun ScoresScreen(
             }
     ) {
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .then(
@@ -334,7 +345,7 @@ fun ScoresScreen(
             start = 16.dp,
             end = 16.dp,
             top = 6.dp,
-            bottom = maxOf(168.dp, bottomBarInset + 76.dp)
+            bottom = if (isImeVisible) 56.dp else maxOf(168.dp, bottomBarInset + 76.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -953,12 +964,19 @@ fun ScoresScreen(
                                         .padding(top = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    courseComponents.chunked(2).forEach { rowItems ->
+                                    val fieldIds = remember(courseComponents) { courseComponents.map { it.id } }
+                                    val fieldFocusRequesters = remember(course.id, fieldIds) {
+                                        fieldIds.associateWith { FocusRequester() }
+                                    }
+                                    courseComponents.chunked(2).forEachIndexed { rowIdx, rowItems ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            rowItems.forEach { comp ->
+                                            rowItems.forEachIndexed { colIdx, comp ->
+                                                val compIdx = rowIdx * 2 + colIdx
+                                                val isLastComp = compIdx == courseComponents.lastIndex
+                                                val nextCompId = if (!isLastComp) courseComponents.getOrNull(compIdx + 1)?.id else null
                                                 val maxMarkFloat = comp.maxMarks.toFloat().coerceAtLeast(1f)
                                                 val maxLabel = AcademicCalculator.formatMark(maxMarkFloat)
                                                 val currentActualScore = draftCourse.scoreForComponent(comp.id)
@@ -994,6 +1012,16 @@ fun ScoresScreen(
                                                         value = currentActualScore,
                                                         maxValue = maxMarkFloat,
                                                         enabled = !isReadOnly,
+                                                        imeAction = if (isLastComp) ImeAction.Done else ImeAction.Next,
+                                                        focusRequester = fieldFocusRequesters[comp.id],
+                                                        onNext = {
+                                                            if (nextCompId != null) {
+                                                                fieldFocusRequesters[nextCompId]?.requestFocus()
+                                                            } else if (!focusManager.moveFocus(FocusDirection.Next)) {
+                                                                focusManager.clearFocus()
+                                                            }
+                                                        },
+                                                        onDone = { focusManager.clearFocus() },
                                                         onDraftChange = { newVal ->
                                                             draftScores[comp.id] = newVal
                                                         },
@@ -1422,7 +1450,11 @@ private fun ScoreInputBox(
     onDraftChange: (Float) -> Unit,
     onCommit: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    imeAction: ImeAction = ImeAction.Next,
+    focusRequester: FocusRequester? = null,
+    onNext: () -> Unit = {},
+    onDone: () -> Unit = {}
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val currentOnCommit by rememberUpdatedState(onCommit)
@@ -1503,20 +1535,29 @@ private fun ScoreInputBox(
         enabled = enabled,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Decimal,
-            imeAction = ImeAction.Done
+            imeAction = imeAction
         ),
         keyboardActions = KeyboardActions(
-            onDone = { flushPendingCommit() },
-            onNext = { flushPendingCommit() }
+            onDone = {
+                flushPendingCommit()
+                onDone()
+            },
+            onNext = {
+                flushPendingCommit()
+                onNext()
+            }
         ),
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMS),
-        modifier = modifier.onFocusChanged { focusState ->
-            val wasFocused = isFocused
-            isFocused = focusState.isFocused
-            if (wasFocused && !focusState.isFocused) {
-                flushPendingCommit()
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .bringIntoViewOnFocusWithMargin(32.dp)
+            .onFocusChanged { focusState ->
+                val wasFocused = isFocused
+                isFocused = focusState.isFocused
+                if (wasFocused && !focusState.isFocused) {
+                    flushPendingCommit()
+                }
             }
-        }
     )
 }
 
@@ -1927,7 +1968,10 @@ private fun WhatIfScoreTargetDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (courses.size > 1) {
                     Row(
                         modifier = Modifier

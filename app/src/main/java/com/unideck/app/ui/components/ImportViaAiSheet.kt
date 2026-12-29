@@ -109,16 +109,15 @@ fun ImportViaAiSheet(
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             // Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -332,6 +331,7 @@ fun ImportViaAiSheet(
                         maxLines = 9,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocusWithMargin(32.dp)
                             .testTag("ai_json_input_field")
                     )
 
@@ -363,6 +363,7 @@ fun ImportViaAiSheet(
                         )
                     }
                 }
+            }
             }
         }
     }

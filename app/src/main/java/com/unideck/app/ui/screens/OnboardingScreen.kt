@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -151,6 +152,7 @@ import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.ExpressiveSwitch
 import com.unideck.app.ui.components.UniDeckDatePickerDialog
 import com.unideck.app.ui.components.attendanceActiveColors
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.ui.components.healthColor
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
@@ -286,7 +288,8 @@ fun OnboardingScreen(
                     }
                 )
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -1029,6 +1032,7 @@ private fun StageCharacterName(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("onboarding_name_input")
             )
         }
@@ -1411,10 +1415,11 @@ private fun StageFontSelection(
             Text(
                 text = "CS 204 • Data Structures",
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = activeOption.family,
-                    fontSize = (17f * previewHeadingScale).sp,
-                    lineHeight = (22f * previewHeadingScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = activeOption.displayFamily,
+                    fontSize = (18f * previewHeadingScale).sp,
+                    lineHeight = (23f * previewHeadingScale).sp,
+                    letterSpacing = (-0.25).sp,
                     fontFeatureSettings = TABULAR_NUMS
                 ),
                 color = cs.onPrimaryContainer
@@ -1422,6 +1427,7 @@ private fun StageFontSelection(
             Text(
                 text = "84.5% Attendance • 3 safe skips ahead",
                 style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Normal,
                     fontFamily = activeOption.family,
                     fontSize = (14f * previewBodyScale).sp,
                     lineHeight = (20f * previewBodyScale).sp,
@@ -1477,16 +1483,36 @@ private fun StageFontSelection(
                                 modifier = Modifier.size(18.dp)
                             )
                             val optionScale = uniDeckFontScale(option.key, isHeading = false)
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    fontFamily = option.family,
-                                    fontSize = (13.5f * optionScale).sp,
-                                    lineHeight = (18f * optionScale).sp
-                                ),
-                                color = if (isSelected) cs.onSecondaryContainer else cs.onSurface
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                                        fontFamily = option.displayFamily,
+                                        fontSize = (14.5f * optionScale).sp,
+                                        lineHeight = (19f * optionScale).sp
+                                    ),
+                                    color = if (isSelected) cs.onSecondaryContainer else cs.onSurface
+                                )
+                                val subtitleText = option.pairingLabel?.let { "$it - ${option.subtitle}" }
+                                    ?: option.subtitle
+                                if (subtitleText.isNotBlank()) {
+                                    Text(
+                                        text = subtitleText,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontWeight = FontWeight.Normal,
+                                            fontFamily = option.family,
+                                            fontSize = (11.5f * optionScale).sp,
+                                            lineHeight = (15f * optionScale).sp
+                                        ),
+                                        color = if (isSelected) {
+                                            cs.onSecondaryContainer.copy(alpha = 0.8f)
+                                        } else {
+                                            cs.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
                         }
                         if (isSelected) {
                             Icon(
@@ -2447,6 +2473,7 @@ private fun StageInteractiveSemesterSetup(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("onboarding_semester_name_input")
             )
 
@@ -2607,6 +2634,7 @@ private fun StageInteractiveSemesterSetup(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("onboarding_course_name_input")
             )
 
@@ -2619,6 +2647,7 @@ private fun StageInteractiveSemesterSetup(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("onboarding_course_code_input")
             )
 

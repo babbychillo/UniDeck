@@ -193,6 +193,9 @@ import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.domain.SkipTomorrowCourseRisk
 import com.unideck.app.domain.SkipTomorrowEvaluation
 import com.unideck.app.domain.SkipTomorrowEvaluator
+import com.unideck.app.ui.components.ClearImeFocusOnDispose
+import com.unideck.app.ui.components.SheetImeContainer
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.domain.SkipTomorrowSeverity
 import com.unideck.app.domain.syllabusReadinessPercent
 import com.unideck.app.domain.SkipTomorrowSuppressReason
@@ -3531,7 +3534,10 @@ private fun OfflineEventsAndAcademicHubSection(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
@@ -3539,6 +3545,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocusWithMargin(32.dp)
                             .testTag("hub_note_title_input")
                     )
                     OutlinedTextField(
@@ -3548,6 +3555,7 @@ private fun OfflineEventsAndAcademicHubSection(
                         maxLines = 3,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocusWithMargin(32.dp)
                             .testTag("hub_note_body_input")
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3648,6 +3656,7 @@ private fun OfflineEventsAndAcademicHubSection(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("hub_task_title_input")
                 )
             },
@@ -3693,28 +3702,37 @@ private fun OfflineEventsAndAcademicHubSection(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = yearText,
                         onValueChange = { yearText = it.filter { ch -> ch.isDigit() }.take(4) },
                         label = { Text("Year (e.g. 2026)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocusWithMargin(32.dp)
                     )
                     OutlinedTextField(
                         value = msTitle,
                         onValueChange = { msTitle = it },
                         label = { Text("Milestone (e.g. Summer Internship / Capstone)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocusWithMargin(32.dp)
                     )
                     OutlinedTextField(
                         value = msSubtitle,
                         onValueChange = { msSubtitle = it },
                         label = { Text("Target / Notes (Optional)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocusWithMargin(32.dp)
                     )
                 }
             },
@@ -4235,6 +4253,7 @@ fun CourseEditorDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("course_code_input")
                 )
                 OutlinedTextField(
@@ -4244,6 +4263,7 @@ fun CourseEditorDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("course_name_input")
                 )
                 OutlinedTextField(
@@ -4253,6 +4273,7 @@ fun CourseEditorDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("course_short_name_input")
                 )
                 ProfessorAutocompleteField(
@@ -4344,6 +4365,7 @@ fun CourseEditorDialog(
                             } else null,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .bringIntoViewOnFocusWithMargin(32.dp)
                                 .testTag("custom_credits_input")
                         )
                     }
@@ -4449,6 +4471,7 @@ fun CourseEditorDialog(
                                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMS),
                                         modifier = Modifier
                                             .weight(1f)
+                                            .bringIntoViewOnFocusWithMargin(32.dp)
                                             .testTag("course_initial_attended_input")
                                     )
                                     OutlinedTextField(
@@ -4464,6 +4487,7 @@ fun CourseEditorDialog(
                                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMS),
                                         modifier = Modifier
                                             .weight(1f)
+                                            .bringIntoViewOnFocusWithMargin(32.dp)
                                             .testTag("course_initial_total_input")
                                     )
                                 }
@@ -4907,17 +4931,16 @@ private fun AddExtraClassBottomSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        com.unideck.app.ui.components.ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        ClearImeFocusOnDispose()
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             Column {
                 Text(
                     text = "Add Extra Class",
@@ -5093,6 +5116,7 @@ private fun AddExtraClassBottomSheet(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("extra_class_note_input")
             )
 
@@ -5124,6 +5148,7 @@ private fun AddExtraClassBottomSheet(
                 ) {
                     Text("Add Class", fontWeight = FontWeight.Bold)
                 }
+            }
             }
         }
     }

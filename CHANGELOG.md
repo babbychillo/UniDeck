@@ -2,6 +2,22 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.2.3] - 2026-12-29
+
+### Typography System & Curated Pairings
+- Upgraded `Type.kt` to a dual-font Material 3 Expressive hierarchy (`displayFontFamily` + `bodyFontFamily`) with explicit `FontVariation.Settings` weights across variable fonts, multi-weight static `Inter` and `Space Grotesk` families, tight negative display/headline tracking, centered trimmed line heights, and `tnum` tabular numerals.
+- Kept all 11 original single-font keys intact and added 5 curated pairings (**16 total styles**): **UniDeck Signature**, **Campus Condensed**, **Tech Minimal**, **Neo Modern**, and **Editorial Grotesk**.
+- Redesigned the **Look & Feel** picker as **Typography**, featuring a live UniDeck mini-card preview, category filter chips (`All`, `Pairings`, `Modern UI`, `Expressive`), and tap-to-apply style cards.
+
+### 29 Adaptive App Icons & Non-Destructive Switching
+- Converted 29 detailed `512x512` WebP icons (`5` Classic lossless + `24` Wildlife & Companions at `quality=95`, `1.50 MB` total) with sampled solid adaptive backgrounds and monochrome layers while preserving all 34 legacy `<activity-alias>` entries so updating users keep their home-screen shortcuts.
+- Removed the countdown timer and `finishAffinity()` auto-close flow in favor of non-destructive `PackageManager.DONT_KILL_APP` icon switching (target enabled first, others disabled second, skipping unchanged aliases).
+- Rebuilt **App Icon** as a showcase sheet with a live hero preview card (`Squircle` / `Circle` / `Rounded` shape toggle), muted Material 3 tonal conservation badges, habitat-first wildlife blurbs, category filters, and a 4-column adaptive preview grid.
+
+### Keyboard (IME) Overlap & Auto-Scroll Fixes
+- Added reusable `ImeUtils.kt` (`bringIntoViewOnFocusWithMargin(32.dp)`, `rememberIsImeVisible()`, and `SheetImeContainer`) and applied `consumeWindowInsets` + `imePadding()` across `UniDeckApp`, `ScoresScreen`, `SubjectDetailScreen`, `TimetableScreen`, `OnboardingScreen`, and all modal bottom sheets and dialogs.
+- Hidden the floating bottom nav bar and docked FAB while the keyboard is visible, added explicit `rememberLazyListState()` and `Next` -> `Done` focus traversal in `ScoresScreen`, and ensured modal sheets keep `imePadding()` outside `verticalScroll`.
+
 ## [2.2.2] - 2026-12-23
 
 ### Syllabus Progress & Equal-Weight Calculation

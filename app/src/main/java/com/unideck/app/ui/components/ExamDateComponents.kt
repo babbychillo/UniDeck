@@ -513,16 +513,15 @@ fun ExamDateBottomSheet(
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .testTag("exam_date_bottom_sheet"),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .testTag("exam_date_bottom_sheet"),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = if (existingExam == null) "Schedule Exam" else "Edit Exam",
@@ -663,6 +662,7 @@ fun ExamDateBottomSheet(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocusWithMargin(32.dp)
                             .testTag("exam_label_input")
                     )
                 } else {
@@ -883,6 +883,7 @@ fun ExamDateBottomSheet(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
                     )
                 }
+            }
             }
         }
     }

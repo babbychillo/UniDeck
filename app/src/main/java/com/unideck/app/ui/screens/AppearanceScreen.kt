@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -71,9 +72,14 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +88,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -94,15 +102,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -117,8 +130,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unideck.app.data.prefs.ThemeMode
 import com.unideck.app.data.prefs.UserPreferences
+import com.unideck.app.system.AppIconCategory
 import com.unideck.app.system.AppIconManager
 import com.unideck.app.system.AppIconOption
+import com.unideck.app.system.ConservationStatus
+import kotlinx.coroutines.launch
 import com.unideck.app.ui.components.AnimalCompanionSpecies
 import com.unideck.app.ui.components.excludeFromDragBack
 import com.unideck.app.ui.components.AnimalCompanionView
@@ -131,6 +147,8 @@ import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.LocalUniDeckColors
 import com.unideck.app.ui.theme.TABULAR_NUMS
+import com.unideck.app.ui.theme.UniDeckFontCategory
+import com.unideck.app.ui.theme.UniDeckFontOption
 import com.unideck.app.ui.theme.UniDeckFontOptions
 import com.unideck.app.ui.theme.UniDeckPalette
 import com.unideck.app.ui.theme.UniDeckPalettes
@@ -138,6 +156,7 @@ import com.unideck.app.ui.theme.buildDarkScheme
 import com.unideck.app.ui.theme.buildLightScheme
 import com.unideck.app.ui.theme.resolveUniDeckFontOption
 import com.unideck.app.ui.theme.resolveUniDeckPalette
+import com.unideck.app.ui.theme.uniDeckFontOptionsForCategory
 import com.unideck.app.ui.theme.uniDeckFontScale
 
 @Composable
@@ -311,42 +330,8 @@ fun AppearanceScreen(
     var showIconSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
     var showCompanionSheet by remember { mutableStateOf(false) }
-    var pendingIconCloseKey by remember { mutableStateOf<String?>(null) }
-    var closeCountdown by remember { mutableIntStateOf(3) }
-    var isClosingForIcon by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-
-    fun performIconClose(targetKey: String) {
-        if (isClosingForIcon) return
-        isClosingForIcon = true
-        val activity = context as? android.app.Activity
-        val result = if (activity != null) {
-            AppIconManager.applyAndClose(activity, targetKey)
-        } else {
-            AppIconManager.applyAppIcon(context, targetKey)
-        }
-        result.onFailure {
-            pendingIconCloseKey = null
-            isClosingForIcon = false
-            android.widget.Toast.makeText(
-                context,
-                "Icon saved. Your launcher may take a moment to refresh.",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    LaunchedEffect(pendingIconCloseKey) {
-        val targetKey = pendingIconCloseKey ?: return@LaunchedEffect
-        closeCountdown = 3
-        while (closeCountdown > 0 && pendingIconCloseKey == targetKey && !isClosingForIcon) {
-            kotlinx.coroutines.delay(1_000L)
-            closeCountdown -= 1
-        }
-        if (pendingIconCloseKey == targetKey && !isClosingForIcon) {
-            performIconClose(targetKey)
-        }
-    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     val haptics = rememberUniDeckHaptics()
     val ext = LocalUniDeckColors.current
@@ -384,15 +369,17 @@ fun AppearanceScreen(
             AppIconPickerSheet(
                 activeKey = activeIcon.key,
                 hasUnlockedSecretIcon = preferences.hasUnlockedSecretIcon,
-                onSelect = { key ->
-                    haptics.tick()
+                onDismiss = { showIconSheet = false },
+                onApply = { key ->
                     val resolved = AppIconManager.resolveIcon(key)
-                    val changed = resolved.key != activeIcon.key
-                    onSelectAppIcon(resolved.key)
-                    showIconSheet = false
-                    if (changed) {
-                        isClosingForIcon = false
-                        pendingIconCloseKey = resolved.key
+                    if (resolved.key != activeIcon.key) {
+                        haptics.confirm()
+                        onSelectAppIcon(resolved.key)
+                        showIconSheet = false
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar("App icon updated - launcher may take a moment to refresh")
+                        }
                     }
                 }
             )
@@ -410,13 +397,12 @@ fun AppearanceScreen(
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             FontFamilyPickerSheet(
-                initialFontKey = activeFontOption.key,
-                onDismiss = { showFontSheet = false },
-                onConfirm = { chosenKey ->
+                activeFontKey = activeFontOption.key,
+                onSelectFont = { chosenKey ->
                     haptics.confirm()
                     onSetFontFamily(chosenKey)
-                    showFontSheet = false
-                }
+                },
+                onDismiss = { showFontSheet = false }
             )
         }
     }
@@ -452,7 +438,8 @@ fun AppearanceScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-        topBar = {
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
             TopAppBar(
                 title = {
                     Text(
@@ -827,7 +814,7 @@ fun AppearanceScreen(
                         )
                     }
 
-                    // Card 3: Font family (opens interactive ModalBottomSheet)
+                    // Card 3: Typography (opens interactive ModalBottomSheet)
                     Surface(
                         shape = expressiveConnectedCardShape(3, 7),
                         color = ext.cardSurface,
@@ -835,10 +822,40 @@ fun AppearanceScreen(
                     ) {
                         FlatSettingsRow(
                             icon = Icons.Filled.FontDownload,
-                            title = "Font family",
-                            subtitle = activeFontOption.label,
+                            title = "Typography",
+                            subtitle = activeFontOption.pairingLabel?.let { "$it - ${activeFontOption.subtitle}" }
+                                ?: activeFontOption.subtitle,
                             onClick = { showFontSheet = true },
-                            modifier = Modifier.testTag("appearance_font_row")
+                            modifier = Modifier.testTag("appearance_font_row"),
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = activeFontOption.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = activeFontOption.displayFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         )
                     }
 
@@ -950,70 +967,6 @@ fun AppearanceScreen(
             }
         }
     }
-
-        pendingIconCloseKey?.let { targetKey ->
-            val pendingOption = remember(targetKey) { AppIconManager.resolveIcon(targetKey) }
-            androidx.compose.material3.Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("app_icon_close_notice")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text(
-                            text = "Icon set to ${pendingOption.label}",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (closeCountdown > 0) {
-                                "Closing in $closeCountdown..."
-                            } else {
-                                "Closing..."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    androidx.compose.material3.Button(
-                        onClick = { performIconClose(targetKey) },
-                        enabled = !isClosingForIcon,
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .height(36.dp)
-                            .testTag("app_icon_close_now_button")
-                    ) {
-                        Text(
-                            text = "Close now",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1232,263 +1185,264 @@ private fun AccentsPickerSheet(
 
 @Composable
 private fun FontFamilyPickerSheet(
-    initialFontKey: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    activeFontKey: String,
+    onSelectFont: (String) -> Unit,
+    onDismiss: () -> Unit
 ) {
     val haptics = rememberUniDeckHaptics()
     val cs = MaterialTheme.colorScheme
-    var draftFontKey by remember(initialFontKey) { mutableStateOf(initialFontKey) }
-    var isBold by remember { mutableStateOf(false) }
-    var isItalic by remember { mutableStateOf(false) }
-    var isUnderline by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf<UniDeckFontCategory?>(null) }
 
-    val selectedOption = remember(draftFontKey) { resolveUniDeckFontOption(draftFontKey) }
+    val selectedOption = remember(activeFontKey) { resolveUniDeckFontOption(activeFontKey) }
+    val filteredOptions = remember(selectedCategory) {
+        uniDeckFontOptionsForCategory(selectedCategory)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Font family",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = cs.onSurface
-        )
-
-        // Live Preview Box
-        val previewScale = uniDeckFontScale(selectedOption.key, isHeading = false)
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = cs.surfaceContainerLowest,
-            border = BorderStroke(1.dp, cs.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "75% attendance, +3 buffer - UniDeck keeps every class on track.",
-                style = TextStyle(
-                    fontFamily = selectedOption.family,
-                    fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
-                    fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
-                    textDecoration = if (isUnderline) TextDecoration.Underline else TextDecoration.None,
-                    fontSynthesis = FontSynthesis.All,
-                    fontSize = (16f * previewScale).sp,
-                    lineHeight = (23f * previewScale).sp,
-                    fontFeatureSettings = TABULAR_NUMS
-                ),
-                color = cs.onSurface,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("font_preview_text")
-            )
-        }
-
-        // Segmented formatting toggles (Aa, B, I, U, Reset)
+        // Header: Typography + N styles pill + top-right X button
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val isRegular = !isBold && !isItalic && !isUnderline
-            FontFormatTogglePill(
-                active = isRegular,
-                onClick = {
-                    haptics.tick()
-                    isBold = false
-                    isItalic = false
-                    isUnderline = false
-                },
-                modifier = Modifier.weight(1f)
-            ) { tint ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    text = "Aa",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = tint
+                    text = "Typography",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = selectedOption.displayFamily,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.35).sp
+                    ),
+                    color = cs.onSurface
                 )
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primaryContainer
+                ) {
+                    Text(
+                        text = "${UniDeckFontOptions.size} styles",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = cs.onPrimaryContainer,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
-            FontFormatTogglePill(
-                active = isBold,
+            IconButton(
                 onClick = {
                     haptics.tick()
-                    isBold = !isBold
+                    onDismiss()
                 },
-                modifier = Modifier.weight(1f)
-            ) { tint ->
+                modifier = Modifier.testTag("typography_sheet_close")
+            ) {
                 Icon(
-                    imageVector = Icons.Filled.FormatBold,
-                    contentDescription = "Bold",
-                    tint = tint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            FontFormatTogglePill(
-                active = isItalic,
-                onClick = {
-                    haptics.tick()
-                    isItalic = !isItalic
-                },
-                modifier = Modifier.weight(1f)
-            ) { tint ->
-                Icon(
-                    imageVector = Icons.Filled.FormatItalic,
-                    contentDescription = "Italic",
-                    tint = tint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            FontFormatTogglePill(
-                active = isUnderline,
-                onClick = {
-                    haptics.tick()
-                    isUnderline = !isUnderline
-                },
-                modifier = Modifier.weight(1f)
-            ) { tint ->
-                Icon(
-                    imageVector = Icons.Filled.FormatUnderlined,
-                    contentDescription = "Underline",
-                    tint = tint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            FontFormatTogglePill(
-                active = false,
-                onClick = {
-                    haptics.tick()
-                    isBold = false
-                    isItalic = false
-                    isUnderline = false
-                },
-                modifier = Modifier.weight(1f)
-            ) { tint ->
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = "Reset style",
-                    tint = tint,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close Typography picker",
+                    tint = cs.onSurfaceVariant
                 )
             }
         }
 
-        // Selectable Font List (connected vertical stack)
-        val fontListNestedScroll = rememberConsumeDownwardOverscrollConnection()
-        Column(
+        // Live UniDeck Mini-Card Preview
+        val previewScale = uniDeckFontScale(selectedOption.key, isHeading = false)
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 340.dp)
-                .nestedScroll(fontListNestedScroll)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .testTag("font_preview_text")
         ) {
-            UniDeckFontOptions.forEachIndexed { idx, option ->
-                val isSelected = option.key == draftFontKey
-                val cardBg by animateColorAsState(
-                    targetValue = if (isSelected) cs.primary else cs.surfaceContainerHigh,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                    label = "fontOptionBg_${option.key}"
-                )
-                val cardFg by animateColorAsState(
-                    targetValue = if (isSelected) cs.onPrimary else cs.onSurface,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                    label = "fontOptionFg_${option.key}"
-                )
-                val cornerRadius by animateDpAsState(
-                    targetValue = if (isSelected) 28.dp else 14.dp,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "fontOptionRadius_${option.key}"
-                )
-                val shape = if (isSelected) {
-                    RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
-                } else {
-                    expressiveConnectedCardShape(idx, UniDeckFontOptions.size)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "UniDeck",
+                        style = TextStyle(
+                            fontFamily = selectedOption.displayFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSynthesis = FontSynthesis.All,
+                            fontSize = (20f * previewScale).sp,
+                            lineHeight = (24f * previewScale).sp,
+                            letterSpacing = (-0.5).sp
+                        ),
+                        color = cs.onSurface,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "Today · 3 classes",
+                        style = TextStyle(
+                            fontFamily = selectedOption.family,
+                            fontWeight = FontWeight.Medium,
+                            fontSynthesis = FontSynthesis.All,
+                            fontSize = (12.5f * previewScale).sp,
+                            lineHeight = (16f * previewScale).sp,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
 
-                Surface(
-                    shape = shape,
-                    color = cardBg,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .clickable {
-                            haptics.tick()
-                            draftFontKey = option.key
-                        }
-                        .testTag("font_option_${option.key}")
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        val optionScale = uniDeckFontScale(option.key, isHeading = false)
                         Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = option.family,
-                                fontSize = (13.5f * optionScale).sp,
-                                lineHeight = (18f * optionScale).sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                fontSynthesis = FontSynthesis.All
+                            text = "Data Structures",
+                            style = TextStyle(
+                                fontFamily = selectedOption.family,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSynthesis = FontSynthesis.All,
+                                fontSize = (15f * previewScale).sp,
+                                lineHeight = (20f * previewScale).sp
                             ),
-                            color = cardFg
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = cs.onPrimary,
-                                unselectedColor = cs.onSurfaceVariant
-                            )
+                        Text(
+                            text = "18/21 · +3 buffer",
+                            style = TextStyle(
+                                fontFamily = selectedOption.family,
+                                fontWeight = FontWeight.Normal,
+                                fontSynthesis = FontSynthesis.All,
+                                fontSize = (12.5f * previewScale).sp,
+                                lineHeight = (17f * previewScale).sp,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = cs.primaryContainer
+                    ) {
+                        Text(
+                            text = "85.7%",
+                            style = TextStyle(
+                                fontFamily = selectedOption.displayFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSynthesis = FontSynthesis.All,
+                                fontSize = (14.5f * previewScale).sp,
+                                lineHeight = (18f * previewScale).sp,
+                                letterSpacing = (-0.3).sp,
+                                fontFeatureSettings = TABULAR_NUMS
+                            ),
+                            color = cs.onPrimaryContainer,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
             }
         }
 
-        // Bottom Action Row: Cancel & Confirm
-        Row(
+        // Category Filter Chips: All, Pairings, Modern UI, Expressive
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .excludeFromDragBack("typography_category_chips")
         ) {
-            OutlinedButton(
-                onClick = {
-                    haptics.tick()
-                    onDismiss()
-                },
-                shape = CircleShape,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("font_sheet_cancel")
-            ) {
-                Text(
-                    text = "Cancel",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    softWrap = false
+            item(key = "cat_all") {
+                val selected = selectedCategory == null
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        haptics.tick()
+                        selectedCategory = null
+                    },
+                    label = {
+                        Text(
+                            text = "All",
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = cs.primaryContainer,
+                        selectedLabelColor = cs.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("typography_filter_all")
                 )
             }
-            Button(
-                onClick = { onConfirm(draftFontKey) },
-                shape = CircleShape,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("font_sheet_confirm")
-            ) {
-                Text(
-                    text = "Confirm",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    softWrap = false
+            items(
+                items = UniDeckFontCategory.entries,
+                key = { it.name }
+            ) { category ->
+                val selected = selectedCategory == category
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        haptics.tick()
+                        selectedCategory = category
+                    },
+                    label = {
+                        Text(
+                            text = category.label,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = cs.primaryContainer,
+                        selectedLabelColor = cs.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("typography_filter_${category.name.lowercase()}")
+                )
+            }
+        }
+
+        // Style Cards List (instant tap-to-apply)
+        val fontListNestedScroll = rememberConsumeDownwardOverscrollConnection()
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .nestedScroll(fontListNestedScroll),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 8.dp)
+        ) {
+            items(
+                items = filteredOptions,
+                key = { it.key }
+            ) { option ->
+                FontPickerOptionCard(
+                    option = option,
+                    isSelected = option.key == activeFontKey,
+                    onClick = { onSelectFont(option.key) }
                 )
             }
         }
@@ -1496,33 +1450,126 @@ private fun FontFamilyPickerSheet(
 }
 
 @Composable
-private fun FontFormatTogglePill(
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable (androidx.compose.ui.graphics.Color) -> Unit
+private fun FontPickerOptionCard(
+    option: UniDeckFontOption,
+    isSelected: Boolean,
+    onClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val bg by animateColorAsState(
-        targetValue = if (active) cs.primaryContainer else cs.surfaceContainerHigh,
-        animationSpec = tween(durationMillis = 160),
-        label = "fontFormatBg"
+    val cardBg by animateColorAsState(
+        targetValue = if (isSelected) cs.primaryContainer else cs.surfaceContainerHigh,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "fontOptionBg_${option.key}"
     )
-    val fg by animateColorAsState(
-        targetValue = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 160),
-        label = "fontFormatFg"
+    val cardFg by animateColorAsState(
+        targetValue = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "fontOptionFg_${option.key}"
     )
+    val subFg = if (isSelected) cs.onPrimaryContainer.copy(alpha = 0.82f) else cs.onSurfaceVariant
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isSelected) 22.dp else 18.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "fontOptionRadius_${option.key}"
+    )
+    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(12.dp))
+    val optionScale = uniDeckFontScale(option.key, isHeading = false)
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        modifier = modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(14.dp))
+        shape = shape,
+        color = cardBg,
+        border = if (isSelected) BorderStroke(1.5.dp, cs.primary) else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
             .clickable(onClick = onClick)
+            .testTag("font_option_${option.key}")
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            content(fg)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = option.label,
+                        style = TextStyle(
+                            fontFamily = option.displayFamily,
+                            fontSize = (16f * optionScale).sp,
+                            lineHeight = (20f * optionScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.25).sp,
+                            fontSynthesis = FontSynthesis.All
+                        ),
+                        color = cardFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (option.pairingLabel != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSelected) cs.primary.copy(alpha = 0.16f) else cs.surfaceContainerLowest
+                        ) {
+                            Text(
+                                text = option.pairingLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = option.family,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp
+                                ),
+                                color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "${option.subtitle} · Aa · 85%",
+                    style = TextStyle(
+                        fontFamily = option.family,
+                        fontSize = (12.5f * optionScale).sp,
+                        lineHeight = (16f * optionScale).sp,
+                        fontWeight = FontWeight.Normal,
+                        fontFeatureSettings = TABULAR_NUMS,
+                        fontSynthesis = FontSynthesis.All
+                    ),
+                    color = subFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primary,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            tint = cs.onPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1530,22 +1577,73 @@ private fun FontFormatTogglePill(
 @Composable
 internal fun AdaptiveIconPreview(
     option: AppIconOption,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(14.dp),
+    cropScale: Float = 1.12f
 ) {
     Box(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)),
+        modifier = modifier.clip(shape),
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = option.bgDrawable),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize()
-        )
-        Image(
-            painter = painterResource(id = option.fgDrawable),
-            contentDescription = option.label,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (option.previewRes != 0) {
+            Image(
+                painter = painterResource(id = option.previewRes),
+                contentDescription = option.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = cropScale
+                        scaleY = cropScale
+                    }
+            )
+        } else {
+            Image(
+                painter = painterResource(id = option.bgDrawable),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Image(
+                painter = painterResource(id = option.fgDrawable),
+                contentDescription = option.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+private enum class LauncherIconShape(val label: String) {
+    SQUIRCLE("Squircle"),
+    CIRCLE("Circle"),
+    ROUNDED("Rounded")
+}
+
+private fun LauncherIconShape.toShape(large: Boolean): Shape = when (this) {
+    LauncherIconShape.SQUIRCLE -> RoundedCornerShape(if (large) 24.dp else 18.dp)
+    LauncherIconShape.CIRCLE -> CircleShape
+    LauncherIconShape.ROUNDED -> RoundedCornerShape(if (large) 16.dp else 12.dp)
+}
+
+@Composable
+private fun ConservationBadgeColors(status: ConservationStatus): Pair<Color, Color> {
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalUniDeckColors.current.isDark
+    return when (status) {
+        ConservationStatus.CRITICALLY_ENDANGERED ->
+            // Muted rose/terracotta tonal pair
+            if (isDark) Color(0xFF4B2D2B) to Color(0xFFEDBFA9) else Color(0xFFF3E2DE) to Color(0xFF703B34)
+        ConservationStatus.ENDANGERED ->
+            // Soft amber tonal pair
+            if (isDark) Color(0xFF473721) to Color(0xFFEED3A1) else Color(0xFFF6EBD5) to Color(0xFF6B4C1B)
+        ConservationStatus.VULNERABLE,
+        ConservationStatus.NEAR_THREATENED ->
+            // Gentle sage/teal tonal pair
+            if (isDark) Color(0xFF213C36) to Color(0xFFB4DDD2) else Color(0xFFDCECE7) to Color(0xFF215247)
+        ConservationStatus.CLASSIC,
+        ConservationStatus.COMPANION ->
+            cs.secondaryContainer to cs.onSecondaryContainer
     }
 }
 
@@ -1572,82 +1670,425 @@ private fun rememberConsumeDownwardOverscrollConnection(): NestedScrollConnectio
 private fun AppIconPickerSheet(
     activeKey: String,
     hasUnlockedSecretIcon: Boolean,
-    onSelect: (String) -> Unit
+    onDismiss: () -> Unit,
+    onApply: (String) -> Unit
 ) {
-    val icons = remember(hasUnlockedSecretIcon) {
-        AppIconManager.visibleIcons(hasUnlockedSecretIcon)
+    val haptics = rememberUniDeckHaptics()
+    val cs = MaterialTheme.colorScheme
+    val icons = remember(hasUnlockedSecretIcon, activeKey) {
+        AppIconManager.visibleIcons(includeSecret = hasUnlockedSecretIcon, activeKey = activeKey)
     }
+    var previewKey by remember(activeKey) { mutableStateOf(activeKey) }
+    var selectedCategory by remember { mutableStateOf<AppIconCategory?>(null) }
+    var launcherShape by remember { mutableStateOf(LauncherIconShape.SQUIRCLE) }
+
+    val previewOption = remember(previewKey, icons) {
+        icons.firstOrNull { it.key == previewKey } ?: AppIconManager.resolveIcon(previewKey)
+    }
+    val isPreviewActive = previewOption.key == activeKey
+    val classicIcons = remember(icons) { icons.filter { it.category == AppIconCategory.CLASSIC } }
+    val wildlifeIcons = remember(icons) { icons.filter { it.category != AppIconCategory.CLASSIC } }
+    val filteredIcons = remember(selectedCategory, icons) {
+        if (selectedCategory == null) icons else icons.filter { it.category == selectedCategory }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+            .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Choose App Icon",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = "${icons.size} adaptive launcher icons",
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+        // Header: App Icon + 29 icons pill + close X
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "App Icon",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.35).sp
+                    ),
+                    color = cs.onSurface
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primaryContainer
+                ) {
+                    Text(
+                        text = "${AppIconManager.showcaseIcons.size} icons",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TABULAR_NUMS
+                        ),
+                        color = cs.onPrimaryContainer,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("app_icon_sheet_close")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close App Icon picker",
+                    tint = cs.onSurfaceVariant
+                )
+            }
+        }
+
+        // Live Hero Preview Card (pinned above the grid)
+        val (badgeBg, badgeFg) = ConservationBadgeColors(previewOption.status)
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Left: subtle home-screen backdrop card with 76.dp icon + UniDeck + shape-cycle pill
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = cs.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                AdaptiveIconPreview(
+                                    option = previewOption,
+                                    shape = launcherShape.toShape(large = true),
+                                    cropScale = 1.12f,
+                                    modifier = Modifier.size(76.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "UniDeck",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = cs.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.secondaryContainer,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptics.tick()
+                                    val nextIdx = (launcherShape.ordinal + 1) % LauncherIconShape.entries.size
+                                    launcherShape = LauncherIconShape.entries[nextIdx]
+                                }
+                                .testTag("app_icon_shape_cycle")
+                        ) {
+                            Text(
+                                text = launcherShape.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp
+                                ),
+                                color = cs.onSecondaryContainer,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    // Right: Full icon name + status badge + wildlife fact/style blurb
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = previewOption.label,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.25).sp
+                            ),
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = badgeBg
+                        ) {
+                            Text(
+                                text = previewOption.status.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp
+                                ),
+                                color = badgeFg,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (previewOption.description.isNotBlank()) {
+                            Text(
+                                text = previewOption.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Apply Icon / Active pill button
+                Button(
+                    onClick = { onApply(previewOption.key) },
+                    enabled = !isPreviewActive,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("app_icon_apply_button")
+                ) {
+                    if (isPreviewActive) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Active",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    } else {
+                        Text(
+                            text = "Apply Icon",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Category Filter Chips: All, Classic, Rare & Endangered, Companions
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .excludeFromDragBack("app_icon_category_chips")
+        ) {
+            item(key = "icon_cat_all") {
+                val selected = selectedCategory == null
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        haptics.tick()
+                        selectedCategory = null
+                    },
+                    label = {
+                        Text(
+                            text = "All",
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = cs.primaryContainer,
+                        selectedLabelColor = cs.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("app_icon_filter_all")
+                )
+            }
+            items(
+                items = AppIconCategory.entries,
+                key = { it.name }
+            ) { category ->
+                val selected = selectedCategory == category
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        haptics.tick()
+                        selectedCategory = category
+                    },
+                    label = {
+                        Text(
+                            text = category.label,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = cs.primaryContainer,
+                        selectedLabelColor = cs.onPrimaryContainer
+                    ),
+                    modifier = Modifier.testTag("app_icon_filter_${category.name.lowercase()}")
+                )
+            }
+        }
+
+        // 4-Column Showcase Grid
         val iconGridNestedScroll = rememberConsumeDownwardOverscrollConnection()
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 12.dp),
             modifier = Modifier
-                .height(440.dp)
+                .heightIn(max = 340.dp)
                 .nestedScroll(iconGridNestedScroll)
         ) {
-            items(icons, key = { it.key }) { option ->
-                val isSelected = option.key == activeKey
-                val iconCorner by animateDpAsState(
-                    targetValue = if (isSelected) 24.dp else 16.dp,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                    label = "iconOptionCorner_${option.key}"
-                )
-                val safeIconShape = RoundedCornerShape(iconCorner.coerceAtLeast(0.dp))
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSelect(option.key) }
-                        .padding(vertical = 4.dp, horizontal = 2.dp)
-                        .testTag("icon_option_${option.key}")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(safeIconShape)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, safeIconShape)
-                                } else {
-                                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), safeIconShape)
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AdaptiveIconPreview(option = option, modifier = Modifier.fillMaxSize())
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
+            if (selectedCategory == null) {
+                item(key = "hdr_classic", span = { GridItemSpan(4) }) {
                     Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
-                        ),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "Classic (${classicIcons.size})",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.primary,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                    )
+                }
+                items(classicIcons, key = { it.key }) { option ->
+                    IconShowcaseTile(
+                        option = option,
+                        isPreviewed = option.key == previewKey,
+                        isActive = option.key == activeKey,
+                        onClick = {
+                            haptics.tick()
+                            previewKey = option.key
+                        }
+                    )
+                }
+                item(key = "hdr_wildlife", span = { GridItemSpan(4) }) {
+                    Text(
+                        text = "Wildlife & Companions (${wildlifeIcons.size})",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cs.primary,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                    )
+                }
+                items(wildlifeIcons, key = { it.key }) { option ->
+                    IconShowcaseTile(
+                        option = option,
+                        isPreviewed = option.key == previewKey,
+                        isActive = option.key == activeKey,
+                        onClick = {
+                            haptics.tick()
+                            previewKey = option.key
+                        }
+                    )
+                }
+            } else {
+                items(filteredIcons, key = { it.key }) { option ->
+                    IconShowcaseTile(
+                        option = option,
+                        isPreviewed = option.key == previewKey,
+                        isActive = option.key == activeKey,
+                        onClick = {
+                            haptics.tick()
+                            previewKey = option.key
+                        }
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun IconShowcaseTile(
+    option: AppIconOption,
+    isPreviewed: Boolean,
+    isActive: Boolean,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val tileShape = RoundedCornerShape(18.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
+            .testTag("icon_option_${option.key}")
+    ) {
+        Box(modifier = Modifier.size(60.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(tileShape)
+                    .then(
+                        when {
+                            isPreviewed -> Modifier.border(2.5.dp, cs.primary, tileShape)
+                            isActive -> Modifier.border(1.5.dp, cs.primary.copy(alpha = 0.65f), tileShape)
+                            else -> Modifier.border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), tileShape)
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                AdaptiveIconPreview(
+                    option = option,
+                    shape = tileShape,
+                    cropScale = 1.12f,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            if (isActive) {
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primary,
+                    border = BorderStroke(1.5.dp, cs.surfaceContainerLow),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .align(Alignment.BottomEnd)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Active icon",
+                            tint = cs.onPrimary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = option.label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isPreviewed || isActive) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 10.5.sp
+            ),
+            color = if (isPreviewed || isActive) cs.primary else cs.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

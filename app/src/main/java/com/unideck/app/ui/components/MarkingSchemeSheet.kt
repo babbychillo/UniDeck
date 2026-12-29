@@ -203,16 +203,15 @@ fun MarkingSchemeBottomSheet(
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .testTag("marking_scheme_bottom_sheet"),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .testTag("marking_scheme_bottom_sheet"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = if (isPerCourse) "Course Marking Scheme" else "Customize Marking Scheme",
@@ -344,6 +343,7 @@ fun MarkingSchemeBottomSheet(
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1.6f)
+                                    .bringIntoViewOnFocusWithMargin(32.dp)
                                     .testTag("marking_component_label_$idx")
                             )
                             OutlinedTextField(
@@ -362,6 +362,7 @@ fun MarkingSchemeBottomSheet(
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMS),
                                 modifier = Modifier
                                     .weight(0.8f)
+                                    .bringIntoViewOnFocusWithMargin(32.dp)
                                     .testTag("marking_component_max_$idx")
                             )
                             IconButton(
@@ -493,6 +494,7 @@ fun MarkingSchemeBottomSheet(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
+            }
         }
     }
 }

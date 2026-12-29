@@ -33,14 +33,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -150,6 +153,7 @@ import com.unideck.app.ui.components.UniDeckWordmark
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.predictiveDragBack
 import com.unideck.app.ui.components.rememberDragBackExclusions
+import com.unideck.app.ui.components.rememberIsImeVisible
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.screens.AcademicSettingsScreen
 import com.unideck.app.ui.screens.AppearanceScreen
@@ -1183,14 +1187,17 @@ fun UniDeckApp(
                 val haptics = com.unideck.app.ui.components.rememberUniDeckHaptics()
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideScreen = maxWidth >= 600.dp
+                    val isImeVisible = rememberIsImeVisible()
 
                     Scaffold(
                         snackbarHost = {
                             SnackbarHost(
                                 hostState = snackbarHostState,
-                                modifier = Modifier.padding(
-                                    bottom = if (selectedTabIndex == 1 || isWideScreen) 8.dp else 76.dp
-                                )
+                                modifier = Modifier
+                                    .imePadding()
+                                    .padding(
+                                        bottom = if (isImeVisible || selectedTabIndex == 1 || isWideScreen) 8.dp else 76.dp
+                                    )
                             )
                         },
                         topBar = {
@@ -1337,7 +1344,7 @@ fun UniDeckApp(
                             )
                         },
                         bottomBar = {
-                            if (!isWideScreen) {
+                            if (!isWideScreen && !isImeVisible) {
                                 ExpressiveFloatingNavBar(
                                     tabs = tabs,
                                     selectedIndex = selectedTabIndex,
@@ -1347,16 +1354,19 @@ fun UniDeckApp(
                         }
                     ) { innerPadding ->
                         val layoutDirection = LocalLayoutDirection.current
-                        val floatingNavBottomInset = if (isWideScreen) 0.dp else innerPadding.calculateBottomPadding()
+                        val floatingNavBottomInset = if (isWideScreen || isImeVisible) 0.dp else innerPadding.calculateBottomPadding()
+                        val appliedPadding = PaddingValues(
+                            start = innerPadding.calculateStartPadding(layoutDirection),
+                            top = innerPadding.calculateTopPadding(),
+                            end = innerPadding.calculateEndPadding(layoutDirection),
+                            bottom = if (isWideScreen || isImeVisible) innerPadding.calculateBottomPadding() else 0.dp
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(
-                                    start = innerPadding.calculateStartPadding(layoutDirection),
-                                    top = innerPadding.calculateTopPadding(),
-                                    end = innerPadding.calculateEndPadding(layoutDirection),
-                                    bottom = if (isWideScreen) innerPadding.calculateBottomPadding() else 0.dp
-                                )
+                                .padding(appliedPadding)
+                                .consumeWindowInsets(appliedPadding)
+                                .imePadding()
                         ) {
                             if (isWideScreen) {
                                 ExpressiveNavigationRail(
@@ -1569,7 +1579,7 @@ fun UniDeckApp(
                                     }
                                     val isEligibleAttendanceFab = selectedTabIndex == 0 && !isActiveSemesterLocked
                                     val isEligibleTimetableFab = selectedTabIndex == 2 && canAddTimetableSlot && !isActiveSemesterLocked
-                                    val showDockedFab = when {
+                                    val showDockedFab = !isImeVisible && when {
                                         isEligibleAttendanceFab -> isAttendanceFabMenuExpanded || (!isAttendanceScrolling && !isTabSwitchingForFab)
                                         isEligibleTimetableFab -> !isTimetableScrolling && !isTabSwitchingForFab
                                         else -> false
@@ -1618,7 +1628,9 @@ fun UniDeckApp(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(innerPadding),
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding)
+                                .imePadding(),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             GradesScreen(

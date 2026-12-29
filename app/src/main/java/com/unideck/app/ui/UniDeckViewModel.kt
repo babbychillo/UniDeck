@@ -2547,6 +2547,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun selectAppIcon(iconKey: String) = viewModelScope.launch {
         val resolved = AppIconManager.resolveIcon(iconKey)
         prefsRepo.setActiveIconKey(resolved.key)
+        AppIconManager.applyAppIcon(app, resolved.key)
     }
 
     fun unlockSecretIcon() = viewModelScope.launch {

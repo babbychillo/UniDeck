@@ -39,12 +39,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -149,6 +151,9 @@ import com.unideck.app.domain.PdfZoomMath
 import com.unideck.app.domain.PdfZoomTransform
 import com.unideck.app.domain.PyqEditValidator
 import com.unideck.app.domain.sanitizeAndClampMarksInput
+import com.unideck.app.ui.components.ClearImeFocusOnDispose
+import com.unideck.app.ui.components.SheetImeContainer
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.ui.components.rememberUniDeckHaptics
 import com.unideck.app.ui.theme.BarlowCondensedFamily
 import kotlinx.coroutines.Dispatchers
@@ -680,17 +685,19 @@ fun PasteExamPaperSheet(
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-                .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        ClearImeFocusOnDispose()
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Text(
                 text = "Paste & Auto-Parse Exam",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -885,6 +892,7 @@ fun PasteExamPaperSheet(
                     maxLines = 10,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("exams_paste_input")
                 )
             }
@@ -1028,7 +1036,9 @@ fun PasteExamPaperSheet(
                 label = { Text("Year tag (optional, e.g. 2026)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
             )
             if (parseError != null) {
                 Text(
@@ -1070,6 +1080,7 @@ fun PasteExamPaperSheet(
                     Text("Parse & Save")
                 }
             }
+            }
         }
     }
 }
@@ -1098,17 +1109,19 @@ fun EditExamPaperSheet(
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        ClearImeFocusOnDispose()
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Text(
                 text = "Edit Exam Paper",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -1122,6 +1135,7 @@ fun EditExamPaperSheet(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("exams_edit_title_input")
             )
 
@@ -1160,7 +1174,9 @@ fun EditExamPaperSheet(
                 label = { Text("Year tag (optional, e.g. 2026)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
             )
 
             OutlinedTextField(
@@ -1179,6 +1195,7 @@ fun EditExamPaperSheet(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("exams_edit_raw_input")
             )
 
@@ -1240,6 +1257,7 @@ fun EditExamPaperSheet(
                     Text("Save Changes")
                 }
             }
+            }
         }
     }
 }
@@ -1265,13 +1283,16 @@ fun ExamPaperEstimatorSheet(
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow,
         tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        ClearImeFocusOnDispose()
         val paper = workingPaper
         if (paper == null) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1303,14 +1324,14 @@ fun ExamPaperEstimatorSheet(
             inputKeys.associateWith { FocusRequester() }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1624,6 +1645,7 @@ fun ExamPaperEstimatorSheet(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -1665,6 +1687,7 @@ private fun ExamMarkInputBox(
         modifier = modifier
             .width(76.dp)
             .height(46.dp)
+            .bringIntoViewOnFocusWithMargin(32.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1769,7 +1792,10 @@ fun ImportPyqDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = "Supports PDF, JPG, JPEG, or PNG. Stored privately on your device.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1780,7 +1806,9 @@ fun ImportPyqDialog(
                     onValueChange = { label = it.take(40) },
                     label = { Text("Label (e.g. End-Sem 2024)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 OutlinedTextField(
                     value = yearTag,
@@ -1788,7 +1816,9 @@ fun ImportPyqDialog(
                     label = { Text("Year (optional)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
             }
         },
@@ -1852,7 +1882,10 @@ fun EditPyqDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it.take(PyqEditValidator.MAX_LABEL_LENGTH) },
@@ -1862,6 +1895,7 @@ fun EditPyqDialog(
                     supportingText = validation.labelError?.let { err -> { Text(err) } },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("edit_pyq_label_input")
                 )
                 OutlinedTextField(
@@ -1876,6 +1910,7 @@ fun EditPyqDialog(
                     supportingText = validation.yearError?.let { err -> { Text(err) } },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("edit_pyq_year_input")
                 )
                 Text(

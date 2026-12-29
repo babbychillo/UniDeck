@@ -117,6 +117,7 @@ fun ProfessorAutocompleteField(
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = enabled)
+                .bringIntoViewOnFocusWithMargin(32.dp)
                 .onFocusChanged { focusState ->
                     isFocused = focusState.isFocused
                     if (!focusState.isFocused) {

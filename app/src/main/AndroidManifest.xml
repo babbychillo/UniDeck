@@ -662,6 +662,313 @@
                 android:resource="@xml/shortcuts" />
         </activity-alias>
 
+        <!-- New Rare, Endangered & Companion Animal Launcher Aliases -->
+        <activity-alias
+            android:name=".IconAmurLeopard"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_amur_leopard"
+            android:roundIcon="@mipmap/ic_launcher_amur_leopard"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconAxolotl"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_axolotl"
+            android:roundIcon="@mipmap/ic_launcher_axolotl"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconRedPanda"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_red_panda"
+            android:roundIcon="@mipmap/ic_launcher_red_panda"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconKakapo"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_kakapo"
+            android:roundIcon="@mipmap/ic_launcher_kakapo"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconJavanRhino"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_javan_rhino"
+            android:roundIcon="@mipmap/ic_launcher_javan_rhino"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSaiga"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_saiga"
+            android:roundIcon="@mipmap/ic_launcher_saiga"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconVaquita"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_vaquita"
+            android:roundIcon="@mipmap/ic_launcher_vaquita"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconQuokka"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_quokka"
+            android:roundIcon="@mipmap/ic_launcher_quokka"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPangolin"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pangolin"
+            android:roundIcon="@mipmap/ic_launcher_pangolin"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPhilippineEagle"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_philippine_eagle"
+            android:roundIcon="@mipmap/ic_launcher_philippine_eagle"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSnowLeopard"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_snow_leopard"
+            android:roundIcon="@mipmap/ic_launcher_snow_leopard"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconTreeKangaroo"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_tree_kangaroo"
+            android:roundIcon="@mipmap/ic_launcher_tree_kangaroo"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPika"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pika"
+            android:roundIcon="@mipmap/ic_launcher_pika"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconFennecFox"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fennec_fox"
+            android:roundIcon="@mipmap/ic_launcher_fennec_fox"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSeaOtter"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_sea_otter"
+            android:roundIcon="@mipmap/ic_launcher_sea_otter"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconManul"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_manul"
+            android:roundIcon="@mipmap/ic_launcher_manul"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSlowLoris"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_slow_loris"
+            android:roundIcon="@mipmap/ic_launcher_slow_loris"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconKiwi"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_kiwi"
+            android:roundIcon="@mipmap/ic_launcher_kiwi"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
         <!-- Offline Class Reminder & Reboot Receivers -->
         <receiver
             android:name=".notifications.ClassReminderReceiver"

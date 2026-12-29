@@ -1467,15 +1467,14 @@ fun ClassNoteBottomSheet(
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             Column {
                 Text(
                     text = if (item.note.isBlank()) "Class Details & Note" else "Edit Class Note",
@@ -1556,6 +1555,7 @@ fun ClassNoteBottomSheet(
                 supportingText = { Text("${noteText.length}/280") },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
                     .testTag("class_note_input")
             )
 
@@ -1733,6 +1733,7 @@ fun ClassNoteBottomSheet(
                     Text("Save Note", fontWeight = FontWeight.Bold)
                 }
             }
+            }
         }
     }
 }
@@ -1782,6 +1783,7 @@ fun HolidayNameDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("holiday_name_input")
                 )
             }
@@ -1894,16 +1896,15 @@ fun HolidayVacationBottomSheet(
         containerColor = cs.surfaceContainerLow
     ) {
         ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .testTag("holiday_vacation_bottom_sheet"),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .testTag("holiday_vacation_bottom_sheet"),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = if (isEditingExisting) "Edit Holiday / Vacation" else "Mark Holiday / Vacation",
@@ -2028,6 +2029,7 @@ fun HolidayVacationBottomSheet(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("holiday_name_input")
                 )
 
@@ -2090,6 +2092,7 @@ fun HolidayVacationBottomSheet(
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
             }
         }
     }

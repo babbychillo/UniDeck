@@ -153,6 +153,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unideck.app.ui.components.ClearImeFocusOnDispose
+import com.unideck.app.ui.components.SheetImeContainer
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.backup.BackupManager
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.domain.SyllabusCodec
@@ -1417,7 +1420,9 @@ private fun SyllabusModuleCard(
                                             }
                                         }
                                     ),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bringIntoViewOnFocusWithMargin(32.dp)
                                 )
                                 FilledTonalButton(
                                     onClick = {
@@ -1657,17 +1662,16 @@ private fun AddEditSyllabusModuleSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        com.unideck.app.ui.components.ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        ClearImeFocusOnDispose()
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1698,7 +1702,9 @@ private fun AddEditSyllabusModuleSheet(
                 label = { Text("Module Title") },
                 placeholder = { Text("e.g. Process Synchronization") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1749,7 +1755,9 @@ private fun AddEditSyllabusModuleSheet(
                 label = { Text("Quick 1-Line Note (optional)") },
                 placeholder = { Text("e.g. Focus on Banker's Algorithm numericals") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
             )
 
             OutlinedTextField(
@@ -1759,7 +1767,9 @@ private fun AddEditSyllabusModuleSheet(
                 placeholder = { Text("Mutex & Semaphores\nDeadlocks\nBanker's Algorithm") },
                 minLines = 4,
                 maxLines = 8,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocusWithMargin(32.dp)
             )
 
             Button(
@@ -1793,6 +1803,7 @@ private fun AddEditSyllabusModuleSheet(
                     text = if (existingModule == null) "Save Module" else "Update Module",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
                 )
+            }
             }
         }
     }
@@ -1856,17 +1867,16 @@ private fun PasteAndParseSyllabusSheet(
         contentWindowInsets = { WindowInsets.statusBars },
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        com.unideck.app.ui.components.ClearImeFocusOnDispose()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        ClearImeFocusOnDispose()
+        SheetImeContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             Text(
                 text = "Paste & Auto-Parse Syllabus",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -2062,7 +2072,9 @@ private fun PasteAndParseSyllabusSheet(
                     },
                     minLines = 6,
                     maxLines = 12,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
             }
 
@@ -2117,6 +2129,7 @@ private fun PasteAndParseSyllabusSheet(
                     text = if (parsedPreview.isEmpty()) "Paste text to parse" else "Import ${parsedPreview.size} Module(s)",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
                 )
+            }
             }
         }
     }

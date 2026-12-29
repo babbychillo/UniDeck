@@ -50,10 +50,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -167,6 +169,7 @@ import com.unideck.app.ui.components.ExpressiveSegmentedPillGroup
 import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MinimalPdfIcon
 import com.unideck.app.ui.components.ProfessorAutocompleteField
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.UniformCardShape
@@ -429,6 +432,15 @@ fun TimetableScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .then(
+                    if (!isEmbeddedInHome) {
+                        Modifier
+                            .consumeWindowInsets(innerPadding)
+                            .imePadding()
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             if (selectedTab == 0) {
                 InAppTimetableTab(
@@ -1848,7 +1860,9 @@ private fun ScheduleEditorDialog(
                     onValueChange = { room = it },
                     label = { Text("Room / Lab Number") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
 
                 ProfessorAutocompleteField(

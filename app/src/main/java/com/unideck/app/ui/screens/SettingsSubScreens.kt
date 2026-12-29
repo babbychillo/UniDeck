@@ -153,6 +153,7 @@ import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.SemesterEditorDialog
 import com.unideck.app.ui.components.SemesterRecapBottomSheet
 import com.unideck.app.ui.components.SemesterRecapIcon
+import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.ui.components.expressiveIconTap
 import com.unideck.app.ui.components.formatSchemeBadgeLabel
 import com.unideck.app.ui.components.rememberUniDeckHaptics
@@ -2646,7 +2647,10 @@ private fun ProfileEditorDialog(
             Text("Your Profile", style = MaterialTheme.typography.headlineSmall)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
@@ -2657,6 +2661,7 @@ private fun ProfileEditorDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                         .testTag("profile_dialog_name_input")
                 )
 

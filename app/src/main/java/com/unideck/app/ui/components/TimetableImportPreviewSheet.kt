@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -156,7 +158,9 @@ fun TimetableImportPreviewSheet(
                     onValueChange = { semName = it },
                     label = { Text("Semester Name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
             },
             confirmButton = {
@@ -679,27 +683,36 @@ private fun CourseDraftEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Course", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it.uppercase() },
                     label = { Text("Course Code") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Course Title") },
                     maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 OutlinedTextField(
                     value = shortName,
                     onValueChange = { shortName = it },
                     label = { Text("Short Name (Badge)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 OutlinedTextField(
                     value = creditsText,
@@ -707,14 +720,18 @@ private fun CourseDraftEditorDialog(
                     label = { Text("Credits") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 OutlinedTextField(
                     value = professor,
                     onValueChange = { professor = it },
                     label = { Text("Instructor (Optional)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -807,7 +824,10 @@ private fun SlotDraftEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Slot (${initial.courseCode})", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S").forEach { (d, lbl) ->
                         FilterChip(
@@ -839,14 +859,18 @@ private fun SlotDraftEditorDialog(
                     onValueChange = { room = it },
                     label = { Text("Room / Venue") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 OutlinedTextField(
                     value = instructor,
                     onValueChange = { instructor = it },
                     label = { Text("Instructor (Optional)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocusWithMargin(32.dp)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ComponentType.all.forEach { type ->

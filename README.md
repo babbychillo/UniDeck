@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.2.2" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg" alt="Release v2.2.3" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -373,18 +373,26 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
+## What's New in v2.2.3
+
+- **Dual-Font Typography System (16 Styles)**: Upgraded variable/static weights with crisp M3 Expressive hierarchy, added 5 curated display + body pairings (**UniDeck Signature**, **Campus Condensed**, **Tech Minimal**, **Neo Modern**, **Editorial Grotesk**), and redesigned **Typography** in Look & Feel with a live UniDeck mini-card preview, category filters, and tap-to-apply cards.
+- **29 Adaptive App Icons & Showcase Picker**: Added 29 detailed `512x512` WebP icons (`5` Classic + `18` Rare & Endangered + `6` Companions) with lossless Classics, sampled adaptive backgrounds, non-destructive `DONT_KILL_APP` switching (no app restart/countdown), a live hero preview with `Squircle`/`Circle`/`Rounded` crop toggle, habitat-first wildlife blurbs, and calm tonal conservation badges.
+- **App-Wide Keyboard (IME) Fixes**: Smooth auto-scroll with comfortable bottom clearance across screens, sheets, and dialogs; hidden floating nav/FAB when the keyboard opens; and `Next` -> `Done` focus chaining in Exam Scores.
+
+See the full history in [CHANGELOG.md](CHANGELOG.md).
+
+<details>
+<summary><strong>Older Releases (v2.0.8 - v2.2.2)</strong></summary>
+
+<br />
+
 ## What's New in v2.2.2
 
 - **Cleaner Syllabus Progress**: Moved the syllabus percentage out of the **Syllabus** tab pill and into a smooth wavy progress bar right below the exam filter chips. It turns emerald green with a checkmark only when every topic is actually done.
 - **Fairer Module Progress**: Each module now counts equally by default regardless of how many topics it has, with an optional Settings toggle to switch back to counting by individual topics.
 - **Edit Saved PYQs & Double-Tap Zoom**: Press and hold any card in your Local PYQ Vault to rename it or update its year, and double-tap to smoothly zoom in and out in both the PYQ Vault and Official Timetable viewers.
 
-See the full history in [CHANGELOG.md](CHANGELOG.md).
-
-<details>
-<summary><strong>Older Releases (v2.0.8 - v2.2.1)</strong></summary>
-
-<br />
+---
 
 ## What's New in v2.2.1
 
