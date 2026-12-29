@@ -60,7 +60,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,6 +98,7 @@ import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -111,8 +115,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -439,10 +445,11 @@ fun OnboardingScreen(
                                 scaleY = s
                             }
                     ) {
+                    val pageScrollState = rememberScrollState()
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(pageScrollState)
                             .padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -485,6 +492,8 @@ fun OnboardingScreen(
 
                             3 -> StageFontSelection(
                                 preferences = preferences,
+                                isActivePage = pagerState.currentPage == 3 && !pagerState.isScrollInProgress,
+                                scrollState = pageScrollState,
                                 onSetFontFamily = onSetFontFamily
                             )
 
@@ -1372,15 +1381,62 @@ private fun StageThemeAndAccent(
     }
 }
 
+private val OnboardingRecommendedPairingKeys: List<String> = listOf(
+    "pairing_bricolage_inter",     // UniDeck Signature
+    "pairing_sora_manrope",        // Neo Modern
+    "pairing_familjen_instrument", // Editorial Grotesk
+    "pairing_barlow_inter",        // Campus Condensed
+    "pairing_space_geist"          // Tech Minimal
+)
+
+private val OnboardingSingleFontKeys: List<String> = listOf(
+    "google_sans",
+    "inter",
+    "geist",
+    "instrument_sans",
+    "manrope",
+    "bricolage_grotesque",
+    "sora",
+    "familjen_grotesk",
+    "space_grotesk",
+    "barlow_condensed"
+)
+
 @Composable
 private fun StageFontSelection(
     preferences: UserPreferences,
+    isActivePage: Boolean,
+    scrollState: ScrollState,
     onSetFontFamily: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberUniDeckHaptics()
     val activeOption = remember(preferences.fontFamily) {
         resolveUniDeckFontOption(preferences.fontFamily)
+    }
+    val optionsByKey = remember { UniDeckFontOptions.associateBy { it.key } }
+    val systemOption = remember(optionsByKey) {
+        optionsByKey["system"] ?: UniDeckFontOptions.first()
+    }
+    val recommendedPairings = remember(optionsByKey) {
+        OnboardingRecommendedPairingKeys.mapNotNull { optionsByKey[it] }
+    }
+    val singleFonts = remember(optionsByKey) {
+        OnboardingSingleFontKeys.mapNotNull { optionsByKey[it] }
+    }
+    val singleFontKeySet = remember { OnboardingSingleFontKeys.toSet() }
+    val currentFontKey by rememberUpdatedState(activeOption.key)
+    val selectedBelowFoldRequester = remember { BringIntoViewRequester() }
+    var didAutoScroll by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(isActivePage) {
+        if (isActivePage && !didAutoScroll) {
+            withFrameNanos { }
+            if (currentFontKey in singleFontKeySet && !scrollState.isScrollInProgress) {
+                selectedBelowFoldRequester.bringIntoView()
+            }
+            didAutoScroll = true
+        }
     }
 
     StageHeader(
@@ -1403,7 +1459,7 @@ private fun StageFontSelection(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "LIVE PREVIEW • ${activeOption.label.uppercase()}",
+                text = "LIVE PREVIEW - ${activeOption.label.uppercase()}",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = activeOption.family,
@@ -1413,7 +1469,7 @@ private fun StageFontSelection(
                 color = cs.onPrimaryContainer.copy(alpha = 0.8f)
             )
             Text(
-                text = "CS 204 • Data Structures",
+                text = "CS 204 - Data Structures",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                     fontFamily = activeOption.displayFamily,
@@ -1425,7 +1481,7 @@ private fun StageFontSelection(
                 color = cs.onPrimaryContainer
             )
             Text(
-                text = "84.5% Attendance • 3 safe skips ahead",
+                text = "84.5% Attendance - 3 safe skips ahead",
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Normal,
                     fontFamily = activeOption.family,
@@ -1450,80 +1506,145 @@ private fun StageFontSelection(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            UniDeckFontOptions.forEach { option ->
+            FontPickerOptionRow(
+                option = systemOption,
+                isSelected = systemOption.key == activeOption.key,
+                compact = true,
+                onClick = {
+                    haptics.tick()
+                    onSetFontFamily(systemOption.key)
+                }
+            )
+
+            FontPickerSectionHeader(title = "Recommended Pairings")
+
+            recommendedPairings.forEach { option ->
+                FontPickerOptionRow(
+                    option = option,
+                    isSelected = option.key == activeOption.key,
+                    onClick = {
+                        haptics.tick()
+                        onSetFontFamily(option.key)
+                    }
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                color = cs.outlineVariant.copy(alpha = 0.35f)
+            )
+
+            FontPickerSectionHeader(title = "Single Fonts")
+
+            singleFonts.forEach { option ->
                 val isSelected = option.key == activeOption.key
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) cs.secondaryContainer else cs.surfaceContainerHigh,
-                    border = if (isSelected) BorderStroke(1.5.dp, cs.primary) else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            haptics.tick()
-                            onSetFontFamily(option.key)
-                        }
-                        .testTag("onboarding_font_${option.key}")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FontDownload,
-                                contentDescription = null,
-                                tint = if (isSelected) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            val optionScale = uniDeckFontScale(option.key, isHeading = false)
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                                        fontFamily = option.displayFamily,
-                                        fontSize = (14.5f * optionScale).sp,
-                                        lineHeight = (19f * optionScale).sp
-                                    ),
-                                    color = if (isSelected) cs.onSecondaryContainer else cs.onSurface
-                                )
-                                val subtitleText = option.pairingLabel?.let { "$it - ${option.subtitle}" }
-                                    ?: option.subtitle
-                                if (subtitleText.isNotBlank()) {
-                                    Text(
-                                        text = subtitleText,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontWeight = FontWeight.Normal,
-                                            fontFamily = option.family,
-                                            fontSize = (11.5f * optionScale).sp,
-                                            lineHeight = (15f * optionScale).sp
-                                        ),
-                                        color = if (isSelected) {
-                                            cs.onSecondaryContainer.copy(alpha = 0.8f)
-                                        } else {
-                                            cs.onSurfaceVariant
-                                        }
-                                    )
-                                }
+                FontPickerOptionRow(
+                    option = option,
+                    isSelected = isSelected,
+                    modifier = if (isSelected) {
+                        Modifier.bringIntoViewRequester(selectedBelowFoldRequester)
+                    } else {
+                        Modifier
+                    },
+                    onClick = {
+                        haptics.tick()
+                        onSetFontFamily(option.key)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontPickerSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge.copy(
+            fontWeight = FontWeight.ExtraBold
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 0.dp)
+    )
+}
+
+@Composable
+private fun FontPickerOptionRow(
+    option: com.unideck.app.ui.theme.UniDeckFontOption,
+    isSelected: Boolean,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val cornerRadius = if (compact) 14.dp else 16.dp
+    Surface(
+        shape = RoundedCornerShape(cornerRadius),
+        color = if (isSelected) cs.secondaryContainer else cs.surfaceContainerHigh,
+        border = if (isSelected) BorderStroke(1.5.dp, cs.primary) else null,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(cornerRadius))
+            .clickable(onClick = onClick)
+            .testTag("onboarding_font_${option.key}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = if (compact) 9.dp else 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FontDownload,
+                    contentDescription = null,
+                    tint = if (isSelected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                    modifier = Modifier.size(if (compact) 16.dp else 18.dp)
+                )
+                val optionScale = uniDeckFontScale(option.key, isHeading = false)
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                            fontFamily = option.displayFamily,
+                            fontSize = ((if (compact) 13.5f else 14.5f) * optionScale).sp,
+                            lineHeight = ((if (compact) 17.5f else 19f) * optionScale).sp
+                        ),
+                        color = if (isSelected) cs.onSecondaryContainer else cs.onSurface
+                    )
+                    val subtitleText = option.pairingLabel?.let { "$it - ${option.subtitle}" }
+                        ?: option.subtitle
+                    if (subtitleText.isNotBlank()) {
+                        Text(
+                            text = subtitleText,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Normal,
+                                fontFamily = option.family,
+                                fontSize = (11.5f * optionScale).sp,
+                                lineHeight = (15f * optionScale).sp
+                            ),
+                            color = if (isSelected) {
+                                cs.onSecondaryContainer.copy(alpha = 0.8f)
+                            } else {
+                                cs.onSurfaceVariant
                             }
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "Selected",
-                                tint = cs.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        )
                     }
                 }
+            }
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }

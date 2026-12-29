@@ -22,13 +22,12 @@ data class UniDeckPalette(
 )
 
 /**
- * Curated high-chroma Material 3 Expressive palettes designed for crisp contrast across both
+ * Curated 20-accent Material 3 Expressive palettes designed for crisp contrast across both
  * Light and Dark modes (with optional Pure AMOLED black when explicitly enabled).
- * Featured flagship swatches lead the list:
- * Cobalt Blue, Mint Teal, Violet Lavender, Emerald, Amber Gold, and Coral Rose.
+ * Ordered Blue -> Purple -> Warm -> Green -> Neutral, with Cobalt Blue as the default hero accent.
  */
 val UniDeckPalettes: List<UniDeckPalette> = listOf(
-    // Featured Curated High-Chroma Expressive Swatches
+    // Blues / Teals (4)
     UniDeckPalette(
         index = 0,
         key = "blue",
@@ -46,76 +45,45 @@ val UniDeckPalettes: List<UniDeckPalette> = listOf(
     UniDeckPalette(
         index = 1,
         key = "cyan",
-        name = "Mint Teal",
-        swatchColor = Color(0xFF06B6D4),
+        name = "Electric Cyan",
+        swatchColor = Color(0xFF00C2E0),
         darkPrimary = Color(0xFF22D3EE),
-        darkSecondary = Color(0xFF2DD4BF),
-        darkTertiary = Color(0xFF38BDF8),
+        darkSecondary = Color(0xFF38BDF8),
+        darkTertiary = Color(0xFF2DD4BF),
         darkContainer = Color(0xFF083344),
-        lightPrimary = Color(0xFF0891B2),
+        lightPrimary = Color(0xFF0E7490),
         onDarkPrimary = Color(0xFF002026),
-        lightSecondary = Color(0xFF0D9488),
-        lightTertiary = Color(0xFF0284C7)
+        lightSecondary = Color(0xFF0284C7),
+        lightTertiary = Color(0xFF0D9488)
     ),
     UniDeckPalette(
         index = 2,
-        key = "violet",
-        name = "Violet Lavender",
-        swatchColor = Color(0xFF7C4DFF),
-        darkPrimary = Color(0xFFB39DFF),
-        darkSecondary = Color(0xFFD0A2FF),
-        darkTertiary = Color(0xFF7AB8FF),
-        darkContainer = Color(0xFF2B1B54),
-        lightPrimary = Color(0xFF6B3FD6),
-        onDarkPrimary = Color(0xFF1B0942),
-        lightSecondary = Color(0xFF9333EA),
-        lightTertiary = Color(0xFF2563EB)
+        key = "teal",
+        name = "Deep Teal",
+        swatchColor = Color(0xFF0D9488),
+        darkPrimary = Color(0xFF2DD4BF),
+        darkSecondary = Color(0xFF34D399),
+        darkTertiary = Color(0xFF22D3EE),
+        darkContainer = Color(0xFF063834),
+        lightPrimary = Color(0xFF0F766E),
+        onDarkPrimary = Color(0xFF00211E)
     ),
     UniDeckPalette(
         index = 3,
-        key = "emerald",
-        name = "Emerald",
-        swatchColor = Color(0xFF10B981),
-        darkPrimary = Color(0xFF34D399),
-        darkSecondary = Color(0xFF2DD4BF),
-        darkTertiary = Color(0xFFA3E635),
-        darkContainer = Color(0xFF063827),
-        lightPrimary = Color(0xFF059669),
-        onDarkPrimary = Color(0xFF002417),
-        lightSecondary = Color(0xFF0D9488),
-        lightTertiary = Color(0xFF65A30D)
+        key = "sky",
+        name = "Glacier Sky",
+        swatchColor = Color(0xFF38BDF8),
+        darkPrimary = Color(0xFF67C8FF),
+        darkSecondary = Color(0xFF22D3EE),
+        darkTertiary = Color(0xFF818CF8),
+        darkContainer = Color(0xFF0A2E47),
+        lightPrimary = Color(0xFF0369A1),
+        onDarkPrimary = Color(0xFF001E2E)
     ),
+
+    // Purples / Berries (4)
     UniDeckPalette(
         index = 4,
-        key = "amber",
-        name = "Amber Gold",
-        swatchColor = Color(0xFFF59E0B),
-        darkPrimary = Color(0xFFFBBF24),
-        darkSecondary = Color(0xFFFB923C),
-        darkTertiary = Color(0xFFFDE047),
-        darkContainer = Color(0xFF3F2605),
-        lightPrimary = Color(0xFFD97706),
-        onDarkPrimary = Color(0xFF291600),
-        lightSecondary = Color(0xFFEA580C),
-        lightTertiary = Color(0xFFCA8A04)
-    ),
-    UniDeckPalette(
-        index = 5,
-        key = "coral",
-        name = "Coral Rose",
-        swatchColor = Color(0xFFFF5A79),
-        darkPrimary = Color(0xFFFF6B81),
-        darkSecondary = Color(0xFFFB7185),
-        darkTertiary = Color(0xFFFFA07A),
-        darkContainer = Color(0xFF47121E),
-        lightPrimary = Color(0xFFE11D48),
-        onDarkPrimary = Color(0xFF33040E),
-        lightSecondary = Color(0xFFDB2777),
-        lightTertiary = Color(0xFFEA580C)
-    ),
-    // Extended Curated Swatches
-    UniDeckPalette(
-        index = 6,
         key = "indigo",
         name = "Indigo",
         swatchColor = Color(0xFF6366F1),
@@ -123,125 +91,231 @@ val UniDeckPalettes: List<UniDeckPalette> = listOf(
         darkSecondary = Color(0xFF60A5FA),
         darkTertiary = Color(0xFFC084FC),
         darkContainer = Color(0xFF1B1F54),
-        lightPrimary = Color(0xFF4F46E5),
+        lightPrimary = Color(0xFF4338CA),
         onDarkPrimary = Color(0xFF0D1142)
     ),
     UniDeckPalette(
-        index = 7,
-        key = "sky",
-        name = "Sky",
-        swatchColor = Color(0xFF0EA5E9),
-        darkPrimary = Color(0xFF38BDF8),
-        darkSecondary = Color(0xFF22D3EE),
-        darkTertiary = Color(0xFF60A5FA),
-        darkContainer = Color(0xFF0A2E47),
-        lightPrimary = Color(0xFF0284C7),
-        onDarkPrimary = Color(0xFF001E2E)
+        index = 5,
+        key = "violet",
+        name = "Royal Violet",
+        swatchColor = Color(0xFF7C3AED),
+        darkPrimary = Color(0xFFA78BFA),
+        darkSecondary = Color(0xFFC084FC),
+        darkTertiary = Color(0xFF818CF8),
+        darkContainer = Color(0xFF2B1B54),
+        lightPrimary = Color(0xFF6D28D9),
+        onDarkPrimary = Color(0xFF1B0942),
+        lightSecondary = Color(0xFF9333EA),
+        lightTertiary = Color(0xFF2563EB)
     ),
     UniDeckPalette(
+        index = 6,
+        key = "purple",
+        name = "Orchid Lavender",
+        swatchColor = Color(0xFFB469F5),
+        darkPrimary = Color(0xFFD8A4FF),
+        darkSecondary = Color(0xFFE879F9),
+        darkTertiary = Color(0xFFA78BFA),
+        darkContainer = Color(0xFF361752),
+        lightPrimary = Color(0xFF8619B5),
+        onDarkPrimary = Color(0xFF280842)
+    ),
+    UniDeckPalette(
+        index = 7,
+        key = "magenta",
+        name = "Magenta",
+        swatchColor = Color(0xFFDB27A8),
+        darkPrimary = Color(0xFFF472D0),
+        darkSecondary = Color(0xFFFB7185),
+        darkTertiary = Color(0xFFE879F9),
+        darkContainer = Color(0xFF471138),
+        lightPrimary = Color(0xFFA81D7E),
+        onDarkPrimary = Color(0xFF330426)
+    ),
+
+    // Warm (6)
+    UniDeckPalette(
         index = 8,
-        key = "teal",
-        name = "Teal",
-        swatchColor = Color(0xFF14B8A6),
-        darkPrimary = Color(0xFF2DD4BF),
-        darkSecondary = Color(0xFF34D399),
-        darkTertiary = Color(0xFF22D3EE),
-        darkContainer = Color(0xFF083834),
-        lightPrimary = Color(0xFF0D9488),
-        onDarkPrimary = Color(0xFF00211E)
+        key = "crimson",
+        name = "Crimson Red",
+        swatchColor = Color(0xFFDC2626),
+        darkPrimary = Color(0xFFF87171),
+        darkSecondary = Color(0xFFFB7185),
+        darkTertiary = Color(0xFFFB923C),
+        darkContainer = Color(0xFF450F12),
+        lightPrimary = Color(0xFFB91C1C),
+        onDarkPrimary = Color(0xFF3B0606)
     ),
     UniDeckPalette(
         index = 9,
-        key = "green",
-        name = "Green",
-        swatchColor = Color(0xFF22C55E),
-        darkPrimary = Color(0xFF4ADE80),
-        darkSecondary = Color(0xFF34D399),
-        darkTertiary = Color(0xFFA3E635),
-        darkContainer = Color(0xFF09381D),
-        lightPrimary = Color(0xFF16A34A),
-        onDarkPrimary = Color(0xFF02240F)
+        key = "coral",
+        name = "Coral Rose",
+        swatchColor = Color(0xFFFF5A79),
+        darkPrimary = Color(0xFFFF7A93),
+        darkSecondary = Color(0xFFFB7185),
+        darkTertiary = Color(0xFFFFA07A),
+        darkContainer = Color(0xFF47121E),
+        lightPrimary = Color(0xFFBE123C),
+        onDarkPrimary = Color(0xFF33040E),
+        lightSecondary = Color(0xFFDB2777),
+        lightTertiary = Color(0xFFEA580C)
     ),
     UniDeckPalette(
         index = 10,
-        key = "lime",
-        name = "Lime",
-        swatchColor = Color(0xFF84CC16),
-        darkPrimary = Color(0xFFA3E635),
-        darkSecondary = Color(0xFF4ADE80),
-        darkTertiary = Color(0xFFFACC15),
-        darkContainer = Color(0xFF243807),
-        lightPrimary = Color(0xFF65A30D),
-        onDarkPrimary = Color(0xFF142202)
+        key = "terracotta",
+        name = "Terracotta",
+        swatchColor = Color(0xFFC25E3A),
+        darkPrimary = Color(0xFFE08A6B),
+        darkSecondary = Color(0xFFF4A261),
+        darkTertiary = Color(0xFFD4A373),
+        darkContainer = Color(0xFF3F1C10),
+        lightPrimary = Color(0xFF9A3412),
+        onDarkPrimary = Color(0xFF2E1006)
     ),
     UniDeckPalette(
         index = 11,
-        key = "purple",
-        name = "Purple",
-        swatchColor = Color(0xFFA855F7),
-        darkPrimary = Color(0xFFC084FC),
-        darkSecondary = Color(0xFFE879F9),
-        darkTertiary = Color(0xFF818CF8),
-        darkContainer = Color(0xFF33154D),
-        lightPrimary = Color(0xFF9333EA),
-        onDarkPrimary = Color(0xFF22073A)
-    ),
-    UniDeckPalette(
-        index = 12,
-        key = "magenta",
-        name = "Magenta",
-        swatchColor = Color(0xFFD946EF),
-        darkPrimary = Color(0xFFE879F9),
-        darkSecondary = Color(0xFFF472B6),
-        darkTertiary = Color(0xFFA78BFA),
-        darkContainer = Color(0xFF44114B),
-        lightPrimary = Color(0xFFC026D3),
-        onDarkPrimary = Color(0xFF2D0433)
-    ),
-    UniDeckPalette(
-        index = 13,
-        key = "pink",
-        name = "Pink",
-        swatchColor = Color(0xFFEC4899),
-        darkPrimary = Color(0xFFF472B6),
-        darkSecondary = Color(0xFFFB7185),
-        darkTertiary = Color(0xFFE879F9),
-        darkContainer = Color(0xFF4A1030),
-        lightPrimary = Color(0xFFDB2777),
-        onDarkPrimary = Color(0xFF33041D)
-    ),
-    UniDeckPalette(
-        index = 14,
-        key = "rose",
-        name = "Rose",
-        swatchColor = Color(0xFFF43F5E),
-        darkPrimary = Color(0xFFFB7185),
-        darkSecondary = Color(0xFFFF6B81),
-        darkTertiary = Color(0xFFFB923C),
-        darkContainer = Color(0xFF4A1120),
-        lightPrimary = Color(0xFFE11D48),
-        onDarkPrimary = Color(0xFF330410)
-    ),
-    UniDeckPalette(
-        index = 15,
         key = "orange",
-        name = "Orange",
+        name = "Tangerine Orange",
         swatchColor = Color(0xFFF97316),
         darkPrimary = Color(0xFFFB923C),
         darkSecondary = Color(0xFFFBBF24),
         darkTertiary = Color(0xFFFB7185),
         darkContainer = Color(0xFF472006),
-        lightPrimary = Color(0xFFEA580C),
+        lightPrimary = Color(0xFFC2410C),
         onDarkPrimary = Color(0xFF2E1200)
+    ),
+    UniDeckPalette(
+        index = 12,
+        key = "amber",
+        name = "Amber Gold",
+        swatchColor = Color(0xFFF59E0B),
+        darkPrimary = Color(0xFFFBBF24),
+        darkSecondary = Color(0xFFFB923C),
+        darkTertiary = Color(0xFFFDE047),
+        darkContainer = Color(0xFF3F2605),
+        lightPrimary = Color(0xFFA15B07),
+        onDarkPrimary = Color(0xFF291600),
+        lightSecondary = Color(0xFFEA580C),
+        lightTertiary = Color(0xFFCA8A04)
+    ),
+    UniDeckPalette(
+        index = 13,
+        key = "mustard",
+        name = "Honey Mustard",
+        swatchColor = Color(0xFFD4A017),
+        darkPrimary = Color(0xFFE5C158),
+        darkSecondary = Color(0xFFF59E0B),
+        darkTertiary = Color(0xFFC9D94C),
+        darkContainer = Color(0xFF362A05),
+        lightPrimary = Color(0xFF7D6200),
+        onDarkPrimary = Color(0xFF281F02)
+    ),
+
+    // Greens (4)
+    UniDeckPalette(
+        index = 14,
+        key = "emerald",
+        name = "Emerald",
+        swatchColor = Color(0xFF10B981),
+        darkPrimary = Color(0xFF34D399),
+        darkSecondary = Color(0xFF2DD4BF),
+        darkTertiary = Color(0xFFA3E635),
+        darkContainer = Color(0xFF063827),
+        lightPrimary = Color(0xFF047857),
+        onDarkPrimary = Color(0xFF002417),
+        lightSecondary = Color(0xFF0D9488),
+        lightTertiary = Color(0xFF65A30D)
+    ),
+    UniDeckPalette(
+        index = 15,
+        key = "mint",
+        name = "Mint",
+        swatchColor = Color(0xFF34E0A1),
+        darkPrimary = Color(0xFF6EE7B7),
+        darkSecondary = Color(0xFF5EEAD4),
+        darkTertiary = Color(0xFF7DD3FC),
+        darkContainer = Color(0xFF0A3829),
+        lightPrimary = Color(0xFF0F7A5D),
+        onDarkPrimary = Color(0xFF002618)
+    ),
+    UniDeckPalette(
+        index = 16,
+        key = "sage",
+        name = "Sage",
+        swatchColor = Color(0xFF6F9A7B),
+        darkPrimary = Color(0xFF9CC4A6),
+        darkSecondary = Color(0xFF86B39A),
+        darkTertiary = Color(0xFFB8BFA2),
+        darkContainer = Color(0xFF1C3124),
+        lightPrimary = Color(0xFF3E664B),
+        onDarkPrimary = Color(0xFF0E2215)
+    ),
+    UniDeckPalette(
+        index = 17,
+        key = "lime",
+        name = "Acid Chartreuse",
+        swatchColor = Color(0xFFA3E635),
+        darkPrimary = Color(0xFFBEF264),
+        darkSecondary = Color(0xFF84CC16),
+        darkTertiary = Color(0xFFFDE047),
+        darkContainer = Color(0xFF243807),
+        lightPrimary = Color(0xFF4D7C0F),
+        onDarkPrimary = Color(0xFF162402)
+    ),
+
+    // Neutrals (2)
+    UniDeckPalette(
+        index = 18,
+        key = "slate",
+        name = "Slate Steel",
+        swatchColor = Color(0xFF64748B),
+        darkPrimary = Color(0xFF94A3B8),
+        darkSecondary = Color(0xFF7C93B0),
+        darkTertiary = Color(0xFF8FA1B8),
+        darkContainer = Color(0xFF1E293B),
+        lightPrimary = Color(0xFF334155),
+        onDarkPrimary = Color(0xFF0F172A)
+    ),
+    UniDeckPalette(
+        index = 19,
+        key = "sand",
+        name = "Warm Sand",
+        swatchColor = Color(0xFFB59A78),
+        darkPrimary = Color(0xFFD6C0A2),
+        darkSecondary = Color(0xFFC4A986),
+        darkTertiary = Color(0xFFBFA594),
+        darkContainer = Color(0xFF33291C),
+        lightPrimary = Color(0xFF6E583D),
+        onDarkPrimary = Color(0xFF281F12)
     )
 )
 
 /**
- * Resolves a saved accent key gracefully, falling back to Vibrant Blue if unmatched.
+ * Legacy and removed near-duplicate accent keys mapped safely to active canonical keys
+ * so existing DataStore preferences and restored `.unideck` backups never crash or reset abruptly.
+ */
+private val LegacyAccentKeyFallbacks: Map<String, String> = mapOf(
+    "green" to "emerald",
+    "pink" to "coral",
+    "rose" to "coral",
+    "mint_teal" to "cyan",
+    "violet_lavender" to "violet",
+    "royal_violet" to "violet",
+    "orchid_lavender" to "purple",
+    "cobalt" to "blue",
+    "cobalt_blue" to "blue",
+    "vibrant_blue" to "blue",
+    "vibrant_solar" to "blue",
+    "default" to "blue"
+)
+
+/**
+ * Resolves a saved accent key gracefully (including legacy aliases), falling back to Cobalt Blue if unmatched.
  */
 fun resolveUniDeckPalette(accentKey: String?): UniDeckPalette {
     val normalized = accentKey?.trim()?.lowercase()
-    return UniDeckPalettes.firstOrNull { it.key == normalized } ?: UniDeckPalettes.first()
+    val canonicalKey = LegacyAccentKeyFallbacks[normalized] ?: normalized
+    return UniDeckPalettes.firstOrNull { it.key == canonicalKey } ?: UniDeckPalettes.first()
 }
 
 

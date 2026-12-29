@@ -170,6 +170,7 @@ import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.MinimalPdfIcon
 import com.unideck.app.ui.components.ProfessorAutocompleteField
 import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
+import com.unideck.app.ui.components.rememberLazyListFabVisibility
 import com.unideck.app.ui.components.TimePickerPill
 import com.unideck.app.ui.components.UniDeckTimePickerDialog
 import com.unideck.app.ui.components.UniformCardShape
@@ -214,7 +215,7 @@ fun TimetableScreen(
     isEmbeddedInHome: Boolean = false,
     addScheduleTrigger: Int = 0,
     onInAppTimetableVisibilityChanged: (Boolean) -> Unit = {},
-    onScrollActiveChanged: (Boolean) -> Unit = {},
+    onFabVisibilityChanged: (Boolean) -> Unit = {},
     bottomBarInset: Dp = 0.dp,
     snackbarHostState: SnackbarHostState? = null,
     onUnlockArchived: () -> Unit = {},
@@ -272,16 +273,13 @@ fun TimetableScreen(
         onInAppTimetableVisibilityChanged(!isReadOnly && selectedTab == 0 && courses.isNotEmpty())
     }
 
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }
-            .collect { scrolling ->
-                if (scrolling) {
-                    onScrollActiveChanged(true)
-                } else {
-                    delay(220L)
-                    onScrollActiveChanged(false)
-                }
-            }
+    val isFabVisibleFromScroll = rememberLazyListFabVisibility(
+        listState = listState,
+        resetKey = selectedDay to semesterId
+    )
+    val currentOnFabVisibilityChanged by rememberUpdatedState(onFabVisibilityChanged)
+    LaunchedEffect(isFabVisibleFromScroll) {
+        currentOnFabVisibilityChanged(isFabVisibleFromScroll)
     }
 
     val pdfLauncher = rememberLauncherForActivityResult(

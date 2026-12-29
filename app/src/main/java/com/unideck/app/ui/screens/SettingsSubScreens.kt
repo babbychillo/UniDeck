@@ -1953,6 +1953,7 @@ fun ManageSemestersScreen(
                                             examSheetSemesterId = activeSem.id
                                         },
                                         shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(42.dp)
@@ -1963,7 +1964,7 @@ fun ManageSemestersScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = "Exams",
                                             maxLines = 1,
@@ -1979,6 +1980,7 @@ fun ManageSemestersScreen(
                                                 sharePosterSemesterId = activeSem.id
                                             },
                                             shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(42.dp)
@@ -1989,7 +1991,7 @@ fun ManageSemestersScreen(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "Share",
                                                 maxLines = 1,
@@ -2006,6 +2008,7 @@ fun ManageSemestersScreen(
                                                 editingSemester = activeSem
                                             },
                                             shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(42.dp)
@@ -2015,7 +2018,7 @@ fun ManageSemestersScreen(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "Edit",
                                                 maxLines = 1,
@@ -2030,6 +2033,7 @@ fun ManageSemestersScreen(
                                                 onToggleCompleted(activeSem.id)
                                             },
                                             shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(42.dp)
@@ -2040,7 +2044,7 @@ fun ManageSemestersScreen(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = if (isManuallyCompleted) "Reopen" else "Archive",
                                                 maxLines = 1,
@@ -2154,6 +2158,32 @@ fun ManageSemestersScreen(
                                                                     menuExpanded = false
                                                                     examSheetSemesterId = sem.id
                                                                 }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                text = {
+                                                                    Text(
+                                                                        text = "Share Timetable",
+                                                                        maxLines = 1,
+                                                                        softWrap = false
+                                                                    )
+                                                                },
+                                                                leadingIcon = {
+                                                                    Icon(Icons.Filled.Share, contentDescription = null)
+                                                                },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    val hasSchedules = allSchedules.any { it.semesterId == sem.id }
+                                                                    if (hasSchedules) {
+                                                                        sharePosterSemesterId = sem.id
+                                                                    } else {
+                                                                        android.widget.Toast.makeText(
+                                                                            posterContext,
+                                                                            "No classes scheduled for ${sem.name}",
+                                                                            android.widget.Toast.LENGTH_SHORT
+                                                                        ).show()
+                                                                    }
+                                                                },
+                                                                modifier = Modifier.testTag("share_timetable_semester_${sem.id}")
                                                             )
                                                             DropdownMenuItem(
                                                                 text = { Text("Set as Active") },

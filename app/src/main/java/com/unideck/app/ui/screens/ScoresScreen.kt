@@ -50,6 +50,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,6 +121,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -127,6 +130,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -166,7 +170,6 @@ import com.unideck.app.ui.components.IconAnimationType
 import com.unideck.app.ui.components.LegendDot
 import com.unideck.app.ui.components.MarkingSchemeBottomSheet
 import com.unideck.app.ui.components.ScallopedGradeBadge
-import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
 import com.unideck.app.ui.components.rememberIsImeVisible
 import com.unideck.app.ui.components.shouldGradeBadgeShine
 import com.unideck.app.ui.components.SubjectComparisonBarChart
@@ -345,7 +348,7 @@ fun ScoresScreen(
             start = 16.dp,
             end = 16.dp,
             top = 6.dp,
-            bottom = if (isImeVisible) 56.dp else maxOf(168.dp, bottomBarInset + 76.dp)
+            bottom = if (isImeVisible) 24.dp else maxOf(168.dp, bottomBarInset + 76.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -954,8 +957,14 @@ fun ScoresScreen(
 
                             AnimatedVisibility(
                                 visible = expanded,
-                                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                                enter = expandVertically(
+                                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                                    expandFrom = Alignment.Top
+                                ) + fadeIn(tween(durationMillis = 120, easing = FastOutSlowInEasing)),
+                                exit = shrinkVertically(
+                                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                                    shrinkTowards = Alignment.Top
+                                ) + fadeOut(tween(durationMillis = 100, easing = FastOutSlowInEasing)),
                                 modifier = Modifier.clipToBounds()
                             ) {
                                 Column(
@@ -1458,6 +1467,11 @@ private fun ScoreInputBox(
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val currentOnCommit by rememberUpdatedState(onCommit)
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val density = LocalDensity.current
+    val extraBottomPx = remember(density) { with(density) { 24.dp.toPx() } }
+    val coroutineScope = rememberCoroutineScope()
+    var fieldSize by remember { mutableStateOf(IntSize.Zero) }
     val initialText = if (value == 0f) "" else AcademicCalculator.formatMark(value)
     var fieldValue by remember(subjectId, fieldKey) {
         mutableStateOf(TextFieldValue(text = initialText, selection = TextRange(initialText.length)))
@@ -1550,11 +1564,27 @@ private fun ScoreInputBox(
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMS),
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .bringIntoViewOnFocusWithMargin(32.dp)
+            .onSizeChanged { fieldSize = it }
+            .bringIntoViewRequester(bringIntoViewRequester)
             .onFocusChanged { focusState ->
                 val wasFocused = isFocused
                 isFocused = focusState.isFocused
-                if (wasFocused && !focusState.isFocused) {
+                if (focusState.isFocused && !wasFocused) {
+                    coroutineScope.launch {
+                        val size = fieldSize
+                        val targetRect = if (size.width > 0 && size.height > 0) {
+                            Rect(
+                                left = 0f,
+                                top = 0f,
+                                right = size.width.toFloat(),
+                                bottom = size.height.toFloat() + extraBottomPx
+                            )
+                        } else {
+                            null
+                        }
+                        bringIntoViewRequester.bringIntoView(targetRect)
+                    }
+                } else if (wasFocused && !focusState.isFocused) {
                     flushPendingCommit()
                 }
             }

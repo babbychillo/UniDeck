@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,12 +75,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1366,6 +1369,100 @@ fun ExpressiveFloatingNavBar(
             trailingAction?.invoke()
         }
     }
+}
+
+private const val FAB_SCROLL_DEAD_ZONE_PX = 16
+private const val FAB_TOP_OFFSET_THRESHOLD_PX = 8
+
+/**
+ * Single source-of-truth scroll visibility tracker for [DockedBoomFabButton] backed by
+ * [LazyListState].
+ *
+ * - Scrolling down past [deadZonePx] hides the FAB (`false`).
+ * - Scrolling up past [deadZonePx] reveals the FAB (`true`).
+ * - Always forced visible (`true`) when [isMenuExpanded], at the top
+ *   (`firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset < topOffsetThresholdPx`),
+ *   or when `!listState.canScrollForward` (bottom reached or short non-scrollable content).
+ */
+@Composable
+fun rememberLazyListFabVisibility(
+    listState: LazyListState,
+    isMenuExpanded: Boolean = false,
+    resetKey: Any? = Unit,
+    deadZonePx: Int = FAB_SCROLL_DEAD_ZONE_PX,
+    topOffsetThresholdPx: Int = FAB_TOP_OFFSET_THRESHOLD_PX
+): Boolean {
+    var isScrollVisible by remember(listState, resetKey) { mutableStateOf(true) }
+
+    val isAtTop by remember(listState, topOffsetThresholdPx) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset < topOffsetThresholdPx
+        }
+    }
+    val canScrollForward by remember(listState) {
+        derivedStateOf { listState.canScrollForward }
+    }
+
+    LaunchedEffect(listState, resetKey, deadZonePx, topOffsetThresholdPx) {
+        var anchorIndex = listState.firstVisibleItemIndex
+        var anchorOffset = listState.firstVisibleItemScrollOffset
+        val itemSizes = mutableMapOf<Int, Int>()
+
+        snapshotFlow {
+            Triple(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                listState.canScrollForward
+            )
+        }.collect { (index, offset, canForward) ->
+            listState.layoutInfo.visibleItemsInfo.forEach { info ->
+                itemSizes[info.index] = info.size
+            }
+
+            val atTop = index == 0 && offset < topOffsetThresholdPx
+            if (atTop || !canForward) {
+                isScrollVisible = true
+                anchorIndex = index
+                anchorOffset = offset
+                return@collect
+            }
+
+            val rawDelta = when {
+                index == anchorIndex -> offset - anchorOffset
+                index == anchorIndex + 1 -> {
+                    val anchorSize = itemSizes[anchorIndex]
+                    if (anchorSize != null && anchorSize >= anchorOffset) {
+                        (anchorSize - anchorOffset) + offset
+                    } else {
+                        deadZonePx + 1
+                    }
+                }
+                index == anchorIndex - 1 -> {
+                    val newSize = itemSizes[index]
+                    if (newSize != null && newSize >= offset) {
+                        -((newSize - offset) + anchorOffset)
+                    } else {
+                        -(deadZonePx + 1)
+                    }
+                }
+                index > anchorIndex -> deadZonePx + 1
+                else -> -(deadZonePx + 1)
+            }
+
+            if (rawDelta > deadZonePx) {
+                isScrollVisible = false
+                anchorIndex = index
+                anchorOffset = offset
+            } else if (rawDelta < -deadZonePx) {
+                isScrollVisible = true
+                anchorIndex = index
+                anchorOffset = offset
+            }
+        }
+    }
+
+    return isMenuExpanded || isAtTop || !canScrollForward || isScrollVisible
 }
 
 /**

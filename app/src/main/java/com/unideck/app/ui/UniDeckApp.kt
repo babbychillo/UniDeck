@@ -410,8 +410,8 @@ fun UniDeckApp(
     val pendingWidgetCourseId by viewModel.widgetCourseIdEvents.collectAsStateWithLifecycle()
     var openExtraClassTrigger by remember { mutableIntStateOf(0) }
     var isAttendanceFabMenuExpanded by remember { mutableStateOf(false) }
-    var isAttendanceScrolling by remember { mutableStateOf(false) }
-    var isTimetableScrolling by remember { mutableStateOf(false) }
+    var isAttendanceFabVisible by remember { mutableStateOf(true) }
+    var isTimetableFabVisible by remember { mutableStateOf(true) }
     var canAddTimetableSlot by remember { mutableStateOf(false) }
     var addTimetableSlotTrigger by remember { mutableIntStateOf(0) }
     var isTabSwitchingForFab by remember { mutableStateOf(false) }
@@ -1507,7 +1507,7 @@ fun UniDeckApp(
                                                         isScreenActive = selectedTabIndex == 0,
                                                         fabMenuExpanded = isAttendanceFabMenuExpanded,
                                                         onFabMenuExpandedChange = { isAttendanceFabMenuExpanded = it },
-                                                        onScrollActiveChanged = { isAttendanceScrolling = it },
+                                                        onFabVisibilityChanged = { isAttendanceFabVisible = it },
                                                         bottomBarInset = floatingNavBottomInset
                                                     )
                                                     1 -> ScoresScreen(
@@ -1546,7 +1546,7 @@ fun UniDeckApp(
                                                         isEmbeddedInHome = true,
                                                         addScheduleTrigger = addTimetableSlotTrigger,
                                                         onInAppTimetableVisibilityChanged = { canAddTimetableSlot = it },
-                                                        onScrollActiveChanged = { isTimetableScrolling = it },
+                                                        onFabVisibilityChanged = { isTimetableFabVisible = it },
                                                         bottomBarInset = floatingNavBottomInset,
                                                         onUnlockArchived = viewModel::unlockActiveArchivedSemester,
                                                         onBack = { selectedTabIndex = 0 },
@@ -1580,8 +1580,8 @@ fun UniDeckApp(
                                     val isEligibleAttendanceFab = selectedTabIndex == 0 && !isActiveSemesterLocked
                                     val isEligibleTimetableFab = selectedTabIndex == 2 && canAddTimetableSlot && !isActiveSemesterLocked
                                     val showDockedFab = !isImeVisible && when {
-                                        isEligibleAttendanceFab -> isAttendanceFabMenuExpanded || (!isAttendanceScrolling && !isTabSwitchingForFab)
-                                        isEligibleTimetableFab -> !isTimetableScrolling && !isTabSwitchingForFab
+                                        isEligibleAttendanceFab -> isAttendanceFabMenuExpanded || (isAttendanceFabVisible && !isTabSwitchingForFab)
+                                        isEligibleTimetableFab -> isTimetableFabVisible && !isTabSwitchingForFab
                                         else -> false
                                     }
                                     val dockedFabDescription = when {

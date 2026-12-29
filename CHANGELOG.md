@@ -2,6 +2,24 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.2.5] - 2026-12-29
+
+### Curated 20-Accent Palette & Cobalt Blue Default
+- Curated `UniDeckPalettes` down to 20 genuinely distinct accents ordered Blue -> Purple -> Warm -> Green -> Neutral (`Cobalt Blue`, `Electric Cyan`, `Deep Teal`, `Glacier Sky`, `Indigo`, `Royal Violet`, `Orchid Lavender`, `Magenta`, `Crimson Red`, `Coral Rose`, `Terracotta`, `Tangerine Orange`, `Amber Gold`, `Honey Mustard`, `Emerald`, `Mint`, `Sage`, `Acid Chartreuse`, `Slate Steel`, `Warm Sand`).
+- Confirmed `Cobalt Blue` (`blue`, index `0`) as the default hero accent across fresh installs, boot cache, DataStore, and fallback paths with WCAG AA contrast verified in both Light and Dark modes.
+- Added safe `LegacyAccentKeyFallbacks` in `resolveUniDeckPalette` (`green` -> `emerald`, `pink`/`rose` -> `coral`, plus legacy aliases) so existing preferences and restored `.unideck` backups never crash or reset unexpectedly.
+
+### Timetable Poster Upgrade & Archived Semester Sharing
+- Upgraded `TimetablePosterExporter` to a crisp blue-led dark navy (`#0B1220`) / cool slate-white (`#F4F7FC`) palette with hairline card borders, Cobalt Blue hero badge accents, compact vertically balanced cards (`90f` height), chronological multi-gap slot alignment with dashed time-slot markers, and pure-Kotlin sRGB luminance (`argbRelativeLuminance`).
+- Locked each course's left accent bar deterministically by normalized short name across all day columns (eliminating per-day hue drift) and removed the `"· Short names"` / mode suffix from the poster subtitle so it reads strictly `5-day schedule · <N> classes · <M> subjects`.
+- Added **Share Timetable** to the 3-dot overflow dropdown menu on archived semester cards (`SettingsSubScreens.kt`) between **Exams** and **Set as Active**, wired to export that specific archived `semesterId` (with a toast if no classes are scheduled), and tightened the active semester card's action row padding to keep **Exams**, **Share**, and **Archive** readable.
+
+### Setup Wizard, FAB, Look & Feel & IME Polish
+- Reordered Setup Wizard Stage 4 font picker (`OnboardingScreen.kt`) so `System Default` sits compactly at the top, followed immediately by **Recommended Pairings** (`UniDeck Signature`, `Neo Modern`, `Editorial Grotesk`, `Campus Condensed`, `Tech Minimal`) and **Single Fonts**, with synced `CS 204 - Data Structures` live preview and one-shot initial auto-scroll for pre-selected below-the-fold fonts.
+- Replaced inverted/jittery `+` FAB scroll toggles with a single source-of-truth `rememberLazyListFabVisibility` (`LazyListState`-backed with a `16px` dead zone and forced visibility when expanded, at top, or when `!canScrollForward`) across `AttendanceScreen`, `TimetableScreen`, and `UniDeckApp` (`HomeRoute`), keeping `ExpressiveFloatingNavBar` completely decoupled.
+- Removed small tap/selection icon animations inside **Look & Feel** (`AppearanceScreen.kt`) only via an opt-out `animateIcon` flag on shared row helpers so other screens stay untouched.
+- Smoothed Exam Scores focus-to-IME scrolling (`ScoresScreen.kt`) into a single-pass `BringIntoViewRequester` with `24.dp` bottom clearance, unified `LazyColumn` bottom padding, and crisp `160ms`/`140ms` card expand/collapse transitions.
+
 ## [2.2.4] - 2026-12-29
 
 ### Typography & App Icon Polish

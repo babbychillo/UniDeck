@@ -196,6 +196,7 @@ import com.unideck.app.domain.SkipTomorrowEvaluator
 import com.unideck.app.ui.components.ClearImeFocusOnDispose
 import com.unideck.app.ui.components.SheetImeContainer
 import com.unideck.app.ui.components.bringIntoViewOnFocusWithMargin
+import com.unideck.app.ui.components.rememberLazyListFabVisibility
 import com.unideck.app.domain.SkipTomorrowSeverity
 import com.unideck.app.domain.syllabusReadinessPercent
 import com.unideck.app.domain.SkipTomorrowSuppressReason
@@ -368,7 +369,7 @@ fun AttendanceScreen(
     openExtraClassTrigger: Int = 0,
     fabMenuExpanded: Boolean = false,
     onFabMenuExpandedChange: (Boolean) -> Unit = {},
-    onScrollActiveChanged: (Boolean) -> Unit = {},
+    onFabVisibilityChanged: (Boolean) -> Unit = {},
     bottomBarInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
@@ -400,35 +401,25 @@ fun AttendanceScreen(
     var showSkipTomorrowModal by remember { mutableStateOf(false) }
     val haptics = rememberUniDeckHaptics()
     val listState = androidx.compose.runtime.key(activeSemester?.id) { rememberLazyListState() }
-    val isScrollingDown = rememberIsScrollingDown(
+    val isFabVisibleFromScroll = rememberLazyListFabVisibility(
         listState = listState,
+        isMenuExpanded = fabMenuExpanded,
         resetKey = selectedSubTab to activeSemester?.id
     )
+    val currentOnFabVisibilityChanged by rememberUpdatedState(onFabVisibilityChanged)
+    val currentOnFabMenuExpandedChange by rememberUpdatedState(onFabMenuExpandedChange)
 
-    LaunchedEffect(listState, isScrollingDown) {
-        snapshotFlow {
-            Triple(
-                listState.isScrollInProgress,
-                listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0,
-                isScrollingDown
-            )
-        }.collect { (scrolling, atTop, scrollingDown) ->
-            if (scrolling) {
-                onFabMenuExpandedChange(false)
+    LaunchedEffect(isFabVisibleFromScroll) {
+        currentOnFabVisibilityChanged(isFabVisibleFromScroll)
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .collect { scrolling ->
+                if (scrolling) {
+                    currentOnFabMenuExpandedChange(false)
+                }
             }
-            val shouldHideFab = when {
-                atTop -> false
-                scrollingDown -> true
-                scrolling -> true
-                else -> false
-            }
-            if (shouldHideFab) {
-                onScrollActiveChanged(true)
-            } else {
-                delay(180L)
-                onScrollActiveChanged(false)
-            }
-        }
     }
 
     LaunchedEffect(selectedSubTab, isReadOnly) {
@@ -2803,31 +2794,6 @@ private fun SkipTomorrowCourseRow(risk: SkipTomorrowCourseRisk) {
             }
         }
     }
-}
-
-@Composable
-internal fun rememberIsScrollingDown(
-    listState: LazyListState,
-    resetKey: Any? = Unit
-): Boolean {
-    var previousIndex by remember(listState, resetKey) { mutableIntStateOf(listState.firstVisibleItemIndex) }
-    var previousScrollOffset by remember(listState, resetKey) { mutableIntStateOf(listState.firstVisibleItemScrollOffset) }
-    var isScrollingDown by remember(listState, resetKey) { mutableStateOf(false) }
-
-    LaunchedEffect(listState, resetKey) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) ->
-                val scrollingDown = when {
-                    index != previousIndex -> index > previousIndex
-                    offset != previousScrollOffset -> offset > previousScrollOffset
-                    else -> isScrollingDown
-                }
-                isScrollingDown = scrollingDown
-                previousIndex = index
-                previousScrollOffset = offset
-            }
-    }
-    return isScrollingDown
 }
 
 private const val CALENDAR_PAGE_COUNT = 2400

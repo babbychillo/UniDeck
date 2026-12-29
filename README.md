@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg?v=2.2.4" alt="Release v2.2.4" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg?v=2.2.5" alt="Release v2.2.5" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -60,7 +60,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 | **Offline-First, Zero Accounts** | No sign-ups, no college ERP credentials, no cloud sync, and zero analytics or background network activity. `INTERNET` is used only when you manually tap **Check for Updates**. |
 | **Built Around Real Buffer Math** | Forget raw percentages. UniDeck calculates the exact number of safe-to-skip classes per subject and lets you simulate `1d–7d` leaves before you take a single day off. |
 | **Grade Reverse-Engineering** | Enter your mid-sem, quiz, and assignment marks and see the exact end-semester score required to hit `A+`, `A`, `B`, or any custom threshold. |
-| **Native Material 3 Expressive Craft** | Authentic Material You shapes, dynamic wallpaper colors (Monet), 16 hand-tuned palettes, optional pure AMOLED dark mode, and 7 bundled typefaces. |
+| **Native Material 3 Expressive Craft** | Authentic Material You shapes, dynamic wallpaper colors (Monet), 20 hand-tuned palettes (`Cobalt Blue` default), optional pure AMOLED dark mode, and 16 bundled typography styles. |
 | **Portable Offline Backups** | Export and restore full semester snapshots as `.unideck` or `.json` files through Android's Storage Access Framework (SAF). |
 | **7 Live Home Widgets** | Mark attendance, check your next class, or watch an exam countdown without ever opening the app. |
 
@@ -117,7 +117,7 @@ Built from the ground up in **Kotlin** and **Jetpack Compose**, UniDeck stores y
 <p>
   <img src="posters-unidck/unideck-poster-violet-4k.png" alt="7 Glance Home Widgets & Material 3 Expressive" width="640" />
   <br />
-  <sub><strong>Material 3 Expressive</strong> - 7 Glance home widgets, 16 palettes &amp; 7 custom typefaces</sub>
+  <sub><strong>Material 3 Expressive</strong> - 7 Glance home widgets, 20 palettes &amp; 16 typography styles</sub>
 </p>
 
 </div>
@@ -205,7 +205,7 @@ UniDeck ships with **7 Jetpack Glance home-screen widgets**, kept in sync automa
 UniDeck is designed to look like *your* phone, not a generic template.
 
 - **Dynamic Color (Monet)** - Pull a palette straight from your wallpaper on supported devices.
-- **16 Hand-Tuned Palettes** - A curated set of color schemes for when you want something specific.
+- **20 Hand-Tuned Palettes** - Ordered Blue -> Purple -> Warm -> Green -> Neutral with `Cobalt Blue` as the default hero accent and safe legacy key fallbacks.
 - **Pure AMOLED Dark Mode** - True-black surfaces for OLED displays and late-night study sessions.
 - **7 Bundled Typefaces** - `Plus Jakarta Sans`, `Inter`, `Space Grotesk`, `Barlow Condensed`, `DM Sans`, `JetBrains Mono`, and more - all bundled, no downloads needed.
 - **Material 3 Expressive Shapes** - Authentic Material You components throughout.
@@ -373,6 +373,20 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
+## What's New in v2.2.5
+
+- **Curated 20-Accent Palette (`Cobalt Blue` Default)**: Streamlined the picker to 20 distinct accents ordered Blue -> Purple -> Warm -> Green -> Neutral with WCAG AA contrast in Light and Dark modes and safe legacy key fallbacks for saved preferences and `.unideck` restores.
+- **Upgraded Timetable Poster & Archived Semester Sharing**: Crisp dark navy / slate-white poster styling with Cobalt Blue hero accents, deterministic per-course left accent bars across days, aligned multi-gap time-slot markers, compact cards, cleaned subtitle (`5-day schedule · <N> classes · <M> subjects`), and **Share Timetable** added to the 3-dot overflow menu on archived semester cards.
+- **Setup Wizard, FAB & Look & Feel Polish**: Reordered Stage 4 font picker (`System Default` -> `Recommended Pairings` -> `Single Fonts`), fixed `+` FAB scroll-visibility with a single source-of-truth `LazyListState` tracker (`16px` dead zone + forced visibility at top/bottom/expanded), and removed small icon tap animations inside Look & Feel only.
+- **Single-Motion Exam Scores IME Scroll**: Replaced delayed two-step focus scrolling in Exam Scores with an immediate single-pass `BringIntoViewRequester`, unified bottom padding, and faster card expand/collapse transitions.
+
+See the full history in [CHANGELOG.md](CHANGELOG.md).
+
+<details>
+<summary><strong>Older Releases (v2.0.8 - v2.2.4)</strong></summary>
+
+<br />
+
 ## What's New in v2.2.4
 
 - **Typography & App Icon Polish**: Toned down the typography scale (~8-13%) with lighter UI chrome weights and tighter Settings/Look & Feel padding; enabled 2-line labels in the 4-column icon grid, integrated the `Squircle`/`Circle`/`Rounded` toggle inside the Hero Preview card, and added honest approximate population estimates to endangered wildlife blurbs.
@@ -380,12 +394,7 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 - **Companion Personalities & Session Storm-Off**: Added 25 distinct companion voices with situation-aware lines (`SEMESTER_BREAK`, `LOW_ATTENDANCE`, `SAFE_ATTENDANCE`, `UPCOMING_EXAM`, `LATE_NIGHT_STUDY`, `NORMAL_DAY`) and an in-memory escalating poke machine (`CALM` -> `ANNOYED_FIRST` -> `FURIOUS_SECOND` -> `GONE_FOR_SESSION`, reset on cold start).
 - **Shareable Timetable Poster & Opt-In Snap Board Tutorial**: Upgraded timetable PNG export to a crisp 2x (`2160px`-wide) poster with equal 5-column Mon-Fri layout, **Short names** / **Course codes** toggle (defaulting to **Short names**), and `"Made with UniDeck"` footer; decoupled Snap Board tutorials behind a one-time header icon with a crisp unblurred `BlendMode.Clear` cutout overlay.
 
-See the full history in [CHANGELOG.md](CHANGELOG.md).
-
-<details>
-<summary><strong>Older Releases (v2.0.8 - v2.2.3)</strong></summary>
-
-<br />
+---
 
 ## What's New in v2.2.3
 

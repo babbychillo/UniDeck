@@ -540,19 +540,30 @@ class AcademicCalculatorTest {
 
     @Test
     fun accentPalettesLeadWithCuratedHighChromaSwatchesAndFallbackToVibrantBlue() {
-        assertEquals(16, UniDeckPalettes.size)
+        assertEquals(20, UniDeckPalettes.size)
         val expectedKeys = listOf(
-            "blue", "cyan", "violet", "emerald", "amber", "coral",
-            "indigo", "sky", "teal", "green", "lime", "purple",
-            "magenta", "pink", "rose", "orange"
+            "blue", "cyan", "teal", "sky",
+            "indigo", "violet", "purple", "magenta",
+            "crimson", "coral", "terracotta", "orange", "amber", "mustard",
+            "emerald", "mint", "sage", "lime",
+            "slate", "sand"
         )
         assertEquals(expectedKeys, UniDeckPalettes.map { it.key })
-        UniDeckPalettes.forEach { pal ->
+        assertEquals("Cobalt Blue", UniDeckPalettes.first().name)
+        UniDeckPalettes.forEachIndexed { idx, pal ->
+            assertEquals(idx, pal.index)
             assertEquals(pal.key, resolveUniDeckPalette(pal.key).key)
             assertEquals(pal.key, resolveUniDeckPalette(pal.key.uppercase()).key)
         }
-        // Unmatched or legacy keys fall back gracefully to Vibrant Blue
+        // Removed near-duplicate keys map safely to their closest active accents
+        assertEquals("emerald", resolveUniDeckPalette("green").key)
+        assertEquals("coral", resolveUniDeckPalette("pink").key)
+        assertEquals("coral", resolveUniDeckPalette("rose").key)
+        assertEquals("cyan", resolveUniDeckPalette("mint_teal").key)
+        assertEquals("violet", resolveUniDeckPalette("violet_lavender").key)
+        // Unmatched or legacy keys fall back gracefully to Cobalt Blue
         assertEquals("blue", resolveUniDeckPalette("vibrant_solar").key)
+        assertEquals("blue", resolveUniDeckPalette("cobalt_blue").key)
         assertEquals("blue", resolveUniDeckPalette(null).key)
         assertEquals("blue", resolveUniDeckPalette("").key)
 
