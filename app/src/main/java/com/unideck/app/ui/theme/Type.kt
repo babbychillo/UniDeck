@@ -111,13 +111,15 @@ val BarlowCondensedFamily: FontFamily = staticMultiWeightFontFamily(
     bold = R.font.barlow_condensed_bold
 )
 
-// True variable font families wired directly via R.font.* and FontVariation.Settings
-val GeistFamily: FontFamily = variableFontFamily(R.font.geist)
+// True variable font families wired directly via R.font.* and FontVariation.Settings.
+// UI/body families clamp maxWeight to 700 so UI chrome stays crisp and matches static families;
+// BricolageGrotesqueDisplayFamily keeps 800 for hero metrics.
+val GeistFamily: FontFamily = variableFontFamily(R.font.geist, maxWeight = 700)
 val InstrumentSansFamily: FontFamily = variableFontFamily(R.font.instrument_sans, maxWeight = 700)
-val ManropeFamily: FontFamily = variableFontFamily(R.font.manrope)
-val BricolageGrotesqueFamily: FontFamily = variableFontFamily(R.font.bricolage_grotesque, opticalSize = 24f)
+val ManropeFamily: FontFamily = variableFontFamily(R.font.manrope, maxWeight = 700)
+val BricolageGrotesqueFamily: FontFamily = variableFontFamily(R.font.bricolage_grotesque, opticalSize = 24f, maxWeight = 700)
 val BricolageGrotesqueDisplayFamily: FontFamily = variableFontFamily(R.font.bricolage_grotesque, opticalSize = 36f)
-val SoraFamily: FontFamily = variableFontFamily(R.font.sora)
+val SoraFamily: FontFamily = variableFontFamily(R.font.sora, maxWeight = 700)
 val FamiljenGroteskFamily: FontFamily = variableFontFamily(R.font.familjen_grotesk, maxWeight = 700)
 
 data class UniDeckFontOption(
@@ -321,9 +323,9 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = displayFontFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (44f * headingScale).sp,
-            lineHeight = (48f * headingScale).sp,
-            letterSpacing = (-0.8).sp,
+            fontSize = (39f * headingScale).sp,
+            lineHeight = (43f * headingScale).sp,
+            letterSpacing = (-0.7).sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
@@ -332,9 +334,9 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = displayFontFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (34f * headingScale).sp,
-            lineHeight = (38f * headingScale).sp,
-            letterSpacing = (-0.7).sp,
+            fontSize = (30f * headingScale).sp,
+            lineHeight = (34f * headingScale).sp,
+            letterSpacing = (-0.6).sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
@@ -343,21 +345,21 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = displayFontFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (28f * headingScale).sp,
-            lineHeight = (32f * headingScale).sp,
-            letterSpacing = (-0.6).sp,
+            fontSize = (25f * headingScale).sp,
+            lineHeight = (29f * headingScale).sp,
+            letterSpacing = (-0.5).sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
         ),
-        // Screen Headers & Top Bar Wordmark: Bold (700)
+        // Screen Headers & Top Bar Wordmark: Bold (700) / SemiBold (600)
         headlineLarge = TextStyle(
             fontFamily = displayFontFamily,
             fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (26f * headingScale).sp,
-            lineHeight = (30f * headingScale).sp,
-            letterSpacing = (-0.55).sp,
+            fontSize = (23f * headingScale).sp,
+            lineHeight = (27f * headingScale).sp,
+            letterSpacing = (-0.5).sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
@@ -366,8 +368,8 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = displayFontFamily,
             fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (22f * headingScale).sp,
-            lineHeight = (27f * headingScale).sp,
+            fontSize = (19.5f * headingScale).sp,
+            lineHeight = (24f * headingScale).sp,
             letterSpacing = (-0.5).sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
@@ -375,22 +377,22 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
         ),
         headlineSmall = TextStyle(
             fontFamily = displayFontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (19f * headingScale).sp,
-            lineHeight = (24f * headingScale).sp,
-            letterSpacing = (-0.35).sp,
+            fontSize = (16.5f * headingScale).sp,
+            lineHeight = (21f * headingScale).sp,
+            letterSpacing = (-0.25).sp,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
         ),
         // Section Headers & Course Titles
         titleLarge = TextStyle(
             fontFamily = displayFontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (18f * headingScale).sp,
-            lineHeight = (23f * headingScale).sp,
-            letterSpacing = (-0.2).sp,
+            fontSize = (16f * headingScale).sp,
+            lineHeight = (21f * headingScale).sp,
+            letterSpacing = (-0.15).sp,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
         ),
@@ -398,9 +400,9 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (16f * bodyScale).sp,
-            lineHeight = (22f * bodyScale).sp,
-            letterSpacing = (-0.1).sp,
+            fontSize = (14f * bodyScale).sp,
+            lineHeight = (19f * bodyScale).sp,
+            letterSpacing = (-0.05).sp,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
         ),
@@ -408,8 +410,8 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (14f * bodyScale).sp,
-            lineHeight = (19f * bodyScale).sp,
+            fontSize = (12.5f * bodyScale).sp,
+            lineHeight = (17f * bodyScale).sp,
             letterSpacing = 0.sp,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
@@ -419,8 +421,8 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.Normal,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (15f * bodyScale).sp,
-            lineHeight = (22f * bodyScale).sp,
+            fontSize = (13.5f * bodyScale).sp,
+            lineHeight = (19.5f * bodyScale).sp,
             letterSpacing = 0.sp,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
@@ -429,8 +431,8 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.Normal,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (14f * bodyScale).sp,
-            lineHeight = (20f * bodyScale).sp,
+            fontSize = (12.5f * bodyScale).sp,
+            lineHeight = (18f * bodyScale).sp,
             letterSpacing = 0.sp,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
@@ -439,8 +441,8 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.Normal,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (12.5f * bodyScale).sp,
-            lineHeight = (17f * bodyScale).sp,
+            fontSize = (11.5f * bodyScale).sp,
+            lineHeight = (15.5f * bodyScale).sp,
             letterSpacing = 0.05.sp,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle
@@ -450,8 +452,8 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (13.5f * bodyScale).sp,
-            lineHeight = (18f * bodyScale).sp,
+            fontSize = (12.5f * bodyScale).sp,
+            lineHeight = (16.5f * bodyScale).sp,
             letterSpacing = 0.sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
@@ -461,8 +463,8 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (12f * bodyScale).sp,
-            lineHeight = (16f * bodyScale).sp,
+            fontSize = (11f * bodyScale).sp,
+            lineHeight = (14.5f * bodyScale).sp,
             letterSpacing = 0.1.sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
@@ -472,9 +474,9 @@ fun buildUniDeckTypography(fontKey: String = "system"): Typography {
             fontFamily = bodyFontFamily,
             fontWeight = FontWeight.Medium,
             fontSynthesis = FontSynthesis.All,
-            fontSize = (11f * bodyScale).sp,
-            lineHeight = (14f * bodyScale).sp,
-            letterSpacing = 0.2.sp,
+            fontSize = (10.5f * bodyScale).sp,
+            lineHeight = (13.5f * bodyScale).sp,
+            letterSpacing = 0.15.sp,
             fontFeatureSettings = TABULAR_NUMS,
             platformStyle = UniDeckPlatformTextStyle,
             lineHeightStyle = UniDeckLineHeightStyle

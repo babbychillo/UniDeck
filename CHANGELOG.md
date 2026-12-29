@@ -2,6 +2,22 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.2.4] - 2026-12-29
+
+### Typography & App Icon Polish
+- Toned down the typography scale across display, headline, title, and body steps (~8-13%) with clamped `700` max weights on UI/body variable fonts, lighter UI chrome weight overrides, tighter Settings and Look & Feel row/card padding, and preserved `tnum` tabular numerals across percentages, counts, and times.
+- Fixed clipped labels in the 4-column App Icon grid by enabling 2-line wrapping (`11.sp`, `13.sp` line height, centered, ellipsis) with tighter horizontal spacing, refined the Hero Preview card with an integrated `Squircle`/`Circle`/`Rounded` shape chip and hairline tonal border, and appended honest approximate population estimates to endangered wildlife blurbs (marking uncounted species as `count unknown`).
+
+### Adaptive Icon Framing & HyperOS Switch Hardening
+- Created 29 `fg_inset_<key>.xml` (`16%`) foreground wrappers and updated all 35 `ic_launcher*.xml` adaptive icon definitions referencing `ic_app_*.webp` so launchers display the full pastel/dark frame without zooming/cropping or exposing seams against `<background>`. Aligned `AdaptiveIconPreview` to `cropScale = 1.0f`.
+- Fixed the background force-close IPC storm on HyperOS/Android: moved `AppIconManager.applyAppIcon` onto `Dispatchers.IO` under a `Mutex`, enabled target alias first and disabled only the minimal actually-enabled delta (2 IPC writes instead of 52) with `PackageManager.DONT_KILL_APP`, and added concise `AppIconManager` logcat diagnostics.
+- Hardened `LiveClassWidgetReceiver` (removed nested `goAsync()` inside `onEnabled`/`onUpdate`), `SafeGlanceAppWidgetReceiver`, `ExamRadarWidgetReceiver`, `ClassReminderReceiver`, `AttendanceNotificationActionReceiver`, `BootCompletedReceiver`, `SkipTomorrowAlertReceiver`, `ExamRadarMidnightReceiver`, and `LiveClassWidgetTickReceiver`.
+
+### Companion Personalities, Timetable Poster & Snap Board Tutorial
+- Added `CompanionPersonality.kt` with 25 distinct companion voices (plus 26 legacy alias mappings), 6 context-aware situations (`SEMESTER_BREAK`, `LOW_ATTENDANCE`, `SAFE_ATTENDANCE`, `UPCOMING_EXAM`, `LATE_NIGHT_STUDY`, `NORMAL_DAY`), and an in-memory escalating poke state machine (`CALM` -> `ANNOYED_FIRST` -> `FURIOUS_SECOND` -> `GONE_FOR_SESSION`, resetting cleanly on cold start) with anger-overriding dialogue and a subtle return hint.
+- Upgraded the shareable timetable PNG exporter (`TimetablePosterExporter.kt`) to a crisp 2x (`2160px`-wide) poster with equal 5-column Mon-Fri layout (Sat/Sun appended when scheduled), standardized cards with left accent strips and 2-line `StaticLayout` wrapping, tabular time ranges, a **Short names** / **Course codes** toggle dialog (defaulting to **Short names**), a `"Made with UniDeck"` footer, and `ClipData`-safe background sharing.
+- Decoupled the Snap Board walkthrough from the Attendance Baseline coach mark behind a one-time `HelpOutline` header icon (hidden after **Skip**/**Got it** until **Reset Tutorials**), upgraded `BoardNotesSpotlightTutorialOverlay` with a crisp `BlendMode.Clear` cutout and unblurred target control, and quieted companions while the tutorial is active.
+
 ## [2.2.3] - 2026-12-29
 
 ### Typography System & Curated Pairings

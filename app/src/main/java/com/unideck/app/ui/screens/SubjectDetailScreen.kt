@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
@@ -486,6 +487,15 @@ fun SubjectDetailScreen(
     var boardNotesSelectionMode by remember(course.id, selectedTab) { mutableStateOf(false) }
     var boardNotesViewerOpen by remember(course.id, selectedTab) { mutableStateOf(false) }
     var boardNotesIntroStep by remember(course.id, selectedTab) { mutableIntStateOf(0) }
+    var isSnapBoardTutorialActive by remember(course.id, selectedTab) { mutableStateOf(false) }
+
+    // Keep companions quiet while the opt-in Snap Board walkthrough is visible.
+    androidx.compose.runtime.DisposableEffect(isSnapBoardTutorialActive) {
+        com.unideck.app.ui.components.CompanionSessionStore.setTutorialActive(isSnapBoardTutorialActive)
+        onDispose {
+            com.unideck.app.ui.components.CompanionSessionStore.setTutorialActive(false)
+        }
+    }
     val showSyllabusTutorial = !showAuditLogView &&
         selectedTab == SubjectDetailTab.SYLLABUS &&
         !isReadOnly &&
@@ -527,6 +537,7 @@ fun SubjectDetailScreen(
                 selectedTab == SubjectDetailTab.OVERVIEW &&
                 baselinePillRectInRoot.isValidSpotlightBounds(),
             hasSeenSnapBoardTutorial = preferences.hasSeenSnapBoardTutorial,
+            isSnapBoardTutorialActive = isSnapBoardTutorialActive,
             hasSeenBoardMultiSelectTutorial = preferences.hasSeenBoardMultiSelectTutorial,
             isSelectionMode = boardNotesSelectionMode,
             isModalOrSheetOpen = anyModalOrSheetOpen,
@@ -541,8 +552,12 @@ fun SubjectDetailScreen(
         showCramModeSpotlight ||
         showBaselineSpotlight ||
         boardNotesTutorialOverlay != com.unideck.app.domain.BoardNotesTutorialOverlayType.NONE
+    // Do not blur behind the cutout-based Snap Board spotlight so the target button stays razor sharp.
+    val shouldBlurBehindSpotlight = showSyllabusTutorial ||
+        showCramModeSpotlight ||
+        showBaselineSpotlight
     val tutorialBlurRadius by animateDpAsState(
-        targetValue = if (isAnySpotlightTutorialActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) 12.dp else 0.dp,
+        targetValue = if (shouldBlurBehindSpotlight && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) 12.dp else 0.dp,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
         label = "syllabusSpotlightBlur"
     )
@@ -1366,6 +1381,13 @@ fun SubjectDetailScreen(
                     BoardNotesOverviewSection(
                         course = course,
                         snackbarHostState = snackbarHostState,
+                        showSnapBoardTutorialTrigger = !isReadOnly &&
+                            !preferences.hasSeenSnapBoardTutorial &&
+                            !isSnapBoardTutorialActive,
+                        onStartSnapBoardTutorial = {
+                            boardNotesIntroStep = 0
+                            isSnapBoardTutorialActive = true
+                        },
                         onPhotoCountChanged = { count -> boardNotesPhotoCount = count },
                         onSelectionModeChanged = { active -> boardNotesSelectionMode = active },
                         onViewerOpenChanged = { open -> boardNotesViewerOpen = open },
@@ -1766,19 +1788,27 @@ fun SubjectDetailScreen(
                             targetRectInLocal = target!!,
                             viewportSizePx = rootSizePx,
                             cornerRadiusDp = 50.dp,
+                            stepLabel = "1 / 2",
                             title = "Snap the Board",
                             body = "Capture class board photos right from this subject. Each photo is saved offline and named automatically by course, date, and class number.",
                             primaryButtonText = "Next",
                             showSkip = true,
-                            onSkip = onMarkSnapBoardTutorialSeen,
+                            onSkip = {
+                                isSnapBoardTutorialActive = false
+                                onMarkSnapBoardTutorialSeen()
+                            },
                             onPrimary = {
                                 if (localSaveGalleryRect.isRectVisibleInViewport(rootSizePx)) {
                                     boardNotesIntroStep = 1
                                 } else {
+                                    isSnapBoardTutorialActive = false
                                     onMarkSnapBoardTutorialSeen()
                                 }
                             },
-                            onBack = onMarkSnapBoardTutorialSeen,
+                            onBack = {
+                                isSnapBoardTutorialActive = false
+                                onMarkSnapBoardTutorialSeen()
+                            },
                             testTag = "board_notes_tutorial_step1"
                         )
                     }
@@ -1790,13 +1820,23 @@ fun SubjectDetailScreen(
                             targetRectInLocal = target!!,
                             viewportSizePx = rootSizePx,
                             cornerRadiusDp = 12.dp,
+                            stepLabel = "2 / 2",
                             title = "Save or Export as PDF",
                             body = "Save 1 or 2 snapshots straight to your UniDeck album in Gallery. With 3+ photos, select them to merge into one offline PDF in Downloads/UniDeck/.",
                             primaryButtonText = "Got it",
                             showSkip = true,
-                            onSkip = onMarkSnapBoardTutorialSeen,
-                            onPrimary = onMarkSnapBoardTutorialSeen,
-                            onBack = onMarkSnapBoardTutorialSeen,
+                            onSkip = {
+                                isSnapBoardTutorialActive = false
+                                onMarkSnapBoardTutorialSeen()
+                            },
+                            onPrimary = {
+                                isSnapBoardTutorialActive = false
+                                onMarkSnapBoardTutorialSeen()
+                            },
+                            onBack = {
+                                isSnapBoardTutorialActive = false
+                                onMarkSnapBoardTutorialSeen()
+                            },
                             testTag = "board_notes_tutorial_step2"
                         )
                     }
@@ -1808,6 +1848,7 @@ fun SubjectDetailScreen(
                             targetRectInLocal = target!!,
                             viewportSizePx = rootSizePx,
                             cornerRadiusDp = 12.dp,
+                            stepLabel = null,
                             title = "Hold to Select",
                             body = "Press and hold any snapshot to select multiple photos, use Select All, or tap once to view full screen.",
                             primaryButtonText = "Got it",
@@ -3438,6 +3479,7 @@ private fun BoardNotesSpotlightTutorialOverlay(
     targetRectInLocal: Rect,
     viewportSizePx: androidx.compose.ui.unit.IntSize,
     cornerRadiusDp: androidx.compose.ui.unit.Dp,
+    stepLabel: String? = null,
     title: String,
     body: String,
     primaryButtonText: String,
@@ -3452,7 +3494,8 @@ private fun BoardNotesSpotlightTutorialOverlay(
 
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val scrimColor = spotlightScrimColor(cs)
+    val isDark = LocalUniDeckColors.current.isDark
+    val scrimColor = if (isDark) Color.Black.copy(alpha = 0.72f) else Color.Black.copy(alpha = 0.58f)
 
     val arrowDrawProgress = remember(testTag) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(testTag) {
@@ -3473,7 +3516,6 @@ private fun BoardNotesSpotlightTutorialOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -3484,6 +3526,34 @@ private fun BoardNotesSpotlightTutorialOverlay(
         val targetHeightDp = with(density) { targetRectInLocal.height.toDp() }
         val targetCenterX = targetRectInLocal.left + targetRectInLocal.width / 2f
         val arrowColor = cs.primary
+        val cutoutPadPx = with(density) { 6.dp.toPx() }
+        val cutoutRadiusPx = with(density) { (cornerRadiusDp + 6.dp).toPx() }
+
+        // True transparent cutout punched through the high-contrast scrim so the target control
+        // stays completely crisp, unblurred, and legible.
+        androidx.compose.foundation.Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                }
+        ) {
+            drawRect(color = scrimColor)
+            val left = (targetRectInLocal.left - cutoutPadPx).coerceAtLeast(0f)
+            val top = (targetRectInLocal.top - cutoutPadPx).coerceAtLeast(0f)
+            val right = (targetRectInLocal.right + cutoutPadPx).coerceAtMost(size.width)
+            val bottom = (targetRectInLocal.bottom + cutoutPadPx).coerceAtMost(size.height)
+            drawRoundRect(
+                color = Color.Transparent,
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(
+                    (right - left).coerceAtLeast(0f),
+                    (bottom - top).coerceAtLeast(0f)
+                ),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(cutoutRadiusPx, cutoutRadiusPx),
+                blendMode = androidx.compose.ui.graphics.BlendMode.Clear
+            )
+        }
 
         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
             val startX = if (targetCenterX > size.width * 0.55f) {
@@ -3498,9 +3568,9 @@ private fun BoardNotesSpotlightTutorialOverlay(
             }
             val endX = targetCenterX
             val endY = if (placeBelow) {
-                targetRectInLocal.bottom + 10.dp.toPx()
+                targetRectInLocal.bottom + 12.dp.toPx()
             } else {
-                targetRectInLocal.top - 10.dp.toPx()
+                targetRectInLocal.top - 12.dp.toPx()
             }
             val dx = endX - startX
             val dy = endY - startY
@@ -3519,7 +3589,7 @@ private fun BoardNotesSpotlightTutorialOverlay(
                 safeSegment(arrowDrawProgress.value, partialPath)
             }
             val strokeStyle = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = 3.5.dp.toPx(),
+                width = 3.dp.toPx(),
                 cap = androidx.compose.ui.graphics.StrokeCap.Round,
                 join = androidx.compose.ui.graphics.StrokeJoin.Round
             )
@@ -3527,7 +3597,7 @@ private fun BoardNotesSpotlightTutorialOverlay(
             if (arrowDrawProgress.value > 0.85f) {
                 val headAlpha = ((arrowDrawProgress.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
                 val angle = kotlin.math.atan2(endY - cp2Y, endX - cp2X)
-                val wingLen = 12.dp.toPx()
+                val wingLen = 11.dp.toPx()
                 val spread = Math.toRadians(35.0).toFloat()
                 val headPath = androidx.compose.ui.graphics.Path().apply {
                     moveTo(
@@ -3545,19 +3615,19 @@ private fun BoardNotesSpotlightTutorialOverlay(
             }
         }
 
-        // Halo + crisp cutout highlight
+        // Crisp highlight ring around the transparent cutout (zero tinted fill over target).
         Surface(
-            shape = RoundedCornerShape(cornerRadiusDp + 4.dp),
-            color = cs.primary.copy(alpha = 0.24f),
-            border = BorderStroke(2.5.dp, cs.primary.copy(alpha = 0.8f)),
+            shape = RoundedCornerShape(cornerRadiusDp + 6.dp),
+            color = Color.Transparent,
+            border = BorderStroke(2.5.dp, cs.primary),
             modifier = Modifier
                 .offset {
                     androidx.compose.ui.unit.IntOffset(
-                        (targetRectInLocal.left - 4.dp.toPx()).toInt(),
-                        (targetRectInLocal.top - 4.dp.toPx()).toInt()
+                        (targetRectInLocal.left - 6.dp.toPx()).toInt(),
+                        (targetRectInLocal.top - 6.dp.toPx()).toInt()
                     )
                 }
-                .size(width = targetWidthDp + 8.dp, height = targetHeightDp + 8.dp)
+                .size(width = targetWidthDp + 12.dp, height = targetHeightDp + 12.dp)
         ) {}
 
         val cardPaddingModifier = if (placeBelow) {
@@ -3582,35 +3652,58 @@ private fun BoardNotesSpotlightTutorialOverlay(
 
         AnimatedVisibility(
             visible = cardVisible,
-            enter = fadeIn(tween(240)) + scaleIn(
-                initialScale = 0.92f,
+            enter = fadeIn(tween(220)) + scaleIn(
+                initialScale = 0.94f,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
                     stiffness = Spring.StiffnessMediumLow
                 )
             ),
-            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.95f),
             modifier = cardPaddingModifier
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = cs.surfaceContainerHigh,
-                tonalElevation = 8.dp,
-                shadowElevation = 10.dp,
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                tonalElevation = 6.dp,
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(testTag)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = cs.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (!stepLabel.isNullOrBlank()) {
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.primaryContainer
+                            ) {
+                                Text(
+                                    text = stepLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = TABULAR_NUMS
+                                    ),
+                                    color = cs.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = body,
                         style = MaterialTheme.typography.bodyMedium,
@@ -3641,6 +3734,8 @@ private fun BoardNotesSpotlightTutorialOverlay(
 private fun BoardNotesOverviewSection(
     course: CourseEntity,
     snackbarHostState: SnackbarHostState?,
+    showSnapBoardTutorialTrigger: Boolean = false,
+    onStartSnapBoardTutorial: () -> Unit = {},
     onPhotoCountChanged: (Int) -> Unit = {},
     onSelectionModeChanged: (Boolean) -> Unit = {},
     onViewerOpenChanged: (Boolean) -> Unit = {},
@@ -3926,11 +4021,34 @@ private fun BoardNotesOverviewSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Board Notes",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = cs.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Board Notes",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = cs.onSurface
+                            )
+                            if (showSnapBoardTutorialTrigger) {
+                                IconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        onStartSnapBoardTutorial()
+                                    },
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .testTag("snap_board_tutorial_trigger")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                        contentDescription = "Snap Board tutorial",
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = if (photos.isEmpty()) {
                                 "Offline board photos for this course"

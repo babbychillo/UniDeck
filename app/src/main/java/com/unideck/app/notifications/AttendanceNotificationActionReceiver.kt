@@ -23,6 +23,7 @@ import com.unideck.app.widget.core.EXTRA_WIDGET_DESTINATION
 import com.unideck.app.widget.core.UniDeckWidgetRepository
 import com.unideck.app.widget.core.WidgetDestination
 import com.unideck.app.widget.core.WidgetStateKeys
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,63 +38,67 @@ import kotlinx.coroutines.launch
  */
 class AttendanceNotificationActionReceiver : BroadcastReceiver() {
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val safeIntent = intent ?: return
         val appContext = context.applicationContext
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
+        val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
 
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler).launch {
             try {
-                val courseId = intent.getLongExtra(ReminderScheduler.EXTRA_COURSE_ID, -1L)
-                val epochDay = intent.getLongExtra(ReminderScheduler.EXTRA_EPOCH_DAY, -1L)
-                val startTime = intent.getIntExtra(ReminderScheduler.EXTRA_START_TIME, -1)
-                val endTime = intent.getIntExtra(ReminderScheduler.EXTRA_END_TIME, -1)
-                val componentType = intent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT)
-                    ?: ComponentType.LECTURE
-                val rawStatus = intent.getStringExtra(ReminderScheduler.EXTRA_STATUS)
-                val notificationId = intent.getIntExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, -1)
+                runCatching {
+                    val courseId = safeIntent.getLongExtra(ReminderScheduler.EXTRA_COURSE_ID, -1L)
+                    val epochDay = safeIntent.getLongExtra(ReminderScheduler.EXTRA_EPOCH_DAY, -1L)
+                    val startTime = safeIntent.getIntExtra(ReminderScheduler.EXTRA_START_TIME, -1)
+                    val endTime = safeIntent.getIntExtra(ReminderScheduler.EXTRA_END_TIME, -1)
+                    val componentType = safeIntent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT)
+                        ?: ComponentType.LECTURE
+                    val rawStatus = safeIntent.getStringExtra(ReminderScheduler.EXTRA_STATUS)
+                    val notificationId = safeIntent.getIntExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, -1)
 
-                val validStatus = when (rawStatus) {
-                    AttendanceStatus.PRESENT,
-                    AttendanceStatus.ABSENT,
-                    AttendanceStatus.CANCELLED -> rawStatus
-                    else -> null
-                }
+                    val validStatus = when (rawStatus) {
+                        AttendanceStatus.PRESENT,
+                        AttendanceStatus.ABSENT,
+                        AttendanceStatus.CANCELLED -> rawStatus
+                        else -> null
+                    }
 
-                if (courseId > 0L && epochDay >= 0L && validStatus != null) {
-                    UniDeckWidgetRepository.markClassAttendance(
-                        context = appContext,
-                        courseId = courseId,
-                        dateEpochDay = epochDay,
-                        componentType = componentType,
-                        targetStatus = validStatus,
-                        partStartTime = startTime.takeIf { it >= 0 },
-                        partEndTime = endTime.takeIf { it >= 0 }
-                    )
-
-                    invalidateAttendanceWidgetStates(appContext)
-                    UniDeckWidgetUpdater.updateAllNow(appContext)
-
-                    if (notificationId != -1 && ReminderScheduler.hasNotificationPermission(appContext)) {
-                        postLiveConfirmationUpdate(
-                            appContext = appContext,
-                            notificationId = notificationId,
+                    if (courseId > 0L && epochDay >= 0L && validStatus != null) {
+                        UniDeckWidgetRepository.markClassAttendance(
+                            context = appContext,
                             courseId = courseId,
+                            dateEpochDay = epochDay,
                             componentType = componentType,
-                            markedStatus = validStatus
+                            targetStatus = validStatus,
+                            partStartTime = startTime.takeIf { it >= 0 },
+                            partEndTime = endTime.takeIf { it >= 0 }
                         )
-                    }
-                    ReminderScheduler.scheduleNextReminder(context = appContext)
-                }
 
-                if (notificationId != -1) {
-                    delay(CONFIRMATION_AUTO_DISMISS_MS)
-                    runCatching {
-                        NotificationManagerCompat.from(appContext).cancel(notificationId)
+                        invalidateAttendanceWidgetStates(appContext)
+                        UniDeckWidgetUpdater.updateAllNow(appContext)
+
+                        if (notificationId != -1 && ReminderScheduler.hasNotificationPermission(appContext)) {
+                            postLiveConfirmationUpdate(
+                                appContext = appContext,
+                                notificationId = notificationId,
+                                courseId = courseId,
+                                componentType = componentType,
+                                markedStatus = validStatus
+                            )
+                        }
+                        ReminderScheduler.scheduleNextReminder(context = appContext)
                     }
-                    ReminderScheduler.cancelSummaryIfNoChildren(appContext)
+
+                    if (notificationId != -1) {
+                        delay(CONFIRMATION_AUTO_DISMISS_MS)
+                        runCatching {
+                            NotificationManagerCompat.from(appContext).cancel(notificationId)
+                        }
+                        ReminderScheduler.cancelSummaryIfNoChildren(appContext)
+                    }
                 }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult?.finish() }
             }
         }
     }

@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BootCompletedReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action ?: return
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
         val isExactAlarmPermissionChanged = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         val isSupportedAction = action == Intent.ACTION_BOOT_COMPLETED ||
@@ -30,7 +30,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         if (!isSupportedAction) return
 
         val appContext = context.applicationContext
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
         val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
         CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler).launch {
             try {
@@ -62,7 +62,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     }
                 }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult?.finish() }
             }
         }
     }

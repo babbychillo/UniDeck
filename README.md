@@ -20,7 +20,7 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg?v=2.2.3" alt="Release v2.2.3" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg?v=2.2.4" alt="Release v2.2.4" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
@@ -373,18 +373,27 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
+## What's New in v2.2.4
+
+- **Typography & App Icon Polish**: Toned down the typography scale (~8-13%) with lighter UI chrome weights and tighter Settings/Look & Feel padding; enabled 2-line labels in the 4-column icon grid, integrated the `Squircle`/`Circle`/`Rounded` toggle inside the Hero Preview card, and added honest approximate population estimates to endangered wildlife blurbs.
+- **Adaptive Icon Framing & HyperOS Switch Stability**: Added `16%` `fg_inset_*` wrappers across all 35 WebP-backed adaptive icons so launchers preserve the framed pastel/dark surround without seams; moved `DONT_KILL_APP` alias switching onto `Dispatchers.IO` with minimal-delta toggles (2 IPC writes vs. 52) and hardened Glance/notification receivers (removing nested `goAsync()` in `LiveClassWidgetReceiver`).
+- **Companion Personalities & Session Storm-Off**: Added 25 distinct companion voices with situation-aware lines (`SEMESTER_BREAK`, `LOW_ATTENDANCE`, `SAFE_ATTENDANCE`, `UPCOMING_EXAM`, `LATE_NIGHT_STUDY`, `NORMAL_DAY`) and an in-memory escalating poke machine (`CALM` -> `ANNOYED_FIRST` -> `FURIOUS_SECOND` -> `GONE_FOR_SESSION`, reset on cold start).
+- **Shareable Timetable Poster & Opt-In Snap Board Tutorial**: Upgraded timetable PNG export to a crisp 2x (`2160px`-wide) poster with equal 5-column Mon-Fri layout, **Short names** / **Course codes** toggle (defaulting to **Short names**), and `"Made with UniDeck"` footer; decoupled Snap Board tutorials behind a one-time header icon with a crisp unblurred `BlendMode.Clear` cutout overlay.
+
+See the full history in [CHANGELOG.md](CHANGELOG.md).
+
+<details>
+<summary><strong>Older Releases (v2.0.8 - v2.2.3)</strong></summary>
+
+<br />
+
 ## What's New in v2.2.3
 
 - **Dual-Font Typography System (16 Styles)**: Upgraded variable/static weights with crisp M3 Expressive hierarchy, added 5 curated display + body pairings (**UniDeck Signature**, **Campus Condensed**, **Tech Minimal**, **Neo Modern**, **Editorial Grotesk**), and redesigned **Typography** in Look & Feel with a live UniDeck mini-card preview, category filters, and tap-to-apply cards.
 - **29 Adaptive App Icons & Showcase Picker**: Added 29 detailed `512x512` WebP icons (`5` Classic + `18` Rare & Endangered + `6` Companions) with lossless Classics, sampled adaptive backgrounds, non-destructive `DONT_KILL_APP` switching (no app restart/countdown), a live hero preview with `Squircle`/`Circle`/`Rounded` crop toggle, habitat-first wildlife blurbs, and calm tonal conservation badges.
 - **App-Wide Keyboard (IME) Fixes**: Smooth auto-scroll with comfortable bottom clearance across screens, sheets, and dialogs; hidden floating nav/FAB when the keyboard opens; and `Next` -> `Done` focus chaining in Exam Scores.
 
-See the full history in [CHANGELOG.md](CHANGELOG.md).
-
-<details>
-<summary><strong>Older Releases (v2.0.8 - v2.2.2)</strong></summary>
-
-<br />
+---
 
 ## What's New in v2.2.2
 

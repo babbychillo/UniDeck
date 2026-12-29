@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 class SkipTomorrowAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
         val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
         CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler).launch {
             try {
@@ -21,7 +21,7 @@ class SkipTomorrowAlertReceiver : BroadcastReceiver() {
                     SkipTomorrowAlertScheduler.scheduleNextCheck(appContext)
                 }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult?.finish() }
             }
         }
     }

@@ -16,6 +16,7 @@ import com.unideck.app.data.prefs.UserPreferencesRepository
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.widget.core.EXTRA_WIDGET_DESTINATION
 import com.unideck.app.widget.core.WidgetDestination
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,127 +24,131 @@ import kotlinx.coroutines.launch
 import java.util.Objects
 
 class ClassReminderReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val safeIntent = intent ?: return
         val appContext = context.applicationContext
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
+        val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
 
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler).launch {
             try {
-                ReminderScheduler.createNotificationChannels(appContext)
-                ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
+                runCatching {
+                    ReminderScheduler.createNotificationChannels(appContext)
+                    ReminderScheduler.cancelLiveOngoingClassNotification(appContext)
 
-                val isTestReminder = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_TEST_REMINDER, false)
-                val isDeadlineReminder = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_DEADLINE_REMINDER, false)
-                val subject = intent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
-                val courseId = intent.getLongExtra(ReminderScheduler.EXTRA_COURSE_ID, -1L)
-                val courseName = intent.getStringExtra(ReminderScheduler.EXTRA_COURSE_NAME)
-                    ?.takeIf { it.isNotBlank() }
-                    ?: subject.substringAfter("•", subject).trim()
-                val epochDay = intent.getLongExtra(ReminderScheduler.EXTRA_EPOCH_DAY, -1L)
-                val slotId = intent.getLongExtra(ReminderScheduler.EXTRA_SLOT_ID, -1L)
-                val startTime = intent.getIntExtra(ReminderScheduler.EXTRA_START_TIME, -1)
-                val endTime = intent.getIntExtra(ReminderScheduler.EXTRA_END_TIME, -1)
-                val time = intent.getStringExtra(ReminderScheduler.EXTRA_TIME) ?: ""
-                val room = intent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: ""
-                val professor = intent.getStringExtra(ReminderScheduler.EXTRA_PROFESSOR) ?: ""
-                val component = intent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT) ?: ComponentType.LECTURE
-                val occurrenceKey = intent.getStringExtra(ReminderScheduler.EXTRA_OCCURRENCE_KEY)
-                val triggerMillis = intent.getLongExtra(ReminderScheduler.EXTRA_TRIGGER_MILLIS, 0L)
-                val classStartMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_START_MILLIS, 0L)
-                val classEndMillis = intent.getLongExtra(ReminderScheduler.EXTRA_CLASS_END_MILLIS, 0L)
+                    val isTestReminder = safeIntent.getBooleanExtra(ReminderScheduler.EXTRA_IS_TEST_REMINDER, false)
+                    val isDeadlineReminder = safeIntent.getBooleanExtra(ReminderScheduler.EXTRA_IS_DEADLINE_REMINDER, false)
+                    val subject = safeIntent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
+                    val courseId = safeIntent.getLongExtra(ReminderScheduler.EXTRA_COURSE_ID, -1L)
+                    val courseName = safeIntent.getStringExtra(ReminderScheduler.EXTRA_COURSE_NAME)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: subject.substringAfter("•", subject).trim()
+                    val epochDay = safeIntent.getLongExtra(ReminderScheduler.EXTRA_EPOCH_DAY, -1L)
+                    val slotId = safeIntent.getLongExtra(ReminderScheduler.EXTRA_SLOT_ID, -1L)
+                    val startTime = safeIntent.getIntExtra(ReminderScheduler.EXTRA_START_TIME, -1)
+                    val endTime = safeIntent.getIntExtra(ReminderScheduler.EXTRA_END_TIME, -1)
+                    val time = safeIntent.getStringExtra(ReminderScheduler.EXTRA_TIME) ?: ""
+                    val room = safeIntent.getStringExtra(ReminderScheduler.EXTRA_ROOM) ?: ""
+                    val professor = safeIntent.getStringExtra(ReminderScheduler.EXTRA_PROFESSOR) ?: ""
+                    val component = safeIntent.getStringExtra(ReminderScheduler.EXTRA_COMPONENT) ?: ComponentType.LECTURE
+                    val occurrenceKey = safeIntent.getStringExtra(ReminderScheduler.EXTRA_OCCURRENCE_KEY)
+                    val triggerMillis = safeIntent.getLongExtra(ReminderScheduler.EXTRA_TRIGGER_MILLIS, 0L)
+                    val classStartMillis = safeIntent.getLongExtra(ReminderScheduler.EXTRA_CLASS_START_MILLIS, 0L)
+                    val classEndMillis = safeIntent.getLongExtra(ReminderScheduler.EXTRA_CLASS_END_MILLIS, 0L)
 
-                if (isTestReminder || isDeadlineReminder) {
-                    if (ReminderScheduler.hasNotificationPermission(appContext)) {
-                        val notifId = if (isDeadlineReminder) {
-                            ReminderScheduler.DEADLINE_NOTIFICATION_ID
-                        } else {
-                            ReminderScheduler.TEST_NOTIFICATION_ID
-                        }
-                        postSimpleReminderNotification(
-                            appContext = appContext,
-                            notificationId = notifId,
-                            title = subject,
-                            detailLine = ReminderScheduler.formatReminderDetailLine(
-                                time = time,
-                                room = room,
-                                professor = professor
-                            ),
-                            requestCode = notifId
-                        )
-                    }
-                    if (isDeadlineReminder) {
-                        ReminderScheduler.scheduleNextReminder(context = appContext)
-                    }
-                    return@launch
-                }
-
-                val nowMillis = System.currentTimeMillis()
-                val alreadyFired = occurrenceKey != null &&
-                    ReminderScheduler.isOccurrenceRecentlyFired(appContext, occurrenceKey, nowMillis)
-                val shouldFire = ReminderScheduler.shouldFireReminder(
-                    triggerMillis = triggerMillis,
-                    classStartMillis = classStartMillis,
-                    classEndMillis = classEndMillis,
-                    nowMillis = nowMillis,
-                    alreadyFired = alreadyFired
-                )
-
-                if (shouldFire) {
-                    if (occurrenceKey != null) {
-                        ReminderScheduler.markOccurrenceFired(
-                            context = appContext,
-                            occurrenceKey = occurrenceKey,
-                            triggerMillis = triggerMillis
-                        )
-                    }
-
-                    if (ReminderScheduler.hasNotificationPermission(appContext)) {
-                        val notificationId = if (courseId > 0L && epochDay >= 0L) {
-                            ReminderScheduler.notificationIdForClass(
-                                courseId = courseId,
-                                epochDay = epochDay,
-                                slotId = slotId,
-                                startTime = startTime
-                            )
-                        } else {
-                            ReminderScheduler.notificationIdForOccurrence(occurrenceKey)
-                        }
-
-                        val formatted = buildNotificationContentFromRoom(
-                            appContext = appContext,
-                            courseId = courseId,
-                            courseName = courseName,
-                            epochDay = epochDay,
-                            startTime = startTime,
-                            endTime = endTime,
-                            component = component,
-                            professor = professor,
-                            timeWindow = time,
-                            room = room
-                        )
-
-                        if (formatted != null) {
-                            postClassAttendanceNotification(
+                    if (isTestReminder || isDeadlineReminder) {
+                        if (ReminderScheduler.hasNotificationPermission(appContext)) {
+                            val notifId = if (isDeadlineReminder) {
+                                ReminderScheduler.DEADLINE_NOTIFICATION_ID
+                            } else {
+                                ReminderScheduler.TEST_NOTIFICATION_ID
+                            }
+                            postSimpleReminderNotification(
                                 appContext = appContext,
-                                notificationId = notificationId,
+                                notificationId = notifId,
+                                title = subject,
+                                detailLine = ReminderScheduler.formatReminderDetailLine(
+                                    time = time,
+                                    room = room,
+                                    professor = professor
+                                ),
+                                requestCode = notifId
+                            )
+                        }
+                        if (isDeadlineReminder) {
+                            ReminderScheduler.scheduleNextReminder(context = appContext)
+                        }
+                        return@runCatching
+                    }
+
+                    val nowMillis = System.currentTimeMillis()
+                    val alreadyFired = occurrenceKey != null &&
+                        ReminderScheduler.isOccurrenceRecentlyFired(appContext, occurrenceKey, nowMillis)
+                    val shouldFire = ReminderScheduler.shouldFireReminder(
+                        triggerMillis = triggerMillis,
+                        classStartMillis = classStartMillis,
+                        classEndMillis = classEndMillis,
+                        nowMillis = nowMillis,
+                        alreadyFired = alreadyFired
+                    )
+
+                    if (shouldFire) {
+                        if (occurrenceKey != null) {
+                            ReminderScheduler.markOccurrenceFired(
+                                context = appContext,
+                                occurrenceKey = occurrenceKey,
+                                triggerMillis = triggerMillis
+                            )
+                        }
+
+                        if (ReminderScheduler.hasNotificationPermission(appContext)) {
+                            val notificationId = if (courseId > 0L && epochDay >= 0L) {
+                                ReminderScheduler.notificationIdForClass(
+                                    courseId = courseId,
+                                    epochDay = epochDay,
+                                    slotId = slotId,
+                                    startTime = startTime
+                                )
+                            } else {
+                                ReminderScheduler.notificationIdForOccurrence(occurrenceKey)
+                            }
+
+                            val formatted = buildNotificationContentFromRoom(
+                                appContext = appContext,
                                 courseId = courseId,
+                                courseName = courseName,
                                 epochDay = epochDay,
-                                slotId = slotId,
                                 startTime = startTime,
                                 endTime = endTime,
                                 component = component,
-                                formatted = formatted
+                                professor = professor,
+                                timeWindow = time,
+                                room = room
                             )
+
+                            if (formatted != null) {
+                                postClassAttendanceNotification(
+                                    appContext = appContext,
+                                    notificationId = notificationId,
+                                    courseId = courseId,
+                                    epochDay = epochDay,
+                                    slotId = slotId,
+                                    startTime = startTime,
+                                    endTime = endTime,
+                                    component = component,
+                                    formatted = formatted
+                                )
+                            }
                         }
                     }
-                }
 
-                ReminderScheduler.scheduleNextReminder(
-                    context = appContext,
-                    excludeOccurrenceKey = occurrenceKey
-                )
+                    ReminderScheduler.scheduleNextReminder(
+                        context = appContext,
+                        excludeOccurrenceKey = occurrenceKey
+                    )
+                }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult?.finish() }
             }
         }
     }

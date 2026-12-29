@@ -169,12 +169,12 @@ class ExamRadarWidgetReceiver : SafeGlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ExamRadarWidget()
 
     override fun onEnabled(context: Context) {
-        super.onEnabled(context)
+        runCatching { super.onEnabled(context) }
         runCatching { ExamRadarWidgetScheduler.scheduleMidnightRefreshAsync(context) }
     }
 
     override fun onDisabled(context: Context) {
-        super.onDisabled(context)
+        runCatching { super.onDisabled(context) }
         runCatching { ExamRadarWidgetScheduler.cancel(context) }
     }
 }

@@ -8,6 +8,7 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.unideck.app.widget.core.WidgetStateKeys
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,11 +19,12 @@ import kotlinx.coroutines.launch
  */
 class LiveClassWidgetTickReceiver : BroadcastReceiver() {
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
+        val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
 
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler).launch {
             try {
                 val manager = GlanceAppWidgetManager(appContext)
                 val ids = runCatching {
@@ -53,7 +55,7 @@ class LiveClassWidgetTickReceiver : BroadcastReceiver() {
             } catch (_: Throwable) {
                 // Guard against transient post-reboot / cold-start widget errors
             } finally {
-                runCatching { pendingResult.finish() }
+                runCatching { pendingResult?.finish() }
             }
         }
     }

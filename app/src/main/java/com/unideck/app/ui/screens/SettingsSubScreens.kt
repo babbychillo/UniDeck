@@ -1519,7 +1519,12 @@ fun ManageSemestersScreen(
     var editingSemester by remember { mutableStateOf<SemesterEntity?>(null) }
     var examSheetSemesterId by remember { mutableStateOf<Long?>(null) }
     var recapSemesterId by remember { mutableStateOf<Long?>(null) }
+    var sharePosterSemesterId by remember { mutableStateOf<Long?>(null) }
+    var sharePosterLabelMode by remember { mutableStateOf(TimetableLabelMode.SHORT_NAME) }
+    var isExportingPoster by remember { mutableStateOf(false) }
     var semesterToDelete by remember { mutableStateOf<SemesterEntity?>(null) }
+    val posterCoroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val posterContext = androidx.compose.ui.platform.LocalContext.current
 
     if (showAddEditor) {
         SemesterEditorDialog(
@@ -1577,6 +1582,127 @@ fun ManageSemestersScreen(
                 }
             }
         )
+    }
+
+    val targetSharePosterSemId = sharePosterSemesterId
+    if (targetSharePosterSemId != null) {
+        val targetSem = semesters.firstOrNull { it.id == targetSharePosterSemId }
+        if (targetSem != null) {
+            val targetSchedules = remember(allSchedules, targetSem.id) {
+                allSchedules.filter { it.semesterId == targetSem.id }
+            }
+            val targetCoursesById = remember(allCourses, targetSem.id) {
+                allCourses.filter { it.semesterId == targetSem.id }.associateBy { it.id }
+            }
+            val posterDayCount = remember(targetSchedules) {
+                resolveTimetablePosterDays(targetSchedules).size
+            }
+            val bgArgb = cs.surface.toArgb()
+            val cardArgb = cs.surfaceContainerHigh.toArgb()
+            val accentArgb = cs.primaryContainer.toArgb()
+            val onAccentArgb = cs.onPrimaryContainer.toArgb()
+            val textArgb = cs.onSurface.toArgb()
+            val subTextArgb = cs.onSurfaceVariant.toArgb()
+            val borderArgb = cs.outlineVariant.copy(alpha = 0.65f).toArgb()
+
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isExportingPoster) sharePosterSemesterId = null
+                },
+                containerColor = cs.surfaceContainerHigh,
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = null,
+                        tint = cs.primary
+                    )
+                },
+                title = {
+                    Text(
+                        text = "Share Timetable Poster",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface
+                    )
+                },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${targetSem.name} - $posterDayCount-day grid, ${targetSchedules.size} classes, 2x crisp PNG.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMS),
+                            color = cs.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Card labels",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface
+                        )
+                        ExpressiveSegmentedPillGroup(
+                            items = TimetableLabelMode.entries.map { it.label },
+                            selectedIndex = TimetableLabelMode.entries.indexOf(sharePosterLabelMode).coerceAtLeast(0),
+                            onSelect = { idx ->
+                                haptics.tick()
+                                sharePosterLabelMode = TimetableLabelMode.entries[idx]
+                            },
+                            testTags = listOf("poster_label_short_names", "poster_label_course_codes"),
+                            showCheckmarkOnSelected = false
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isExportingPoster && targetSchedules.isNotEmpty(),
+                        onClick = {
+                            if (isExportingPoster) return@Button
+                            haptics.confirm()
+                            isExportingPoster = true
+                            val colors = TimetablePosterThemeColors(
+                                bgColor = bgArgb,
+                                cardColor = cardArgb,
+                                accentColor = accentArgb,
+                                onAccentColor = onAccentArgb,
+                                textColor = textArgb,
+                                subTextColor = subTextArgb,
+                                borderColor = borderArgb
+                            )
+                            posterCoroutineScope.launch {
+                                val result = exportAndShareTimetablePoster(
+                                    context = posterContext,
+                                    semesterName = targetSem.name,
+                                    schedules = targetSchedules,
+                                    coursesById = targetCoursesById,
+                                    use24Hour = use24HourFormat,
+                                    labelMode = sharePosterLabelMode,
+                                    colors = colors
+                                )
+                                isExportingPoster = false
+                                sharePosterSemesterId = null
+                                if (result.isFailure) {
+                                    android.widget.Toast.makeText(
+                                        posterContext,
+                                        "Could not share timetable image",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("poster_share_confirm_button")
+                    ) {
+                        Text(if (isExportingPoster) "Preparing..." else "Share PNG")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isExportingPoster,
+                        onClick = { sharePosterSemesterId = null }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 
     val targetExamSemId = examSheetSemesterId
@@ -1821,7 +1947,6 @@ fun ManageSemestersScreen(
                                     val activeCoursesById = remember(allCourses, activeSem.id) {
                                         allCourses.filter { it.semesterId == activeSem.id }.associateBy { it.id }
                                     }
-                                    val shareContext = androidx.compose.ui.platform.LocalContext.current
                                     FilledTonalButton(
                                         onClick = {
                                             haptics.tick()
@@ -1848,28 +1973,10 @@ fun ManageSemestersScreen(
                                     }
 
                                     if (activeSchedules.isNotEmpty()) {
-                                        val bgArgb = cs.surface.toArgb()
-                                        val cardArgb = cs.surfaceContainerHigh.toArgb()
-                                        val accentArgb = cs.primaryContainer.toArgb()
-                                        val onAccentArgb = cs.onPrimaryContainer.toArgb()
-                                        val textArgb = cs.onSurface.toArgb()
-                                        val subTextArgb = cs.onSurfaceVariant.toArgb()
                                         FilledTonalButton(
                                             onClick = {
-                                                haptics.confirm()
-                                                shareTimetableImage(
-                                                    context = shareContext,
-                                                    semesterName = activeSem.name,
-                                                    schedules = activeSchedules,
-                                                    coursesById = activeCoursesById,
-                                                    use24Hour = use24HourFormat,
-                                                    bgColor = bgArgb,
-                                                    cardColor = cardArgb,
-                                                    accentColor = accentArgb,
-                                                    onAccentColor = onAccentArgb,
-                                                    textColor = textArgb,
-                                                    subTextColor = subTextArgb
-                                                )
+                                                haptics.tick()
+                                                sharePosterSemesterId = activeSem.id
                                             },
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier

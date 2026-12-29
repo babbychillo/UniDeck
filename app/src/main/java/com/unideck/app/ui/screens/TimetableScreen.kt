@@ -2156,86 +2156,50 @@ internal fun shareTimetableImage(
     accentColor: Int,
     onAccentColor: Int,
     textColor: Int,
-    subTextColor: Int
+    subTextColor: Int,
+    labelMode: TimetableLabelMode = TimetableLabelMode.SHORT_NAME,
+    borderColor: Int = android.graphics.Color.argb(60, 128, 128, 128)
 ) {
-    val activeDays = TIMETABLE_DAYS.filter { (dow, _) -> schedules.any { it.dayOfWeek == dow } }
-        .ifEmpty { TIMETABLE_DAYS }
-    val maxSlots = activeDays.maxOfOrNull { (dow, _) -> schedules.count { it.dayOfWeek == dow } } ?: 1
-    val width = 1200
-    val headerH = 120
-    val colPad = 24
-    val rowH = 84
-    val height = (headerH + 72 + maxSlots.coerceAtLeast(1) * rowH + 40).coerceAtLeast(420)
-
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(bitmap)
-    canvas.drawColor(bgColor)
-
-    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = textColor
-        textSize = 42f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = subTextColor
-        textSize = 24f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = cardColor
-        style = Paint.Style.FILL
-    }
-    val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accentColor
-        style = Paint.Style.FILL
-    }
-    val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = onAccentColor
-        textSize = 24f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val cellTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = textColor
-        textSize = 22f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val cellSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = subTextColor
-        textSize = 18f
-    }
-
-    canvas.drawText("UniDeck • $semesterName Timetable", 32f, 64f, titlePaint)
-    canvas.drawText("Weekly Class Schedule", 32f, 98f, subPaint)
-
-    val colWidth = (width - colPad * 2f) / activeDays.size.coerceAtLeast(1)
-    activeDays.forEachIndexed { colIdx, (dow, dayName) ->
-        val x = colPad + colIdx * colWidth + 6f
-        val w = colWidth - 12f
-        canvas.drawRoundRect(RectF(x, headerH.toFloat(), x + w, headerH + 46f), 16f, 16f, pillPaint)
-        canvas.drawText(dayName, x + 16f, headerH + 32f, pillTextPaint)
-
-        val daySlots = schedules.filter { it.dayOfWeek == dow }.sortedBy { it.startTime }
-        daySlots.forEachIndexed { rowIdx, slot ->
-            val y = headerH + 60f + rowIdx * rowH
-            canvas.drawRoundRect(RectF(x, y, x + w, y + rowH - 10f), 16f, 16f, cardPaint)
-            val code = coursesById[slot.courseId]?.code?.ifBlank { coursesById[slot.courseId]?.name } ?: "Class"
-            val timeStr = AcademicCalculator.formatMinutes(slot.startTime, use24Hour)
-            canvas.drawText(code.take(12), x + 14f, y + 32f, cellTitlePaint)
-            canvas.drawText(timeStr, x + 14f, y + 58f, cellSubPaint)
-        }
-    }
-
+    val colors = TimetablePosterThemeColors(
+        bgColor = bgColor,
+        cardColor = cardColor,
+        accentColor = accentColor,
+        onAccentColor = onAccentColor,
+        textColor = textColor,
+        subTextColor = subTextColor,
+        borderColor = borderColor
+    )
     runCatching {
-        val dir = File(context.cacheDir, "shared_timetables").apply { mkdirs() }
-        val outFile = File(dir, "unideck_timetable.png")
-        outFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val bitmap = renderTimetablePosterBitmap(
+            semesterName = semesterName,
+            schedules = schedules,
+            coursesById = coursesById,
+            use24Hour = use24Hour,
+            labelMode = labelMode,
+            colors = colors
+        )
+        try {
+            val dir = File(context.cacheDir, "shared_timetables").apply { mkdirs() }
+            val outFile = File(dir, "unideck_timetable.png")
+            outFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "UniDeck - $semesterName Timetable")
+                clipData = android.content.ClipData.newRawUri("UniDeck Timetable", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, "Share Timetable Poster").apply {
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        } finally {
+            bitmap.recycle()
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Export Timetable Image"))
     }
 }
 

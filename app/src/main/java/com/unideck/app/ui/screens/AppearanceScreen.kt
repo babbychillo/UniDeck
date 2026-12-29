@@ -166,9 +166,9 @@ internal fun FlatSettingsSectionHeader(
 ) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp)
+        modifier = modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp)
     )
 }
 
@@ -188,7 +188,7 @@ internal fun FlatSettingsRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 64.dp)
+            .defaultMinSize(minHeight = 56.dp)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -197,7 +197,7 @@ internal fun FlatSettingsRow(
                 haptics.tick()
                 onClick()
             }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -205,26 +205,26 @@ internal fun FlatSettingsRow(
             contentDescription = null,
             tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             modifier = Modifier
-                .size(24.dp)
+                .size(22.dp)
                 .expressiveIconTap(
                     type = iconAnimationType,
                     interactionSource = interactionSource,
                     enabled = enabled
                 )
         )
-        Spacer(modifier = Modifier.width(20.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -255,7 +255,7 @@ internal fun FlatSettingsSwitchRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 64.dp)
+            .defaultMinSize(minHeight = 56.dp)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -264,7 +264,7 @@ internal fun FlatSettingsSwitchRow(
                 haptics.tick()
                 onCheckedChange(!checked)
             }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -272,26 +272,26 @@ internal fun FlatSettingsSwitchRow(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
             modifier = Modifier
-                .size(24.dp)
+                .size(22.dp)
                 .expressiveIconTap(
                     type = iconAnimationType,
                     interactionSource = interactionSource,
                     tapTrigger = checked
                 )
         )
-        Spacer(modifier = Modifier.width(20.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -444,7 +444,7 @@ fun AppearanceScreen(
                 title = {
                     Text(
                         text = "Look & Feel",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 },
                 navigationIcon = {
@@ -618,7 +618,7 @@ fun AppearanceScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                                 .testTag("appearance_theme_row")
                         ) {
                             Row(
@@ -638,10 +638,10 @@ fun AppearanceScreen(
                                                 tapTrigger = preferences.themeMode
                                             )
                                     )
-                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = "Theme",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
@@ -651,11 +651,11 @@ fun AppearanceScreen(
                                         ThemeMode.LIGHT -> "Light"
                                         ThemeMode.DARK -> "Dark"
                                     },
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             val modes = listOf(
                                 ThemeMode.SYSTEM to "System",
                                 ThemeMode.LIGHT to "Light",
@@ -679,7 +679,7 @@ fun AppearanceScreen(
                                     IconAnimationType.CHECK_POP
                                 )
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             val pitchBlackInteraction = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier
@@ -689,7 +689,7 @@ fun AppearanceScreen(
                                         haptics.tick()
                                         onSetPitchBlack(!preferences.pitchBlackEnabled)
                                     }
-                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -704,16 +704,16 @@ fun AppearanceScreen(
                                             tapTrigger = preferences.pitchBlackEnabled
                                         )
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Pure AMOLED black",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "Pure #000000 background in dark mode",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -746,7 +746,7 @@ fun AppearanceScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                                 .testTag("open_palette_style_dialog")
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -762,21 +762,21 @@ fun AppearanceScreen(
                                             tapTrigger = preferences.paletteStyle
                                         )
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
                                         text = "Palette style",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "Adjust color vibrancy",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             ExpressiveSegmentedPillGroup(
                                 items = styles.map { it.second },
                                 selectedIndex = selectedStyleIndex,
@@ -840,7 +840,7 @@ fun AppearanceScreen(
                                             text = activeFontOption.label,
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = activeFontOption.displayFamily,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.SemiBold
                                             ),
                                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                                             maxLines = 1,
@@ -931,7 +931,7 @@ fun AppearanceScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                                 .testTag("appearance_default_view_row")
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -947,14 +947,14 @@ fun AppearanceScreen(
                                             tapTrigger = preferences.defaultAttendanceTab
                                         )
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "Attendance default view",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             ExpressiveSegmentedPillGroup(
                                 items = viewOptions.map { it.second },
                                 selectedIndex = selectedViewIdx,
@@ -1219,8 +1219,8 @@ private fun FontFamilyPickerSheet(
                     text = "Typography",
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = selectedOption.displayFamily,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.35).sp
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.25).sp
                     ),
                     color = cs.onSurface
                 )
@@ -1268,8 +1268,8 @@ private fun FontFamilyPickerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1280,11 +1280,11 @@ private fun FontFamilyPickerSheet(
                         text = "UniDeck",
                         style = TextStyle(
                             fontFamily = selectedOption.displayFamily,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             fontSynthesis = FontSynthesis.All,
-                            fontSize = (20f * previewScale).sp,
-                            lineHeight = (24f * previewScale).sp,
-                            letterSpacing = (-0.5).sp
+                            fontSize = (18f * previewScale).sp,
+                            lineHeight = (22f * previewScale).sp,
+                            letterSpacing = (-0.4).sp
                         ),
                         color = cs.onSurface,
                         maxLines = 1
@@ -1295,8 +1295,8 @@ private fun FontFamilyPickerSheet(
                             fontFamily = selectedOption.family,
                             fontWeight = FontWeight.Medium,
                             fontSynthesis = FontSynthesis.All,
-                            fontSize = (12.5f * previewScale).sp,
-                            lineHeight = (16f * previewScale).sp,
+                            fontSize = (11.5f * previewScale).sp,
+                            lineHeight = (15f * previewScale).sp,
                             fontFeatureSettings = TABULAR_NUMS
                         ),
                         color = cs.onSurfaceVariant,
@@ -1313,7 +1313,7 @@ private fun FontFamilyPickerSheet(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             text = "Data Structures",
@@ -1321,8 +1321,8 @@ private fun FontFamilyPickerSheet(
                                 fontFamily = selectedOption.family,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSynthesis = FontSynthesis.All,
-                                fontSize = (15f * previewScale).sp,
-                                lineHeight = (20f * previewScale).sp
+                                fontSize = (13.5f * previewScale).sp,
+                                lineHeight = (18f * previewScale).sp
                             ),
                             color = cs.onSurface,
                             maxLines = 1,
@@ -1334,8 +1334,8 @@ private fun FontFamilyPickerSheet(
                                 fontFamily = selectedOption.family,
                                 fontWeight = FontWeight.Normal,
                                 fontSynthesis = FontSynthesis.All,
-                                fontSize = (12.5f * previewScale).sp,
-                                lineHeight = (17f * previewScale).sp,
+                                fontSize = (11.5f * previewScale).sp,
+                                lineHeight = (15.5f * previewScale).sp,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
                             color = cs.onSurfaceVariant,
@@ -1351,16 +1351,16 @@ private fun FontFamilyPickerSheet(
                             text = "85.7%",
                             style = TextStyle(
                                 fontFamily = selectedOption.displayFamily,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Bold,
                                 fontSynthesis = FontSynthesis.All,
-                                fontSize = (14.5f * previewScale).sp,
-                                lineHeight = (18f * previewScale).sp,
-                                letterSpacing = (-0.3).sp,
+                                fontSize = (13f * previewScale).sp,
+                                lineHeight = (16.5f * previewScale).sp,
+                                letterSpacing = (-0.25).sp,
                                 fontFeatureSettings = TABULAR_NUMS
                             ),
                             color = cs.onPrimaryContainer,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -1491,13 +1491,13 @@ private fun FontPickerOptionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1507,10 +1507,10 @@ private fun FontPickerOptionCard(
                         text = option.label,
                         style = TextStyle(
                             fontFamily = option.displayFamily,
-                            fontSize = (16f * optionScale).sp,
-                            lineHeight = (20f * optionScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.25).sp,
+                            fontSize = (14.5f * optionScale).sp,
+                            lineHeight = (18.5f * optionScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.2).sp,
                             fontSynthesis = FontSynthesis.All
                         ),
                         color = cardFg,
@@ -1527,7 +1527,7 @@ private fun FontPickerOptionCard(
                                 text = option.pairingLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = option.family,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     fontSize = 10.sp
                                 ),
                                 color = if (isSelected) cs.primary else cs.onSurfaceVariant,
@@ -1542,8 +1542,8 @@ private fun FontPickerOptionCard(
                     text = "${option.subtitle} · Aa · 85%",
                     style = TextStyle(
                         fontFamily = option.family,
-                        fontSize = (12.5f * optionScale).sp,
-                        lineHeight = (16f * optionScale).sp,
+                        fontSize = (11.5f * optionScale).sp,
+                        lineHeight = (15f * optionScale).sp,
                         fontWeight = FontWeight.Normal,
                         fontFeatureSettings = TABULAR_NUMS,
                         fontSynthesis = FontSynthesis.All
@@ -1579,7 +1579,7 @@ internal fun AdaptiveIconPreview(
     option: AppIconOption,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(14.dp),
-    cropScale: Float = 1.12f
+    cropScale: Float = 1.0f
 ) {
     Box(
         modifier = modifier.clip(shape),
@@ -1712,8 +1712,8 @@ private fun AppIconPickerSheet(
                 Text(
                     text = "App Icon",
                     style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.35).sp
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.25).sp
                     ),
                     color = cs.onSurface
                 )
@@ -1751,86 +1751,88 @@ private fun AppIconPickerSheet(
         // Live Hero Preview Card (pinned above the grid)
         val (badgeBg, badgeFg) = ConservationBadgeColors(previewOption.status)
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+            border = BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left: subtle home-screen backdrop card with 76.dp icon + UniDeck + shape-cycle pill
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // Left: cohesive preview tile with icon, label, and integrated compact shape chip
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                haptics.tick()
+                                val nextIdx = (launcherShape.ordinal + 1) % LauncherIconShape.entries.size
+                                launcherShape = LauncherIconShape.entries[nextIdx]
+                            }
+                            .testTag("app_icon_shape_cycle")
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            AdaptiveIconPreview(
+                                option = previewOption,
+                                shape = launcherShape.toShape(large = true),
+                                cropScale = 1.0f,
+                                modifier = Modifier.size(68.dp)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "UniDeck",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 12.sp
+                                ),
+                                color = cs.onSurface,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = cs.secondaryContainer.copy(alpha = 0.72f),
+                                border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.3f))
                             ) {
-                                AdaptiveIconPreview(
-                                    option = previewOption,
-                                    shape = launcherShape.toShape(large = true),
-                                    cropScale = 1.12f,
-                                    modifier = Modifier.size(76.dp)
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "UniDeck",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = cs.onSurface,
-                                    maxLines = 1
+                                    text = launcherShape.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 11.sp
+                                    ),
+                                    color = cs.onSecondaryContainer,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.secondaryContainer,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
-                                    haptics.tick()
-                                    val nextIdx = (launcherShape.ordinal + 1) % LauncherIconShape.entries.size
-                                    launcherShape = LauncherIconShape.entries[nextIdx]
-                                }
-                                .testTag("app_icon_shape_cycle")
-                        ) {
-                            Text(
-                                text = launcherShape.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.sp
-                                ),
-                                color = cs.onSecondaryContainer,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
                         }
                     }
 
                     // Right: Full icon name + status badge + wildlife fact/style blurb
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Text(
                             text = previewOption.label,
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.25).sp
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.2).sp
                             ),
                             color = cs.onSurface,
                             maxLines = 2,
@@ -1844,11 +1846,12 @@ private fun AppIconPickerSheet(
                                 text = previewOption.status.label,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.sp
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp
                                 ),
                                 color = badgeFg,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                         if (previewOption.description.isNotBlank()) {
@@ -1857,7 +1860,8 @@ private fun AppIconPickerSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 1.dp)
                             )
                         }
                     }
@@ -1870,24 +1874,24 @@ private fun AppIconPickerSheet(
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(40.dp)
                         .testTag("app_icon_apply_button")
                 ) {
                     if (isPreviewActive) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Active",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     } else {
                         Text(
                             text = "Apply Icon",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
                 }
@@ -1956,8 +1960,8 @@ private fun AppIconPickerSheet(
         val iconGridNestedScroll = rememberConsumeDownwardOverscrollConnection()
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 12.dp),
             modifier = Modifier
                 .heightIn(max = 340.dp)
@@ -2031,9 +2035,10 @@ private fun IconShowcaseTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 2.dp)
+            .padding(horizontal = 2.dp, vertical = 2.dp)
             .testTag("icon_option_${option.key}")
     ) {
         Box(modifier = Modifier.size(60.dp)) {
@@ -2053,7 +2058,7 @@ private fun IconShowcaseTile(
                 AdaptiveIconPreview(
                     option = option,
                     shape = tileShape,
-                    cropScale = 1.12f,
+                    cropScale = 1.0f,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -2081,13 +2086,15 @@ private fun IconShowcaseTile(
         Text(
             text = option.label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isPreviewed || isActive) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 10.5.sp
+                fontWeight = if (isPreviewed || isActive) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = 11.sp,
+                lineHeight = 13.sp
             ),
             color = if (isPreviewed || isActive) cs.primary else cs.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -2117,7 +2124,7 @@ private fun EmptyStateCompanionPickerSheet(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Empty State Companion",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onSurface
                 )
                 Text(
@@ -2167,7 +2174,7 @@ private fun EmptyStateCompanionPickerSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = species.label,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = cs.onSurface
                             )
                             Text(

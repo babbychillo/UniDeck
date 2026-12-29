@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_app_bg_snow_leopard" />
-    <foreground android:drawable="@drawable/ic_app_snow_leopard" />
+    <foreground android:drawable="@drawable/fg_inset_snow_leopard" />
     <monochrome android:drawable="@drawable/ic_mono_u" />
 </adaptive-icon>

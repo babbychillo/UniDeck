@@ -50,6 +50,7 @@ data class BoardNotesTutorialInputs(
     val hasSeenBaselineTutorial: Boolean,
     val isBaselineTutorialEligible: Boolean,
     val hasSeenSnapBoardTutorial: Boolean,
+    val isSnapBoardTutorialActive: Boolean = false,
     val hasSeenBoardMultiSelectTutorial: Boolean,
     val isSelectionMode: Boolean,
     val isModalOrSheetOpen: Boolean,
@@ -123,6 +124,9 @@ object BoardNotesManager {
             return BoardNotesTutorialOverlayType.NONE
         }
         if (!inputs.hasSeenSnapBoardTutorial) {
+            if (!inputs.isSnapBoardTutorialActive) {
+                return BoardNotesTutorialOverlayType.NONE
+            }
             return when (inputs.introStep.coerceIn(0, 1)) {
                 0 -> if (inputs.snapBoardTargetVisible) {
                     BoardNotesTutorialOverlayType.SNAP_BOARD_INTRO_STEP_1

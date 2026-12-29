@@ -54,6 +54,7 @@ import com.unideck.app.widget.core.openSubjectDetailAction
 import com.unideck.app.widget.core.resolveColorArgb
 import com.unideck.app.widget.core.widgetBoldStyle
 import com.unideck.app.widget.core.widgetMediumStyle
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -452,16 +453,8 @@ class LiveClassWidgetReceiver : SafeGlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = LiveClassWidget()
 
     override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        val appContext = context.applicationContext
-        val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                LiveClassWidgetScheduler.scheduleNextTick(appContext)
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        runCatching { super.onEnabled(context) }
+        scheduleNextTickSafely(context.applicationContext)
     }
 
     override fun onUpdate(
@@ -469,20 +462,21 @@ class LiveClassWidgetReceiver : SafeGlanceAppWidgetReceiver() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        val appContext = context.applicationContext
-        val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                LiveClassWidgetScheduler.scheduleNextTick(appContext)
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        runCatching { super.onUpdate(context, appWidgetManager, appWidgetIds) }
+        scheduleNextTickSafely(context.applicationContext)
     }
 
     override fun onDisabled(context: Context) {
-        super.onDisabled(context)
-        LiveClassWidgetScheduler.cancelAll(context.applicationContext)
+        runCatching { super.onDisabled(context) }
+        runCatching { LiveClassWidgetScheduler.cancelAll(context.applicationContext) }
+    }
+
+    private fun scheduleNextTickSafely(appContext: Context) {
+        // Do NOT call goAsync() here: GlanceAppWidgetReceiver.onReceive already manages goAsync()
+        // for widget broadcasts, and a nested goAsync() risks IllegalStateException on HyperOS/Android.
+        val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler).launch {
+            runCatching { LiveClassWidgetScheduler.scheduleNextTick(appContext) }
+        }
     }
 }

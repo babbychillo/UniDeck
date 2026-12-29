@@ -350,7 +350,7 @@ fun SettingsScreen(
                             Text(
                                 text = release.tagName,
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = TABULAR_NUMS
                                 ),
                                 color = cs.onPrimaryContainer,
@@ -570,8 +570,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
             val lastBackupTs = preferences.lastAutoBackupTimestamp
@@ -605,7 +605,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -613,12 +613,12 @@ fun SettingsScreen(
                                 imageVector = Icons.Rounded.WarningAmber,
                                 contentDescription = "Backup warning",
                                 tint = cs.onErrorContainer,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = bannerTitle,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = cs.onErrorContainer
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -745,11 +745,11 @@ private fun SettingsGroupCard(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 10.dp, bottom = 6.dp)
+            modifier = Modifier.padding(start = 10.dp, bottom = 4.dp)
         )
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -770,7 +770,7 @@ private fun SettingsGroupCard(
                                 onClick = item.onClick
                             )
                             .testTag(item.testTag)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -778,13 +778,13 @@ private fun SettingsGroupCard(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(22.dp)
                                 .expressiveIconTap(
                                     type = item.iconAnimationType,
                                     interactionSource = rowInteraction
                                 )
                         )
-                        Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -793,7 +793,7 @@ private fun SettingsGroupCard(
                             ) {
                                 Text(
                                     text = item.title,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -823,7 +823,7 @@ private fun SettingsGroupCard(
                     }
                     if (index < items.lastIndex) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 18.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         )
                     }
@@ -858,7 +858,7 @@ private fun SettingsStatusPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = if (highlighted) {
                 MaterialTheme.colorScheme.onPrimaryContainer
             } else {
@@ -866,7 +866,7 @@ private fun SettingsStatusPill(
             },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }
 }

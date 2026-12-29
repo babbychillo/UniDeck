@@ -180,6 +180,7 @@ class BoardNotesManagerTest {
         hasSeenBaselineTutorial = true,
         isBaselineTutorialEligible = true,
         hasSeenSnapBoardTutorial = false,
+        isSnapBoardTutorialActive = false,
         hasSeenBoardMultiSelectTutorial = false,
         isSelectionMode = false,
         isModalOrSheetOpen = false,
@@ -191,20 +192,35 @@ class BoardNotesManagerTest {
     )
 
     @Test
-    fun tutorialGating_blockedWhileBaselineUnseenOrActive() {
+    fun tutorialGating_blockedWhileBaselineUnseenOrNotOptedIn() {
         assertEquals(
             BoardNotesTutorialOverlayType.NONE,
             BoardNotesManager.resolveBoardNotesTutorialOverlay(
                 baseTutorialInputs().copy(
                     hasSeenBaselineTutorial = false,
-                    isBaselineTutorialEligible = true
+                    isBaselineTutorialEligible = true,
+                    isSnapBoardTutorialActive = true
                 )
             )
         )
         assertEquals(
             BoardNotesTutorialOverlayType.NONE,
             BoardNotesManager.resolveBoardNotesTutorialOverlay(
-                baseTutorialInputs().copy(isOtherSpotlightActive = true)
+                baseTutorialInputs().copy(
+                    isOtherSpotlightActive = true,
+                    isSnapBoardTutorialActive = true
+                )
+            )
+        )
+        // Must NOT auto-launch after Baseline finishes unless user explicitly taps the trigger icon.
+        assertEquals(
+            BoardNotesTutorialOverlayType.NONE,
+            BoardNotesManager.resolveBoardNotesTutorialOverlay(
+                baseTutorialInputs().copy(
+                    hasSeenBaselineTutorial = true,
+                    isBaselineTutorialEligible = false,
+                    isSnapBoardTutorialActive = false
+                )
             )
         )
         assertEquals(
@@ -212,7 +228,8 @@ class BoardNotesManagerTest {
             BoardNotesManager.resolveBoardNotesTutorialOverlay(
                 baseTutorialInputs().copy(
                     hasSeenBaselineTutorial = false,
-                    isBaselineTutorialEligible = false
+                    isBaselineTutorialEligible = false,
+                    isSnapBoardTutorialActive = true
                 )
             )
         )
@@ -222,11 +239,15 @@ class BoardNotesManagerTest {
     fun tutorialGating_introStepsAndMultiSelectDeferredTip() {
         assertEquals(
             BoardNotesTutorialOverlayType.SNAP_BOARD_INTRO_STEP_1,
-            BoardNotesManager.resolveBoardNotesTutorialOverlay(baseTutorialInputs().copy(introStep = 0))
+            BoardNotesManager.resolveBoardNotesTutorialOverlay(
+                baseTutorialInputs().copy(introStep = 0, isSnapBoardTutorialActive = true)
+            )
         )
         assertEquals(
             BoardNotesTutorialOverlayType.SNAP_BOARD_INTRO_STEP_2,
-            BoardNotesManager.resolveBoardNotesTutorialOverlay(baseTutorialInputs().copy(introStep = 1))
+            BoardNotesManager.resolveBoardNotesTutorialOverlay(
+                baseTutorialInputs().copy(introStep = 1, isSnapBoardTutorialActive = true)
+            )
         )
         assertEquals(
             BoardNotesTutorialOverlayType.NONE,
@@ -277,7 +298,10 @@ class BoardNotesManagerTest {
         assertEquals(
             BoardNotesTutorialOverlayType.NONE,
             BoardNotesManager.resolveBoardNotesTutorialOverlay(
-                baseTutorialInputs().copy(snapBoardTargetVisible = false)
+                baseTutorialInputs().copy(
+                    snapBoardTargetVisible = false,
+                    isSnapBoardTutorialActive = true
+                )
             )
         )
         assertEquals(
@@ -285,7 +309,8 @@ class BoardNotesManagerTest {
             BoardNotesManager.resolveBoardNotesTutorialOverlay(
                 baseTutorialInputs().copy(
                     introStep = 1,
-                    saveGalleryTargetVisible = false
+                    saveGalleryTargetVisible = false,
+                    isSnapBoardTutorialActive = true
                 )
             )
         )

@@ -26,6 +26,14 @@ abstract class SafeGlanceAppWidgetReceiver : GlanceAppWidgetReceiver() {
         runCatching { UniDeckWidgetUpdater.updateAll(context.applicationContext) }
     }
 
+    override fun onEnabled(context: Context) {
+        runCatching { super.onEnabled(context) }
+    }
+
+    override fun onDisabled(context: Context) {
+        runCatching { super.onDisabled(context) }
+    }
+
     override fun onRestored(
         context: Context,
         oldWidgetIds: IntArray?,

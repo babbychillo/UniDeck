@@ -202,6 +202,8 @@ import com.unideck.app.domain.SkipTomorrowSuppressReason
 import com.unideck.app.notifications.BirthdayNotificationScheduler
 import com.unideck.app.ui.AttendanceUiProjection
 import com.unideck.app.ui.components.AnimalCompanionView
+import com.unideck.app.ui.components.CompanionPersonalityCatalog
+import com.unideck.app.ui.components.CompanionSituation
 import com.unideck.app.ui.components.AttendancePillOrder
 import com.unideck.app.ui.components.CircularAttendanceRing
 import com.unideck.app.ui.components.ClassNoteBottomSheet
@@ -259,90 +261,6 @@ private val MASCOT_NOTIFICATION_NUDGE_MESSAGES = listOf(
     "Don't risk a bunk slip-up - enable notifications.",
     "Alerts are muted right now - tap Enable so I can keep you on track!"
 )
-
-private fun companionDayLines(speciesKey: String, dayType: String): List<String> =
-    when (speciesKey) {
-        "cat" -> when (dayType) {
-            "HOLIDAY" -> listOf(
-                "Purr-fect day off! Curl up and enjoy every quiet minute.",
-                "Zero lectures today - claim the coziest sunbeam.",
-                "Holiday naps are strictly recommended by your Study Buddy.",
-                "Stretch, snack, and soak up the calm today."
-            )
-            "SEMESTER_BREAK" -> listOf(
-                "You landed on your paws this semester - enjoy the break!",
-                "Long nap season is officially open. You earned it.",
-                "No deadlines chasing you today - just pure cozy vibes.",
-                "Rest well now so next semester feels effortless."
-            )
-            else -> listOf(
-                "A wide-open day! Stretch out and move at your own pace.",
-                "No classes on the radar - perfect for a slow, cozy recharge.",
-                "Purr-fect time for a hobby, a walk, or an extra nap.",
-                "Breathe easy - quiet days make the busy ones lighter."
-            )
-        }
-        "bee" -> when (dayType) {
-            "HOLIDAY" -> listOf(
-                "No buzzing to class today - enjoy the sweet holiday!",
-                "Even the busiest bees take a sunny break in the garden.",
-                "Pollinate your joy today - zero lectures on the schedule!",
-                "Rest your wings and soak up the good vibes."
-            )
-            "SEMESTER_BREAK" -> listOf(
-                "What a harvest of hard work - enjoy your semester break!",
-                "Time to hang up the backpack and enjoy sweet calm days.",
-                "You kept buzzing all term - now rest those wings.",
-                "Great seasons grow from good rest. Enjoy every day!"
-            )
-            else -> listOf(
-                "Clear skies and no classes - buzz gently today!",
-                "A calm flower patch of a day. Rest up and recharge.",
-                "No rush anywhere - savor the quiet hum of a free day.",
-                "Little breaks keep your wings strong for what's next."
-            )
-        }
-        "penguin" -> when (dayType) {
-            "HOLIDAY" -> listOf(
-                "Happy day off! Waddle slow and enjoy the chill vibes.",
-                "No lectures today - grab a warm drink and stay cozy.",
-                "Slide into a peaceful holiday. You deserve every bit!",
-                "Cool breeze, zero classes, maximum comfort today."
-            )
-            "SEMESTER_BREAK" -> listOf(
-                "You glided through the semester - enjoy the break!",
-                "Time for cool, unhurried mornings and long cozy rests.",
-                "No early alarms calling - celebrate how far you've come.",
-                "Recharge in the calm before the next big adventure."
-            )
-            else -> listOf(
-                "Smooth ice ahead - no classes scheduled today.",
-                "Waddle at your own pace and enjoy the open day.",
-                "A crisp, quiet free day to rest, read, or relax.",
-                "Take a deep breath - you're doing great, really."
-            )
-        }
-        else -> when (dayType) { // rabbit (default)
-            "HOLIDAY" -> listOf(
-                "Hop into a happy day off - zero classes today!",
-                "Time to slow down, sip something warm, and smile.",
-                "Holiday magic is on - enjoy every cozy moment.",
-                "Rest your paws today; tomorrow can wait."
-            )
-            "SEMESTER_BREAK" -> listOf(
-                "You hopped across the finish line - enjoy your break!",
-                "Proud of every step you took this term. Rest up!",
-                "Bright, quiet days ahead - soak in the breather.",
-                "Great energy grows from gentle rest. You earned this."
-            )
-            else -> listOf(
-                "A wide-open free day - hop gently and recharge!",
-                "No lectures today, just calm space to breathe.",
-                "Pick one small thing that makes you smile today.",
-                "Quiet days are the secret fuel for bright weeks."
-            )
-        }
-    }
 
 private object MascotNudgeSessionState {
     var dismissedForSession: Boolean = false
@@ -1387,6 +1305,15 @@ fun AttendanceScreen(
                             val primaryExam = selectedDayExams.firstOrNull() ?: selectedDayExam
                             val dateHeadingPrefix = selectedDate.format(DAY_LABEL_FORMATTER)
                             val speciesKey = preferences.selectedCompanion.trim().lowercase()
+                            val currentHour = LocalTime.now().hour
+                            val companionSituation = CompanionPersonalityCatalog.resolveSituation(
+                                isBreakOrHoliday = selectedHoliday != null || !isWithinSemester || isReadOnly,
+                                isExamDay = primaryExam != null,
+                                hasUpcomingExam = projection.upcomingExamCountdown != null,
+                                lowCoursesCount = lowCoursesCount,
+                                totalCountedClasses = overallStats.totalCounted,
+                                hourOfDay = currentHour
+                            )
                             val emptyKey: String
                             val emptyTitle: String
                             val emptySubtitle: String
@@ -1397,12 +1324,11 @@ fun AttendanceScreen(
                                 primaryExam != null -> {
                                     emptyKey = "exam_day_empty_${primaryExam.id}"
                                     emptyTitle = "$dateHeadingPrefix • ${primaryExam.label.ifBlank { "Exam Day" }}"
-                                    emptySubtitle = "Regular classes are paused - breathe easy, you've got this!"
-                                    emptySupportLines = listOf(
-                                        "You've prepared for this - trust yourself!",
-                                        "Stay hydrated and take it one question at a time.",
-                                        "Rooting for you all the way today!"
+                                    emptySupportLines = CompanionPersonalityCatalog.linesForSituation(
+                                        speciesKey = speciesKey,
+                                        situation = CompanionSituation.UPCOMING_EXAM
                                     )
+                                    emptySubtitle = emptySupportLines.first()
                                     emptyOutsideSemester = false
                                     emptyModifier = Modifier
                                 }
@@ -1415,7 +1341,10 @@ fun AttendanceScreen(
                                     }
                                     emptyKey = "holiday_empty_${selectedHoliday.id}"
                                     emptyTitle = "$dateHeadingPrefix • $holidaySuffix"
-                                    emptySupportLines = companionDayLines(speciesKey, "HOLIDAY")
+                                    emptySupportLines = CompanionPersonalityCatalog.linesForSituation(
+                                        speciesKey = speciesKey,
+                                        situation = CompanionSituation.SEMESTER_BREAK
+                                    )
                                     emptySubtitle = emptySupportLines.first()
                                     emptyOutsideSemester = false
                                     emptyModifier = Modifier
@@ -1423,7 +1352,10 @@ fun AttendanceScreen(
                                 !isWithinSemester || isReadOnly -> {
                                     emptyKey = "outside_semester_empty"
                                     emptyTitle = "$dateHeadingPrefix • Semester Break"
-                                    emptySupportLines = companionDayLines(speciesKey, "SEMESTER_BREAK")
+                                    emptySupportLines = CompanionPersonalityCatalog.linesForSituation(
+                                        speciesKey = speciesKey,
+                                        situation = CompanionSituation.SEMESTER_BREAK
+                                    )
                                     emptySubtitle = emptySupportLines.first()
                                     emptyOutsideSemester = true
                                     emptyModifier = Modifier.testTag("outside_semester_banner")
@@ -1431,7 +1363,10 @@ fun AttendanceScreen(
                                 else -> {
                                     emptyKey = "no_classes_today"
                                     emptyTitle = "$dateHeadingPrefix • Free Day"
-                                    emptySupportLines = companionDayLines(speciesKey, "FREE_DAY")
+                                    emptySupportLines = CompanionPersonalityCatalog.linesForSituation(
+                                        speciesKey = speciesKey,
+                                        situation = companionSituation
+                                    )
                                     emptySubtitle = emptySupportLines.first()
                                     emptyOutsideSemester = false
                                     emptyModifier = Modifier
@@ -1452,6 +1387,7 @@ fun AttendanceScreen(
                                         companionEnabled = preferences.companionEnabled,
                                         selectedCompanion = preferences.selectedCompanion,
                                         supportLines = emptySupportLines,
+                                        situation = companionSituation,
                                         hapticsEnabled = preferences.hapticsEnabled,
                                         modifier = emptyModifier
                                     )

@@ -2,7 +2,10 @@ package com.unideck.app.system
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
 import androidx.annotation.DrawableRes
 import com.unideck.app.R
 
@@ -37,6 +40,7 @@ data class AppIconOption(
 
 object AppIconManager {
 
+    private const val TAG = "AppIconManager"
     const val DEFAULT_ICON_KEY = "classic_obsidian"
 
     /**
@@ -112,7 +116,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_amur_leopard,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Elusive spotted forest cat native to Far East Russia"
+            description = "Elusive spotted forest cat native to Far East Russia (~130 est. left)"
         ),
         AppIconOption(
             key = "axolotl",
@@ -123,7 +127,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_axolotl,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Rare aquatic salamander native to Lake Xochimilco"
+            description = "Rare aquatic salamander native to Lake Xochimilco (~50-1,000 est. left)"
         ),
         AppIconOption(
             key = "kakapo",
@@ -134,7 +138,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_kakapo,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Flightless nocturnal parrot native to New Zealand"
+            description = "Flightless nocturnal parrot native to New Zealand (~250 est. left)"
         ),
         AppIconOption(
             key = "javan_rhino",
@@ -145,7 +149,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_javan_rhino,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Rare single-horned forest rhino of western Java"
+            description = "Rare single-horned forest rhino of western Java (~76 est. left)"
         ),
         AppIconOption(
             key = "vaquita",
@@ -156,7 +160,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_vaquita,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Tiny dark-eyed porpoise of the Gulf of California"
+            description = "Tiny dark-eyed porpoise of the Gulf of California (~10 est. left)"
         ),
         AppIconOption(
             key = "pangolin",
@@ -167,7 +171,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_pangolin,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Shy scale-armored mammal of Southeast Asian forests"
+            description = "Shy scale-armored mammal of Southeast Asian forests (count unknown)"
         ),
         AppIconOption(
             key = "philippine_eagle",
@@ -178,7 +182,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_philippine_eagle,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Giant crested rainforest eagle of the Philippines"
+            description = "Giant crested rainforest eagle of the Philippines (~400-800 est. left)"
         ),
         AppIconOption(
             key = "slow_loris",
@@ -189,7 +193,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_slow_loris,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.CRITICALLY_ENDANGERED,
-            description = "Nocturnal primate with huge amber eyes from SE Asia"
+            description = "Nocturnal primate with huge amber eyes from SE Asia (count unknown)"
         ),
         AppIconOption(
             key = "red_panda",
@@ -200,7 +204,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_red_panda,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.ENDANGERED,
-            description = "Fluffy Himalayan tree-climber with a ringed tail"
+            description = "Fluffy Himalayan tree-climber with a ringed tail (<10,000 est. left)"
         ),
         AppIconOption(
             key = "tree_kangaroo",
@@ -211,7 +215,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_tree_kangaroo,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.ENDANGERED,
-            description = "Rare cloud-forest marsupial of Papua New Guinea"
+            description = "Rare cloud-forest marsupial of Papua New Guinea (count unknown)"
         ),
         AppIconOption(
             key = "pika",
@@ -222,7 +226,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_pika,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.ENDANGERED,
-            description = "Elusive mountain rabbit of the Tianshan range (~1,000 left)"
+            description = "Elusive mountain rabbit of the Tianshan range (~1,000 est. left)"
         ),
         AppIconOption(
             key = "sea_otter",
@@ -233,7 +237,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_sea_otter,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.ENDANGERED,
-            description = "Keystone marine mammal that holds paws while floating"
+            description = "Keystone marine mammal that holds paws while floating (~100k-150k est. left)"
         ),
         AppIconOption(
             key = "panda",
@@ -244,7 +248,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_panda,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.VULNERABLE,
-            description = "Bamboo-loving icon of global wildlife conservation"
+            description = "Bamboo-loving icon of global wildlife conservation (~1,860 est. left)"
         ),
         AppIconOption(
             key = "quokka",
@@ -255,7 +259,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_quokka,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.VULNERABLE,
-            description = "Cheerful island marsupial native to western Australia"
+            description = "Cheerful island marsupial native to western Australia (~7,500-15,000 est. left)"
         ),
         AppIconOption(
             key = "snow_leopard",
@@ -266,7 +270,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_snow_leopard,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.VULNERABLE,
-            description = "Elusive high-altitude ghost of the mountains (~4,000 left)"
+            description = "Elusive high-altitude ghost of the mountains (~4,000 est. left)"
         ),
         AppIconOption(
             key = "kiwi",
@@ -277,7 +281,7 @@ object AppIconManager {
             previewRes = R.drawable.ic_app_kiwi,
             category = AppIconCategory.RARE_ENDANGERED,
             status = ConservationStatus.VULNERABLE,
-            description = "Flightless nocturnal national bird of New Zealand"
+            description = "Flightless nocturnal national bird of New Zealand (~70,000 est. left)"
         ),
         AppIconOption(
             key = "saiga",
@@ -606,13 +610,19 @@ object AppIconManager {
     }
 
     /**
-     * Non-destructive launcher icon switch:
+     * Non-destructive launcher icon switch designed to avoid PackageManager IPC storms and
+     * force-close kills on HyperOS/Android:
      * 1. Enables the target <activity-alias> FIRST with `DONT_KILL_APP` (skipping if already enabled).
-     * 2. Disables all other launcher <activity-alias> entries SECOND with `DONT_KILL_APP`
-     *    (skipping aliases already disabled).
+     * 2. Disables ONLY the previously active / default / currently-enabled launcher alias(es) SECOND
+     *    with `DONT_KILL_APP`, instead of blasting all 51 manifest-disabled aliases (whose state is
+     *    `COMPONENT_ENABLED_STATE_DEFAULT`, not `COMPONENT_ENABLED_STATE_DISABLED`).
      * Never calls `finish()`, `finishAffinity()`, or kills the process.
      */
-    fun applyAppIcon(context: Context, selectedKey: String): Result<Unit> = runCatching {
+    fun applyAppIcon(
+        context: Context,
+        selectedKey: String,
+        previousKey: String? = null
+    ): Result<Unit> = runCatching {
         val appContext = context.applicationContext
         val pm = appContext.packageManager
         val pkgName = appContext.packageName
@@ -621,28 +631,85 @@ object AppIconManager {
         val targetComponent = ComponentName(pkgName, targetAlias)
 
         // 1. Enable the target <activity-alias> FIRST with DONT_KILL_APP.
-        if (pm.getComponentEnabledSetting(targetComponent) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-            pm.setComponentEnabledSetting(
-                targetComponent,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            )
+        val currentTargetState = runCatching { pm.getComponentEnabledSetting(targetComponent) }
+            .onFailure { err ->
+                Log.w(TAG, "Failed reading state for $targetAlias: ${err.javaClass.simpleName}: ${err.message}")
+            }
+            .getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        Log.i(
+            TAG,
+            "Switching icon: prev=${previousKey ?: "none"} -> target=${target.key} ($targetAlias, state=$currentTargetState)"
+        )
+        if (currentTargetState != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+            runCatching {
+                pm.setComponentEnabledSetting(
+                    targetComponent,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }.onFailure { err ->
+                Log.e(TAG, "Failed enabling $targetAlias: ${err.javaClass.simpleName}: ${err.message}")
+            }.getOrThrow()
         }
 
-        // 2. Disable all other unique <activity-alias> entries SECOND with DONT_KILL_APP.
-        availableIcons
-            .map { it.aliasClassName }
-            .distinct()
-            .filter { it != targetAlias }
-            .forEach { aliasName ->
-                val comp = ComponentName(pkgName, aliasName)
-                if (pm.getComponentEnabledSetting(comp) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+        // 2. Collect only the alias(es) that may actually be enabled right now.
+        val knownAliasNames = availableIcons.map { it.aliasClassName }.toSet()
+        val defaultAlias = resolveIcon(DEFAULT_ICON_KEY).aliasClassName
+        val aliasesToDisable = linkedSetOf<String>()
+
+        previousKey?.let { prev ->
+            val prevAlias = resolveIcon(prev).aliasClassName
+            if (prevAlias != targetAlias) {
+                aliasesToDisable.add(prevAlias)
+            }
+        }
+        if (defaultAlias != targetAlias) {
+            aliasesToDisable.add(defaultAlias)
+        }
+
+        // Single IPC query for our own package's currently enabled launcher aliases.
+        runCatching {
+            val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(pkgName)
+            }
+            val activeInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(launcherIntent, 0)
+            }
+            activeInfos.forEach { info ->
+                val aliasName = info.activityInfo?.name
+                if (!aliasName.isNullOrBlank() && aliasName != targetAlias && knownAliasNames.contains(aliasName)) {
+                    aliasesToDisable.add(aliasName)
+                }
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "queryIntentActivities failed: ${err.javaClass.simpleName}: ${err.message}")
+        }
+
+        // 3. Disable each candidate only if it is actually enabled (or manifest-default-enabled).
+        var disabledCount = 0
+        aliasesToDisable.forEach { aliasName ->
+            val comp = ComponentName(pkgName, aliasName)
+            runCatching {
+                val state = pm.getComponentEnabledSetting(comp)
+                val isManifestDefaultEnabled = aliasName == defaultAlias &&
+                    state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED || isManifestDefaultEnabled) {
                     pm.setComponentEnabledSetting(
                         comp,
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                         PackageManager.DONT_KILL_APP
                     )
+                    disabledCount++
+                    Log.i(TAG, "Disabled alias $aliasName (was state=$state)")
                 }
+            }.onFailure { err ->
+                Log.w(TAG, "Failed disabling $aliasName: ${err.javaClass.simpleName}: ${err.message}")
             }
+        }
+        Log.i(TAG, "Icon switch complete: enabled=$targetAlias, disabledCount=$disabledCount")
     }
 }

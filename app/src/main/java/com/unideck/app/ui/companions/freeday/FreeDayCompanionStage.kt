@@ -2,8 +2,6 @@ package com.unideck.app.ui.companions.freeday
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +27,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.unideck.app.ui.components.AnimalCompanionSpecies
+import com.unideck.app.ui.components.CompanionAngerStage
+import com.unideck.app.ui.components.CompanionSessionState
+import com.unideck.app.ui.components.CompanionSessionStore
 import com.unideck.app.ui.components.rememberShouldAnimateInTab
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -100,29 +101,53 @@ fun FreeDayCompanionStage(
     hapticsEnabled: Boolean,
     @Suppress("UNUSED_PARAMETER") onStoryBeatChange: (beatIndex: Int, captionText: String, isSpecialCaption: Boolean) -> Unit = { _, _, _ -> },
     onTapCycleQuote: () -> Unit = {},
+    onAngerStageChange: (stage: CompanionAngerStage, lineIndex: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val resolvedSpecies = remember(speciesKey) { AnimalCompanionSpecies.fromKey(speciesKey) }
-    val normalizedSpeciesKey = resolvedSpecies.key
+    val normalizedSpeciesKey = speciesKey.trim().lowercase().ifEmpty { resolvedSpecies.key }
 
     key(normalizedSpeciesKey) {
         val shouldAnimate = rememberShouldAnimateInTab()
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
 
-        var mood by remember { mutableStateOf(FreeDayCompanionMood.IDLE) }
+        val sessionSnap = CompanionSessionStore.snapshotFor(normalizedSpeciesKey)
+        val initialMood = when (sessionSnap.stage) {
+            CompanionAngerStage.ANNOYED_FIRST -> FreeDayCompanionMood.ANNOYED_WARNING
+            CompanionAngerStage.FURIOUS_SECOND -> FreeDayCompanionMood.TANTRUM
+            CompanionAngerStage.GONE_FOR_SESSION -> FreeDayCompanionMood.OFF_SCREEN
+            CompanionAngerStage.CALM -> FreeDayCompanionMood.IDLE
+        }
+
+        var mood by remember { mutableStateOf(initialMood) }
         var activeTrickIndex by remember { mutableIntStateOf(0) }
         var trickCycleCount by remember { mutableIntStateOf(0) }
-        var frustrationTaps by remember { mutableIntStateOf(0) }
-        var lastTapMs by remember { mutableLongStateOf(0L) }
+        var lastPokeRevisionMs by remember { mutableLongStateOf(sessionSnap.lastTapMs) }
         var untouchedSec by remember { mutableFloatStateOf(0f) }
-        var exitDirection by remember { mutableFloatStateOf(-1f) }
+        var exitDirection by remember { mutableFloatStateOf(sessionSnap.exitDirection) }
         var idleTimeSec by remember { mutableFloatStateOf(0f) }
         var blinkAmount by remember { mutableFloatStateOf(0f) }
 
         val trickProgressAnim = remember { Animatable(0f) }
-        val offsetXAnim = remember { Animatable(0f) }
-        val ambientAlphaAnim = remember { Animatable(1f) }
+        val offsetXAnim = remember {
+            Animatable(
+                if (sessionSnap.stage == CompanionAngerStage.GONE_FOR_SESSION && sessionSnap.exitAnimationFinished) {
+                    sessionSnap.exitDirection * 1.4f
+                } else {
+                    0f
+                }
+            )
+        }
+        val ambientAlphaAnim = remember {
+            Animatable(
+                if (sessionSnap.stage == CompanionAngerStage.GONE_FOR_SESSION && sessionSnap.exitAnimationFinished) {
+                    0f
+                } else {
+                    1f
+                }
+            )
+        }
 
         var activeTrickJob by remember { mutableStateOf<Job?>(null) }
         var activeSequenceJob by remember { mutableStateOf<Job?>(null) }
@@ -137,9 +162,30 @@ fun FreeDayCompanionStage(
             }
         }
 
+        // Sync host callback whenever session stage or line changes
+        LaunchedEffect(sessionSnap.stage, sessionSnap.lineIndex) {
+            onAngerStageChange(sessionSnap.stage, sessionSnap.lineIndex)
+            when (sessionSnap.stage) {
+                CompanionAngerStage.GONE_FOR_SESSION -> {
+                    mood = FreeDayCompanionMood.OFF_SCREEN
+                    if (sessionSnap.exitAnimationFinished) {
+                        offsetXAnim.snapTo(sessionSnap.exitDirection * 1.4f)
+                        ambientAlphaAnim.snapTo(0f)
+                    }
+                }
+                CompanionAngerStage.FURIOUS_SECOND -> mood = FreeDayCompanionMood.TANTRUM
+                CompanionAngerStage.ANNOYED_FIRST -> mood = FreeDayCompanionMood.ANNOYED_WARNING
+                CompanionAngerStage.CALM -> {
+                    if (mood == FreeDayCompanionMood.ANNOYED_WARNING || mood == FreeDayCompanionMood.TANTRUM) {
+                        mood = FreeDayCompanionMood.IDLE
+                    }
+                }
+            }
+        }
+
         // Zero-allocation frame clock for idle motion, blinking (~3.8s), and calm-idle detection
-        LaunchedEffect(shouldAnimate, normalizedSpeciesKey) {
-            if (!shouldAnimate) return@LaunchedEffect
+        LaunchedEffect(shouldAnimate, normalizedSpeciesKey, sessionSnap.stage) {
+            if (!shouldAnimate || sessionSnap.stage == CompanionAngerStage.GONE_FOR_SESSION) return@LaunchedEffect
             var lastNanos = 0L
             while (isActive) {
                 withFrameNanos { frameNanos ->
@@ -162,103 +208,61 @@ fun FreeDayCompanionStage(
             }
         }
 
-        // Smooth tap-count decay after ~4s untouched
-        LaunchedEffect(frustrationTaps, mood) {
-            if (frustrationTaps <= 0) return@LaunchedEffect
-            if (mood == FreeDayCompanionMood.OFF_SCREEN || mood == FreeDayCompanionMood.PEEKING) {
-                return@LaunchedEffect
-            }
-            delay(4000L)
-            while (isActive && frustrationTaps > 0 &&
-                mood != FreeDayCompanionMood.OFF_SCREEN &&
-                mood != FreeDayCompanionMood.PEEKING
+        // Auto-calm cooldown after ~4.5s untouched (never undoes GONE_FOR_SESSION)
+        LaunchedEffect(sessionSnap.stage, lastPokeRevisionMs) {
+            if (sessionSnap.stage == CompanionAngerStage.ANNOYED_FIRST ||
+                sessionSnap.stage == CompanionAngerStage.FURIOUS_SECOND
             ) {
-                frustrationTaps = (frustrationTaps - 1).coerceAtLeast(0)
-                if (frustrationTaps < 5 &&
-                    (mood == FreeDayCompanionMood.ANNOYED_WARNING || mood == FreeDayCompanionMood.TANTRUM)
+                delay(CompanionSessionState.ANGER_COOLDOWN_MS)
+                val latest = CompanionSessionStore.snapshotFor(normalizedSpeciesKey)
+                if (latest.stage == CompanionAngerStage.ANNOYED_FIRST ||
+                    latest.stage == CompanionAngerStage.FURIOUS_SECOND
                 ) {
+                    CompanionSessionStore.calmDown(normalizedSpeciesKey)
                     mood = FreeDayCompanionMood.IDLE
-                }
-                delay(650L)
-            }
-        }
-
-        val returnFromPeek: () -> Unit = remember(normalizedSpeciesKey) {
-            {
-                activeSequenceJob?.cancel()
-                activeSequenceJob = scope.launch {
-                    frustrationTaps = 0
-                    mood = FreeDayCompanionMood.IDLE
-                    offsetXAnim.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    )
-                    ambientAlphaAnim.animateTo(1f, tween(300))
                 }
             }
         }
 
         val handleTap: () -> Unit = remember(normalizedSpeciesKey, hapticsEnabled, onTapCycleQuote) {
             {
-                onTapCycleQuote()
-                val now = System.currentTimeMillis()
-                untouchedSec = 0f
-
-                if (mood == FreeDayCompanionMood.OFF_SCREEN) {
-                    // Ignore taps while storming off-screen
-                } else if (mood == FreeDayCompanionMood.PEEKING) {
-                    if (hapticsEnabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    returnFromPeek()
+                val currentStage = CompanionSessionStore.stageFor(normalizedSpeciesKey)
+                if (currentStage == CompanionAngerStage.GONE_FOR_SESSION) {
+                    // Ignore taps while storming off or gone for the session
                 } else {
-                    if (lastTapMs != 0L && (now - lastTapMs) > 4000L) {
-                        frustrationTaps = 0
-                    }
-                    lastTapMs = now
-                    frustrationTaps += 1
+                    val now = System.currentTimeMillis()
+                    untouchedSec = 0f
+                    val next = CompanionSessionStore.registerPoke(normalizedSpeciesKey, now)
+                    lastPokeRevisionMs = next.lastTapMs
+                    onAngerStageChange(next.stage, next.lineIndex)
 
-                    when {
-                        frustrationTaps >= 10 -> {
+                    when (next.stage) {
+                        CompanionAngerStage.GONE_FOR_SESSION -> {
                             activeTrickJob?.cancel()
                             activeSequenceJob?.cancel()
-                            exitDirection = if (exitDirection < 0f) 1f else -1f
+                            exitDirection = next.exitDirection
                             mood = FreeDayCompanionMood.OFF_SCREEN
                             if (hapticsEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                             activeSequenceJob = scope.launch {
+                                // Brief pause so the parting stormOffLine is readable as the companion exits
+                                delay(260L)
                                 if (hapticsEnabled) {
-                                    delay(90L)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                ambientAlphaAnim.animateTo(0.45f, tween(250))
+                                ambientAlphaAnim.animateTo(0.25f, tween(340))
                                 offsetXAnim.animateTo(
-                                    targetValue = exitDirection * 1.35f,
-                                    animationSpec = tween(360, easing = FastOutSlowInEasing)
+                                    targetValue = exitDirection * 1.45f,
+                                    animationSpec = tween(380, easing = FastOutSlowInEasing)
                                 )
-                                delay(1200L)
-                                mood = FreeDayCompanionMood.PEEKING
-                                ambientAlphaAnim.animateTo(0.85f, tween(280))
-                                offsetXAnim.animateTo(
-                                    targetValue = exitDirection * 0.82f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                )
-                                // Auto-return after ~4.5s untouched
-                                delay(4500L)
-                                if (mood == FreeDayCompanionMood.PEEKING) {
-                                    returnFromPeek()
-                                }
+                                ambientAlphaAnim.snapTo(0f)
+                                // Stay gone for the rest of this process lifetime (no peek-back)
+                                CompanionSessionStore.markStormOffExitFinished(normalizedSpeciesKey)
                             }
                         }
 
-                        frustrationTaps in 7..9 -> {
+                        CompanionAngerStage.FURIOUS_SECOND -> {
                             activeTrickJob?.cancel()
                             mood = FreeDayCompanionMood.TANTRUM
                             if (hapticsEnabled) {
@@ -274,7 +278,7 @@ fun FreeDayCompanionStage(
                             }
                         }
 
-                        frustrationTaps in 5..6 -> {
+                        CompanionAngerStage.ANNOYED_FIRST -> {
                             activeTrickJob?.cancel()
                             mood = FreeDayCompanionMood.ANNOYED_WARNING
                             if (hapticsEnabled) {
@@ -286,7 +290,8 @@ fun FreeDayCompanionStage(
                             }
                         }
 
-                        else -> {
+                        CompanionAngerStage.CALM -> {
+                            onTapCycleQuote()
                             activeTrickJob?.cancel()
                             activeTrickIndex = trickCycleCount % 7
                             trickCycleCount += 1
@@ -314,7 +319,12 @@ fun FreeDayCompanionStage(
             activeTrickIndex = activeTrickIndex,
             trickProgress = trickProgressAnim.value,
             idleTimeSec = idleTimeSec,
-            frustrationLevel = frustrationTaps,
+            frustrationLevel = when (sessionSnap.stage) {
+                CompanionAngerStage.CALM -> sessionSnap.rapidTapCount
+                CompanionAngerStage.ANNOYED_FIRST -> 5 + sessionSnap.stagePokeCount
+                CompanionAngerStage.FURIOUS_SECOND -> 7 + sessionSnap.stagePokeCount
+                CompanionAngerStage.GONE_FOR_SESSION -> 10
+            },
             exitDirection = exitDirection,
             offsetXFraction = offsetXAnim.value,
             ambientAlpha = ambientAlphaAnim.value,

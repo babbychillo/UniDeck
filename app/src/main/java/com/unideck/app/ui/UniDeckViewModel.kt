@@ -81,6 +81,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.DayOfWeek
@@ -2544,10 +2547,26 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
         prefsRepo.setSkipTomorrowAlertMinutes(safeMinutes)
         com.unideck.app.notifications.SkipTomorrowAlertScheduler.scheduleNextCheck(app)
     }
+    private val appIconSwitchMutex = Mutex()
+
     fun selectAppIcon(iconKey: String) = viewModelScope.launch {
-        val resolved = AppIconManager.resolveIcon(iconKey)
-        prefsRepo.setActiveIconKey(resolved.key)
-        AppIconManager.applyAppIcon(app, resolved.key)
+        appIconSwitchMutex.withLock {
+            val resolved = AppIconManager.resolveIcon(iconKey)
+            val previousKey = runCatching { preferences.value.activeIconKey }.getOrNull()
+            if (previousKey != null && resolved.key == AppIconManager.normalizeIconKey(previousKey)) {
+                return@withLock
+            }
+            val applyResult = withContext(Dispatchers.IO) {
+                AppIconManager.applyAppIcon(
+                    context = app,
+                    selectedKey = resolved.key,
+                    previousKey = previousKey
+                )
+            }
+            if (applyResult.isSuccess) {
+                prefsRepo.setActiveIconKey(resolved.key)
+            }
+        }
     }
 
     fun unlockSecretIcon() = viewModelScope.launch {

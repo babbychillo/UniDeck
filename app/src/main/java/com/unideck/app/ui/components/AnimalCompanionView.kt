@@ -184,26 +184,39 @@ fun AnimalCompanionView(
     var isDragging by remember { mutableStateOf(false) }
     var isLandingSquish by remember { mutableStateOf(false) }
 
-    // Rapid-poke anger & screen-left dash/peek states
-    var lastTapTimeMs by remember { mutableLongStateOf(0L) }
-    var rapidTapCount by remember { mutableIntStateOf(0) }
-    var isAngry by remember { mutableStateOf(false) }
-    var angryPokeCount by remember { mutableIntStateOf(0) }
+    // Session-scoped escalating poke state (in-memory only; never persisted to Room/DataStore)
+    val sessionSnap = if (interactive) {
+        CompanionSessionStore.snapshotFor(species)
+    } else {
+        CompanionPokeSnapshot()
+    }
+    val angerStage = sessionSnap.stage
+    val isAngry = angerStage == CompanionAngerStage.ANNOYED_FIRST ||
+        angerStage == CompanionAngerStage.FURIOUS_SECOND
+    val isFurious = angerStage == CompanionAngerStage.FURIOUS_SECOND
+    val isGoneForSession = angerStage == CompanionAngerStage.GONE_FOR_SESSION
+    val isGoneAndHidden = isGoneForSession && sessionSnap.exitAnimationFinished
+
     var angryPulse by remember { mutableIntStateOf(0) }
-    var isHidingLeft by remember { mutableStateOf(false) }
-    var isPeeking by remember { mutableStateOf(false) }
-    var coaxReturnPulse by remember { mutableIntStateOf(0) }
+    var lastPokeMs by remember { mutableLongStateOf(sessionSnap.lastTapMs) }
 
     val burstProgress = remember { Animatable(0f) }
     val angryShakeX = remember { Animatable(0f) }
-    val dashOffsetX = remember { Animatable(0f) }
+    val dashOffsetX = remember {
+        Animatable(
+            if (isGoneAndHidden) {
+                sessionSnap.exitDirection * (centerXInRootPx + measuredWidthPx)
+            } else {
+                0f
+            }
+        )
+    }
     val dragOffset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
 
     // Broadcast live mood to host (e.g., EmptyScheduleState for playful moral-support copy)
     val currentMood = when {
-        isPeeking -> CompanionMood.PEEKING
         isDragging -> CompanionMood.DRAGGING
-        isAngry || isHidingLeft -> CompanionMood.ANGRY
+        isAngry || isGoneForSession -> CompanionMood.ANGRY
         isPetting -> CompanionMood.PETTED
         isHappy -> CompanionMood.HAPPY
         else -> CompanionMood.IDLE
@@ -261,66 +274,49 @@ fun AnimalCompanionView(
         }
     }
 
-    // Snappy angry shake
-    LaunchedEffect(angryPulse, shouldAnimate) {
+    // Snappy angry shake (stronger on FURIOUS_SECOND than ANNOYED_FIRST)
+    LaunchedEffect(angryPulse, angerStage, shouldAnimate) {
         if (!shouldAnimate || !isAngry || !interactive) {
             angryShakeX.snapTo(0f)
             return@LaunchedEffect
         }
-        val amp = with(density) { 7.5.dp.toPx() }
-        listOf(-amp, amp, -amp * 0.72f, amp * 0.72f, -amp * 0.35f, 0f).forEach { target ->
+        val amp = with(density) { (if (isFurious) 10.5.dp else 6.5.dp).toPx() }
+        val steps = if (isFurious) {
+            listOf(-amp, amp, -amp * 0.85f, amp * 0.85f, -amp * 0.55f, amp * 0.45f, 0f)
+        } else {
+            listOf(-amp, amp, -amp * 0.65f, amp * 0.65f, 0f)
+        }
+        steps.forEach { target ->
             angryShakeX.animateTo(
                 targetValue = target,
-                animationSpec = tween(durationMillis = 46, easing = LinearEasing)
+                animationSpec = tween(durationMillis = if (isFurious) 38 else 46, easing = LinearEasing)
             )
         }
     }
 
-    // Auto-calm cooldown when angry (if not hiding off-screen)
-    LaunchedEffect(isAngry, angryPulse, isHidingLeft) {
-        if (isAngry && !isHidingLeft) {
-            delay(3600L)
-            isAngry = false
-            rapidTapCount = 0
-            angryPokeCount = 0
+    // Auto-calm cooldown when angry (never undoes GONE_FOR_SESSION)
+    LaunchedEffect(angerStage, lastPokeMs, interactive) {
+        if (interactive && isAngry) {
+            delay(CompanionSessionState.ANGER_COOLDOWN_MS)
+            CompanionSessionStore.calmDown(species)
         }
     }
 
-    // Screen-left huff dash -> grumpy peek from left edge -> bouncy hop back to center
-    LaunchedEffect(isHidingLeft, coaxReturnPulse) {
-        if (!isHidingLeft) return@LaunchedEffect
-        val offScreenLeft = -(centerXInRootPx + measuredWidthPx * 0.85f)
-        val peekLeft = -(centerXInRootPx - measuredWidthPx * 0.24f)
-
-        if (!isPeeking) {
-            dashOffsetX.animateTo(
-                targetValue = offScreenLeft,
-                animationSpec = tween(durationMillis = 270, easing = FastOutSlowInEasing)
-            )
-            delay(360L)
-            isPeeking = true
-            dashOffsetX.animateTo(
-                targetValue = peekLeft,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-            delay(2500L)
+    // Smooth storm-off dash when GONE_FOR_SESSION triggers; stays gone for the rest of the process lifetime
+    LaunchedEffect(isGoneForSession, sessionSnap.exitAnimationFinished, interactive) {
+        if (!interactive || !isGoneForSession) return@LaunchedEffect
+        if (sessionSnap.exitAnimationFinished) {
+            val offX = sessionSnap.exitDirection * (centerXInRootPx + measuredWidthPx)
+            dashOffsetX.snapTo(offX)
+            return@LaunchedEffect
         }
-
+        val offX = sessionSnap.exitDirection * (centerXInRootPx + measuredWidthPx * 0.95f)
+        delay(220L)
         dashOffsetX.animateTo(
-            targetValue = 0f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
+            targetValue = offX,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
         )
-        isPeeking = false
-        isHidingLeft = false
-        isAngry = false
-        rapidTapCount = 0
-        angryPokeCount = 0
+        CompanionSessionStore.markStormOffExitFinished(species)
     }
 
     // Periodic natural eye blinking (strictly visibility-gated)
@@ -395,11 +391,7 @@ fun AnimalCompanionView(
     )
 
     val petTilt by animateFloatAsState(
-        targetValue = when {
-            isPeeking -> 16f
-            isPetting -> petTiltTarget
-            else -> 0f
-        },
+        targetValue = if (isPetting) petTiltTarget else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -408,44 +400,33 @@ fun AnimalCompanionView(
     )
 
     val handleTap: () -> Unit = {
-        if (isPeeking) {
-            haptics.confirm()
-            coaxReturnPulse++
-        } else if (!isHidingLeft) {
+        if (!isGoneForSession) {
             val now = System.currentTimeMillis()
-            if (now - lastTapTimeMs <= 1300L) {
-                rapidTapCount++
-            } else {
-                rapidTapCount = 1
-            }
-            lastTapTimeMs = now
-
-            if (isAngry) {
-                angryPokeCount++
-                if (angryPokeCount >= 2) {
+            val next = CompanionSessionStore.registerPoke(species, now)
+            lastPokeMs = next.lastTapMs
+            when (next.stage) {
+                CompanionAngerStage.GONE_FOR_SESSION -> {
+                    isHappy = false
                     haptics.reject()
-                    isHidingLeft = true
-                } else {
-                    haptics.reject()
-                    angryPulse++
                 }
-            } else if (rapidTapCount >= 4) {
-                isAngry = true
-                isHappy = false
-                angryPokeCount = 0
-                angryPulse++
-                haptics.reject()
-            } else {
-                tapPulse++
-                haptics.confirm()
-                onTap()
+                CompanionAngerStage.FURIOUS_SECOND,
+                CompanionAngerStage.ANNOYED_FIRST -> {
+                    isHappy = false
+                    angryPulse++
+                    haptics.reject()
+                }
+                CompanionAngerStage.CALM -> {
+                    tapPulse++
+                    haptics.confirm()
+                    onTap()
+                }
             }
         }
     }
 
     val baseModifier = modifier
         .onGloballyPositioned { coords ->
-            if (!isHidingLeft && !isDragging) {
+            if (!isGoneForSession && !isDragging) {
                 val bounds = coords.boundsInRoot()
                 if (bounds.width > 0f) {
                     measuredWidthPx = bounds.width
@@ -454,7 +435,11 @@ fun AnimalCompanionView(
             }
         }
         .semantics {
-            contentDescription = "${resolvedSpecies.label} companion with ${resolvedSpecies.propLabel}"
+            contentDescription = if (isGoneAndHidden) {
+                COMPANION_GONE_HINT
+            } else {
+                "${resolvedSpecies.label} companion with ${resolvedSpecies.propLabel}"
+            }
             if (interactive) {
                 role = Role.Button
             }
@@ -462,15 +447,16 @@ fun AnimalCompanionView(
         .graphicsLayer {
             translationX = dragOffset.value.x + dashOffsetX.value + angryShakeX.value
             translationY = dragOffset.value.y
+            alpha = if (isGoneAndHidden) 0f else 1f
             rotationZ = when {
                 isDragging -> (dragOffset.value.x * 0.045f).coerceIn(-14f, 14f)
-                isPeeking || isPetting -> petTilt
+                isPetting -> petTilt
                 else -> 0f
             }
         }
 
     val finalModifier = if (interactive) {
-        baseModifier.pointerInput(resolvedSpecies, hapticsEnabled, globalHapticsEnabled) {
+        baseModifier.pointerInput(resolvedSpecies, isGoneForSession, hapticsEnabled, globalHapticsEnabled) {
             val grabHoldMs = 280L
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -498,12 +484,12 @@ fun AnimalCompanionView(
 
                 if (releasedBeforeGrab) {
                     handleTap()
+                } else if (isGoneForSession) {
+                    // Do not pet or drag an empty storm-off slot back into view.
                 } else if (movedPastSlop) {
                     // Immediate glide-over = Happy Petting
                     isPetting = true
-                    isAngry = false
-                    rapidTapCount = 0
-                    angryPokeCount = 0
+                    CompanionSessionStore.calmDown(species)
                     var lastPetHapticMs = 0L
                     haptics.tick()
                     while (true) {
@@ -528,9 +514,7 @@ fun AnimalCompanionView(
                 } else if (grabTimedOut) {
                     // Brief hold + drag = Grab & Drag with bouncy spring return
                     isDragging = true
-                    isAngry = false
-                    rapidTapCount = 0
-                    angryPokeCount = 0
+                    CompanionSessionStore.calmDown(species)
                     haptics.heavy()
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Main)
@@ -644,7 +628,18 @@ fun AnimalCompanionView(
                                 AnimalCompanionSpecies.CAT -> drawClassicCat(palette, visualState)
                             }
                             if (visualState.isAngry) {
-                                drawAngerVeinMark(palette.error)
+                                drawAngerVeinMark(
+                                    color = palette.error,
+                                    scaleFactor = if (isFurious) 1.32f else 1f
+                                )
+                                if (isFurious) {
+                                    drawAngerVeinMark(
+                                        color = palette.error,
+                                        cx = 24f,
+                                        cy = 27f,
+                                        scaleFactor = 0.85f
+                                    )
+                                }
                             }
                         }
                     }
@@ -1417,11 +1412,14 @@ private fun DrawScope.drawTinySparkle(
     drawPath(path, color = color)
 }
 
-private fun DrawScope.drawAngerVeinMark(color: Color) {
-    val cx = 77f
-    val cy = 22f
-    val s = 3.4f
-    val stroke = Stroke(width = 1.8f, cap = StrokeCap.Round)
+private fun DrawScope.drawAngerVeinMark(
+    color: Color,
+    cx: Float = 77f,
+    cy: Float = 22f,
+    scaleFactor: Float = 1f
+) {
+    val s = 3.4f * scaleFactor
+    val stroke = Stroke(width = 1.8f * scaleFactor.coerceAtMost(1.25f), cap = StrokeCap.Round)
     val paths = listOf(
         Path().apply {
             moveTo(cx - s, cy - s * 0.4f)
