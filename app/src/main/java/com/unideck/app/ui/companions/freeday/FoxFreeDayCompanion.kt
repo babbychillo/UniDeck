@@ -5,7 +5,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,33 +35,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-val FOX_STORY_BEATS = listOf(
-    "Holiday break! Curled up and off the clock.",
-    "Scouted every lecture hall - all quiet out there.",
-    "Holiday break! Out of the den for now.",
-    "Clean math today: zero classes and maximum cozy.",
-    "Ears on standby. Go enjoy a real break!"
-)
-
-val FOX_WARNING_CAPTION = "Easy - watch the ears!"
-val FOX_TANTRUM_CAPTION = "Hey! Too many pokes!"
-val FOX_PEEK_CAPTION = "Coast clear yet?"
-
-private enum class FoxEyeMode {
-    NEUTRAL,
-    HAPPY,
-    GRUMPY,
-    DROWSY,
-    PEEK
-}
-
-private enum class FoxMouthMode {
-    SMILE,
-    OPEN_HAPPY,
-    GRUMPY,
-    PUFFED,
-    DROWSY
-}
+private const val TWO_PI = (2.0 * PI).toFloat()
 
 private data class FoxPalette(
     val coat: Color,
@@ -69,498 +45,601 @@ private data class FoxPalette(
     val cream: Color,
     val blush: Color,
     val ink: Color,
+    val fireflyCore: Color,
+    val fireflyGlow: Color,
+    val leafAmber: Color,
+    val leafCrimson: Color,
     val warning: Color,
-    val sparkle: Color,
-    val shadowColor: Color,
+    val heart: Color,
     val isDark: Boolean
 )
 
-private class FoxDrawCache {
+private class FoxRenderCache {
     val tailPath = Path()
     val leftEarPath = Path()
     val leftEarInnerPath = Path()
     val rightEarPath = Path()
     val rightEarInnerPath = Path()
     val headPath = Path()
-    val cheekFluffPath = Path()
+    val maskPath = Path()
     val bodyPath = Path()
-    val chestTuftPath = Path()
+    val chestPath = Path()
     val nosePath = Path()
     val mouthPath = Path()
     val browPath = Path()
     val eyePath = Path()
-    val squigglePath = Path()
-    val starPath = Path()
-
-    var cachedSize: Size = Size.Zero
-    var shadowBrush: Brush? = null
-
-    fun ensureBrushes(size: Size, shadowColor: Color) {
-        if (size == cachedSize && shadowBrush != null) return
-        cachedSize = size
-        shadowBrush = Brush.radialGradient(
-            colors = listOf(
-                shadowColor.copy(alpha = 0.24f),
-                shadowColor.copy(alpha = 0.07f),
-                Color.Transparent
-            ),
-            center = Offset.Zero,
-            radius = 1f
-        )
-    }
+    val fxPath = Path()
 }
 
-/**
- * Streamlined, backdrop-free Free Day stage canvas for the Fox companion.
- * Single fox silhouette aligned with UniDeck's Red Fox / Fennec Fox app icon aesthetic,
- * normalized to ~76.dp scale with crisp contrast on light, dark, and AMOLED Cobalt themes.
- */
 @Composable
 fun FoxFreeDayCompanionCanvas(
     state: FreeDayCompanionFrameState,
     onTap: () -> Unit,
+    onPoseSample: (x: Float, y: Float, rotDeg: Float, stretch: Float) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnPoseSample by rememberUpdatedState(onPoseSample)
     val cs = MaterialTheme.colorScheme
     val isDark = cs.background.luminance() < 0.5f
-    val palette = remember(cs.primary, cs.tertiary, cs.error, isDark) {
+
+    val palette = remember(cs.tertiary, cs.error, isDark) {
         FoxPalette(
-            coat = if (isDark) Color(0xFFF28E42) else Color(0xFFEC8438),
-            coatShade = if (isDark) Color(0xFFD26B28) else Color(0xFFC85F1E),
-            earTip = if (isDark) Color(0xFF6A4430) else Color(0xFF472C1E),
-            earInner = Color(0xFFF6C8AE),
+            coat = if (isDark) Color(0xFFF28A3C) else Color(0xFFEA7E2E),
+            coatShade = if (isDark) Color(0xFFCE6522) else Color(0xFFC4581A),
+            earTip = if (isDark) Color(0xFF5D3A28) else Color(0xFF422719),
+            earInner = Color(0xFFF7C9AF),
             cream = Color(0xFFFFF6EC),
             blush = lerp(Color(0xFFF49A9A), cs.tertiary, 0.14f),
-            ink = Color(0xFF231610),
-            warning = cs.error,
-            sparkle = lerp(Color(0xFFFFD8A8), cs.primary, 0.20f),
-            shadowColor = if (isDark) Color(0xFF06090F) else Color(0xFF2E1E12),
+            ink = Color(0xFF281812),
+            fireflyCore = Color(0xFFFFE57F),
+            fireflyGlow = Color(0xFFFFA726),
+            leafAmber = Color(0xFFFF9838),
+            leafCrimson = Color(0xFFE65C3B),
+            warning = lerp(Color(0xFFFF7A45), cs.error, 0.35f),
+            heart = Color(0xFFFF6B95),
             isDark = isDark
         )
     }
-    val cache = remember { FoxDrawCache() }
+    val cache = remember { FoxRenderCache() }
 
-    // Direct transparent Canvas: single fox companion + subtle contact shadow only
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .semantics {
                 role = Role.Button
-                contentDescription = "Fox free day companion"
+                contentDescription = "Fox companion"
             }
-            .pointerInput(onTap) {
-                detectTapGestures(onTap = { onTap() })
+            .pointerInput(Unit) {
+                detectTapGestures { currentOnTap() }
             }
     ) {
-        cache.ensureBrushes(size, palette.shadowColor)
-        drawFoxStageForeground(state = state, palette = palette, cache = cache)
-    }
-}
+        val w = size.width
+        val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
 
-private fun DrawScope.drawFoxStageForeground(
-    state: FreeDayCompanionFrameState,
-    palette: FoxPalette,
-    cache: FoxDrawCache
-) {
-    val w = size.width
-    val h = size.height
-    if (w <= 1f || h <= 1f) return
+        // Same visual scale & bounding box as Cat, Penguin, and Bunny
+        val u = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
+        val centerX = w * 0.5f
+        val groundY = h * 0.80f
+        val t = state.idleTimeSec
+        val p = state.trickProgress.coerceIn(0f, 1f)
+        val ap = state.apologyProgress.coerceIn(0f, 1f)
 
-    val u = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
-    val stageCenterX = w * 0.5f + state.offsetXFraction * (w * 0.44f)
-    val groundY = h * 0.81f
+        var bodyX = 0f
+        var bodyY = sin(t * 1.85f) * 1.15f
+        var bodyRotDeg = 0f
+        var headTiltDeg = sin(t * 1.15f) * 1.7f
+        var stretch = sin(t * 1.85f) * 0.018f
+        var scaleTurnX = 1f
+        var leftEarDeg = sin(t * 1.55f) * 2.4f
+        var rightEarDeg = sin(t * 1.55f - 0.5f) * 2.4f
+        var tailSwayDeg = sin(t * 2.15f - 0.6f) * 6f
+        var tailScarfWrap = 0f
+        var tailBristle = false
+        var leftPawLift = 0f
+        var rightPawLift = 0f
+        var eyeMode = 0 // 0=neutral, 1=happy, 2=side-eye glare, 3=wink, 4=shifty creep
+        var eyeLookX = 0f
+        var mouthMode = 0 // 0=smile, 1=happy open, 2=smirk-glare, 3=yip open
+        var cheekPuff = 0f
 
-    if (state.mood == FreeDayCompanionMood.PEEKING) {
-        drawPeekingFox(
-            state = state,
-            palette = palette,
-            cache = cache,
-            centerY = h * 0.54f,
-            u = u
-        )
-        return
-    }
+        var showDustPuffs = false
+        var dustP = 0f
+        var showFireflyBoop = false
+        var showYipArcs = false
+        var showAlert = false
+        var showHeroWhirl = false
+        var backFacing = false
+        var peekTurnDeg = 0f
+        var showForgiveHeart = false
 
-    val t = state.idleTimeSec
-    val tp = state.trickProgress.coerceIn(0f, 1f)
+        when (state.mood) {
+            CompanionInteractionMood.CALM -> Unit
 
-    // Kinematics (12 principles)
-    var bodyX = 0f
-    var bodyY = 0f
-    var bodyTiltDeg = 0f
-    var headTiltDeg = sin(t * 1.15f) * 1.8f
-    var stretch = sin(t * 1.8f) * 0.02f
-    var leftEarDeg = sin(t * 1.55f) * 2.2f
-    var rightEarDeg = sin(t * 1.55f - 0.5f) * 2.2f
-    var tailSwayDeg = sin(t * 2.2f - 0.65f) * 5.5f
-    var tailCurl = 0f
-    var tailBristle = false
-    var turnAwayScaleX = 1f
-    var eyeMode = FoxEyeMode.NEUTRAL
-    var mouthMode = FoxMouthMode.SMILE
-    var cheekPuff = 0f
-    var leftPawLift = 0f
-    var rightPawLift = 0f
-    var noseTwitch = 0f
-    var showStars = false
-    var showExclamation = false
-    var showTantrumFx = false
-
-    when (state.mood) {
-        FreeDayCompanionMood.IDLE -> {
-            bodyY = sin(t * 1.8f) * 1.1f * u
-            tailSwayDeg = sin(t * 1.85f - 0.65f) * 6.0f
-            noseTwitch = if (state.isCalmIdle) sin(t * 5.0f) * 0.7f * maxOf(0f, sin(t * 0.8f)) else 0f
-        }
-
-        FreeDayCompanionMood.TRICK -> {
-            when (state.activeTrickIndex % 7) {
-                0 -> {
-                    // Trick 0: Playful Pounce Hop (crouch -> spring arc -> soft squash land)
-                    when {
-                        tp < 0.20f -> {
-                            val c = tp / 0.20f
-                            val e = sin(c * PI.toFloat() * 0.5f)
-                            stretch = -0.18f * e
-                            bodyY = 2.5f * u * e
-                            leftEarDeg = -14f * e
-                            rightEarDeg = 14f * e
-                            tailSwayDeg = sin(c * 26f) * 9f
-                        }
-                        tp < 0.72f -> {
-                            val air = (tp - 0.20f) / 0.52f
-                            val arc = sin(air * PI.toFloat())
-                            bodyY = -arc * 22f * u
-                            stretch = 0.16f * arc
-                            bodyTiltDeg = sin(air * 2f * PI.toFloat()) * 8f
-                            leftEarDeg = -10f * arc
-                            rightEarDeg = 10f * arc
-                            leftPawLift = 4f * arc
-                            rightPawLift = 4f * arc
-                            tailSwayDeg = -14f * arc
-                            eyeMode = FoxEyeMode.HAPPY
-                            mouthMode = FoxMouthMode.OPEN_HAPPY
-                        }
-                        else -> {
-                            val l = (tp - 0.72f) / 0.28f
-                            val sq = sin(l * PI.toFloat())
-                            stretch = -0.14f * sq
-                            bodyY = 1.5f * u * sq
-                        }
+            CompanionInteractionMood.PLAYFUL -> {
+                when (state.activeTrickIndex % 5) {
+                    0 -> {
+                        // Trick 0: Fluffy Tail Scarf (sweeps tail across front like a scarf + sly wink)
+                        val env = sin(p * PI.toFloat())
+                        tailScarfWrap = env
+                        stretch = -0.06f * env
+                        bodyY = 2.0f * env
+                        headTiltDeg = -8f * env
+                        eyeMode = if (env > 0.35f) 3 else 0
                     }
-                }
 
-                1 -> {
-                    // Trick 1: Tail-Chase Spin (spins chasing fluffy tail tip -> dizzy stop)
-                    when {
-                        tp < 0.62f -> {
-                            val sp = tp / 0.62f
-                            bodyTiltDeg = sin(sp * 2f * PI.toFloat()) * 10f
-                            turnAwayScaleX = cos(sp * 4f * PI.toFloat())
-                            if (abs(turnAwayScaleX) < 0.20f) {
-                                turnAwayScaleX = if (turnAwayScaleX >= 0f) 0.20f else -0.20f
+                    1 -> {
+                        // Trick 1: Snow-Dive Pounce (perked ears -> wiggle -> playful arc -> nose-first pounce + dust puffs)
+                        when {
+                            p < 0.22f -> {
+                                val c = p / 0.22f
+                                stretch = -0.16f * sin(c * PI.toFloat() * 0.5f)
+                                bodyY = 2.5f * c
+                                bodyRotDeg = sin(c * 28f) * 4.5f
+                                leftEarDeg = -6f * c
+                                rightEarDeg = 6f * c
                             }
-                            bodyY = -sin(sp * PI.toFloat()) * 6f * u
-                            tailSwayDeg = sin(sp * 18f) * 18f
+                            p < 0.70f -> {
+                                val air = (p - 0.22f) / 0.48f
+                                val arc = sin(air * PI.toFloat())
+                                bodyY = -arc * 28f
+                                stretch = 0.14f * arc
+                                bodyRotDeg = (air - 0.4f) * 32f
+                                leftEarDeg = -14f * arc
+                                rightEarDeg = 14f * arc
+                                eyeMode = 1
+                            }
+                            else -> {
+                                val lp = (p - 0.70f) / 0.30f
+                                val sq = sin(lp * PI.toFloat())
+                                bodyY = 4f * sq
+                                stretch = -0.14f * sq
+                                headTiltDeg = 14f * sq
+                                showDustPuffs = true
+                                dustP = lp
+                            }
+                        }
+                    }
+
+                    2 -> {
+                        // Trick 2: Sly Tip-Toe Creep (crouches, two sneaky sideways steps, shifty eyes, snaps upright)
+                        if (p < 0.76f) {
+                            val cp = p / 0.76f
+                            stretch = -0.12f
+                            bodyY = 2.8f
+                            bodyX = sin(cp * TWO_PI) * 14f
+                            leftPawLift = maxOf(0f, sin(cp * TWO_PI * 2f)) * 4.2f
+                            rightPawLift = maxOf(0f, -sin(cp * TWO_PI * 2f)) * 4.2f
+                            eyeMode = 4
+                            eyeLookX = cos(cp * TWO_PI) * 2.0f
+                            tailSwayDeg = sin(cp * 10f) * 10f
+                        } else {
+                            val sp = (p - 0.76f) / 0.24f
+                            stretch = 0.09f * sin(sp * PI.toFloat())
+                            headTiltDeg = 0f
+                        }
+                    }
+
+                    3 -> {
+                        // Trick 3: Firefly Boop (warm amber firefly drifts in, fox leans up to boop, orbits once)
+                        showFireflyBoop = true
+                        val lean = sin(p * PI.toFloat())
+                        stretch = 0.10f * lean
+                        headTiltDeg = -8f * lean
+                        bodyY = -4f * lean
+                        eyeMode = if (p in 0.45f..0.75f) 1 else 0
+                    }
+
+                    else -> {
+                        // Trick 4: Tail-Chase Spin (one snappy chase spin -> freezes upright acting dignified)
+                        if (p < 0.64f) {
+                            val sp = p / 0.64f
+                            scaleTurnX = cos(sp * TWO_PI)
+                            if (abs(scaleTurnX) < 0.2f) scaleTurnX = if (scaleTurnX >= 0f) 0.2f else -0.2f
+                            bodyY = -sin(sp * PI.toFloat()) * 8f
+                            tailSwayDeg = sin(sp * 16f) * 20f
                             headTiltDeg = 16f
-                            eyeMode = FoxEyeMode.HAPPY
-                        }
-                        else -> {
-                            val wob = (tp - 0.62f) / 0.38f
-                            headTiltDeg = sin(wob * 16f) * 12f * (1f - wob)
-                            eyeMode = FoxEyeMode.DROWSY
-                            mouthMode = FoxMouthMode.PUFFED
-                            showStars = true
+                            eyeMode = 1
+                        } else {
+                            val fp = (p - 0.64f) / 0.36f
+                            stretch = 0.05f * sin(fp * PI.toFloat())
+                            eyeMode = 0
                         }
                     }
                 }
+            }
 
-                2 -> {
-                    // Trick 2: Curious Head-Tilt & Ear Radar (iconic fox tilt + perked ears)
-                    val env = sin(tp * PI.toFloat())
-                    headTiltDeg = 20f * env
-                    leftEarDeg = sin(tp * 4f * PI.toFloat()) * 16f
-                    rightEarDeg = cos(tp * 4f * PI.toFloat()) * 16f
-                    stretch = 0.06f * env
-                    noseTwitch = sin(tp * 34f) * 1.4f * env
-                    tailSwayDeg = sin(tp * 12f) * 10f
-                }
-
-                3 -> {
-                    // Trick 3: Cozy Den Curl (tucks low, tail wraps forward, drowsy happy blink)
-                    val curl = sin(tp * PI.toFloat()).coerceIn(0f, 1f)
-                    val smooth = curl * curl * (3f - 2f * curl)
-                    stretch = -0.18f * smooth
-                    bodyY = 4.2f * u * smooth
-                    tailCurl = smooth
-                    tailSwayDeg = -18f * smooth
-                    leftEarDeg = -12f * smooth
-                    rightEarDeg = 12f * smooth
-                    eyeMode = if (smooth > 0.45f) FoxEyeMode.DROWSY else FoxEyeMode.NEUTRAL
-                    mouthMode = if (smooth > 0.45f) FoxMouthMode.DROWSY else FoxMouthMode.SMILE
-                }
-
-                4 -> {
-                    // Trick 4: Happy Fox Yip & Paw Bounce (two crisp joyful hops)
-                    val wave = abs(sin(tp * 2f * PI.toFloat()))
-                    bodyY = -wave * 11f * u
-                    stretch = -0.10f * (1f - wave) + wave * 0.09f
-                    leftPawLift = maxOf(0f, sin(tp * 4f * PI.toFloat())) * 3.5f
-                    rightPawLift = maxOf(0f, -sin(tp * 4f * PI.toFloat())) * 3.5f
-                    tailSwayDeg = sin(tp * 16f) * 14f
-                    eyeMode = FoxEyeMode.HAPPY
-                    mouthMode = FoxMouthMode.OPEN_HAPPY
-                }
-
-                5 -> {
-                    // Trick 5: Fox Sneeze (inhale curl -> sharp achoo pop -> ear shake)
-                    when {
-                        tp < 0.35f -> {
-                            val inh = tp / 0.35f
-                            stretch = -0.09f * inh
-                            headTiltDeg = -12f * inh
-                            leftEarDeg = -10f * inh
-                            rightEarDeg = 10f * inh
-                        }
-                        tp < 0.62f -> {
-                            val snz = (tp - 0.35f) / 0.27f
-                            val burst = sin(snz * PI.toFloat())
-                            stretch = 0.14f * burst
-                            headTiltDeg = 18f * burst
-                            bodyY = -6f * u * burst
-                            eyeMode = FoxEyeMode.GRUMPY
-                            mouthMode = FoxMouthMode.OPEN_HAPPY
-                        }
-                        else -> {
-                            val sh = (tp - 0.62f) / 0.38f
-                            headTiltDeg = sin(sh * 30f) * 12f * (1f - sh)
-                            leftEarDeg = sin(sh * 30f) * 16f * (1f - sh)
-                            rightEarDeg = -sin(sh * 30f) * 16f * (1f - sh)
-                        }
+            CompanionInteractionMood.HERO -> {
+                // Autumn Firefly Whirl (no moon! unique to Fox):
+                // Spiraling amber fireflies & autumn leaves -> graceful spinning leap with glowing tail-ribbon arc
+                // -> lands curled behind fluffy tail -> one glowing firefly lands right on nose -> slow confident wink!
+                showHeroWhirl = true
+                when {
+                    p < 0.56f -> {
+                        val sp = p / 0.56f
+                        val arc = sin(sp * PI.toFloat())
+                        bodyY = -arc * 32f
+                        scaleTurnX = cos(sp * TWO_PI * 1.5f)
+                        if (abs(scaleTurnX) < 0.2f) scaleTurnX = if (scaleTurnX >= 0f) 0.2f else -0.2f
+                        bodyRotDeg = sin(sp * TWO_PI) * 14f
+                        stretch = 0.14f * arc
+                        tailSwayDeg = sin(sp * 18f) * 22f
+                        eyeMode = 1
+                        mouthMode = 1
+                    }
+                    else -> {
+                        val lp = (p - 0.56f) / 0.44f
+                        val curlEnv = (lp / 0.35f).coerceIn(0f, 1f)
+                        tailScarfWrap = curlEnv * 0.85f
+                        stretch = -0.06f * curlEnv
+                        bodyY = 2.0f * curlEnv
+                        eyeMode = if (lp > 0.62f) 3 else 0 // slow confident wink!
                     }
                 }
+            }
 
-                else -> {
-                    // Trick 6: Proud Tail-Sweep Bow (big graceful bow with tail flourish)
-                    val bow = sin(tp * PI.toFloat())
-                    stretch = -0.10f * bow
-                    bodyTiltDeg = 10f * bow
-                    headTiltDeg = -8f * bow
-                    tailSwayDeg = sin(tp * 10f) * 16f
-                    eyeMode = if (bow > 0.35f) FoxEyeMode.HAPPY else FoxEyeMode.NEUTRAL
+            CompanionInteractionMood.FRUSTRATED_1 -> {
+                // Sly Side-Eye & Tail Thwap: narrowed smirk-glare, angled ears, tail thwaps ground + dust puff + "!"
+                leftEarDeg = -26f
+                rightEarDeg = 26f
+                eyeMode = 2
+                mouthMode = 2
+                val thwap = sin(p * TWO_PI * 1.5f)
+                tailSwayDeg = -18f + thwap * 28f
+                bodyX = sin(t * 36f) * 1.0f
+                showDustPuffs = p in 0.20f..0.85f
+                dustP = ((p - 0.20f) / 0.65f).coerceIn(0f, 1f)
+                showAlert = true
+            }
+
+            CompanionInteractionMood.FRUSTRATED_2 -> {
+                // Bushy Puff & Mini Yip: extra fluffy tail, puffed cheeks, sharp yip with ))) arcs & ember sparks
+                tailBristle = true
+                cheekPuff = 1f
+                leftEarDeg = -28f
+                rightEarDeg = 28f
+                eyeMode = 2
+                mouthMode = 3
+                val yipBounce = abs(sin(p * TWO_PI * 2f))
+                bodyY = -yipBounce * 7f
+                stretch = 0.08f * yipBounce
+                bodyX = sin(t * 46f) * 1.5f
+                showYipArcs = true
+            }
+
+            CompanionInteractionMood.POUTING -> {
+                backFacing = state.poutWeight > 0.35f
+                leftEarDeg = -28f * state.poutWeight
+                rightEarDeg = 28f * state.poutWeight
+                tailSwayDeg = sin(t * 0.8f) * 2.5f
+                bodyY += 2.2f * state.poutWeight
+            }
+
+            CompanionInteractionMood.APOLOGY_FORGIVE -> {
+                showForgiveHeart = true
+                when {
+                    ap < 0.35f -> {
+                        backFacing = true
+                        peekTurnDeg = (ap / 0.35f) * 14f
+                    }
+                    ap < 0.68f -> {
+                        backFacing = false
+                        peekTurnDeg = (1f - (ap - 0.35f) / 0.33f) * -14f
+                        eyeMode = 3
+                    }
+                    else -> {
+                        val sp = (ap - 0.68f) / 0.32f
+                        backFacing = false
+                        bodyY -= 6f * sin(sp * PI.toFloat())
+                        stretch = 0.09f * sin(sp * PI.toFloat())
+                        eyeMode = 1
+                    }
                 }
             }
         }
 
-        FreeDayCompanionMood.ANNOYED_WARNING -> {
-            // Ears swept back, micro-jitter, furrowed brows, exclamation
-            bodyX = sin(t * 44f) * 1.6f * u
-            leftEarDeg = -24f
-            rightEarDeg = 24f
-            stretch = -0.04f
-            tailSwayDeg = sin(t * 14f) * 6f
-            eyeMode = FoxEyeMode.GRUMPY
-            mouthMode = FoxMouthMode.GRUMPY
-            showExclamation = true
+        val bw = state.blendWeight
+        val finalX = blendFromPrevious(state.blendFromX, bodyX, bw)
+        val finalY = blendFromPrevious(state.blendFromY, bodyY, bw)
+        val finalRot = blendFromPrevious(state.blendFromRotDeg, bodyRotDeg, bw) + peekTurnDeg
+        val finalStretch = blendFromPrevious(state.blendFromStretch, stretch, bw)
+        currentOnPoseSample(finalX, finalY, finalRot, finalStretch)
+
+        val scaleY = volumePreservingScaleY(finalStretch)
+        val scaleX = volumePreservingScaleX(finalStretch) * scaleTurnX
+
+        // 1. Autumn Firefly Whirl swirling leaves & glowing tail-ribbon arc (behind fox during Hero!)
+        if (showHeroWhirl) {
+            val env = sin(p * PI.toFloat()).coerceIn(0f, 1f)
+            drawAutumnWhirlBackdrop(cache, palette, centerX, groundY, u, p, env)
         }
 
-        FreeDayCompanionMood.TANTRUM -> {
-            // Puffed cheeks, bristled tail, stomp, ~22 deg turn away
-            val stomp = abs(sin(t * 18f))
-            bodyX = sin(t * 48f) * 2.0f * u
-            bodyY = -stomp * 3.5f * u
-            bodyTiltDeg = (if (state.exitDirection >= 0f) -1f else 1f) * 18f
-            headTiltDeg = (if (state.exitDirection >= 0f) -1f else 1f) * 6f
-            leftEarDeg = -28f
-            rightEarDeg = 28f
-            tailBristle = true
-            tailSwayDeg = sin(t * 20f) * 12f
-            stretch = -0.04f + stomp * 0.06f
-            eyeMode = FoxEyeMode.GRUMPY
-            mouthMode = FoxMouthMode.PUFFED
-            cheekPuff = 1f
-            showTantrumFx = true
-        }
+        // 2. Diffused ground shadow
+        val liftRatio = (abs(finalY) / 36f).coerceIn(0f, 1f)
+        drawSoftGroundShadow(
+            center = Offset(centerX + finalX * u, groundY + 2.5f * u),
+            halfWidth = 30f * u * (1f - liftRatio * 0.34f),
+            halfHeight = 5.6f * u * (1f - liftRatio * 0.25f),
+            isDark = palette.isDark,
+            alphaScale = 1f - liftRatio * 0.44f
+        )
 
-        FreeDayCompanionMood.OFF_SCREEN -> {
-            // Quick fox trot off-screen
-            val stride = sin(t * 16f)
-            bodyY = -abs(stride) * 3.5f * u
-            bodyTiltDeg = (if (state.exitDirection >= 0f) 1f else -1f) * 14f
-            leftEarDeg = -18f
-            rightEarDeg = 18f
-            leftPawLift = stride * 3.0f
-            rightPawLift = -stride * 3.0f
-            tailSwayDeg = -22f
-            eyeMode = FoxEyeMode.GRUMPY
-            mouthMode = FoxMouthMode.PUFFED
-            cheekPuff = 0.7f
-        }
+        // 3. Fox body, tail, head
+        translate(left = centerX + finalX * u, top = groundY + finalY * u) {
+            scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset.Zero) {
+                rotate(degrees = finalRot, pivot = Offset(0f, -14f * u)) {
+                    if (backFacing) {
+                        drawFoxBackView(cache, palette, leftEarDeg, rightEarDeg, tailSwayDeg, u)
+                    } else {
+                        if (tailScarfWrap < 0.25f) {
+                            drawFoxTailBehind(cache, palette, tailSwayDeg, tailBristle, u)
+                        }
 
-        FreeDayCompanionMood.PEEKING -> Unit
-    }
+                        drawFoxBody(cache, palette, leftPawLift, rightPawLift, u)
 
-    val pivotX = stageCenterX + bodyX
-    val scaleY = (1f + stretch).coerceIn(0.75f, 1.28f)
-    val scaleX = (1f / (1f + stretch * 0.85f)).coerceIn(0.75f, 1.28f) * turnAwayScaleX
+                        rotate(degrees = headTiltDeg, pivot = Offset(0f, -24f * u)) {
+                            drawFoxHead(
+                                cache = cache,
+                                palette = palette,
+                                leftEarDeg = leftEarDeg,
+                                rightEarDeg = rightEarDeg,
+                                eyeMode = eyeMode,
+                                eyeLookX = eyeLookX,
+                                mouthMode = mouthMode,
+                                blink = state.blinkAmount,
+                                cheekPuff = cheekPuff,
+                                u = u
+                            )
+                        }
 
-    // Soft diffused ground shadow ellipse beneath paws and tail (zero hard ring/border)
-    val liftRatio = (-bodyY / (28f * u)).coerceIn(0f, 1f)
-    drawFoxGroundShadow(
-        cache = cache,
-        centerX = pivotX - 2f * u,
-        centerY = groundY + 2.5f * u,
-        radiusX = (32f - liftRatio * 8f) * u,
-        radiusY = (6.0f - liftRatio * 1.4f) * u
-    )
+                        // Cozy fluffy tail wrapped across the front like a scarf!
+                        if (tailScarfWrap >= 0.25f) {
+                            drawFoxTailScarfFront(cache, palette, tailScarfWrap, u)
+                        }
+                    }
+                }
+            }
 
-    // Draw articulated Fox centered vertically around the same bounding box as Cat & Penguin
-    translate(left = pivotX, top = groundY + bodyY) {
-        scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset.Zero) {
-            rotate(degrees = bodyTiltDeg, pivot = Offset(0f, -14f * u)) {
-                // 1. Fluffy attached tail with cream tip (behind body, swings forward when curled)
-                drawFoxTail(
-                    cache = cache,
-                    palette = palette,
-                    swayDeg = tailSwayDeg,
-                    curlAmount = tailCurl,
-                    bristled = tailBristle,
-                    u = u
-                )
+            // 4. Move FX & Badges
+            if (showDustPuffs) {
+                val a = sin(dustP * PI.toFloat()).coerceIn(0f, 1f) * 0.58f
+                drawCircle(palette.cream.copy(alpha = a), radius = (3.4f + dustP * 4.5f) * u, center = Offset((-18f - dustP * 10f) * u, -2f * u))
+                drawCircle(palette.leafAmber.copy(alpha = a * 0.85f), radius = (2.6f + dustP * 3.5f) * u, center = Offset((14f + dustP * 8f) * u, -3f * u))
+            }
 
-                // 2. Sitting fox body + cream chest fluff
-                drawFoxBody(
-                    cache = cache,
-                    palette = palette,
-                    leftPawLift = leftPawLift,
-                    rightPawLift = rightPawLift,
-                    u = u
-                )
+            if (showFireflyBoop) {
+                val orbitT = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                val fx = if (p < 0.45f) {
+                    (28f - (p / 0.45f) * 26f) * u
+                } else {
+                    cos(orbitT * TWO_PI) * 22f * u
+                }
+                val fy = if (p < 0.45f) {
+                    (-44f + sin((p / 0.45f) * PI.toFloat()) * 14f) * u
+                } else {
+                    (-34f + sin(orbitT * TWO_PI) * 14f) * u
+                }
+                drawGlowFirefly(Offset(fx, fy), u, palette, 0.95f)
+            }
 
-                // 3. Expressive Fox head (matching Red Fox / Fennec Fox app icons)
-                rotate(degrees = headTiltDeg, pivot = Offset(0f, -24f * u)) {
-                    drawFoxHead(
-                        cache = cache,
-                        palette = palette,
-                        leftEarDeg = leftEarDeg,
-                        rightEarDeg = rightEarDeg,
-                        eyeMode = eyeMode,
-                        mouthMode = mouthMode,
-                        blinkAmount = state.blinkAmount,
-                        cheekPuff = cheekPuff,
-                        noseTwitch = noseTwitch,
-                        u = u
+            if (showHeroWhirl && p >= 0.56f) {
+                // One glowing amber firefly lands right on the fox's nose!
+                val lp = ((p - 0.56f) / 0.44f).coerceIn(0f, 1f)
+                val landT = (lp / 0.45f).coerceIn(0f, 1f)
+                val fx = (1f - landT) * 22f * u
+                val fy = (-54f + landT * 27f) * u
+                drawGlowFirefly(Offset(fx, fy), u, palette, 1f)
+            }
+
+            if (showYipArcs) {
+                val pulse = sin(p * TWO_PI * 2f).let { abs(it) }
+                for (i in 0..2) {
+                    val r = (8f + i * 5.2f) * u
+                    val a = (0.95f - i * 0.25f) * (0.45f + pulse * 0.55f)
+                    drawArc(
+                        color = palette.warning.copy(alpha = a),
+                        startAngle = -35f,
+                        sweepAngle = 70f,
+                        useCenter = false,
+                        topLeft = Offset(18f * u - r * 0.4f, -34f * u - r),
+                        size = Size(r * 1.1f, r * 2f),
+                        style = Stroke(width = 2.0f * u, cap = StrokeCap.Round)
                     )
                 }
+                drawFourPointStar(Offset(26f * u, -46f * u), 3.6f * u, palette.fireflyCore, cache.fxPath)
+                drawFourPointStar(Offset(-24f * u, -44f * u), 3.0f * u, palette.leafCrimson, cache.fxPath)
+            }
+
+            if (showAlert) {
+                drawAlertExclamation(
+                    center = Offset(24f * u, -62f * u),
+                    u = u,
+                    color = palette.warning,
+                    outlineColor = palette.ink,
+                    bob = sin(t * 14f) * 2.0f * u
+                )
+            }
+
+            if (state.mood == CompanionInteractionMood.POUTING && state.poutWeight > 0.2f) {
+                drawGrumpyCloud(
+                    center = Offset(0f, -68f * u),
+                    u = u,
+                    timeSec = t,
+                    isDark = palette.isDark,
+                    tintColor = palette.leafAmber,
+                    alpha = state.poutWeight
+                )
+            }
+
+            if (showForgiveHeart) {
+                val ha = sin(ap * PI.toFloat()).coerceIn(0f, 1f)
+                drawTinyHeartShape(
+                    center = Offset(0f, (-64f - ap * 18f) * u),
+                    size = (4.6f + ha * 1.4f) * u,
+                    color = palette.heart.copy(alpha = ha),
+                    path = cache.fxPath
+                )
             }
         }
     }
-
-    // Minimal fixed-slot mood/trick overlays
-    if (showStars) {
-        drawFoxOrbitingStars(
-            cache = cache,
-            palette = palette,
-            centerX = pivotX,
-            centerY = groundY - 62f * u,
-            progress = tp,
-            u = u
-        )
-    }
-
-    if (showExclamation) {
-        drawFoxExclamation(
-            color = palette.warning,
-            x = pivotX + 22f * u,
-            y = groundY - 62f * u + sin(t * 14f) * 2f * u,
-            u = u
-        )
-    }
-
-    if (showTantrumFx) {
-        drawFoxTantrumFx(
-            cache = cache,
-            palette = palette,
-            originX = pivotX,
-            originY = groundY - 58f * u,
-            timeSec = t,
-            u = u
-        )
-    }
 }
 
-private fun DrawScope.drawFoxGroundShadow(
-    cache: FoxDrawCache,
+private fun DrawScope.drawGlowFirefly(center: Offset, u: Float, palette: FoxPalette, alpha: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                palette.fireflyGlow.copy(alpha = 0.65f * alpha),
+                palette.fireflyGlow.copy(alpha = 0.16f * alpha),
+                Color.Transparent
+            ),
+            center = center,
+            radius = 9.5f * u
+        ),
+        radius = 9.5f * u,
+        center = center
+    )
+    drawCircle(color = palette.fireflyCore.copy(alpha = alpha), radius = 2.6f * u, center = center)
+    drawCircle(color = Color.White.copy(alpha = alpha), radius = 0.9f * u, center = center)
+}
+
+private fun DrawScope.drawAutumnWhirlBackdrop(
+    cache: FoxRenderCache,
+    palette: FoxPalette,
     centerX: Float,
-    centerY: Float,
-    radiusX: Float,
-    radiusY: Float
+    groundY: Float,
+    u: Float,
+    progress: Float,
+    alpha: Float
 ) {
-    val brush = cache.shadowBrush ?: return
-    translate(left = centerX, top = centerY) {
-        scale(scaleX = radiusX, scaleY = radiusY, pivot = Offset.Zero) {
-            drawCircle(brush = brush, radius = 1f, center = Offset.Zero)
+    if (alpha <= 0.02f) return
+    val cy = groundY - 34f * u
+
+    // Warm golden tail-ribbon arc
+    drawArc(
+        color = palette.fireflyGlow.copy(alpha = 0.42f * alpha),
+        startAngle = progress * 240f,
+        sweepAngle = 175f,
+        useCenter = false,
+        topLeft = Offset(centerX - 48f * u, cy - 26f * u),
+        size = Size(96f * u, 52f * u),
+        style = Stroke(width = 4.2f * u, cap = StrokeCap.Round)
+    )
+
+    // Spiraling warm fireflies & autumn leaves
+    for (i in 0 until 6) {
+        val ang = progress * TWO_PI * 1.8f + i * (TWO_PI / 6f)
+        val rx = (38f + (i % 2) * 12f) * u
+        val ry = 22f * u
+        val px = centerX + cos(ang) * rx
+        val py = cy + sin(ang) * ry
+        if (i % 2 == 0) {
+            drawGlowFirefly(Offset(px, py), u * 0.9f, palette, alpha)
+        } else {
+            val leafColor = if (i % 3 == 0) palette.leafCrimson else palette.leafAmber
+            rotate(degrees = (ang * 57.3f), pivot = Offset(px, py)) {
+                drawOval(
+                    color = leafColor.copy(alpha = 0.88f * alpha),
+                    topLeft = Offset(px - 4.4f * u, py - 2.3f * u),
+                    size = Size(8.8f * u, 4.6f * u)
+                )
+            }
         }
     }
+    cache.fxPath.reset()
 }
 
-private fun DrawScope.drawFoxTail(
-    cache: FoxDrawCache,
+private fun DrawScope.drawFoxBackView(
+    cache: FoxRenderCache,
+    palette: FoxPalette,
+    leftEarDeg: Float,
+    rightEarDeg: Float,
+    tailSwayDeg: Float,
+    u: Float
+) {
+    drawFoxTailBehind(cache, palette, tailSwayDeg, bristled = false, u = u)
+
+    rotate(degrees = -8f + leftEarDeg, pivot = Offset(-12f * u, -39f * u)) {
+        cache.leftEarPath.reset()
+        cache.leftEarPath.moveTo(-19f * u, -36f * u)
+        cache.leftEarPath.lineTo(-18.5f * u, -55f * u)
+        cache.leftEarPath.lineTo(-5f * u, -44f * u)
+        cache.leftEarPath.close()
+        clipPath(cache.leftEarPath) {
+            drawPath(cache.leftEarPath, color = palette.coat)
+            drawRect(palette.earTip, topLeft = Offset(-22f * u, -59f * u), size = Size(19f * u, 11.5f * u))
+        }
+        drawPath(cache.leftEarPath, color = palette.ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round))
+    }
+    rotate(degrees = 8f + rightEarDeg, pivot = Offset(12f * u, -39f * u)) {
+        cache.rightEarPath.reset()
+        cache.rightEarPath.moveTo(19f * u, -36f * u)
+        cache.rightEarPath.lineTo(18.5f * u, -55f * u)
+        cache.rightEarPath.lineTo(5f * u, -44f * u)
+        cache.rightEarPath.close()
+        clipPath(cache.rightEarPath) {
+            drawPath(cache.rightEarPath, color = palette.coat)
+            drawRect(palette.earTip, topLeft = Offset(3f * u, -59f * u), size = Size(19f * u, 11.5f * u))
+        }
+        drawPath(cache.rightEarPath, color = palette.ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round))
+    }
+
+    drawOval(palette.coat, topLeft = Offset(-15.5f * u, -23f * u), size = Size(31f * u, 23f * u))
+    drawOval(palette.ink, topLeft = Offset(-15.5f * u, -23f * u), size = Size(31f * u, 23f * u), style = Stroke(width = 2.2f * u))
+    drawOval(palette.coat, topLeft = Offset(-20f * u, -47f * u), size = Size(40f * u, 29.5f * u))
+    drawOval(palette.ink, topLeft = Offset(-20f * u, -47f * u), size = Size(40f * u, 29.5f * u), style = Stroke(width = 2.3f * u))
+}
+
+private fun DrawScope.drawFoxTailBehind(
+    cache: FoxRenderCache,
     palette: FoxPalette,
     swayDeg: Float,
-    curlAmount: Float,
     bristled: Boolean,
     u: Float
 ) {
-    val widthBoost = if (bristled) 1.18f else 1f
+    val boost = if (bristled) 1.24f else 1f
     val pivot = Offset(-10f * u, -8f * u)
     rotate(degrees = swayDeg, pivot = pivot) {
-        scale(scaleX = widthBoost, scaleY = widthBoost, pivot = pivot) {
+        scale(scaleX = boost, scaleY = boost, pivot = pivot) {
             val tail = cache.tailPath
             tail.reset()
-            if (curlAmount > 0.35f) {
-                // Cozier wrapped curl along the side
-                tail.moveTo(-8f * u, -4f * u)
-                tail.cubicTo(-26f * u, -2f * u, -30f * u, -18f * u, -20f * u, -22f * u)
-                tail.cubicTo(-13f * u, -25f * u, -10f * u, -18f * u, -13f * u, -12f * u)
-                tail.cubicTo(-15f * u, -8f * u, -12f * u, -1f * u, -6f * u, -1f * u)
-                tail.close()
-            } else {
-                // Classic fluffy upturned fox tail
-                tail.moveTo(-9f * u, -4f * u)
-                tail.cubicTo(-27f * u, -1f * u, -35f * u, -16f * u, -29f * u, -30f * u)
-                tail.cubicTo(-26f * u, -35f * u, -20f * u, -34f * u, -18f * u, -28f * u)
-                tail.cubicTo(-14f * u, -19f * u, -13f * u, -12f * u, -7f * u, -9f * u)
-                tail.close()
-            }
-
+            tail.moveTo(-9f * u, -4f * u)
+            tail.cubicTo(-27f * u, -1f * u, -35f * u, -16f * u, -29f * u, -30f * u)
+            tail.cubicTo(-26f * u, -35f * u, -20f * u, -34f * u, -18f * u, -28f * u)
+            tail.cubicTo(-14f * u, -19f * u, -13f * u, -12f * u, -7f * u, -9f * u)
+            tail.close()
             clipPath(tail) {
                 drawPath(tail, color = palette.coat)
-                // Soft russet underside shading
-                drawOval(
-                    color = palette.coatShade.copy(alpha = 0.42f),
-                    topLeft = Offset(-36f * u, -14f * u),
-                    size = Size(30f * u, 18f * u)
-                )
-                // Fluffy cream tail tip
-                val tipCenter = if (curlAmount > 0.35f) Offset(-22f * u, -20f * u) else Offset(-27f * u, -29f * u)
-                drawCircle(
-                    color = palette.cream,
-                    radius = 9.5f * u,
-                    center = tipCenter
-                )
+                drawOval(palette.coatShade.copy(alpha = 0.4f), topLeft = Offset(-36f * u, -14f * u), size = Size(30f * u, 18f * u))
+                drawCircle(palette.cream, radius = 9.5f * u, center = Offset(-27f * u, -29f * u))
             }
-            drawPath(
-                tail,
-                color = palette.ink,
-                style = Stroke(width = 2.2f * u, join = StrokeJoin.Round, cap = StrokeCap.Round)
-            )
+            drawPath(tail, color = palette.ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round, cap = StrokeCap.Round))
         }
     }
 }
 
+private fun DrawScope.drawFoxTailScarfFront(
+    cache: FoxRenderCache,
+    palette: FoxPalette,
+    wrap: Float,
+    u: Float
+) {
+    val tail = cache.tailPath
+    tail.reset()
+    tail.moveTo((-18f + (1f - wrap) * -6f) * u, -9f * u)
+    tail.cubicTo(-10f * u, 2f * u, 16f * u, 2f * u, 21f * u, -12f * u)
+    tail.cubicTo(24f * u, -19f * u, 15f * u, -22f * u, 10f * u, -15f * u)
+    tail.cubicTo(4f * u, -9f * u, -10f * u, -10f * u, -18f * u, -16f * u)
+    tail.close()
+    clipPath(tail) {
+        drawPath(tail, color = palette.coat)
+        drawCircle(palette.cream, radius = 8.8f * u, center = Offset(19f * u, -14f * u))
+    }
+    drawPath(tail, color = palette.ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round, cap = StrokeCap.Round))
+}
+
 private fun DrawScope.drawFoxBody(
-    cache: FoxDrawCache,
+    cache: FoxRenderCache,
     palette: FoxPalette,
     leftPawLift: Float,
     rightPawLift: Float,
@@ -574,60 +653,37 @@ private fun DrawScope.drawFoxBody(
     body.cubicTo(15f * u, 0f, 17f * u, -6f * u, 14.5f * u, -16f * u)
     body.cubicTo(10f * u, -24f * u, -10f * u, -24f * u, -14.5f * u, -16f * u)
     body.close()
-
     drawPath(body, color = palette.coat)
-    // Cream chest fluff
-    val chest = cache.chestTuftPath
+
+    val chest = cache.chestPath
     chest.reset()
     chest.moveTo(-8.5f * u, -21f * u)
     chest.cubicTo(-11f * u, -12f * u, -7f * u, -3f * u, 0f, -2f * u)
     chest.cubicTo(7f * u, -3f * u, 11f * u, -12f * u, 8.5f * u, -21f * u)
     chest.close()
     drawPath(chest, color = palette.cream)
-    drawPath(
-        body,
-        color = palette.ink,
-        style = Stroke(width = 2.2f * u, join = StrokeJoin.Round)
-    )
+    drawPath(body, color = palette.ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round))
 
-    // Front dark-espresso tipped fox paws (matching cute fox markings)
-    drawOval(
-        color = palette.earTip,
-        topLeft = Offset(-10.5f * u, (-5.5f - leftPawLift) * u),
-        size = Size(8.0f * u, 5.8f * u)
-    )
-    drawOval(
-        color = palette.ink,
-        topLeft = Offset(-10.5f * u, (-5.5f - leftPawLift) * u),
-        size = Size(8.0f * u, 5.8f * u),
-        style = Stroke(width = 1.9f * u)
-    )
-    drawOval(
-        color = palette.earTip,
-        topLeft = Offset(2.5f * u, (-5.5f - rightPawLift) * u),
-        size = Size(8.0f * u, 5.8f * u)
-    )
-    drawOval(
-        color = palette.ink,
-        topLeft = Offset(2.5f * u, (-5.5f - rightPawLift) * u),
-        size = Size(8.0f * u, 5.8f * u),
-        style = Stroke(width = 1.9f * u)
-    )
+    // Dark-espresso tipped paws
+    drawOval(palette.earTip, topLeft = Offset(-10.5f * u, (-5.5f - leftPawLift) * u), size = Size(8.0f * u, 5.8f * u))
+    drawOval(palette.ink, topLeft = Offset(-10.5f * u, (-5.5f - leftPawLift) * u), size = Size(8.0f * u, 5.8f * u), style = Stroke(width = 1.9f * u))
+    drawOval(palette.earTip, topLeft = Offset(2.5f * u, (-5.5f - rightPawLift) * u), size = Size(8.0f * u, 5.8f * u))
+    drawOval(palette.ink, topLeft = Offset(2.5f * u, (-5.5f - rightPawLift) * u), size = Size(8.0f * u, 5.8f * u), style = Stroke(width = 1.9f * u))
 }
 
 private fun DrawScope.drawFoxHead(
-    cache: FoxDrawCache,
+    cache: FoxRenderCache,
     palette: FoxPalette,
     leftEarDeg: Float,
     rightEarDeg: Float,
-    eyeMode: FoxEyeMode,
-    mouthMode: FoxMouthMode,
-    blinkAmount: Float,
+    eyeMode: Int,
+    eyeLookX: Float,
+    mouthMode: Int,
+    blink: Float,
     cheekPuff: Float,
-    noseTwitch: Float,
     u: Float
 ) {
-    // Left Ear (perky triangular fox ear with dark tip)
+    // Ears with dark tips
     rotate(degrees = leftEarDeg, pivot = Offset(-12f * u, -39f * u)) {
         val le = cache.leftEarPath
         le.reset()
@@ -638,25 +694,19 @@ private fun DrawScope.drawFoxHead(
         le.close()
         clipPath(le) {
             drawPath(le, color = palette.coat)
-            // Dark brown fox ear tip
-            drawRect(
-                color = palette.earTip,
-                topLeft = Offset(-22f * u, -60f * u),
-                size = Size(19f * u, 11.5f * u)
-            )
+            drawRect(palette.earTip, topLeft = Offset(-22f * u, -60f * u), size = Size(19f * u, 11.5f * u))
         }
         drawPath(le, color = palette.ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round))
-
-        val li = cache.leftEarInnerPath
-        li.reset()
-        li.moveTo(-16.2f * u, -40.5f * u)
-        li.lineTo(-15.8f * u, -51.5f * u)
-        li.lineTo(-8.8f * u, -43.0f * u)
-        li.close()
-        drawPath(li, color = palette.earInner)
+        cache.leftEarInnerPath.apply {
+            reset()
+            moveTo(-16.2f * u, -40.5f * u)
+            lineTo(-15.8f * u, -51.5f * u)
+            lineTo(-8.8f * u, -43.0f * u)
+            close()
+        }
+        drawPath(cache.leftEarInnerPath, color = palette.earInner)
     }
 
-    // Right Ear
     rotate(degrees = rightEarDeg, pivot = Offset(12f * u, -39f * u)) {
         val re = cache.rightEarPath
         re.reset()
@@ -667,364 +717,152 @@ private fun DrawScope.drawFoxHead(
         re.close()
         clipPath(re) {
             drawPath(re, color = palette.coat)
-            drawRect(
-                color = palette.earTip,
-                topLeft = Offset(3f * u, -60f * u),
-                size = Size(19f * u, 11.5f * u)
-            )
+            drawRect(palette.earTip, topLeft = Offset(3f * u, -60f * u), size = Size(19f * u, 11.5f * u))
         }
         drawPath(re, color = palette.ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round))
-
-        val ri = cache.rightEarInnerPath
-        ri.reset()
-        ri.moveTo(16.2f * u, -40.5f * u)
-        ri.lineTo(15.8f * u, -51.5f * u)
-        ri.lineTo(8.8f * u, -43.0f * u)
-        ri.close()
-        drawPath(ri, color = palette.earInner)
+        cache.rightEarInnerPath.apply {
+            reset()
+            moveTo(16.2f * u, -40.5f * u)
+            lineTo(15.8f * u, -51.5f * u)
+            lineTo(8.8f * u, -43.0f * u)
+            close()
+        }
+        drawPath(cache.rightEarInnerPath, color = palette.earInner)
     }
 
-    // Rounded cheek-fluff fox head silhouette
-    val cheekSpread = cheekPuff * 2.2f
+    val cs = cheekPuff * 2.2f
     val head = cache.headPath
     head.reset()
     head.moveTo(0f, -47f * u)
-    head.cubicTo(12f * u, -47f * u, 19.5f * u, -40f * u, (20.5f + cheekSpread) * u, -31.5f * u)
-    head.lineTo((23.0f + cheekSpread) * u, -29.0f * u) // crisp cheek tuft
-    head.cubicTo((21.5f + cheekSpread) * u, -22.5f * u, 12f * u, -17.5f * u, 0f, -17.5f * u)
-    head.cubicTo(-12f * u, -17.5f * u, (-21.5f - cheekSpread) * u, -22.5f * u, (-23.0f - cheekSpread) * u, -29.0f * u)
-    head.lineTo((-20.5f - cheekSpread) * u, -31.5f * u)
+    head.cubicTo(12f * u, -47f * u, 19.5f * u, -40f * u, (20.5f + cs) * u, -31.5f * u)
+    head.lineTo((23.0f + cs) * u, -29.0f * u)
+    head.cubicTo((21.5f + cs) * u, -22.5f * u, 12f * u, -17.5f * u, 0f, -17.5f * u)
+    head.cubicTo(-12f * u, -17.5f * u, (-21.5f - cs) * u, -22.5f * u, (-23.0f - cs) * u, -29.0f * u)
+    head.lineTo((-20.5f - cs) * u, -31.5f * u)
     head.cubicTo(-19.5f * u, -40f * u, -12f * u, -47f * u, 0f, -47f * u)
     head.close()
 
     clipPath(head) {
         drawPath(head, color = palette.coat)
-        // Creamy-white cheek ruff & muzzle mask (iconic Red Fox / Fennec Fox silhouette)
-        val mask = cache.cheekFluffPath
-        mask.reset()
-        mask.moveTo((-24f - cheekSpread) * u, -29f * u)
-        mask.cubicTo(-15f * u, -32.5f * u, -7.5f * u, -29.5f * u, 0f, -33.5f * u)
-        mask.cubicTo(7.5f * u, -29.5f * u, 15f * u, -32.5f * u, (24f + cheekSpread) * u, -29f * u)
-        mask.lineTo((24f + cheekSpread) * u, -15f * u)
-        mask.lineTo((-24f - cheekSpread) * u, -15f * u)
-        mask.close()
-        drawPath(mask, color = palette.cream)
+        cache.maskPath.apply {
+            reset()
+            moveTo((-24f - cs) * u, -29f * u)
+            cubicTo(-15f * u, -32.5f * u, -7.5f * u, -29.5f * u, 0f, -33.5f * u)
+            cubicTo(7.5f * u, -29.5f * u, 15f * u, -32.5f * u, (24f + cs) * u, -29f * u)
+            lineTo((24f + cs) * u, -15f * u)
+            lineTo((-24f - cs) * u, -15f * u)
+            close()
+        }
+        drawPath(cache.maskPath, color = palette.cream)
     }
     drawPath(head, color = palette.ink, style = Stroke(width = 2.3f * u, join = StrokeJoin.Round))
 
-    // Subtle cream brow pips matching ic_app_fox.webp
-    drawOval(
-        color = palette.cream,
-        topLeft = Offset(-10.8f * u, -40.2f * u),
-        size = Size(4.4f * u, 2.5f * u)
-    )
-    drawOval(
-        color = palette.cream,
-        topLeft = Offset(6.4f * u, -40.2f * u),
-        size = Size(4.4f * u, 2.5f * u)
-    )
+    // Cream brow pips
+    drawOval(palette.cream, topLeft = Offset(-10.8f * u, -40.2f * u), size = Size(4.4f * u, 2.5f * u))
+    drawOval(palette.cream, topLeft = Offset(6.4f * u, -40.2f * u), size = Size(4.4f * u, 2.5f * u))
 
-    // Rosy cheeks (puffed during tantrum)
-    val cheekColor = if (cheekPuff > 0.25f) {
-        palette.warning.copy(alpha = 0.50f)
-    } else {
-        palette.blush.copy(alpha = 0.60f)
-    }
-    val cheekW = (6.2f + cheekPuff * 2.0f) * u
-    drawOval(color = cheekColor, topLeft = Offset(-16.8f * u, -27.8f * u), size = Size(cheekW, 3.8f * u))
-    drawOval(color = cheekColor, topLeft = Offset(10.6f * u - cheekPuff * 2.0f * u, -27.8f * u), size = Size(cheekW, 3.8f * u))
+    // Blush
+    val bc = if (cheekPuff > 0.2f) palette.warning.copy(alpha = 0.45f) else palette.blush.copy(alpha = 0.56f)
+    drawOval(bc, topLeft = Offset(-16.8f * u, -27.8f * u), size = Size((6.2f + cheekPuff * 2f) * u, 3.8f * u))
+    drawOval(bc, topLeft = Offset((10.6f - cheekPuff * 2f) * u, -27.8f * u), size = Size((6.2f + cheekPuff * 2f) * u, 3.8f * u))
 
     // Eyes
-    drawFoxEyes(
-        cache = cache,
-        palette = palette,
-        leftCenter = Offset(-8.4f * u, -32.2f * u),
-        rightCenter = Offset(8.4f * u, -32.2f * u),
-        radius = 3.0f * u,
-        blinkAmount = blinkAmount,
-        eyeMode = eyeMode,
-        u = u
-    )
+    drawFoxEyes(cache, palette, Offset(-8.4f * u, -32.2f * u), Offset(8.4f * u, -32.2f * u), 3.0f * u, eyeMode, eyeLookX * u, blink, u)
 
-    // Rounded dark nose
-    val nx = noseTwitch * u
-    val nose = cache.nosePath
-    nose.reset()
-    nose.moveTo(-2.8f * u + nx, -27.8f * u)
-    nose.cubicTo(-2.8f * u + nx, -29.2f * u, 2.8f * u + nx, -29.2f * u, 2.8f * u + nx, -27.8f * u)
-    nose.cubicTo(2.8f * u + nx, -26.0f * u, 0.8f * u + nx, -24.8f * u, nx, -24.8f * u)
-    nose.cubicTo(-0.8f * u + nx, -24.8f * u, -2.8f * u + nx, -26.0f * u, -2.8f * u + nx, -27.8f * u)
-    nose.close()
-    drawPath(nose, color = palette.ink)
-    drawCircle(color = Color.White.copy(alpha = 0.55f), radius = 0.8f * u, center = Offset(-0.9f * u + nx, -27.8f * u))
+    // Nose
+    cache.nosePath.apply {
+        reset()
+        moveTo(-2.8f * u, -27.8f * u)
+        cubicTo(-2.8f * u, -29.2f * u, 2.8f * u, -29.2f * u, 2.8f * u, -27.8f * u)
+        cubicTo(2.8f * u, -26.0f * u, 0.8f * u, -24.8f * u, 0f, -24.8f * u)
+        cubicTo(-0.8f * u, -24.8f * u, -2.8f * u, -26.0f * u, -2.8f * u, -27.8f * u)
+        close()
+    }
+    drawPath(cache.nosePath, color = palette.ink)
+    drawCircle(Color.White.copy(alpha = 0.55f), radius = 0.8f * u, center = Offset(-0.9f * u, -27.8f * u))
 
     // Mouth
-    drawFoxMouth(cache = cache, palette = palette, centerX = nx, y = -23.0f * u, mouthMode = mouthMode, u = u)
-}
-
-private fun DrawScope.drawFoxEyes(
-    cache: FoxDrawCache,
-    palette: FoxPalette,
-    leftCenter: Offset,
-    rightCenter: Offset,
-    radius: Float,
-    blinkAmount: Float,
-    eyeMode: FoxEyeMode,
-    u: Float
-) {
-    val blink = blinkAmount.coerceIn(0f, 1f)
-    when (eyeMode) {
-        FoxEyeMode.HAPPY -> {
-            for (c in 0..1) {
-                val center = if (c == 0) leftCenter else rightCenter
-                cache.eyePath.reset()
-                cache.eyePath.moveTo(center.x - radius * 1.1f, center.y + radius * 0.35f)
-                cache.eyePath.quadraticTo(center.x, center.y - radius * 1.25f, center.x + radius * 1.1f, center.y + radius * 0.35f)
-                drawPath(cache.eyePath, color = palette.ink, style = Stroke(width = 2.1f * u, cap = StrokeCap.Round))
-            }
-        }
-
-        FoxEyeMode.DROWSY -> {
-            for (c in 0..1) {
-                val center = if (c == 0) leftCenter else rightCenter
-                cache.eyePath.reset()
-                cache.eyePath.moveTo(center.x - radius, center.y + 0.5f * u)
-                cache.eyePath.quadraticTo(center.x, center.y + 2.4f * u, center.x + radius, center.y + 0.5f * u)
-                drawPath(cache.eyePath, color = palette.ink, style = Stroke(width = 2.0f * u, cap = StrokeCap.Round))
-            }
-        }
-
-        FoxEyeMode.GRUMPY -> {
-            cache.browPath.reset()
-            cache.browPath.moveTo(leftCenter.x - radius, leftCenter.y - radius * 0.7f)
-            cache.browPath.lineTo(leftCenter.x + radius * 0.85f, leftCenter.y)
-            cache.browPath.lineTo(leftCenter.x - radius, leftCenter.y + radius * 0.7f)
-            cache.browPath.moveTo(rightCenter.x + radius, rightCenter.y - radius * 0.7f)
-            cache.browPath.lineTo(rightCenter.x - radius * 0.85f, rightCenter.y)
-            cache.browPath.lineTo(rightCenter.x + radius, rightCenter.y + radius * 0.7f)
-            drawPath(
-                cache.browPath,
-                color = palette.ink,
-                style = Stroke(width = 2.1f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
-
-        FoxEyeMode.NEUTRAL, FoxEyeMode.PEEK -> {
-            val openScale = (1f - blink * 0.88f).coerceIn(0.12f, 1f)
-            if (blink > 0.76f) {
-                for (c in 0..1) {
-                    val center = if (c == 0) leftCenter else rightCenter
-                    drawLine(
-                        color = palette.ink,
-                        start = Offset(center.x - radius, center.y),
-                        end = Offset(center.x + radius, center.y),
-                        strokeWidth = 2.0f * u,
-                        cap = StrokeCap.Round
-                    )
-                }
-            } else {
-                for (c in 0..1) {
-                    val center = if (c == 0) leftCenter else rightCenter
-                    scale(scaleX = 1f, scaleY = openScale, pivot = center) {
-                        drawCircle(color = palette.ink, radius = radius, center = center)
-                        drawCircle(
-                            color = Color.White,
-                            radius = radius * 0.36f,
-                            center = Offset(center.x - radius * 0.28f, center.y - radius * 0.28f)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawFoxMouth(
-    cache: FoxDrawCache,
-    palette: FoxPalette,
-    centerX: Float,
-    y: Float,
-    mouthMode: FoxMouthMode,
-    u: Float
-) {
+    cache.mouthPath.reset()
     when (mouthMode) {
-        FoxMouthMode.SMILE -> {
-            cache.mouthPath.reset()
-            cache.mouthPath.moveTo(centerX - 4.0f * u, y)
-            cache.mouthPath.quadraticTo(centerX - 2.0f * u, y + 2.4f * u, centerX, y - 0.8f * u)
-            cache.mouthPath.quadraticTo(centerX + 2.0f * u, y + 2.4f * u, centerX + 4.0f * u, y)
-            drawPath(
-                cache.mouthPath,
-                color = palette.ink,
-                style = Stroke(width = 1.85f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
-
-        FoxMouthMode.OPEN_HAPPY -> {
-            cache.mouthPath.reset()
-            cache.mouthPath.moveTo(centerX - 3.6f * u, y - 0.6f * u)
-            cache.mouthPath.quadraticTo(centerX, y + 4.6f * u, centerX + 3.6f * u, y - 0.6f * u)
+        1 -> {
+            cache.mouthPath.moveTo(-3.6f * u, -23.4f * u)
+            cache.mouthPath.quadraticTo(0f, -18.5f * u, 3.6f * u, -23.4f * u)
             cache.mouthPath.close()
             drawPath(cache.mouthPath, color = palette.ink)
         }
-
-        FoxMouthMode.GRUMPY -> {
-            cache.mouthPath.reset()
-            cache.mouthPath.moveTo(centerX - 3.4f * u, y + 2.0f * u)
-            cache.mouthPath.quadraticTo(centerX, y - 1.4f * u, centerX + 3.4f * u, y + 2.0f * u)
-            drawPath(
-                cache.mouthPath,
-                color = palette.ink,
-                style = Stroke(width = 1.9f * u, cap = StrokeCap.Round)
-            )
+        2 -> {
+            cache.mouthPath.moveTo(-3.6f * u, -22.2f * u)
+            cache.mouthPath.quadraticTo(0.8f * u, -24.2f * u, 3.8f * u, -22.6f * u)
+            drawPath(cache.mouthPath, color = palette.ink, style = Stroke(width = 1.9f * u, cap = StrokeCap.Round))
         }
-
-        FoxMouthMode.PUFFED -> {
-            drawLine(
-                color = palette.ink,
-                start = Offset(centerX - 2.8f * u, y + 0.8f * u),
-                end = Offset(centerX + 2.8f * u, y + 0.8f * u),
-                strokeWidth = 1.9f * u,
-                cap = StrokeCap.Round
-            )
+        3 -> {
+            drawOval(palette.ink, topLeft = Offset(-2.6f * u, -24.2f * u), size = Size(5.2f * u, 4.6f * u))
+            drawCircle(palette.blush, radius = 1.4f * u, center = Offset(0f, -21.2f * u))
         }
-
-        FoxMouthMode.DROWSY -> {
-            drawCircle(color = palette.ink, radius = 1.3f * u, center = Offset(centerX, y + 0.9f * u))
+        else -> {
+            cache.mouthPath.moveTo(-4.0f * u, -23.0f * u)
+            cache.mouthPath.quadraticTo(-2.0f * u, -20.6f * u, 0f, -23.8f * u)
+            cache.mouthPath.quadraticTo(2.0f * u, -20.6f * u, 4.0f * u, -23.0f * u)
+            drawPath(cache.mouthPath, color = palette.ink, style = Stroke(width = 1.85f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }
 
-private fun DrawScope.drawPeekingFox(
-    state: FreeDayCompanionFrameState,
+private fun DrawScope.drawFoxEyes(
+    cache: FoxRenderCache,
     palette: FoxPalette,
-    cache: FoxDrawCache,
-    centerY: Float,
+    left: Offset,
+    right: Offset,
+    r: Float,
+    mode: Int,
+    lookX: Float,
+    blink: Float,
     u: Float
 ) {
-    val fromRight = state.exitDirection >= 0f
-    val edgeX = if (fromRight) size.width else 0f
-    val dir = if (fromRight) -1f else 1f
-    val bob = sin(state.idleTimeSec * 2.2f) * 1.8f * u
-
-    translate(left = edgeX, top = centerY + bob) {
-        scale(scaleX = dir, scaleY = 1f, pivot = Offset.Zero) {
-            // One tall pointed fox ear peeking out
-            val ear = cache.leftEarPath
-            ear.reset()
-            ear.moveTo(0f, -12f * u)
-            ear.lineTo(6f * u, -34f * u)
-            ear.lineTo(15f * u, -14f * u)
-            ear.close()
-            clipPath(ear) {
-                drawPath(ear, color = palette.coat)
-                drawRect(color = palette.earTip, topLeft = Offset(0f, -35f * u), size = Size(16f * u, 11f * u))
+    when (mode) {
+        1 -> {
+            for (c in 0..1) {
+                val pt = if (c == 0) left else right
+                cache.eyePath.reset()
+                cache.eyePath.moveTo(pt.x - r, pt.y + 0.8f * u)
+                cache.eyePath.quadraticTo(pt.x, pt.y - r * 1.15f, pt.x + r, pt.y + 0.8f * u)
+                drawPath(cache.eyePath, color = palette.ink, style = Stroke(width = 2.0f * u, cap = StrokeCap.Round))
             }
-            drawPath(ear, color = palette.ink, style = Stroke(width = 2.1f * u, join = StrokeJoin.Round))
-
-            // Half-head peeking in from edge
-            drawOval(color = palette.coat, topLeft = Offset(-16f * u, -16f * u), size = Size(34f * u, 30f * u))
-            drawOval(color = palette.cream, topLeft = Offset(-12f * u, -1f * u), size = Size(28f * u, 15f * u))
-            drawOval(
-                color = palette.ink,
-                topLeft = Offset(-16f * u, -16f * u),
-                size = Size(34f * u, 30f * u),
-                style = Stroke(width = 2.2f * u)
-            )
-
-            // One suspicious eye
-            val eyeCenter = Offset(8.5f * u, -2f * u)
-            drawCircle(color = palette.ink, radius = 3.0f * u, center = eyeCenter)
-            drawCircle(color = Color.White, radius = 1.0f * u, center = Offset(eyeCenter.x - 0.8f * u, eyeCenter.y - 0.8f * u))
-            drawLine(
-                color = palette.ink,
-                start = Offset(eyeCenter.x - 4.0f * u, eyeCenter.y - 4.5f * u),
-                end = Offset(eyeCenter.x + 3.5f * u, eyeCenter.y - 2.4f * u),
-                strokeWidth = 2.1f * u,
-                cap = StrokeCap.Round
-            )
-            drawOval(color = palette.blush.copy(alpha = 0.6f), topLeft = Offset(6.5f * u, 3.0f * u), size = Size(5.6f * u, 3.2f * u))
         }
-    }
-}
-
-private fun DrawScope.drawFoxOrbitingStars(
-    cache: FoxDrawCache,
-    palette: FoxPalette,
-    centerX: Float,
-    centerY: Float,
-    progress: Float,
-    u: Float
-) {
-    val alpha = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
-    for (i in 0 until 3) {
-        val angle = progress * 4f * PI.toFloat() + i * (2f * PI.toFloat() / 3f)
-        val sx = centerX + cos(angle) * 16f * u
-        val sy = centerY + sin(angle) * 5.2f * u
-        val r = 3.6f * u
-        val inner = r * 0.38f
-        val star = cache.starPath
-        star.reset()
-        star.moveTo(sx, sy - r)
-        star.lineTo(sx + inner, sy - inner)
-        star.lineTo(sx + r, sy)
-        star.lineTo(sx + inner, sy + inner)
-        star.lineTo(sx, sy + r)
-        star.lineTo(sx - inner, sy + inner)
-        star.lineTo(sx - r, sy)
-        star.lineTo(sx - inner, sy - inner)
-        star.close()
-        drawPath(star, color = palette.sparkle.copy(alpha = alpha))
-        drawPath(star, color = palette.ink.copy(alpha = alpha * 0.65f), style = Stroke(width = 0.9f * u, join = StrokeJoin.Round))
-    }
-}
-
-private fun DrawScope.drawFoxExclamation(
-    color: Color,
-    x: Float,
-    y: Float,
-    u: Float
-) {
-    drawLine(
-        color = color,
-        start = Offset(x, y - 9f * u),
-        end = Offset(x, y - 2.5f * u),
-        strokeWidth = 2.8f * u,
-        cap = StrokeCap.Round
-    )
-    drawCircle(color = color, radius = 1.6f * u, center = Offset(x, y + 1.2f * u))
-}
-
-private fun DrawScope.drawFoxTantrumFx(
-    cache: FoxDrawCache,
-    palette: FoxPalette,
-    originX: Float,
-    originY: Float,
-    timeSec: Float,
-    u: Float
-) {
-    val sx = originX + 18f * u
-    val sy = originY - 3f * u
-    cache.squigglePath.reset()
-    cache.squigglePath.moveTo(sx - 4f * u, sy)
-    cache.squigglePath.lineTo(sx - 1f * u, sy - 4f * u)
-    cache.squigglePath.lineTo(sx + 2f * u, sy + 1f * u)
-    cache.squigglePath.lineTo(sx + 5f * u, sy - 3f * u)
-    drawPath(
-        cache.squigglePath,
-        color = palette.warning,
-        style = Stroke(width = 2.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-
-    for (i in 0 until 3) {
-        val phase = (timeSec * 1.8f + i * 0.33f) % 1f
-        val px = originX - (10f + i * 7f) * u - phase * 6f * u
-        val py = originY - phase * 14f * u
-        val alpha = (1f - phase) * 0.62f
-        drawCircle(
-            color = Color.White.copy(alpha = alpha),
-            radius = (2.4f + phase * 2.2f) * u,
-            center = Offset(px, py)
-        )
+        2 -> {
+            // Sly side-eye glare
+            for (c in 0..1) {
+                val pt = if (c == 0) left else right
+                drawOval(palette.ink, topLeft = Offset(pt.x - r, pt.y - 1.3f * u), size = Size(r * 2f, 2.7f * u))
+            }
+            cache.browPath.apply {
+                reset()
+                moveTo(left.x - r, left.y - 4.0f * u)
+                lineTo(left.x + r, left.y - 2.2f * u)
+                moveTo(right.x + r, right.y - 4.0f * u)
+                lineTo(right.x - r, right.y - 2.2f * u)
+            }
+            drawPath(cache.browPath, color = palette.ink, style = Stroke(width = 2.0f * u, cap = StrokeCap.Round))
+        }
+        3 -> {
+            // Confident sly wink
+            cache.eyePath.reset()
+            cache.eyePath.moveTo(left.x - r, left.y + 0.5f * u)
+            cache.eyePath.quadraticTo(left.x, left.y - r * 0.9f, left.x + r, left.y + 0.5f * u)
+            drawPath(cache.eyePath, color = palette.ink, style = Stroke(width = 2.1f * u, cap = StrokeCap.Round))
+            drawCircle(palette.ink, radius = r, center = right)
+            drawCircle(Color.White, radius = r * 0.36f, center = Offset(right.x - r * 0.28f, right.y - r * 0.28f))
+        }
+        else -> {
+            if (blink > 0.7f) {
+                drawLine(palette.ink, Offset(left.x - r, left.y), Offset(left.x + r, left.y), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+                drawLine(palette.ink, Offset(right.x - r, right.y), Offset(right.x + r, right.y), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+            } else {
+                drawCircle(palette.ink, radius = r, center = Offset(left.x + lookX, left.y))
+                drawCircle(Color.White, radius = r * 0.36f, center = Offset(left.x + lookX - r * 0.28f, left.y - r * 0.28f))
+                drawCircle(palette.ink, radius = r, center = Offset(right.x + lookX, right.y))
+                drawCircle(Color.White, radius = r * 0.36f, center = Offset(right.x + lookX - r * 0.28f, right.y - r * 0.28f))
+            }
+        }
     }
 }

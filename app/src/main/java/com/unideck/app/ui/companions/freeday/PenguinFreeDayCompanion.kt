@@ -1,16 +1,16 @@
 package com.unideck.app.ui.companions.freeday
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,930 +35,961 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-val PENGUIN_STORY_BEATS = listOf(
-    "Scarf wrapped, fish secured, and nowhere to rush today.",
-    "Today's forecast: 0% chance of surprise pop quizzes.",
-    "Waddled straight past the morning alarm - today is yours.",
-    "Fish-toss practice first, productive hobbies maybe later.",
-    "Cozy mode locked in. Stay chill!"
-)
-
-val PENGUIN_WARNING_CAPTION = "Hey, personal space!"
-val PENGUIN_TANTRUM_CAPTION = "Brrr! Back off the flippers!"
-val PENGUIN_PEEK_CAPTION = "Still watching you..."
-
-private const val EFFECT_PARTICLE_COUNT = 12
 private const val TWO_PI = (2.0 * PI).toFloat()
 
-private class PenguinCanvasCache {
-    // Character geometry paths
+private class PenguinRenderCache {
     val bodyPath = Path()
     val bellyPath = Path()
     val leftFlipperPath = Path()
     val rightFlipperPath = Path()
     val leftFootPath = Path()
     val rightFootPath = Path()
-    val scarfTailBackPath = Path()
-    val scarfTailFrontPath = Path()
+    val scarfTailPath = Path()
     val beakPath = Path()
-    val fishBodyPath = Path()
-    val fishTailPath = Path()
     val eyePath = Path()
-    val peekFlipperPath = Path()
-
-    // FX paths
-    val squigglePath = Path()
-    val sparklePath = Path()
-
-    // Fixed-size pre-allocated burst/spray/steam particle angles & speeds
-    val fxAngle = FloatArray(EFFECT_PARTICLE_COUNT) { i -> (i.toFloat() / EFFECT_PARTICLE_COUNT) * TWO_PI }
-    val fxSpeed = FloatArray(EFFECT_PARTICLE_COUNT) { i -> 0.65f + (i % 3) * 0.28f }
-    val fxSize = FloatArray(EFFECT_PARTICLE_COUNT) { i -> 2.2f + (i % 3) * 1.1f }
+    val notePath = Path()
+    val steamPath = Path()
+    val auroraPath = Path()
+    val fxPath = Path()
 }
 
-private enum class PenguinEyeMode {
-    NEUTRAL,
-    HAPPY,
-    GRUMPY,
-    PEEK
-}
-
-private data class PenguinColors(
+private data class PenguinPalette(
     val coat: Color,
-    val coatHighlight: Color,
+    val coatShade: Color,
     val belly: Color,
     val beak: Color,
     val blush: Color,
     val ink: Color,
     val scarfMain: Color,
     val scarfStripe: Color,
-    val fishBody: Color,
-    val fishFin: Color,
-    val warningColor: Color,
-    val shadowColor: Color
+    val headphoneBand: Color,
+    val headphoneCup: Color,
+    val headphoneGlow: Color,
+    val mugBody: Color,
+    val mugCocoa: Color,
+    val auroraTeal: Color,
+    val auroraViolet: Color,
+    val iceSparkle: Color,
+    val warning: Color,
+    val heart: Color,
+    val isDark: Boolean
 )
 
-/**
- * Streamlined, backdrop-free Free Day stage canvas for the Penguin companion.
- * Normalized to ~72.dp height with natural scarf drape and quiet idle breathing.
- */
 @Composable
 fun PenguinFreeDayCompanionCanvas(
     state: FreeDayCompanionFrameState,
     onTap: () -> Unit,
+    onPoseSample: (x: Float, y: Float, rotDeg: Float, stretch: Float) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnPoseSample by rememberUpdatedState(onPoseSample)
     val cs = MaterialTheme.colorScheme
     val isDark = cs.background.luminance() < 0.5f
 
-    val colors = remember(cs.primary, cs.secondary, cs.tertiary, cs.error, isDark) {
-        PenguinColors(
-            coat = Color(0xFF2B3648),
-            coatHighlight = Color(0xFF3E4E68),
+    val palette = remember(cs.primary, cs.secondary, cs.error, isDark) {
+        PenguinPalette(
+            coat = Color(0xFF2D394E),
+            coatShade = Color(0xFF222B3B),
             belly = Color(0xFFFDFEFE),
-            beak = Color(0xFFFF9F1C),
+            beak = Color(0xFFFFA024),
             blush = Color(0xFFFF8FA3),
-            ink = Color(0xFF151C26),
+            ink = Color(0xFF171E2B),
             scarfMain = lerp(Color(0xFFE63946), cs.primary, 0.22f),
             scarfStripe = Color(0xFFFFE066),
-            fishBody = lerp(Color(0xFF4CC9F0), cs.secondary, 0.22f),
-            fishFin = Color(0xFF90E0EF),
-            warningColor = cs.error,
-            shadowColor = if (isDark) Color(0xFF070B10) else Color(0xFF1A2838)
+            headphoneBand = Color(0xFF475569),
+            headphoneCup = lerp(Color(0xFF5CE1E6), cs.secondary, 0.35f),
+            headphoneGlow = Color(0xFF7EF0F5),
+            mugBody = lerp(Color(0xFFF4EFE6), cs.primaryContainer, 0.12f),
+            mugCocoa = Color(0xFF7C4D33),
+            auroraTeal = Color(0xFF3EF2C8),
+            auroraViolet = Color(0xFFA78BFA),
+            iceSparkle = Color(0xFFBAE6FD),
+            warning = lerp(Color(0xFFFF7A45), cs.error, 0.35f),
+            heart = Color(0xFFFF6B95),
+            isDark = isDark
         )
     }
+    val cache = remember { PenguinRenderCache() }
 
-    val cache = remember { PenguinCanvasCache() }
-
-    // Direct transparent Canvas: companion + subtle contact shadow + Scarf & Fish prop only
-    Spacer(
+    Canvas(
         modifier = modifier
             .fillMaxSize()
             .semantics {
-                contentDescription = "Penguin companion"
                 role = Role.Button
+                contentDescription = "Penguin lo-fi companion"
             }
             .pointerInput(Unit) {
-                detectTapGestures(onTap = { onTap() })
+                detectTapGestures { currentOnTap() }
             }
-            .drawWithCache {
-                val unit = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
-                val shadowBrush = Brush.radialGradient(
-                    colors = listOf(
-                        colors.shadowColor.copy(alpha = 0.20f),
-                        colors.shadowColor.copy(alpha = 0.06f),
-                        Color.Transparent
-                    ),
-                    center = Offset.Zero,
-                    radius = 34f * unit
-                )
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
 
-                onDrawBehind {
-                    drawPenguinForeground(
-                        cache = cache,
-                        colors = colors,
-                        state = state,
-                        unit = unit,
-                        shadowBrush = shadowBrush
-                    )
-                }
-            }
-    )
-}
-
-private fun DrawScope.drawPenguinForeground(
-    cache: PenguinCanvasCache,
-    colors: PenguinColors,
-    state: FreeDayCompanionFrameState,
-    unit: Float,
-    shadowBrush: Brush
-) {
-    val w = size.width
-    val h = size.height
-    if (w <= 1f || h <= 1f) return
-
-    val t = state.idleTimeSec
-    val mood = state.mood
-
-    // Handle OFF_SCREEN / PEEKING edge peek pose
-    if (mood == FreeDayCompanionMood.PEEKING) {
-        drawPenguinEdgePeek(cache, colors, state, unit)
-        return
-    }
-
-    val baseCenterX = w * 0.5f + state.offsetXFraction * (w * 0.42f)
-    val groundY = h * 0.81f
-
-    // Determine kinematics from mood / trick / calm idle
-    var bodyXOffset = 0f
-    var bodyYOffset = 0f
-    var bodyRotDeg = 0f
-    var stretch = 0f
-    var leftFlapDeg = 0f
-    var rightFlapDeg = 0f
-    var leftFootLift = 0f
-    var rightFootLift = 0f
-    var scarfLagDeg = sin(t * 2.4f - 0.6f) * (if (state.isCalmIdle) 4f else 2.5f)
-    var eyeMode = PenguinEyeMode.NEUTRAL
-    var beakOpen = 0f
-    var blushBoost = 0f
-    var fishGrabbed = false
-    var fishXOffset = 0f
-    var fishYOffset = 0f
-    var fishRotDeg = -12f + sin(t * 2.2f) * 4f
-    var showExclamation = false
-    var showTantrumFx = false
-    var turnAwayScaleX = 1f
-
-    when (mood) {
-        FreeDayCompanionMood.IDLE, FreeDayCompanionMood.OFF_SCREEN -> {
-            if (mood == FreeDayCompanionMood.OFF_SCREEN) {
-                // Toboggan belly-slide off-screen snatching fish
-                val dir = if (state.exitDirection >= 0f) 1f else -1f
-                bodyRotDeg = dir * 78f
-                bodyYOffset = 10f * unit
-                stretch = 0.08f
-                fishGrabbed = true
-                eyeMode = PenguinEyeMode.GRUMPY
-            } else {
-                // Calm idle: soft breathing rock (+-3 deg), blinking eyes, subtle scarf-tail sway
-                bodyRotDeg = sin(t * 1.4f) * 3.0f
-                bodyYOffset = sin(t * 1.8f) * 1.2.dp.toPx()
-                stretch = sin(t * 1.8f) * 0.02f
-                scarfLagDeg = sin(t * 1.5f - 0.6f) * 3.2f
-            }
-        }
-
-        FreeDayCompanionMood.TRICK -> {
-            val p = state.trickProgress.coerceIn(0f, 1f)
-            when (state.activeTrickIndex % 7) {
-                0 -> {
-                    // Trick 0: Beak-Balance Fish Juggle (slaps fish 360° -> balances upright on beak -> tosses back)
-                    eyeMode = PenguinEyeMode.HAPPY
-                    when {
-                        p < 0.14f -> {
-                            val cp = p / 0.14f
-                            stretch = -0.15f * sin(cp * PI).toFloat()
-                            rightFlapDeg = 24f * cp
-                        }
-                        p < 0.72f -> {
-                            val ap = (p - 0.14f) / 0.58f
-                            val arc = 4f * ap * (1f - ap)
-                            fishXOffset = -29f * unit * sin(ap * PI * 0.5f).toFloat()
-                            fishYOffset = -arc * 42f * unit - (if (ap > 0.55f) 18f * unit else 0f)
-                            fishRotDeg = if (ap < 0.55f) ap * 360f else 90f + sin(ap * 18f) * 6f
-                            if (ap > 0.55f) {
-                                stretch = 0.12f
-                                beakOpen = 0.25f
-                                bodyRotDeg = sin(ap * 18f) * 4f
-                            }
-                            rightFlapDeg = 32f * (1f - ap)
-                            leftFlapDeg = -18f * arc
-                        }
-                        else -> {
-                            val sp = (p - 0.72f) / 0.28f
-                            val bounce = sin(sp * PI).toFloat()
-                            stretch = -0.10f * bounce
-                            fishXOffset = -29f * unit * (1f - sp)
-                            fishYOffset = -18f * unit * (1f - sp)
-                            fishRotDeg = -12f * sp
-                            leftFlapDeg = -18f * bounce
-                            rightFlapDeg = 18f * bounce
-                        }
-                    }
-                    scarfLagDeg = -stretch * 45f
-                }
-
-                1 -> {
-                    // Trick 1: Toboggan Drift (drops onto belly, slides fast, frost-brake, pops upright)
-                    if (p < 0.14f) {
-                        val cp = p / 0.14f
-                        stretch = -0.18f * cp
-                        bodyRotDeg = 12f * cp
-                        leftFlapDeg = 18f * cp
-                        rightFlapDeg = -18f * cp
-                        scarfLagDeg = -12f * cp
-                    } else if (p < 0.68f) {
-                        val sp = (p - 0.14f) / 0.54f
-                        val slideCurve = sin(sp * PI).toFloat()
-                        bodyXOffset = slideCurve * (w * 0.22f)
-                        bodyYOffset = 11f * unit
-                        bodyRotDeg = 82f * (1f - 0.15f * (1f - slideCurve))
-                        stretch = 0.12f * slideCurve
-                        scarfLagDeg = -34f * slideCurve
-                        leftFlapDeg = -32f
-                        rightFlapDeg = 22f
-                        eyeMode = PenguinEyeMode.HAPPY
-                        beakOpen = 0.45f
-                    } else {
-                        val rp = (p - 0.68f) / 0.32f
-                        val easeBack = 1f - rp
-                        val pop = sin(rp * PI * 1.5f).toFloat()
-                        bodyRotDeg = 82f * easeBack * easeBack - pop * 8f
-                        bodyYOffset = 11f * unit * easeBack
-                        stretch = 0.12f * pop
-                        scarfLagDeg = 24f * easeBack
-                        eyeMode = PenguinEyeMode.HAPPY
-                    }
-                }
-
-                2 -> {
-                    // Trick 2: Cozy Scarf Bundle (pulls scarf up with warm happy shiver, then loosens)
-                    val bundle = sin(p * PI).toFloat()
-                    stretch = -0.07f * bundle
-                    bodyYOffset = 2f * unit * bundle
-                    leftFlapDeg = 28f * bundle
-                    rightFlapDeg = -28f * bundle
-                    scarfLagDeg = -24f * bundle + sin(p * TWO_PI * 6f) * 6f * bundle
-                    bodyRotDeg = sin(p * TWO_PI * 5f) * 2.5f * bundle
-                    blushBoost = bundle
-                    eyeMode = PenguinEyeMode.HAPPY
-                }
-
-                3 -> {
-                    // Trick 3: Flipper-Slap Spin (claps flippers twice -> crisp 360° heel spin + fish leap)
-                    if (p < 0.35f) {
-                        val clap = abs(sin((p / 0.35f) * TWO_PI))
-                        leftFlapDeg = 32f * clap
-                        rightFlapDeg = -32f * clap
-                        stretch = -0.06f * clap
-                    } else {
-                        val sp = (p - 0.35f) / 0.65f
-                        val spinEnv = sin(sp * PI).toFloat()
-                        turnAwayScaleX = cos(sp * TWO_PI)
-                        if (abs(turnAwayScaleX) < 0.18f) {
-                            turnAwayScaleX = if (turnAwayScaleX >= 0f) 0.18f else -0.18f
-                        }
-                        bodyYOffset = -spinEnv * 9f * unit
-                        fishYOffset = -spinEnv * 26f * unit
-                        fishRotDeg = sp * 360f
-                        scarfLagDeg = sin(sp * TWO_PI * 3f) * 32f
-                        eyeMode = PenguinEyeMode.HAPPY
-                    }
-                }
-
-                4 -> {
-                    // Trick 4: Belly-Bounce Fish Hop (pats belly like a drum while fish bounces twice)
-                    val drum = abs(sin(p * TWO_PI * 2f))
-                    leftFlapDeg = 26f * drum
-                    rightFlapDeg = -26f * drum
-                    stretch = -0.08f * drum
-                    fishYOffset = -drum * 22f * unit
-                    fishRotDeg = sin(p * TWO_PI * 2f) * 22f
-                    beakOpen = 0.35f * drum
-                    eyeMode = PenguinEyeMode.HAPPY
-                }
-
-                5 -> {
-                    // Trick 5: Frosty Shiver & Snow-Shake (cold shiver -> full-body shake flinging ice crystals)
-                    if (p < 0.38f) {
-                        val sh = p / 0.38f
-                        bodyXOffset = sin(sh * 48f) * 2.5f * unit
-                        stretch = -0.06f
-                        leftFlapDeg = 20f
-                        rightFlapDeg = -20f
-                    } else {
-                        val sk = (p - 0.38f) / 0.62f
-                        val shakeWave = sin(sk * TWO_PI * 5f) * (1f - sk * 0.4f)
-                        bodyRotDeg = shakeWave * 14f
-                        scarfLagDeg = -shakeWave * 36f
-                        leftFlapDeg = shakeWave * 28f
-                        rightFlapDeg = -shakeWave * 28f
-                        eyeMode = PenguinEyeMode.HAPPY
-                    }
-                }
-
-                else -> {
-                    // Trick 6: Happy Waddle March (+-14° waddle strut flapping flippers cheerfully)
-                    val waddleWave = sin(p * TWO_PI * 3f)
-                    bodyRotDeg = waddleWave * 14f
-                    bodyXOffset = sin(p * TWO_PI) * 10f * unit
-                    bodyYOffset = -abs(waddleWave) * 4.5f * unit
-                    stretch = abs(waddleWave) * 0.06f
-                    leftFlapDeg = -16f + sin(p * TWO_PI * 6f) * 26f
-                    rightFlapDeg = 16f - sin(p * TWO_PI * 6f) * 26f
-                    leftFootLift = maxOf(0f, waddleWave) * 5f * unit
-                    rightFootLift = maxOf(0f, -waddleWave) * 5f * unit
-                    scarfLagDeg = sin(p * TWO_PI * 3f - 0.85f) * 20f
-                    eyeMode = PenguinEyeMode.HAPPY
-                    beakOpen = 0.4f
-                }
-            }
-        }
-
-        FreeDayCompanionMood.ANNOYED_WARNING -> {
-            // Furrowed brows, micro-jitter, "!" particle, protective fish grab
-            bodyXOffset = sin(t * 46f) * 1.8f * unit
-            bodyRotDeg = sin(t * 28f) * 2.4f
-            eyeMode = PenguinEyeMode.GRUMPY
-            fishGrabbed = true
-            rightFlapDeg = -28f
-            leftFlapDeg = 10f
-            showExclamation = true
-            scarfLagDeg = sin(t * 22f) * 4f
-        }
-
-        FreeDayCompanionMood.TANTRUM -> {
-            // Puffed cheeks, frustration squiggle, steam puffs, rapid flipper stomp, ~25 deg turn away
-            val stomp = sin(t * 24f)
-            bodyXOffset = sin(t * 52f) * 2.2f * unit
-            bodyRotDeg = -25f * 0.32f + stomp * 4f
-            turnAwayScaleX = 0.88f
-            stretch = -0.05f + abs(stomp) * 0.06f
-            leftFlapDeg = -22f + stomp * 26f
-            rightFlapDeg = 22f - stomp * 26f
-            leftFootLift = maxOf(0f, stomp) * 5f * unit
-            rightFootLift = maxOf(0f, -stomp) * 5f * unit
-            eyeMode = PenguinEyeMode.GRUMPY
-            blushBoost = 1f
-            beakOpen = 0.55f
-            fishGrabbed = true
-            showTantrumFx = true
-            scarfLagDeg = -18f + stomp * 12f
-        }
-    }
-
-    val pivotX = baseCenterX + bodyXOffset
-    val shadowX = pivotX
-
-    // Soft diffused ground shadow ellipse beneath feet/fish (no hard oval border)
-    translate(left = shadowX, top = groundY + 4f * unit) {
-        scale(scaleX = 1.15f, scaleY = 0.24f, pivot = Offset.Zero) {
-            drawCircle(brush = shadowBrush, radius = 34f * unit, center = Offset.Zero)
-        }
-    }
-
-    // Volume-preserving squash & stretch anchored at groundY
-    val scaleY = (1f + stretch).coerceIn(0.75f, 1.32f)
-    val scaleX = (1f / (1f + stretch * 0.85f)).coerceIn(0.75f, 1.32f) * turnAwayScaleX
-
-    translate(left = pivotX, top = groundY + bodyYOffset) {
-        scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset.Zero) {
-            rotate(degrees = bodyRotDeg, pivot = Offset(0f, -6f * unit)) {
-                drawArticulatedPenguinBody(
-                    cache = cache,
-                    colors = colors,
-                    unit = unit,
-                    leftFlapDeg = leftFlapDeg,
-                    rightFlapDeg = rightFlapDeg,
-                    leftFootLift = leftFootLift,
-                    rightFootLift = rightFootLift,
-                    scarfLagDeg = scarfLagDeg,
-                    eyeMode = eyeMode,
-                    blinkAmount = state.blinkAmount,
-                    beakOpen = beakOpen,
-                    blushBoost = blushBoost
-                )
-
-                // Fish held close to chest when grabbed protectively
-                if (fishGrabbed) {
-                    drawBlueFish(
-                        cache = cache,
-                        colors = colors,
-                        unit = unit,
-                        center = Offset(14f * unit, -19f * unit),
-                        rotDeg = 18f
-                    )
-                }
-            }
-
-            // Blue fish resting/tossed beside right flipper when not grabbed
-            if (!fishGrabbed) {
-                drawBlueFish(
-                    cache = cache,
-                    colors = colors,
-                    unit = unit,
-                    center = Offset(29f * unit + fishXOffset, -8f * unit + fishYOffset),
-                    rotDeg = fishRotDeg
-                )
-            }
-        }
-    }
-
-    // Trick & Frustration particle overlays (fixed-size slots, zero allocations)
-    if (mood == FreeDayCompanionMood.TRICK) {
-        val trickIdx = state.activeTrickIndex % 7
+        val u = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
+        val centerX = w * 0.5f
+        val groundY = h * 0.80f
+        val t = state.idleTimeSec
         val p = state.trickProgress.coerceIn(0f, 1f)
-        if (trickIdx == 0 && p in 0.52f..0.85f) {
-            val bp = (p - 0.52f) / 0.33f
-            drawSparkleBurst(cache, colors.fishBody, Offset(pivotX, groundY - 46f * unit), unit, bp)
-        } else if (trickIdx == 3 && p > 0.35f) {
-            drawSparkleBurst(cache, colors.fishFin, Offset(pivotX, groundY - 26f * unit), unit * 1.25f, p)
-        } else if ((trickIdx == 1 && p in 0.14f..0.68f) || (trickIdx == 5 && p > 0.38f)) {
-            val sp = if (trickIdx == 1) (p - 0.14f) / 0.54f else (p - 0.38f) / 0.62f
-            drawSnowSpray(cache, colors.belly, Offset(pivotX - 18f * unit, groundY - 2f * unit), unit, sp)
+        val ap = state.apologyProgress.coerceIn(0f, 1f)
+
+        var bodyX = 0f
+        var bodyY = sin(t * 1.75f) * 1.2f
+        var bodyRotDeg = sin(t * 1.3f) * 2.4f
+        var stretch = sin(t * 1.75f) * 0.018f
+        var scaleTurnX = 1f
+        var leftFlapDeg = sin(t * 2.0f) * 3f
+        var rightFlapDeg = -sin(t * 2.0f) * 3f
+        var scarfLagDeg = sin(t * 1.7f - 0.6f) * 4f
+        var eyeMode = 0 // 0=neutral, 1=happy(^ ^), 2=deadpan, 3=wink
+        var headphoneLiftLeft = 0f
+        var headphoneClamp = 0f
+        var mugLiftY = 0f
+        var mugTiltDeg = 0f
+        var mugClose = 0f
+
+        var showNotes = false
+        var notesFrozen = false
+        var showSteam = true
+        var showSnowflake = false
+        var showIceSpray = false
+        var showAncShield = false
+        var showAurora = false
+        var showShades = false
+        var showAlert = false
+        var backFacing = false
+        var peekTurnDeg = 0f
+        var showForgiveHeart = false
+
+        when (state.mood) {
+            CompanionInteractionMood.CALM -> {
+                if (state.isCalmIdle) {
+                    bodyRotDeg = sin(t * 1.0f) * 3.0f
+                }
+            }
+
+            CompanionInteractionMood.PLAYFUL -> {
+                when (state.activeTrickIndex % 5) {
+                    0 -> {
+                        // Trick 0: Lo-Fi Head Bob (rhythmic bob + floating music notes + fluttering scarf)
+                        val beat = sin(p * TWO_PI * 3f)
+                        bodyY = -abs(beat) * 4.2f
+                        stretch = -0.08f * (1f - abs(beat)) + 0.04f * abs(beat)
+                        bodyRotDeg = beat * 6.5f
+                        scarfLagDeg = sin(p * TWO_PI * 3f - 0.8f) * 16f
+                        leftFlapDeg = 8f + beat * 12f
+                        rightFlapDeg = -8f - beat * 12f
+                        eyeMode = 1
+                        showNotes = true
+                    }
+
+                    1 -> {
+                        // Trick 1: Warm Mug Sip (lifts mug, cozy steam wisps rise, happy closed eyes)
+                        val lift = sin(p * PI.toFloat())
+                        mugLiftY = -18f * lift
+                        mugTiltDeg = -28f * lift
+                        mugClose = lift
+                        stretch = -0.05f * lift
+                        bodyRotDeg = -6f * lift
+                        eyeMode = if (lift > 0.25f) 1 else 0
+                        showSteam = true
+                    }
+
+                    2 -> {
+                        // Trick 2: Waddle Twirl (joyful 360 spin, flapping flippers, trailing scarf)
+                        val env = sin(p * PI.toFloat())
+                        scaleTurnX = cos(p * TWO_PI)
+                        if (abs(scaleTurnX) < 0.2f) scaleTurnX = if (scaleTurnX >= 0f) 0.2f else -0.2f
+                        bodyY = -env * 10f
+                        leftFlapDeg = -28f * env
+                        rightFlapDeg = 28f * env
+                        scarfLagDeg = sin(p * TWO_PI * 2f) * 34f
+                        eyeMode = 1
+                    }
+
+                    3 -> {
+                        // Trick 3: Belly Slide Loop (drops onto belly, glides with ice sparkles, pops back)
+                        if (p < 0.16f) {
+                            val c = p / 0.16f
+                            stretch = -0.14f * c
+                            bodyRotDeg = 18f * c
+                        } else if (p < 0.72f) {
+                            val sp = (p - 0.16f) / 0.56f
+                            val slide = sin(sp * PI.toFloat())
+                            bodyX = sin(sp * TWO_PI) * 24f
+                            bodyY = 8f
+                            bodyRotDeg = 76f
+                            stretch = 0.08f * slide
+                            scarfLagDeg = -32f * slide
+                            leftFlapDeg = -28f
+                            rightFlapDeg = 18f
+                            eyeMode = 1
+                            showIceSpray = true
+                        } else {
+                            val rp = (p - 0.72f) / 0.28f
+                            bodyRotDeg = 76f * (1f - rp)
+                            bodyY = 8f * (1f - rp)
+                            stretch = 0.09f * sin(rp * PI.toFloat())
+                            eyeMode = 1
+                        }
+                    }
+
+                    else -> {
+                        // Trick 4: Snowflake Catch (tilts up, catches snowflake on beak, tiny shimmer)
+                        val env = sin(p * PI.toFloat())
+                        bodyRotDeg = -10f * env
+                        stretch = 0.08f * env
+                        leftFlapDeg = -16f * env
+                        rightFlapDeg = 16f * env
+                        showSnowflake = true
+                        eyeMode = if (p > 0.62f) 1 else 0
+                    }
+                }
+            }
+
+            CompanionInteractionMood.HERO -> {
+                // Aurora Lo-Fi Drop: northern lights ribbons + mini EQ bars + beat groove + scarf whip + shades salute
+                showAurora = true
+                showNotes = true
+                when {
+                    p < 0.30f -> {
+                        val b = sin((p / 0.30f) * TWO_PI * 2f)
+                        bodyY = -abs(b) * 4f
+                        stretch = -0.06f * (1f - abs(b))
+                        bodyRotDeg = b * 6f
+                        leftFlapDeg = 14f * b
+                        rightFlapDeg = -14f * b
+                    }
+                    p < 0.68f -> {
+                        val gp = (p - 0.30f) / 0.38f
+                        val drop = sin(gp * TWO_PI * 2.5f)
+                        bodyY = -abs(drop) * 12f
+                        stretch = 0.12f * abs(drop)
+                        bodyRotDeg = drop * 11f
+                        scarfLagDeg = -drop * 38f
+                        leftFlapDeg = -32f * abs(drop)
+                        rightFlapDeg = 32f * abs(drop)
+                        eyeMode = 1
+                    }
+                    else -> {
+                        val fp = (p - 0.68f) / 0.32f
+                        val settle = sin(fp * PI.toFloat())
+                        stretch = 0.05f * settle
+                        rightFlapDeg = -38f * settle // cool flipper salute
+                        showShades = true
+                    }
+                }
+            }
+
+            CompanionInteractionMood.FRUSTRATED_1 -> {
+                // One-Ear Lift & Deadpan Stare: pulls one cup off, raised brow + "!", frozen falling notes
+                headphoneLiftLeft = 1f
+                eyeMode = 2
+                leftFlapDeg = -28f
+                bodyX = sin(t * 36f) * 1.1f
+                showNotes = true
+                notesFrozen = true
+                showAlert = true
+            }
+
+            CompanionInteractionMood.FRUSTRATED_2 -> {
+                // ANC Max Bubble: clamps both headphones tight + translucent noise-cancelling ring + ANC: MAX pill
+                headphoneClamp = 1f
+                leftFlapDeg = -32f
+                rightFlapDeg = 32f
+                eyeMode = 2
+                bodyX = sin(t * 42f) * 0.9f
+                showAncShield = true
+            }
+
+            CompanionInteractionMood.POUTING -> {
+                backFacing = state.poutWeight > 0.35f
+                bodyY += 2f * state.poutWeight
+                leftFlapDeg = 8f * state.poutWeight
+                rightFlapDeg = -8f * state.poutWeight
+                scarfLagDeg = -6f * state.poutWeight
+                showSteam = false
+            }
+
+            CompanionInteractionMood.APOLOGY_FORGIVE -> {
+                showForgiveHeart = true
+                when {
+                    ap < 0.35f -> {
+                        backFacing = true
+                        peekTurnDeg = (ap / 0.35f) * 12f
+                    }
+                    ap < 0.68f -> {
+                        backFacing = false
+                        peekTurnDeg = (1f - (ap - 0.35f) / 0.33f) * -12f
+                        eyeMode = 3
+                    }
+                    else -> {
+                        val sp = (ap - 0.68f) / 0.32f
+                        backFacing = false
+                        bodyY -= 5f * sin(sp * PI.toFloat())
+                        stretch = 0.09f * sin(sp * PI.toFloat())
+                        eyeMode = 1
+                    }
+                }
+            }
         }
-    }
 
-    if (showExclamation) {
-        drawExclamationMark(
-            color = colors.warningColor,
-            center = Offset(pivotX + 20f * unit, groundY - 62f * unit),
-            unit = unit
-        )
-    }
+        val bw = state.blendWeight
+        val finalX = blendFromPrevious(state.blendFromX, bodyX, bw)
+        val finalY = blendFromPrevious(state.blendFromY, bodyY, bw)
+        val finalRot = blendFromPrevious(state.blendFromRotDeg, bodyRotDeg, bw) + peekTurnDeg
+        val finalStretch = blendFromPrevious(state.blendFromStretch, stretch, bw)
+        currentOnPoseSample(finalX, finalY, finalRot, finalStretch)
 
-    if (showTantrumFx) {
-        drawTantrumSquiggleAndSteam(
-            cache = cache,
-            colors = colors,
-            headTop = Offset(pivotX, groundY - 60f * unit),
-            unit = unit,
-            timeSec = t
-        )
-    }
-}
+        val scaleY = volumePreservingScaleY(finalStretch)
+        val scaleX = volumePreservingScaleX(finalStretch) * scaleTurnX
 
-private fun DrawScope.drawPenguinEdgePeek(
-    cache: PenguinCanvasCache,
-    colors: PenguinColors,
-    state: FreeDayCompanionFrameState,
-    unit: Float
-) {
-    val w = size.width
-    val h = size.height
-    val fromRight = state.exitDirection >= 0f
-    val edgeX = if (fromRight) w else 0f
-    val dir = if (fromRight) -1f else 1f
-    val groundY = h * 0.62f
-    val blink = state.blinkAmount.coerceIn(0f, 1f)
-
-    // Half-face peeking in from the edge + ONE flipper tip gripping the bezel + ONE squinting eye
-    translate(left = edgeX, top = groundY) {
-        scale(scaleX = dir, scaleY = 1f, pivot = Offset.Zero) {
-            // Partial head/body silhouette emerging from edge
-            val bodyPath = cache.bodyPath
-            bodyPath.reset()
-            bodyPath.moveTo(-4f * unit, -28f * unit)
-            bodyPath.cubicTo(16f * unit, -28f * unit, 24f * unit, -14f * unit, 24f * unit, 4f * unit)
-            bodyPath.cubicTo(24f * unit, 20f * unit, 14f * unit, 30f * unit, -4f * unit, 30f * unit)
-            bodyPath.close()
-            drawPath(bodyPath, color = colors.coat)
-            drawPath(bodyPath, color = colors.ink, style = Stroke(width = 2.4f * unit, join = StrokeJoin.Round))
-
-            // White face patch
-            val bellyPath = cache.bellyPath
-            bellyPath.reset()
-            bellyPath.moveTo(-2f * unit, -16f * unit)
-            bellyPath.cubicTo(12f * unit, -16f * unit, 18f * unit, -6f * unit, 18f * unit, 8f * unit)
-            bellyPath.cubicTo(18f * unit, 20f * unit, 10f * unit, 26f * unit, -2f * unit, 26f * unit)
-            bellyPath.close()
-            drawPath(bellyPath, color = colors.belly)
-            drawPath(bellyPath, color = colors.ink, style = Stroke(width = 1.8f * unit))
-
-            // ONE squinting suspicious eye
-            drawSingleEye(
+        // 1. Aurora northern-lights ribbons & mini EQ bars (behind penguin during Hero!)
+        if (showAurora) {
+            val env = sin(p * PI.toFloat()).coerceIn(0f, 1f)
+            drawAuroraAndEq(
                 cache = cache,
-                center = Offset(9f * unit, -4f * unit),
-                radius = 3.2f * unit,
-                ink = colors.ink,
-                mode = PenguinEyeMode.PEEK,
-                blinkAmount = blink,
-                isLeft = false
+                palette = palette,
+                centerX = centerX,
+                groundY = groundY,
+                u = u,
+                timeSec = t,
+                progress = p,
+                alpha = env
             )
+        }
 
-            // Tip of orange beak peeking
-            val beak = cache.beakPath
-            beak.reset()
-            beak.moveTo(15f * unit, 1f * unit)
-            beak.lineTo(22f * unit, 4f * unit)
-            beak.lineTo(15f * unit, 7f * unit)
-            beak.close()
-            drawPath(beak, color = colors.beak)
-            drawPath(beak, color = colors.ink, style = Stroke(width = 1.8f * unit, join = StrokeJoin.Round))
+        // 2. Soft ground shadow
+        val liftRatio = (abs(finalY) / 36f).coerceIn(0f, 1f)
+        drawSoftGroundShadow(
+            center = Offset(centerX + finalX * u, groundY + 3.5f * u),
+            halfWidth = 30f * u * (1f - liftRatio * 0.32f),
+            halfHeight = 5.5f * u * (1f - liftRatio * 0.25f),
+            isDark = palette.isDark,
+            alphaScale = 1f - liftRatio * 0.42f
+        )
 
-            // ONE flipper tip gripping the bezel edge
-            val grip = cache.peekFlipperPath
-            grip.reset()
-            grip.moveTo(-2f * unit, 12f * unit)
-            grip.cubicTo(8f * unit, 10f * unit, 11f * unit, 19f * unit, 2f * unit, 22f * unit)
-            grip.close()
-            drawPath(grip, color = colors.coat)
-            drawPath(grip, color = colors.ink, style = Stroke(width = 2.0f * unit, join = StrokeJoin.Round))
+        // 3. Penguin body + headphones + scarf + warm mug
+        translate(left = centerX + finalX * u, top = groundY + finalY * u) {
+            scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset.Zero) {
+                rotate(degrees = finalRot, pivot = Offset(0f, -14f * u)) {
+                    if (backFacing) {
+                        drawPenguinBackView(cache, palette, u, scarfLagDeg, leftFlapDeg, rightFlapDeg)
+                    } else {
+                        drawPenguinFrontView(
+                            cache = cache,
+                            palette = palette,
+                            u = u,
+                            leftFlapDeg = leftFlapDeg,
+                            rightFlapDeg = rightFlapDeg,
+                            scarfLagDeg = scarfLagDeg,
+                            eyeMode = eyeMode,
+                            blink = state.blinkAmount,
+                            headphoneLiftLeft = headphoneLiftLeft,
+                            headphoneClamp = headphoneClamp,
+                            showShades = showShades,
+                            shadesProgress = ((p - 0.68f) / 0.32f).coerceIn(0f, 1f)
+                        )
+
+                        // Warm mug prop held smoothly on right side
+                        val mugX = (25f - mugClose * 17f) * u
+                        val mugY = (-12f + mugLiftY) * u
+                        drawWarmMug(
+                            cache = cache,
+                            palette = palette,
+                            center = Offset(mugX, mugY),
+                            u = u,
+                            tiltDeg = mugTiltDeg,
+                            timeSec = t,
+                            showSteam = showSteam
+                        )
+                    }
+                }
+            }
+
+            // 4. FX & Badges (drawn upright relative to penguin center)
+            if (showNotes) {
+                drawFloatingMusicNotes(
+                    cache = cache,
+                    color = palette.headphoneGlow,
+                    origin = Offset(20f * u, -48f * u),
+                    u = u,
+                    timeSec = t,
+                    frozen = notesFrozen
+                )
+            }
+
+            if (showSnowflake) {
+                val landT = p.coerceIn(0f, 1f)
+                val sx = sin(landT * 5f) * 6f * (1f - landT) * u
+                val sy = (-74f + landT * 46f) * u
+                drawSnowflakeGlyph(Offset(sx, sy), 5.2f * u, palette.iceSparkle, cache.fxPath)
+                if (landT > 0.72f) {
+                    val sa = sin(((landT - 0.72f) / 0.28f) * PI.toFloat()).coerceIn(0f, 1f)
+                    drawFourPointStar(Offset(sx + 8f * u, sy - 6f * u), 4.0f * u * sa, palette.iceSparkle.copy(alpha = sa), cache.fxPath)
+                }
+            }
+
+            if (showIceSpray) {
+                for (i in 0 until 6) {
+                    val ip = (p * 2.2f + i * 0.16f) % 1f
+                    drawFourPointStar(
+                        center = Offset((-18f - ip * 20f) * u, (-2f - sin(ip * PI.toFloat()) * 14f) * u),
+                        radius = (2.6f + (i % 2) * 1.1f) * u * (1f - ip * 0.5f),
+                        color = palette.iceSparkle.copy(alpha = (1f - ip) * 0.9f),
+                        path = cache.fxPath
+                    )
+                }
+            }
+
+            if (showAncShield) {
+                val pulse = 1f + sin(t * 7f) * 0.04f
+                val r = 36f * u * pulse
+                drawCircle(
+                    color = palette.headphoneCup.copy(alpha = 0.14f),
+                    radius = r,
+                    center = Offset(0f, -27f * u)
+                )
+                drawCircle(
+                    color = palette.headphoneGlow.copy(alpha = 0.78f),
+                    radius = r,
+                    center = Offset(0f, -27f * u),
+                    style = Stroke(width = 2.0f * u)
+                )
+                // Sleek ANC: MAX pill badge at top of shield
+                val pillW = 34f * u
+                val pillH = 10.5f * u
+                drawRoundRect(
+                    color = Color(0xFF1F2A3E),
+                    topLeft = Offset(-pillW * 0.5f, -69f * u),
+                    size = Size(pillW, pillH),
+                    cornerRadius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+                )
+                drawRoundRect(
+                    color = palette.headphoneGlow.copy(alpha = 0.85f),
+                    topLeft = Offset(-pillW * 0.5f, -69f * u),
+                    size = Size(pillW, pillH),
+                    cornerRadius = CornerRadius(pillH * 0.5f, pillH * 0.5f),
+                    style = Stroke(width = 1.2f * u)
+                )
+                // Minimal sound-wave slashed indicator inside pill
+                drawCircle(color = palette.headphoneGlow, radius = 2.1f * u, center = Offset(-9.5f * u, -63.75f * u))
+                drawLine(palette.headphoneGlow, Offset(-4f * u, -65.5f * u), Offset(10f * u, -65.5f * u), strokeWidth = 1.6f * u, cap = StrokeCap.Round)
+                drawLine(palette.headphoneGlow.copy(alpha = 0.7f), Offset(-4f * u, -62f * u), Offset(6f * u, -62f * u), strokeWidth = 1.5f * u, cap = StrokeCap.Round)
+            }
+
+            if (showAlert) {
+                drawAlertExclamation(
+                    center = Offset(22f * u, -60f * u),
+                    u = u,
+                    color = palette.warning,
+                    outlineColor = palette.ink,
+                    bob = sin(t * 14f) * 1.8f * u
+                )
+            }
+
+            if (state.mood == CompanionInteractionMood.POUTING && state.poutWeight > 0.2f) {
+                drawGrumpyCloud(
+                    center = Offset(0f, -66f * u),
+                    u = u,
+                    timeSec = t,
+                    isDark = palette.isDark,
+                    tintColor = palette.auroraViolet,
+                    alpha = state.poutWeight
+                )
+            }
+
+            if (showForgiveHeart) {
+                val ha = sin(ap * PI.toFloat()).coerceIn(0f, 1f)
+                drawTinyHeartShape(
+                    center = Offset(0f, (-62f - ap * 18f) * u),
+                    size = (4.5f + ha * 1.4f) * u,
+                    color = palette.heart.copy(alpha = ha),
+                    path = cache.fxPath
+                )
+            }
         }
     }
 }
 
-private fun DrawScope.drawArticulatedPenguinBody(
-    cache: PenguinCanvasCache,
-    colors: PenguinColors,
-    unit: Float,
+private fun DrawScope.drawPenguinFrontView(
+    cache: PenguinRenderCache,
+    palette: PenguinPalette,
+    u: Float,
     leftFlapDeg: Float,
     rightFlapDeg: Float,
-    leftFootLift: Float,
-    rightFootLift: Float,
     scarfLagDeg: Float,
-    eyeMode: PenguinEyeMode,
-    blinkAmount: Float,
-    beakOpen: Float,
-    blushBoost: Float
+    eyeMode: Int,
+    blink: Float,
+    headphoneLiftLeft: Float,
+    headphoneClamp: Float,
+    showShades: Boolean,
+    shadesProgress: Float
 ) {
-    // Origin (0,0) is at the ground/feet center; penguin extends upward to ~ -54 * unit.
-    val strokeBody = 2.3f * unit
-    val strokeDetail = 1.8f * unit
+    val swBody = 2.25f * u
+    val swDetail = 1.75f * u
 
-    // Left & right flippers (drawn behind body)
-    rotate(degrees = -leftFlapDeg, pivot = Offset(-18f * unit, -24f * unit)) {
-        val lf = cache.leftFlipperPath
-        lf.reset()
-        lf.moveTo(-17f * unit, -29f * unit)
-        lf.cubicTo(-26.5f * unit, -23f * unit, -26.5f * unit, -11f * unit, -18f * unit, -8f * unit)
-        lf.close()
-        drawPath(lf, color = colors.coat)
-        drawPath(lf, color = colors.ink, style = Stroke(width = strokeBody, join = StrokeJoin.Round))
+    // Flippers
+    rotate(degrees = -leftFlapDeg, pivot = Offset(-18f * u, -24f * u)) {
+        cache.leftFlipperPath.reset()
+        cache.leftFlipperPath.moveTo(-17f * u, -29f * u)
+        cache.leftFlipperPath.cubicTo(-26.5f * u, -23f * u, -26.5f * u, -11f * u, -18f * u, -8f * u)
+        cache.leftFlipperPath.close()
+        drawPath(cache.leftFlipperPath, color = palette.coat)
+        drawPath(cache.leftFlipperPath, color = palette.ink, style = Stroke(width = swBody, join = StrokeJoin.Round))
+    }
+    rotate(degrees = rightFlapDeg, pivot = Offset(18f * u, -24f * u)) {
+        cache.rightFlipperPath.reset()
+        cache.rightFlipperPath.moveTo(17f * u, -29f * u)
+        cache.rightFlipperPath.cubicTo(26.5f * u, -23f * u, 26.5f * u, -11f * u, 18f * u, -8f * u)
+        cache.rightFlipperPath.close()
+        drawPath(cache.rightFlipperPath, color = palette.coat)
+        drawPath(cache.rightFlipperPath, color = palette.ink, style = Stroke(width = swBody, join = StrokeJoin.Round))
     }
 
-    rotate(degrees = rightFlapDeg, pivot = Offset(18f * unit, -24f * unit)) {
-        val rf = cache.rightFlipperPath
-        rf.reset()
-        rf.moveTo(17f * unit, -29f * unit)
-        rf.cubicTo(26.5f * unit, -23f * unit, 26.5f * unit, -11f * unit, 18f * unit, -8f * unit)
-        rf.close()
-        drawPath(rf, color = colors.coat)
-        drawPath(rf, color = colors.ink, style = Stroke(width = strokeBody, join = StrokeJoin.Round))
+    // Feet
+    cache.leftFootPath.reset()
+    cache.leftFootPath.moveTo(-11f * u, -2.5f * u)
+    cache.leftFootPath.cubicTo(-15.5f * u, -2.5f * u, -16.5f * u, 1f * u, -12f * u, 2.2f * u)
+    cache.leftFootPath.lineTo(-4.5f * u, 2.2f * u)
+    cache.leftFootPath.cubicTo(-2.5f * u, 0.5f * u, -5.5f * u, -2.5f * u, -11f * u, -2.5f * u)
+    cache.leftFootPath.close()
+    drawPath(cache.leftFootPath, color = palette.beak)
+    drawPath(cache.leftFootPath, color = palette.ink, style = Stroke(width = swDetail, join = StrokeJoin.Round))
+
+    cache.rightFootPath.reset()
+    cache.rightFootPath.moveTo(11f * u, -2.5f * u)
+    cache.rightFootPath.cubicTo(5.5f * u, -2.5f * u, 2.5f * u, 0.5f * u, 4.5f * u, 2.2f * u)
+    cache.rightFootPath.lineTo(12f * u, 2.2f * u)
+    cache.rightFootPath.cubicTo(16.5f * u, 1f * u, 15.5f * u, -2.5f * u, 11f * u, -2.5f * u)
+    cache.rightFootPath.close()
+    drawPath(cache.rightFootPath, color = palette.beak)
+    drawPath(cache.rightFootPath, color = palette.ink, style = Stroke(width = swDetail, join = StrokeJoin.Round))
+
+    // Body
+    cache.bodyPath.reset()
+    cache.bodyPath.moveTo(-19f * u, -25f * u)
+    cache.bodyPath.cubicTo(-19f * u, -44f * u, -11f * u, -53f * u, 0f, -53f * u)
+    cache.bodyPath.cubicTo(11f * u, -53f * u, 19f * u, -44f * u, 19f * u, -25f * u)
+    cache.bodyPath.cubicTo(19f * u, -9f * u, 12f * u, -0.5f * u, 0f, -0.5f * u)
+    cache.bodyPath.cubicTo(-12f * u, -0.5f * u, -19f * u, -9f * u, -19f * u, -25f * u)
+    cache.bodyPath.close()
+    drawPath(cache.bodyPath, color = palette.coat)
+    drawPath(cache.bodyPath, color = palette.ink, style = Stroke(width = swBody, join = StrokeJoin.Round))
+
+    // Belly
+    cache.bellyPath.reset()
+    cache.bellyPath.moveTo(-12.5f * u, -23f * u)
+    cache.bellyPath.cubicTo(-12.5f * u, -35f * u, -8.5f * u, -41f * u, 0f, -37f * u)
+    cache.bellyPath.cubicTo(8.5f * u, -41f * u, 12.5f * u, -35f * u, 12.5f * u, -23f * u)
+    cache.bellyPath.cubicTo(12.5f * u, -10f * u, 8f * u, -3.5f * u, 0f, -3.5f * u)
+    cache.bellyPath.cubicTo(-8f * u, -3.5f * u, -12.5f * u, -10f * u, -12.5f * u, -23f * u)
+    cache.bellyPath.close()
+    drawPath(cache.bellyPath, color = palette.belly)
+    drawPath(cache.bellyPath, color = palette.ink, style = Stroke(width = swDetail))
+
+    // Scarf
+    rotate(degrees = -5f + scarfLagDeg, pivot = Offset(-13f * u, -21f * u)) {
+        cache.scarfTailPath.reset()
+        cache.scarfTailPath.moveTo(-14.5f * u, -22f * u)
+        cache.scarfTailPath.cubicTo(-18f * u, -17f * u, -20f * u, -13f * u, -19.5f * u, -9f * u)
+        cache.scarfTailPath.quadraticTo(-16.5f * u, -7.8f * u, -14f * u, -9f * u)
+        cache.scarfTailPath.cubicTo(-13.5f * u, -13f * u, -12f * u, -17f * u, -9.5f * u, -21f * u)
+        cache.scarfTailPath.close()
+        drawPath(cache.scarfTailPath, color = palette.scarfMain)
+        drawLine(palette.scarfStripe, Offset(-17.8f * u, -15f * u), Offset(-11.8f * u, -14.2f * u), strokeWidth = 2.1f * u)
+        drawPath(cache.scarfTailPath, color = palette.ink, style = Stroke(width = swDetail, join = StrokeJoin.Round))
     }
+    drawRoundRect(
+        color = palette.scarfMain,
+        topLeft = Offset(-16.5f * u, -24.5f * u),
+        size = Size(33f * u, 6.2f * u),
+        cornerRadius = CornerRadius(3.1f * u, 3.1f * u)
+    )
+    drawLine(palette.scarfStripe, Offset(-8f * u, -23.6f * u), Offset(-8f * u, -19.2f * u), strokeWidth = 2.0f * u)
+    drawLine(palette.scarfStripe, Offset(2f * u, -23.6f * u), Offset(2f * u, -19.2f * u), strokeWidth = 2.0f * u)
+    drawLine(palette.scarfStripe, Offset(10f * u, -23.6f * u), Offset(10f * u, -19.2f * u), strokeWidth = 2.0f * u)
+    drawRoundRect(
+        color = palette.ink,
+        topLeft = Offset(-16.5f * u, -24.5f * u),
+        size = Size(33f * u, 6.2f * u),
+        cornerRadius = CornerRadius(3.1f * u, 3.1f * u),
+        style = Stroke(width = swDetail)
+    )
 
-    // Webbed orange feet
-    val lFoot = cache.leftFootPath
-    lFoot.reset()
-    lFoot.moveTo(-11f * unit, -2.5f * unit - leftFootLift)
-    lFoot.cubicTo(-15f * unit, -2.5f * unit - leftFootLift, -16.5f * unit, 0.5f * unit - leftFootLift, -12.5f * unit, 2.2f * unit - leftFootLift)
-    lFoot.lineTo(-4.5f * unit, 2.2f * unit - leftFootLift)
-    lFoot.cubicTo(-2.5f * unit, 0.5f * unit - leftFootLift, -5.5f * unit, -2.5f * unit - leftFootLift, -11f * unit, -2.5f * unit - leftFootLift)
-    lFoot.close()
-    drawPath(lFoot, color = colors.beak)
-    drawPath(lFoot, color = colors.ink, style = Stroke(width = strokeDetail, join = StrokeJoin.Round))
+    // Rosy cheeks
+    drawCircle(palette.blush.copy(alpha = 0.62f), radius = 2.8f * u, center = Offset(-10f * u, -28.5f * u))
+    drawCircle(palette.blush.copy(alpha = 0.62f), radius = 2.8f * u, center = Offset(10f * u, -28.5f * u))
 
-    val rFoot = cache.rightFootPath
-    rFoot.reset()
-    rFoot.moveTo(11f * unit, -2.5f * unit - rightFootLift)
-    rFoot.cubicTo(5.5f * unit, -2.5f * unit - rightFootLift, 2.5f * unit, 0.5f * unit - rightFootLift, 4.5f * unit, 2.2f * unit - rightFootLift)
-    rFoot.lineTo(12.5f * unit, 2.2f * unit - rightFootLift)
-    rFoot.cubicTo(16.5f * unit, 0.5f * unit - rightFootLift, 15f * unit, -2.5f * unit - rightFootLift, 11f * unit, -2.5f * unit - rightFootLift)
-    rFoot.close()
-    drawPath(rFoot, color = colors.beak)
-    drawPath(rFoot, color = colors.ink, style = Stroke(width = strokeDetail, join = StrokeJoin.Round))
+    // Eyes
+    drawPenguinEyes(cache, palette, u, eyeMode, blink)
 
-    // Plump penguin silhouette
-    val body = cache.bodyPath
-    body.reset()
-    body.moveTo(-19f * unit, -25f * unit)
-    body.cubicTo(-19f * unit, -44f * unit, -11f * unit, -53f * unit, 0f, -53f * unit)
-    body.cubicTo(11f * unit, -53f * unit, 19f * unit, -44f * unit, 19f * unit, -25f * unit)
-    body.cubicTo(19f * unit, -9f * unit, 12f * unit, -0.5f * unit, 0f, -0.5f * unit)
-    body.cubicTo(-12f * unit, -0.5f * unit, -19f * unit, -9f * unit, -19f * unit, -25f * unit)
-    body.close()
-    drawPath(body, color = colors.coat)
-    drawPath(body, color = colors.ink, style = Stroke(width = strokeBody, join = StrokeJoin.Round))
-
-    // White heart-arched face & belly
-    val belly = cache.bellyPath
-    belly.reset()
-    belly.moveTo(-12.5f * unit, -23f * unit)
-    belly.cubicTo(-12.5f * unit, -35f * unit, -8.5f * unit, -41f * unit, 0f, -37f * unit)
-    belly.cubicTo(8.5f * unit, -41f * unit, 12.5f * unit, -35f * unit, 12.5f * unit, -23f * unit)
-    belly.cubicTo(12.5f * unit, -10f * unit, 8f * unit, -3.5f * unit, 0f, -3.5f * unit)
-    belly.cubicTo(-8f * unit, -3.5f * unit, -12.5f * unit, -10f * unit, -12.5f * unit, -23f * unit)
-    belly.close()
-    drawPath(belly, color = colors.belly)
-    drawPath(belly, color = colors.ink, style = Stroke(width = strokeDetail))
-
-    // Natural draped scarf tails (smooth curved folds)
-    rotate(degrees = -5f + scarfLagDeg, pivot = Offset(-13f * unit, -21f * unit)) {
-        val backTail = cache.scarfTailBackPath
-        backTail.reset()
-        backTail.moveTo(-14.5f * unit, -22f * unit)
-        backTail.cubicTo(
-            -18f * unit, -17f * unit,
-            -20f * unit, -13f * unit,
-            -19.5f * unit, -9f * unit
+    // Cool pixel-shades glint on Aurora Lo-Fi Drop climax
+    if (showShades) {
+        drawRoundRect(
+            color = Color(0xFF1F2737),
+            topLeft = Offset(-13f * u, -36.5f * u),
+            size = Size(11.5f * u, 5.8f * u),
+            cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
         )
-        backTail.quadraticTo(-16.5f * unit, -7.8f * unit, -14f * unit, -9f * unit)
-        backTail.cubicTo(
-            -13.5f * unit, -13f * unit,
-            -12f * unit, -17f * unit,
-            -9.5f * unit, -21f * unit
+        drawRoundRect(
+            color = Color(0xFF1F2737),
+            topLeft = Offset(1.5f * u, -36.5f * u),
+            size = Size(11.5f * u, 5.8f * u),
+            cornerRadius = CornerRadius(1.2f * u, 1.2f * u)
         )
-        backTail.close()
-        drawPath(backTail, color = colors.scarfMain)
+        drawLine(Color(0xFF1F2737), Offset(-1.5f * u, -34f * u), Offset(1.5f * u, -34f * u), strokeWidth = 2f * u)
+        val glintX = (-12f + shadesProgress * 24f) * u
         drawLine(
-            color = colors.scarfStripe,
-            start = Offset(-17.8f * unit, -15f * unit),
-            end = Offset(-11.8f * unit, -14.2f * unit),
-            strokeWidth = 2.2f * unit
+            color = palette.auroraTeal.copy(alpha = 0.85f),
+            start = Offset(glintX, -36f * u),
+            end = Offset(glintX + 3.5f * u, -31.2f * u),
+            strokeWidth = 1.6f * u,
+            cap = StrokeCap.Round
         )
-        drawPath(backTail, color = colors.ink, style = Stroke(width = strokeDetail, join = StrokeJoin.Round))
     }
 
-    // Scarf neck wrap
-    drawRoundRect(
-        color = colors.scarfMain,
-        topLeft = Offset(-16.5f * unit, -24.5f * unit),
-        size = Size(33f * unit, 6.2f * unit),
-        cornerRadius = CornerRadius(3.1f * unit, 3.1f * unit)
-    )
-    drawLine(colors.scarfStripe, Offset(-8f * unit, -23.6f * unit), Offset(-8f * unit, -19.2f * unit), strokeWidth = 2.1f * unit)
-    drawLine(colors.scarfStripe, Offset(2f * unit, -23.6f * unit), Offset(2f * unit, -19.2f * unit), strokeWidth = 2.1f * unit)
-    drawLine(colors.scarfStripe, Offset(10f * unit, -23.6f * unit), Offset(10f * unit, -19.2f * unit), strokeWidth = 2.1f * unit)
-    drawRoundRect(
-        color = colors.ink,
-        topLeft = Offset(-16.5f * unit, -24.5f * unit),
-        size = Size(33f * unit, 6.2f * unit),
-        cornerRadius = CornerRadius(3.1f * unit, 3.1f * unit),
-        style = Stroke(width = strokeDetail)
-    )
+    // Beak
+    cache.beakPath.reset()
+    cache.beakPath.moveTo(-4.5f * u, -30.5f * u)
+    cache.beakPath.lineTo(4.5f * u, -30.5f * u)
+    cache.beakPath.lineTo(0f, -24.8f * u)
+    cache.beakPath.close()
+    drawPath(cache.beakPath, color = palette.beak)
+    drawPath(cache.beakPath, color = palette.ink, style = Stroke(width = swDetail, join = StrokeJoin.Round))
 
-    // Rosy cheeks (puffed during tantrum)
-    val cheekColor = if (blushBoost > 0.5f) colors.warningColor.copy(alpha = 0.72f) else colors.blush.copy(alpha = 0.65f)
-    val cheekR = (2.8f + blushBoost * 1.1f) * unit
-    drawCircle(color = cheekColor, radius = cheekR, center = Offset(-10f * unit, -28.5f * unit))
-    drawCircle(color = cheekColor, radius = cheekR, center = Offset(10f * unit, -28.5f * unit))
-
-    // Eyes & Brows
-    drawSingleEye(
-        cache = cache,
-        center = Offset(-8f * unit, -33.5f * unit),
-        radius = 2.7f * unit,
-        ink = colors.ink,
-        mode = eyeMode,
-        blinkAmount = blinkAmount,
-        isLeft = true
-    )
-    drawSingleEye(
-        cache = cache,
-        center = Offset(8f * unit, -33.5f * unit),
-        radius = 2.7f * unit,
-        ink = colors.ink,
-        mode = eyeMode,
-        blinkAmount = blinkAmount,
-        isLeft = false
-    )
-
-    // Rounded orange beak
-    val beak = cache.beakPath
-    beak.reset()
-    beak.moveTo(-4.5f * unit, -30.5f * unit)
-    beak.lineTo(4.5f * unit, -30.5f * unit)
-    beak.lineTo(0f, (-24.8f + beakOpen * 2.2f) * unit)
-    beak.close()
-    drawPath(beak, color = colors.beak)
-    drawPath(beak, color = colors.ink, style = Stroke(width = strokeDetail, join = StrokeJoin.Round))
+    // Lo-Fi Headphones (band over crown + glowing teal earcups)
+    drawPenguinHeadphones(palette, u, headphoneLiftLeft, headphoneClamp)
 }
 
-private fun DrawScope.drawSingleEye(
-    cache: PenguinCanvasCache,
-    center: Offset,
-    radius: Float,
-    ink: Color,
-    mode: PenguinEyeMode,
-    blinkAmount: Float,
-    isLeft: Boolean
+private fun DrawScope.drawPenguinBackView(
+    cache: PenguinRenderCache,
+    palette: PenguinPalette,
+    u: Float,
+    scarfLagDeg: Float,
+    leftFlapDeg: Float,
+    rightFlapDeg: Float
 ) {
-    val strokeW = radius * 0.65f
+    val swBody = 2.25f * u
+    val swDetail = 1.75f * u
+
+    rotate(degrees = -leftFlapDeg, pivot = Offset(-18f * u, -24f * u)) {
+        cache.leftFlipperPath.reset()
+        cache.leftFlipperPath.moveTo(-17f * u, -29f * u)
+        cache.leftFlipperPath.cubicTo(-26f * u, -23f * u, -26f * u, -11f * u, -18f * u, -8f * u)
+        cache.leftFlipperPath.close()
+        drawPath(cache.leftFlipperPath, color = palette.coatShade)
+        drawPath(cache.leftFlipperPath, color = palette.ink, style = Stroke(width = swBody, join = StrokeJoin.Round))
+    }
+    rotate(degrees = rightFlapDeg, pivot = Offset(18f * u, -24f * u)) {
+        cache.rightFlipperPath.reset()
+        cache.rightFlipperPath.moveTo(17f * u, -29f * u)
+        cache.rightFlipperPath.cubicTo(26f * u, -23f * u, 26f * u, -11f * u, 18f * u, -8f * u)
+        cache.rightFlipperPath.close()
+        drawPath(cache.rightFlipperPath, color = palette.coatShade)
+        drawPath(cache.rightFlipperPath, color = palette.ink, style = Stroke(width = swBody, join = StrokeJoin.Round))
+    }
+
+    cache.bodyPath.reset()
+    cache.bodyPath.moveTo(-19f * u, -25f * u)
+    cache.bodyPath.cubicTo(-19f * u, -44f * u, -11f * u, -53f * u, 0f, -53f * u)
+    cache.bodyPath.cubicTo(11f * u, -53f * u, 19f * u, -44f * u, 19f * u, -25f * u)
+    cache.bodyPath.cubicTo(19f * u, -9f * u, 12f * u, -0.5f * u, 0f, -0.5f * u)
+    cache.bodyPath.cubicTo(-12f * u, -0.5f * u, -19f * u, -9f * u, -19f * u, -25f * u)
+    cache.bodyPath.close()
+    drawPath(cache.bodyPath, color = palette.coat)
+    drawPath(cache.bodyPath, color = palette.ink, style = Stroke(width = swBody, join = StrokeJoin.Round))
+
+    // Scarf wrap seen from behind + tail
+    rotate(degrees = scarfLagDeg, pivot = Offset(0f, -21f * u)) {
+        cache.scarfTailPath.reset()
+        cache.scarfTailPath.moveTo(-4f * u, -22f * u)
+        cache.scarfTailPath.lineTo(-7f * u, -7f * u)
+        cache.scarfTailPath.lineTo(0f, -6f * u)
+        cache.scarfTailPath.lineTo(2f * u, -22f * u)
+        cache.scarfTailPath.close()
+        drawPath(cache.scarfTailPath, color = palette.scarfMain)
+        drawLine(palette.scarfStripe, Offset(-5.8f * u, -13f * u), Offset(0.5f * u, -12.5f * u), strokeWidth = 2.0f * u)
+        drawPath(cache.scarfTailPath, color = palette.ink, style = Stroke(width = swDetail, join = StrokeJoin.Round))
+    }
+    drawRoundRect(
+        color = palette.scarfMain,
+        topLeft = Offset(-16.5f * u, -24.5f * u),
+        size = Size(33f * u, 6.2f * u),
+        cornerRadius = CornerRadius(3.1f * u, 3.1f * u)
+    )
+    drawRoundRect(
+        color = palette.ink,
+        topLeft = Offset(-16.5f * u, -24.5f * u),
+        size = Size(33f * u, 6.2f * u),
+        cornerRadius = CornerRadius(3.1f * u, 3.1f * u),
+        style = Stroke(width = swDetail)
+    )
+
+    drawPenguinHeadphones(palette, u, liftLeft = 0f, clamp = 0f)
+}
+
+private fun DrawScope.drawPenguinHeadphones(
+    palette: PenguinPalette,
+    u: Float,
+    liftLeft: Float,
+    clamp: Float
+) {
+    // Headband arc
+    drawArc(
+        color = palette.ink,
+        startAngle = 192f,
+        sweepAngle = 156f,
+        useCenter = false,
+        topLeft = Offset(-20.5f * u, -55.5f * u),
+        size = Size(41f * u, 30f * u),
+        style = Stroke(width = 5.6f * u, cap = StrokeCap.Round)
+    )
+    drawArc(
+        color = palette.headphoneBand,
+        startAngle = 192f,
+        sweepAngle = 156f,
+        useCenter = false,
+        topLeft = Offset(-20.5f * u, -55.5f * u),
+        size = Size(41f * u, 30f * u),
+        style = Stroke(width = 3.2f * u, cap = StrokeCap.Round)
+    )
+
+    // Left earcup (lifts up on FRUSTRATED_1!)
+    val lx = (-19.2f - liftLeft * 5.2f + clamp * 1.4f) * u
+    val ly = (-34.5f - liftLeft * 6.0f) * u
+    rotate(degrees = -liftLeft * 28f, pivot = Offset(lx, ly)) {
+        drawRoundRect(
+            color = palette.headphoneCup,
+            topLeft = Offset(lx - 4.0f * u, ly - 6.8f * u),
+            size = Size(8.0f * u, 13.6f * u),
+            cornerRadius = CornerRadius(3.8f * u, 3.8f * u)
+        )
+        drawRoundRect(
+            color = palette.ink,
+            topLeft = Offset(lx - 4.0f * u, ly - 6.8f * u),
+            size = Size(8.0f * u, 13.6f * u),
+            cornerRadius = CornerRadius(3.8f * u, 3.8f * u),
+            style = Stroke(width = 1.6f * u)
+        )
+        drawCircle(color = palette.headphoneGlow, radius = 1.6f * u, center = Offset(lx, ly))
+    }
+
+    // Right earcup
+    val rx = (19.2f - clamp * 1.4f) * u
+    val ry = -34.5f * u
+    drawRoundRect(
+        color = palette.headphoneCup,
+        topLeft = Offset(rx - 4.0f * u, ry - 6.8f * u),
+        size = Size(8.0f * u, 13.6f * u),
+        cornerRadius = CornerRadius(3.8f * u, 3.8f * u)
+    )
+    drawRoundRect(
+        color = palette.ink,
+        topLeft = Offset(rx - 4.0f * u, ry - 6.8f * u),
+        size = Size(8.0f * u, 13.6f * u),
+        cornerRadius = CornerRadius(3.8f * u, 3.8f * u),
+        style = Stroke(width = 1.6f * u)
+    )
+    drawCircle(color = palette.headphoneGlow, radius = 1.6f * u, center = Offset(rx, ry))
+}
+
+private fun DrawScope.drawPenguinEyes(
+    cache: PenguinRenderCache,
+    palette: PenguinPalette,
+    u: Float,
+    mode: Int,
+    blink: Float
+) {
+    val left = Offset(-8f * u, -33.5f * u)
+    val right = Offset(8f * u, -33.5f * u)
+    val r = 2.65f * u
+    val sw = 1.85f * u
+
     when (mode) {
-        PenguinEyeMode.HAPPY -> {
-            // Happy ^ ^ arc
-            val p = cache.eyePath
-            p.reset()
-            p.moveTo(center.x - radius * 1.1f, center.y + radius * 0.2f)
-            p.quadraticTo(center.x, center.y - radius * 1.1f, center.x + radius * 1.1f, center.y + radius * 0.2f)
-            drawPath(p, color = ink, style = Stroke(width = strokeW, cap = StrokeCap.Round))
-        }
-
-        PenguinEyeMode.GRUMPY -> {
-            // Grumpy > < chevrons + furrowed brow
-            val p = cache.eyePath
-            p.reset()
-            if (isLeft) {
-                p.moveTo(center.x - radius, center.y - radius * 0.7f)
-                p.lineTo(center.x + radius * 0.8f, center.y)
-                p.lineTo(center.x - radius, center.y + radius * 0.7f)
-            } else {
-                p.moveTo(center.x + radius, center.y - radius * 0.7f)
-                p.lineTo(center.x - radius * 0.8f, center.y)
-                p.lineTo(center.x + radius, center.y + radius * 0.7f)
-            }
-            drawPath(p, color = ink, style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-
-        PenguinEyeMode.PEEK -> {
-            // Suspicious squinting 1-eye peek
-            if (blinkAmount > 0.6f) {
-                drawLine(
-                    color = ink,
-                    start = Offset(center.x - radius, center.y),
-                    end = Offset(center.x + radius, center.y),
-                    strokeWidth = strokeW,
-                    cap = StrokeCap.Round
-                )
-            } else {
-                drawCircle(color = ink, radius = radius * 0.85f, center = center)
-                drawCircle(color = Color.White, radius = radius * 0.32f, center = Offset(center.x - radius * 0.25f, center.y - radius * 0.25f))
-                // Suspicious flat upper eyelid
-                drawLine(
-                    color = ink,
-                    start = Offset(center.x - radius * 1.2f, center.y - radius * 0.45f),
-                    end = Offset(center.x + radius * 1.2f, center.y - radius * 0.75f),
-                    strokeWidth = strokeW * 1.1f,
-                    cap = StrokeCap.Round
-                )
+        1 -> {
+            for (c in 0..1) {
+                val pt = if (c == 0) left else right
+                cache.eyePath.reset()
+                cache.eyePath.moveTo(pt.x - r * 1.15f, pt.y + r * 0.25f)
+                cache.eyePath.quadraticTo(pt.x, pt.y - r * 1.15f, pt.x + r * 1.15f, pt.y + r * 0.25f)
+                drawPath(cache.eyePath, color = palette.ink, style = Stroke(width = sw, cap = StrokeCap.Round))
             }
         }
-
-        PenguinEyeMode.NEUTRAL -> {
-            if (blinkAmount > 0.55f) {
-                drawLine(
-                    color = ink,
-                    start = Offset(center.x - radius, center.y),
-                    end = Offset(center.x + radius, center.y),
-                    strokeWidth = strokeW,
-                    cap = StrokeCap.Round
-                )
+        2 -> {
+            // Deadpan stare with one raised brow
+            drawLine(palette.ink, Offset(left.x - r, left.y), Offset(left.x + r, left.y), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(palette.ink, Offset(right.x - r, right.y), Offset(right.x + r, right.y), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(palette.ink, Offset(right.x - r, right.y - 4.5f * u), Offset(right.x + r, right.y - 6.0f * u), strokeWidth = 1.8f * u, cap = StrokeCap.Round)
+        }
+        3 -> {
+            // Friendly wink on forgiveness peek
+            cache.eyePath.reset()
+            cache.eyePath.moveTo(left.x - r, left.y + 0.5f * u)
+            cache.eyePath.quadraticTo(left.x, left.y - r, left.x + r, left.y + 0.5f * u)
+            drawPath(cache.eyePath, color = palette.ink, style = Stroke(width = sw, cap = StrokeCap.Round))
+            drawCircle(palette.ink, radius = r, center = right)
+            drawCircle(Color.White, radius = r * 0.36f, center = Offset(right.x - r * 0.28f, right.y - r * 0.28f))
+        }
+        else -> {
+            if (blink > 0.6f) {
+                drawLine(palette.ink, Offset(left.x - r, left.y), Offset(left.x + r, left.y), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(palette.ink, Offset(right.x - r, right.y), Offset(right.x + r, right.y), strokeWidth = sw, cap = StrokeCap.Round)
             } else {
-                drawCircle(color = ink, radius = radius, center = center)
-                drawCircle(
-                    color = Color.White,
-                    radius = radius * 0.36f,
-                    center = Offset(center.x - radius * 0.28f, center.y - radius * 0.28f)
-                )
+                drawCircle(palette.ink, radius = r, center = left)
+                drawCircle(Color.White, radius = r * 0.36f, center = Offset(left.x - r * 0.28f, left.y - r * 0.28f))
+                drawCircle(palette.ink, radius = r, center = right)
+                drawCircle(Color.White, radius = r * 0.36f, center = Offset(right.x - r * 0.28f, right.y - r * 0.28f))
             }
         }
     }
 }
 
-private fun DrawScope.drawBlueFish(
-    cache: PenguinCanvasCache,
-    colors: PenguinColors,
-    unit: Float,
+private fun DrawScope.drawWarmMug(
+    cache: PenguinRenderCache,
+    palette: PenguinPalette,
     center: Offset,
-    rotDeg: Float
+    u: Float,
+    tiltDeg: Float,
+    timeSec: Float,
+    showSteam: Boolean
 ) {
-    rotate(degrees = rotDeg, pivot = center) {
-        val tail = cache.fishTailPath
-        tail.reset()
-        tail.moveTo(center.x + 4f * unit, center.y)
-        tail.lineTo(center.x + 9.5f * unit, center.y - 4.2f * unit)
-        tail.lineTo(center.x + 8.2f * unit, center.y)
-        tail.lineTo(center.x + 9.5f * unit, center.y + 4.2f * unit)
-        tail.close()
-        drawPath(tail, color = colors.fishFin)
-        drawPath(tail, color = colors.ink, style = Stroke(width = 1.6f * unit, join = StrokeJoin.Round))
-
-        val body = cache.fishBodyPath
-        body.reset()
-        body.addOval(
-            Rect(
-                left = center.x - 8f * unit,
-                top = center.y - 4.8f * unit,
-                right = center.x + 5.5f * unit,
-                bottom = center.y + 4.8f * unit
-            )
+    rotate(degrees = tiltDeg, pivot = center) {
+        val mw = 11f * u
+        val mh = 11.5f * u
+        // Mug handle
+        drawArc(
+            color = palette.ink,
+            startAngle = -80f,
+            sweepAngle = 160f,
+            useCenter = false,
+            topLeft = Offset(center.x + mw * 0.25f, center.y - mh * 0.30f),
+            size = Size(5.6f * u, 7.0f * u),
+            style = Stroke(width = 2.0f * u, cap = StrokeCap.Round)
         )
-        drawPath(body, color = colors.fishBody)
-        drawPath(body, color = colors.ink, style = Stroke(width = 1.7f * unit))
-        drawCircle(color = colors.ink, radius = 1.15f * unit, center = Offset(center.x - 4.4f * unit, center.y - 0.8f * unit))
-        drawCircle(color = Color.White.copy(alpha = 0.72f), radius = 1.0f * unit, center = Offset(center.x - 0.5f * unit, center.y - 2.1f * unit))
+        // Mug body
+        drawRoundRect(
+            color = palette.mugBody,
+            topLeft = Offset(center.x - mw * 0.5f, center.y - mh * 0.5f),
+            size = Size(mw, mh),
+            cornerRadius = CornerRadius(2.4f * u, 2.4f * u)
+        )
+        // Warm cocoa rim
+        drawOval(
+            color = palette.mugCocoa,
+            topLeft = Offset(center.x - mw * 0.42f, center.y - mh * 0.54f),
+            size = Size(mw * 0.84f, 3.0f * u)
+        )
+        drawRoundRect(
+            color = palette.ink,
+            topLeft = Offset(center.x - mw * 0.5f, center.y - mh * 0.5f),
+            size = Size(mw, mh),
+            cornerRadius = CornerRadius(2.4f * u, 2.4f * u),
+            style = Stroke(width = 1.7f * u)
+        )
+
+        if (showSteam) {
+            for (i in 0 until 2) {
+                val sp = (timeSec * 0.72f + i * 0.5f) % 1f
+                val sx = center.x + (i - 0.5f) * 3.8f * u
+                val sy = center.y - mh * 0.7f - sp * 10f * u
+                val alpha = sin(sp * PI.toFloat()).coerceIn(0f, 1f) * 0.65f
+                cache.steamPath.reset()
+                cache.steamPath.moveTo(sx, sy)
+                cache.steamPath.quadraticTo(sx + 2.4f * u, sy - 3f * u, sx - 1.0f * u, sy - 6f * u)
+                drawPath(
+                    cache.steamPath,
+                    color = palette.belly.copy(alpha = alpha),
+                    style = Stroke(width = 1.4f * u, cap = StrokeCap.Round)
+                )
+            }
+        }
     }
 }
 
-private fun DrawScope.drawSparkleBurst(
-    cache: PenguinCanvasCache,
+private fun DrawScope.drawFloatingMusicNotes(
+    cache: PenguinRenderCache,
     color: Color,
     origin: Offset,
-    unit: Float,
-    progress: Float
+    u: Float,
+    timeSec: Float,
+    frozen: Boolean
 ) {
-    val alpha = (1f - progress).coerceIn(0f, 1f)
-    if (alpha <= 0.02f) return
-    val dist = progress * 24f * unit
-    for (i in 0 until EFFECT_PARTICLE_COUNT) {
-        val a = cache.fxAngle[i]
-        val r = dist * cache.fxSpeed[i]
-        val px = origin.x + cos(a) * r
-        val py = origin.y + sin(a) * r
-        val s = cache.fxSize[i] * unit * (1f - progress * 0.45f)
-        val sp = cache.sparklePath
-        sp.reset()
-        sp.moveTo(px, py - s)
-        sp.lineTo(px + s * 0.4f, py)
-        sp.lineTo(px, py + s)
-        sp.lineTo(px - s * 0.4f, py)
-        sp.close()
-        drawPath(sp, color = color.copy(alpha = alpha * 0.85f))
+    for (i in 0 until 2) {
+        val phase = if (frozen) 0.45f + i * 0.15f else (timeSec * 0.85f + i * 0.48f) % 1f
+        val nx = origin.x + i * 9.5f * u + (if (frozen) 0f else sin(phase * 6f) * 3.0f * u)
+        val ny = origin.y - (if (frozen) -phase * 8f else phase * 18f) * u
+        val a = if (frozen) 0.55f else sin(phase * PI.toFloat()).coerceIn(0f, 1f) * 0.92f
+        cache.notePath.reset()
+        cache.notePath.moveTo(nx, ny)
+        cache.notePath.lineTo(nx, ny - 7.5f * u)
+        cache.notePath.lineTo(nx + 4.2f * u, ny - 5.8f * u)
+        drawPath(cache.notePath, color = color.copy(alpha = a), style = Stroke(width = 1.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(color = color.copy(alpha = a), radius = 1.9f * u, center = Offset(nx - 1.4f * u, ny + 0.4f * u))
     }
 }
 
-private fun DrawScope.drawSnowSpray(
-    cache: PenguinCanvasCache,
-    color: Color,
-    origin: Offset,
-    unit: Float,
-    progress: Float
-) {
-    for (i in 0 until 8) {
-        val localP = (progress * 1.8f + i * 0.11f) % 1f
-        val px = origin.x - localP * 22f * unit * cache.fxSpeed[i]
-        val py = origin.y - sin(localP * PI).toFloat() * 12f * unit
-        val alpha = (1f - localP).coerceIn(0f, 1f) * 0.8f
-        drawCircle(
-            color = color.copy(alpha = alpha),
-            radius = cache.fxSize[i] * unit * 0.75f,
-            center = Offset(px, py)
-        )
-    }
-}
-
-private fun DrawScope.drawExclamationMark(
-    color: Color,
-    center: Offset,
-    unit: Float
-) {
-    drawLine(
-        color = color,
-        start = Offset(center.x, center.y - 7f * unit),
-        end = Offset(center.x, center.y + 1.5f * unit),
-        strokeWidth = 2.8f * unit,
-        cap = StrokeCap.Round
-    )
-    drawCircle(
-        color = color,
-        radius = 1.6f * unit,
-        center = Offset(center.x, center.y + 5.5f * unit)
-    )
-}
-
-private fun DrawScope.drawTantrumSquiggleAndSteam(
-    cache: PenguinCanvasCache,
-    colors: PenguinColors,
-    headTop: Offset,
-    unit: Float,
-    timeSec: Float
-) {
-    // Classic comic frustration squiggle
-    val sq = cache.squigglePath
-    sq.reset()
-    val sx = headTop.x + 16f * unit
-    val sy = headTop.y + 4f * unit
-    sq.moveTo(sx - 4f * unit, sy)
-    sq.lineTo(sx - 1.5f * unit, sy - 4f * unit)
-    sq.lineTo(sx + 1.5f * unit, sy + 2f * unit)
-    sq.lineTo(sx + 4.5f * unit, sy - 3f * unit)
-    drawPath(
-        sq,
-        color = colors.warningColor,
-        style = Stroke(width = 2.0f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-
-    // Rising steam puffs
+private fun DrawScope.drawSnowflakeGlyph(center: Offset, r: Float, color: Color, path: Path) {
     for (i in 0 until 3) {
-        val phase = (timeSec * 1.8f + i * 0.33f) % 1f
-        val px = headTop.x + (i - 1) * 9f * unit
-        val py = headTop.y - 4f * unit - phase * 16f * unit
-        val alpha = (1f - phase) * 0.65f
-        drawCircle(
-            color = colors.belly.copy(alpha = alpha),
-            radius = (2.4f + phase * 2.0f) * unit,
-            center = Offset(px, py)
+        val ang = i * (PI / 3.0).toFloat()
+        val dx = cos(ang) * r
+        val dy = sin(ang) * r
+        drawLine(color, Offset(center.x - dx, center.y - dy), Offset(center.x + dx, center.y + dy), strokeWidth = r * 0.3f, cap = StrokeCap.Round)
+    }
+    drawCircle(color, radius = r * 0.25f, center = center)
+    path.reset()
+}
+
+private fun DrawScope.drawAuroraAndEq(
+    cache: PenguinRenderCache,
+    palette: PenguinPalette,
+    centerX: Float,
+    groundY: Float,
+    u: Float,
+    timeSec: Float,
+    progress: Float,
+    alpha: Float
+) {
+    if (alpha <= 0.02f) return
+    val topY = groundY - 72f * u
+    val span = 82f * u
+
+    // Northern lights flowing ribbons
+    for (band in 0..1) {
+        val by = topY + band * 14f * u
+        val col = if (band == 0) palette.auroraTeal else palette.auroraViolet
+        cache.auroraPath.reset()
+        cache.auroraPath.moveTo(centerX - span, by + sin(timeSec * 3f + band) * 6f * u)
+        cache.auroraPath.cubicTo(
+            centerX - span * 0.4f, by - 14f * u + cos(timeSec * 2.5f) * 6f * u,
+            centerX + span * 0.4f, by + 12f * u + sin(timeSec * 2.5f) * 5f * u,
+            centerX + span, by - 4f * u
         )
+        drawPath(
+            path = cache.auroraPath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, col.copy(alpha = 0.55f * alpha), Color.Transparent),
+                startX = centerX - span,
+                endX = centerX + span
+            ),
+            style = Stroke(width = (10f - band * 2f) * u, cap = StrokeCap.Round)
+        )
+    }
+
+    // Mini animated equalizer bars flanking the penguin
+    for (side in -1..1 step 2) {
+        for (i in 0 until 4) {
+            val bx = centerX + side * (36f + i * 7.5f) * u
+            val wave = abs(sin(progress * TWO_PI * 3.5f + i * 0.9f + side * 0.4f))
+            val bh = (6f + wave * 24f) * u
+            val barColor = if (i % 2 == 0) palette.auroraTeal else palette.auroraViolet
+            drawRoundRect(
+                color = barColor.copy(alpha = 0.72f * alpha),
+                topLeft = Offset(bx - 2.1f * u, groundY - bh),
+                size = Size(4.2f * u, bh),
+                cornerRadius = CornerRadius(2f * u, 2f * u)
+            )
+        }
     }
 }

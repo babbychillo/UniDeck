@@ -127,7 +127,7 @@ private data class CompanionVisualState(
  * Classic UniDeck Animal Companions (Rabbit, Fox, Penguin, Cat) drawn in Compose Canvas
  * with per-animal themed Material You backdrops, unique animated signature props,
  * dead-center proportional geometry, visibility-gated idle life, and interactive physics
- * (tap bounce & burst, finger-glide petting, rapid-poke anger + screen-left dash/peek,
+ * (tap bounce & burst, finger-glide petting, rapid-poke frustration + pout-in-place,
  * and hold-and-drag with bouncy spring return).
  */
 @Composable
@@ -144,7 +144,7 @@ fun AnimalCompanionView(
     val resolvedSpecies = remember(species) { AnimalCompanionSpecies.fromKey(species) }
     val cs = MaterialTheme.colorScheme
     val isDark = cs.background.luminance() < 0.5f
-    val isAmoled = isDark && cs.background == Color.Black
+    val isAmoled = isDark && cs.background.luminance() < 0.002f
     val palette = CompanionPalette(
         primary = cs.primary,
         primaryContainer = cs.primaryContainer,
@@ -194,30 +194,21 @@ fun AnimalCompanionView(
     val isAngry = angerStage == CompanionAngerStage.ANNOYED_FIRST ||
         angerStage == CompanionAngerStage.FURIOUS_SECOND
     val isFurious = angerStage == CompanionAngerStage.FURIOUS_SECOND
-    val isGoneForSession = angerStage == CompanionAngerStage.GONE_FOR_SESSION
-    val isGoneAndHidden = isGoneForSession && sessionSnap.exitAnimationFinished
+    val isPouting = angerStage == CompanionAngerStage.POUTING
+    val isForgiving = angerStage == CompanionAngerStage.APOLOGY_FORGIVE
 
     var angryPulse by remember { mutableIntStateOf(0) }
     var lastPokeMs by remember { mutableLongStateOf(sessionSnap.lastTapMs) }
 
     val burstProgress = remember { Animatable(0f) }
     val angryShakeX = remember { Animatable(0f) }
-    val dashOffsetX = remember {
-        Animatable(
-            if (isGoneAndHidden) {
-                sessionSnap.exitDirection * (centerXInRootPx + measuredWidthPx)
-            } else {
-                0f
-            }
-        )
-    }
     val dragOffset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
 
-    // Broadcast live mood to host (e.g., EmptyScheduleState for playful moral-support copy)
+    // Broadcast live mood to host
     val currentMood = when {
         isDragging -> CompanionMood.DRAGGING
-        isAngry || isGoneForSession -> CompanionMood.ANGRY
-        isPetting -> CompanionMood.PETTED
+        isAngry || isPouting -> CompanionMood.ANGRY
+        isPetting || isForgiving -> CompanionMood.PETTED
         isHappy -> CompanionMood.HAPPY
         else -> CompanionMood.IDLE
     }
@@ -294,29 +285,25 @@ fun AnimalCompanionView(
         }
     }
 
-    // Auto-calm cooldown when angry (never undoes GONE_FOR_SESSION)
+    // Auto-calm cooldown when angry or pouting
     LaunchedEffect(angerStage, lastPokeMs, interactive) {
-        if (interactive && isAngry) {
-            delay(CompanionSessionState.ANGER_COOLDOWN_MS)
-            CompanionSessionStore.calmDown(species)
+        if (!interactive) return@LaunchedEffect
+        when (angerStage) {
+            CompanionAngerStage.ANNOYED_FIRST,
+            CompanionAngerStage.FURIOUS_SECOND -> {
+                delay(CompanionSessionState.IDLE_DECAY_MS)
+                CompanionSessionStore.calmDown(species)
+            }
+            CompanionAngerStage.POUTING -> {
+                delay(CompanionSessionState.ANGER_COOLDOWN_MS)
+                CompanionSessionStore.triggerForgive(species)
+            }
+            CompanionAngerStage.APOLOGY_FORGIVE -> {
+                delay(CompanionSessionState.FORGIVE_DURATION_MS)
+                CompanionSessionStore.calmDown(species)
+            }
+            CompanionAngerStage.CALM -> Unit
         }
-    }
-
-    // Smooth storm-off dash when GONE_FOR_SESSION triggers; stays gone for the rest of the process lifetime
-    LaunchedEffect(isGoneForSession, sessionSnap.exitAnimationFinished, interactive) {
-        if (!interactive || !isGoneForSession) return@LaunchedEffect
-        if (sessionSnap.exitAnimationFinished) {
-            val offX = sessionSnap.exitDirection * (centerXInRootPx + measuredWidthPx)
-            dashOffsetX.snapTo(offX)
-            return@LaunchedEffect
-        }
-        val offX = sessionSnap.exitDirection * (centerXInRootPx + measuredWidthPx * 0.95f)
-        delay(220L)
-        dashOffsetX.animateTo(
-            targetValue = offX,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-        )
-        CompanionSessionStore.markStormOffExitFinished(species)
     }
 
     // Periodic natural eye blinking (strictly visibility-gated)
@@ -334,7 +321,7 @@ fun AnimalCompanionView(
         }
     }
 
-    // Idle breathing / sway / ear-wing-tail-prop micro-motion (strictly visibility-gated)
+    // Idle breathing / sway / ear-tail-prop micro-motion (strictly visibility-gated)
     val idleBob: Float
     val idleSway: Float
     val idleAccentMotion: Float
@@ -400,33 +387,37 @@ fun AnimalCompanionView(
     )
 
     val handleTap: () -> Unit = {
-        if (!isGoneForSession) {
-            val now = System.currentTimeMillis()
-            val next = CompanionSessionStore.registerPoke(species, now)
-            lastPokeMs = next.lastTapMs
-            when (next.stage) {
-                CompanionAngerStage.GONE_FOR_SESSION -> {
-                    isHappy = false
-                    haptics.reject()
-                }
-                CompanionAngerStage.FURIOUS_SECOND,
-                CompanionAngerStage.ANNOYED_FIRST -> {
-                    isHappy = false
-                    angryPulse++
-                    haptics.reject()
-                }
-                CompanionAngerStage.CALM -> {
-                    tapPulse++
-                    haptics.confirm()
-                    onTap()
-                }
+        val now = System.currentTimeMillis()
+        val next = CompanionSessionStore.registerPoke(species, now)
+        lastPokeMs = next.lastTapMs
+        when (next.stage) {
+            CompanionAngerStage.APOLOGY_FORGIVE -> {
+                isHappy = true
+                tapPulse++
+                haptics.confirm()
+            }
+            CompanionAngerStage.POUTING -> {
+                isHappy = false
+                angryPulse++
+                haptics.reject()
+            }
+            CompanionAngerStage.FURIOUS_SECOND,
+            CompanionAngerStage.ANNOYED_FIRST -> {
+                isHappy = false
+                angryPulse++
+                haptics.reject()
+            }
+            CompanionAngerStage.CALM -> {
+                tapPulse++
+                haptics.confirm()
+                onTap()
             }
         }
     }
 
     val baseModifier = modifier
         .onGloballyPositioned { coords ->
-            if (!isGoneForSession && !isDragging) {
+            if (!isDragging) {
                 val bounds = coords.boundsInRoot()
                 if (bounds.width > 0f) {
                     measuredWidthPx = bounds.width
@@ -435,28 +426,24 @@ fun AnimalCompanionView(
             }
         }
         .semantics {
-            contentDescription = if (isGoneAndHidden) {
-                COMPANION_GONE_HINT
-            } else {
-                "${resolvedSpecies.label} companion with ${resolvedSpecies.propLabel}"
-            }
+            contentDescription = "${resolvedSpecies.label} companion with ${resolvedSpecies.propLabel}"
             if (interactive) {
                 role = Role.Button
             }
         }
         .graphicsLayer {
-            translationX = dragOffset.value.x + dashOffsetX.value + angryShakeX.value
+            translationX = dragOffset.value.x + angryShakeX.value
             translationY = dragOffset.value.y
-            alpha = if (isGoneAndHidden) 0f else 1f
             rotationZ = when {
                 isDragging -> (dragOffset.value.x * 0.045f).coerceIn(-14f, 14f)
                 isPetting -> petTilt
+                isPouting -> -8f
                 else -> 0f
             }
         }
 
     val finalModifier = if (interactive) {
-        baseModifier.pointerInput(resolvedSpecies, isGoneForSession, hapticsEnabled, globalHapticsEnabled) {
+        baseModifier.pointerInput(resolvedSpecies, hapticsEnabled, globalHapticsEnabled) {
             val grabHoldMs = 280L
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -484,8 +471,6 @@ fun AnimalCompanionView(
 
                 if (releasedBeforeGrab) {
                     handleTap()
-                } else if (isGoneForSession) {
-                    // Do not pet or drag an empty storm-off slot back into view.
                 } else if (movedPastSlop) {
                     // Immediate glide-over = Happy Petting
                     isPetting = true
@@ -572,7 +557,7 @@ fun AnimalCompanionView(
 
             val center = Offset(size.width / 2f, size.height / 2f)
             // Unified 100x100 virtual canvas strictly relative to center so every animal,
-            // ear, wing, signature prop, and themed backdrop sits dead-center & unclipped.
+            // ear, tail, signature prop, and themed backdrop sits dead-center & unclipped.
             val unit = minDim / 100f
             val bobOffsetUnits = idleBob * 1.45f - (bounceScale - 1f) * 7.5f
             val breathScale = 1f + idleBob * 0.014f
@@ -609,7 +594,7 @@ fun AnimalCompanionView(
                     val shadowScale = (1f - ((bounceScale - 1f).coerceAtLeast(0f) * 0.8f)).coerceIn(0.68f, 1.08f)
                     val shadowAlpha = if (isDragging) 0.08f else if (palette.isDark) 0.28f else 0.14f
                     drawOval(
-                        color = Color.Black.copy(alpha = shadowAlpha),
+                        color = Color(0xFF141824).copy(alpha = shadowAlpha),
                         topLeft = Offset(50f - 22f * shadowScale, 79.5f),
                         size = Size(44f * shadowScale, 6.2f * shadowScale)
                     )
@@ -683,7 +668,7 @@ private fun DrawScope.drawSpeciesBackdrop(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = shadowAlpha),
+                    Color(0xFF141824).copy(alpha = shadowAlpha),
                     tint.copy(alpha = shadowAlpha * 0.45f),
                     Color.Transparent
                 ),

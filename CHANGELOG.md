@@ -2,6 +2,23 @@
 
 All notable changes to UniDeck are documented in this file.
 
+## [2.3.0] - 2026-12-30
+
+### Rebuilt Interactive Companion Engine & Fox Companion
+- Rebuilt the interactive companion animation controller (`CompanionInteractionState` + `CompanionInteractionController`) into a deterministic, unit-testable state machine with 5-trick shuffle bags (zero back-to-back repeats), once-per-cycle Hero animations (25% chance on taps 2-5, pity guarantee on tap 6, first 1.1s tap-protected), 5.5s idle decay, tap 7/8 escalating frustration moves, and tap 9 pout-in-place with a 400ms settle guard and 1-tap or 4.5s auto-forgive recovery.
+- Removed permanent session-exit behavior (`GONE_FOR_SESSION` / `"Gone for this session - restart UniDeck to summon"`) so companions never vanish from empty states.
+- Introduced the new **Fox** companion across the roster and Semester Break empty states at the exact same bounding box and scale as Cat, Penguin, and Bunny, removing legacy Bee companion assets and strings.
+- Choreographed full move catalogs for all 4 companions: Cat (Laser-Dot Zoomies, yarn knock-off & roll-back), Penguin (headphones, scarf, warm mug, `ANC: MAX` shield, Aurora Lo-Fi Drop), Bunny (helicopter ears, foot thump shockwaves, Moonlight Super-Binky & golden carrot), and Fox (tail scarf, snow-dive pounce, firefly boop, bushy yip, Autumn Firefly Whirl).
+- Fixed subtitle overlap on fast taps using single-source `captionState` rendered via `AnimatedContent` keyed on `(captionId, text)` with smooth rapid-tap `Animatable` pose blending, layered haptics, and a non-clipping `164.dp` stage.
+
+### Unified Course Edit Propagation & WhatsApp `.unideck` Import
+- Unified Course edit propagation across Room DAOs, repository updates, timetable slots, UI state, and Glance widgets so edits stay consistent everywhere.
+- Fixed WhatsApp `.unideck` backup imports by resolving opaque `content://` display names, staging incoming files reliably, and detecting ZIP/JSON backups via magic bytes even without `.unideck` in the URI path (`WhatsAppBackupImportTest`).
+
+### Data Integrity, Academic Math, Reminders, Widgets & Parser Fixes
+- Shipped 27 targeted fixes across `BackupManager`, `AcademicCalculator`, `SkipTomorrowEvaluator`, `ExamPaperModels`, `AiTimetableImportParser`, `ReminderScheduler`, `BirthdayNotificationScheduler`, `LiveClassWidgetScheduler`, and `UniDeckWidgetRepository` - keeping Room v17 strictly frozen.
+- Added comprehensive unit test suites: `CompanionInteractionControllerTest`, `DataIntegrityFixesTest`, `MediumSeverityFixesTest`, `LowSeverityFixesTest`, and `WhatsAppBackupImportTest`.
+
 ## [2.2.5] - 2026-12-29
 
 ### Curated 20-Accent Palette & Cobalt Blue Default

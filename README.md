@@ -20,13 +20,14 @@
 
 <p>
   <img src="posters-unidck/tile-android.svg" alt="Android 8.0+" height="36" />&nbsp;
-  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg?v=2.2.5" alt="Release v2.2.5" height="36" /></a>&nbsp;
+  <a href="https://github.com/babbychillo/UniDeck/releases/latest"><img src="posters-unidck/tile-release.svg?v=2.3.0" alt="Release v2.3.0" height="36" /></a>&nbsp;
   <a href="LICENSE"><img src="posters-unidck/tile-license.svg" alt="License MIT" height="36" /></a>&nbsp;
   <img src="posters-unidck/tile-signed.svg" alt="Signed SHA-256" height="36" />
 </p>
 
 <p>
   <a href="https://github.com/babbychillo/UniDeck/releases/latest"><strong>Download APK</strong></a> &nbsp;•&nbsp;
+  <a href="https://babbychillo.github.io/UniDeck/"><strong>Website</strong></a> &nbsp;•&nbsp;
   <a href="#app-showcase"><strong>Showcase</strong></a> &nbsp;•&nbsp;
   <a href="#why-unideck"><strong>Why UniDeck?</strong></a> &nbsp;•&nbsp;
   <a href="#features"><strong>Features</strong></a> &nbsp;•&nbsp;
@@ -234,7 +235,7 @@ Your data is portable by design.
 - **Dual-Format `.unideck` Backups** - Export a lightweight backup file by default, or toggle **Include PDFs & images** to pack your Official Timetables and past papers into a single offline `.unideck` archive.
 - **3-Day Rolling Auto-Backups** - Automatic daily backups default to `.unideck` (with optional PDF/image bundling) while keeping `.json` export and import working too.
 - **One-Tap Batch Starter Packs** - Share a semester as a single `.unideck` file with your timetable, holidays, syllabus, parsed exam papers (without your personal expected marks), and optional PDFs.
-- **Auto-Detect Restore** - Imports automatically recognize both archive and plain-text backup files through Android's built-in file picker.
+- **Auto-Detect Restore & WhatsApp Import** - Imports automatically recognize both archive and plain-text backup files through Android's built-in file picker or opaque WhatsApp `content://` share links via ZIP/JSON magic-byte detection.
 
 > [!NOTE]
 > Export a backup before switching phones or reinstalling the app. Because everything stays on your device, UniDeck cannot recover data after an uninstall without one.
@@ -373,6 +374,21 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 
 ---
 
+## What's New in v2.3.0
+
+- **Rebuilt Interactive Companion Engine**: Pure, testable interaction state machine with 5-trick shuffle bags (zero back-to-back repeats), once-per-cycle Hero animations (25% chance on taps 2-5, pity guarantee on tap 6, 1.1s protection), 5.5s idle decay, tap 7/8 escalating frustration moves, and tap 9 pout-in-place with a 400ms settle guard and 1-tap or 4.5s auto-forgive recovery. No more permanent session disappearance.
+- **New Fox Companion & Full 4-Companion Choreography**: Added **Fox** (warm coat, cream cheeks, fluffy white-tipped tail, Autumn Firefly Whirl Hero) across empty states and Semester Break copy (replacing Bee), alongside rebuilt **Cat** (Laser-Dot Zoomies, yarn knock-off & roll-back), **Penguin** (lo-fi headphones, warm mug, `ANC: MAX` bubble, Aurora Lo-Fi Drop), and **Bunny** (helicopter ears, foot thump shockwaves, Moonlight Super-Binky & golden carrot).
+- **Subtitle, Blending & Haptic Polish**: Fixed fast-tap subtitle overlap with single-source `captionState` in `AnimatedContent`, added smooth mid-trick `Animatable` pose blending, layered haptics, and a non-clipping stage.
+- **WhatsApp `.unideck` Import & Course Edit Propagation**: Fixed importing `.unideck` backups shared through opaque WhatsApp `content://` URIs via magic-byte detection, and unified Course edit propagation across schedules, widgets, and totals.
+- **27-Point Reliability & Math Fixes**: Hardened data integrity, backup merges, academic/SGPA math, reminder scheduling, Glance widgets, and AI timetable/exam parsing with zero Room schema changes (v17 frozen) and expanded unit test coverage.
+
+See the full history in [CHANGELOG.md](CHANGELOG.md).
+
+<details>
+<summary><strong>Older Releases (v2.0.8 - v2.2.5)</strong></summary>
+
+<br />
+
 ## What's New in v2.2.5
 
 - **Curated 20-Accent Palette (`Cobalt Blue` Default)**: Streamlined the picker to 20 distinct accents ordered Blue -> Purple -> Warm -> Green -> Neutral with WCAG AA contrast in Light and Dark modes and safe legacy key fallbacks for saved preferences and `.unideck` restores.
@@ -380,12 +396,7 @@ The generated APK will be located under `app/build/outputs/apk/release/`.
 - **Setup Wizard, FAB & Look & Feel Polish**: Reordered Stage 4 font picker (`System Default` -> `Recommended Pairings` -> `Single Fonts`), fixed `+` FAB scroll-visibility with a single source-of-truth `LazyListState` tracker (`16px` dead zone + forced visibility at top/bottom/expanded), and removed small icon tap animations inside Look & Feel only.
 - **Single-Motion Exam Scores IME Scroll**: Replaced delayed two-step focus scrolling in Exam Scores with an immediate single-pass `BringIntoViewRequester`, unified bottom padding, and faster card expand/collapse transitions.
 
-See the full history in [CHANGELOG.md](CHANGELOG.md).
-
-<details>
-<summary><strong>Older Releases (v2.0.8 - v2.2.4)</strong></summary>
-
-<br />
+---
 
 ## What's New in v2.2.4
 

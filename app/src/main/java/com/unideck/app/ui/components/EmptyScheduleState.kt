@@ -2,13 +2,12 @@ package com.unideck.app.ui.components
 
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,16 +37,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.unideck.app.ui.companions.freeday.CompanionCaptionState
+import com.unideck.app.ui.companions.freeday.CompanionCaptionTone
 import com.unideck.app.ui.companions.freeday.FreeDayCompanionStage
 
 /**
  * Balanced Material 3 Expressive empty state for days with no scheduled classes,
  * holidays, or dates outside/after the active semester window.
- * Displays the ~140dp Free Day companion (no circular ring/card), date-paired heading,
- * and tap-to-cycle companion-matched motivational line.
- * When the companion storms off for the session (GONE_FOR_SESSION), hides the companion
- * slot and its dialogue line cleanly without flicker or layout jump; tapping the quiet
- * empty space reveals a subtle return hint.
+ * Displays the interactive Free Day companion stage (generous non-clipping canvas),
+ * date-paired heading, and single-source AnimatedContent caption keyed on
+ * (captionId, text) so rapid taps cleanly replace subtitles with zero overlap.
  */
 @Composable
 fun NoClassesEmptyState(
@@ -64,28 +63,35 @@ fun NoClassesEmptyState(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val showCompanion = companionEnabled && selectedCompanion.isNotBlank()
-    val sessionSnap = if (showCompanion) CompanionSessionStore.snapshotFor(selectedCompanion) else CompanionPokeSnapshot()
-    val isGoneAndHidden = showCompanion &&
-        sessionSnap.stage == CompanionAngerStage.GONE_FOR_SESSION &&
-        sessionSnap.exitAnimationFinished
-    var showGoneHint by remember(selectedCompanion, isGoneAndHidden) { mutableStateOf(false) }
 
     val calmLines = remember(selectedCompanion, situation, supportLines, subtitleText) {
         val catalogLines = CompanionPersonalityCatalog.linesForSituation(selectedCompanion, situation)
         supportLines.ifEmpty { catalogLines.ifEmpty { listOf(subtitleText) } }.filter { it.isNotBlank() }
     }
-    var quoteIndex by remember(selectedCompanion, titleText, calmLines) { mutableIntStateOf(0) }
-    val activeQuote = when {
-        !showCompanion -> calmLines.firstOrNull().orEmpty()
-        sessionSnap.stage != CompanionAngerStage.CALM -> CompanionPersonalityCatalog.resolveDialogue(
-            speciesKey = selectedCompanion,
-            situation = situation,
-            angerStage = sessionSnap.stage,
-            lineIndex = sessionSnap.lineIndex
+    val defaultCaption = calmLines.firstOrNull() ?: subtitleText
+    var liveCaption by remember(selectedCompanion, titleText, defaultCaption) {
+        mutableStateOf(
+            CompanionCaptionState(
+                captionId = 0L,
+                text = defaultCaption,
+                tone = CompanionCaptionTone.CALM
+            )
         )
-        calmLines.isNotEmpty() -> calmLines[quoteIndex % calmLines.size]
-        else -> subtitleText
     }
+    var lastFallbackId by remember(selectedCompanion, titleText) { mutableLongStateOf(0L) }
+
+    val activeCaption = remember(liveCaption, defaultCaption) {
+        if (liveCaption.text.isNotBlank()) {
+            liveCaption
+        } else {
+            CompanionCaptionState(
+                captionId = liveCaption.captionId.coerceAtLeast(lastFallbackId),
+                text = defaultCaption,
+                tone = CompanionCaptionTone.CALM
+            )
+        }
+    }
+
     val reducedMotion = remember(context) {
         runCatching {
             Settings.Global.getFloat(
@@ -105,53 +111,30 @@ fun NoClassesEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 20.dp, bottom = 12.dp)
+            .padding(top = 16.dp, bottom = 12.dp)
             .testTag("empty_schedule_state"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (isGoneAndHidden) {
-            // Minimal quiet slot with zero flicker; tapping reveals a subtle return hint.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(32.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showGoneHint = !showGoneHint }
-                    .testTag("companion_gone_slot"),
-                contentAlignment = Alignment.Center
-            ) {
-                if (showGoneHint) {
-                    Text(
-                        text = COMPANION_GONE_HINT,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.72f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                } else {
-                    Text(
-                        text = "...",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.38f)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-        } else if (showCompanion) {
+        if (showCompanion) {
             FreeDayCompanionStage(
                 speciesKey = selectedCompanion,
                 hapticsEnabled = hapticsEnabled,
-                onTapCycleQuote = {
-                    if (calmLines.size > 1) {
-                        quoteIndex = (quoteIndex + 1) % calmLines.size
+                onCaptionChange = { caption ->
+                    if (caption.text.isBlank()) {
+                        lastFallbackId = caption.captionId
+                        liveCaption = CompanionCaptionState(
+                            captionId = caption.captionId,
+                            text = defaultCaption,
+                            tone = CompanionCaptionTone.CALM
+                        )
+                    } else {
+                        liveCaption = caption
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
         } else {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -180,46 +163,49 @@ fun NoClassesEmptyState(
                 .padding(horizontal = 24.dp)
         )
 
-        val quoteColor = when {
-            showCompanion && sessionSnap.stage == CompanionAngerStage.FURIOUS_SECOND -> cs.error
-            showCompanion && sessionSnap.stage == CompanionAngerStage.GONE_FOR_SESSION -> cs.error.copy(alpha = 0.9f)
-            showCompanion && sessionSnap.stage == CompanionAngerStage.ANNOYED_FIRST -> cs.onSurface
-            else -> cs.onSurfaceVariant
+        val quoteColor = when (activeCaption.tone) {
+            CompanionCaptionTone.FRUSTRATED_2 -> cs.error
+            CompanionCaptionTone.FRUSTRATED_1 -> cs.onSurface
+            CompanionCaptionTone.POUTING -> cs.onSurfaceVariant.copy(alpha = 0.92f)
+            CompanionCaptionTone.HERO -> cs.primary
+            CompanionCaptionTone.FORGIVE -> cs.tertiary
+            CompanionCaptionTone.PLAYFUL,
+            CompanionCaptionTone.CALM -> cs.onSurfaceVariant
         }
 
-        AnimatedVisibility(
-            visible = !isGoneAndHidden && activeQuote.isNotBlank(),
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(160))
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(modifier = Modifier.height(6.dp))
+        if (activeCaption.text.isNotBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 if (reducedMotion) {
                     Text(
-                        text = activeQuote,
+                        text = activeCaption.text,
                         style = MaterialTheme.typography.bodyMedium,
                         color = quoteColor,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 } else {
                     AnimatedContent(
-                        targetState = activeQuote,
+                        targetState = activeCaption.captionId to activeCaption.text,
                         transitionSpec = {
-                            fadeIn(tween(200)) togetherWith fadeOut(tween(160))
+                            (fadeIn(animationSpec = tween(140)) +
+                                slideInVertically(animationSpec = tween(140)) { it / 3 }) togetherWith
+                                fadeOut(animationSpec = tween(100)) using
+                                SizeTransform(clip = false)
                         },
-                        label = "companion_quote_transition"
-                    ) { quote ->
+                        label = "companion_caption_transition"
+                    ) { (_, text) ->
                         Text(
-                            text = quote,
+                            text = text,
                             style = MaterialTheme.typography.bodyMedium,
                             color = quoteColor,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 32.dp)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }

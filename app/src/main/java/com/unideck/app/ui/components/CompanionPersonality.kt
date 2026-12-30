@@ -5,19 +5,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * In-memory, session-scoped anger & storm-off state for a UniDeck animal companion.
- * Never persisted to Room or DataStore so a real cold start always brings the companion back.
+ * In-memory, session-scoped mood & pout-in-place state for a UniDeck animal companion.
+ * Never permanently leaves the session; tapping after the settle guard or waiting for
+ * cooldown triggers apology forgiveness back to CALM.
  */
 enum class CompanionAngerStage {
     CALM,
     ANNOYED_FIRST,
     FURIOUS_SECOND,
-    GONE_FOR_SESSION
+    POUTING,
+    APOLOGY_FORGIVE
 }
 
 /**
  * Academic & time-of-day context passed into the dialogue resolver so calm lines match reality.
- * Anger stages always override all calm situation lines.
+ * Anger and pout stages always override all calm situation lines.
  */
 enum class CompanionSituation {
     SEMESTER_BREAK,
@@ -27,8 +29,6 @@ enum class CompanionSituation {
     LATE_NIGHT_STUDY,
     NORMAL_DAY
 }
-
-const val COMPANION_GONE_HINT = "Gone for this session - restart UniDeck to summon"
 
 data class CompanionPersonality(
     val key: String,
@@ -41,21 +41,22 @@ data class CompanionPersonality(
     val lateNightLines: List<String>,
     val firstAngerLines: List<String>,
     val secondAngerLines: List<String>,
-    val stormOffLine: String
+    val poutLine: String,
+    val forgiveLine: String
 )
 
 data class CompanionPokeSnapshot(
     val stage: CompanionAngerStage = CompanionAngerStage.CALM,
-    val stagePokeCount: Int = 0,
-    val rapidTapCount: Int = 0,
+    val tapCount: Int = 0,
     val lastTapMs: Long = 0L,
-    val lineIndex: Int = 0,
-    val exitDirection: Float = -1f,
-    val exitAnimationFinished: Boolean = false
+    val poutEnteredMs: Long = 0L,
+    val lineIndex: Int = 0
 )
 
 /**
  * Pure-Kotlin, process-local escalating poke state machine (no Android/Room/DataStore deps).
+ * Follows the exact 1-6 playful, 7 annoyed #1, 8 annoyed #2, 9 pout-in-place,
+ * tap-to-apologize (after 400ms settle guard) or 4.5s auto-forgive lifecycle.
  */
 class CompanionSessionState {
     private val snapshots = mutableMapOf<String, CompanionPokeSnapshot>()
@@ -67,21 +68,6 @@ class CompanionSessionState {
 
     fun stageFor(speciesKey: String): CompanionAngerStage = snapshotFor(speciesKey).stage
 
-    fun hasGoneForSession(speciesKey: String): Boolean =
-        stageFor(speciesKey) == CompanionAngerStage.GONE_FOR_SESSION
-
-    fun hasFinishedStormOffExit(speciesKey: String): Boolean {
-        val snap = snapshotFor(speciesKey)
-        return snap.stage == CompanionAngerStage.GONE_FOR_SESSION && snap.exitAnimationFinished
-    }
-
-    /**
-     * Registers a tap/poke for [speciesKey] at [nowMs].
-     * - CALM: 3 rapid pokes -> ANNOYED_FIRST
-     * - ANNOYED_FIRST: poke 1 cycles clipped line, poke 2 -> FURIOUS_SECOND
-     * - FURIOUS_SECOND: poke 1 cycles final warning, poke 2 -> GONE_FOR_SESSION
-     * - GONE_FOR_SESSION: stays gone permanently for this process lifetime
-     */
     fun registerPoke(
         speciesKey: String,
         nowMs: Long
@@ -89,77 +75,53 @@ class CompanionSessionState {
         val key = CompanionPersonalityCatalog.resolveKey(speciesKey)
         val current = snapshots[key] ?: CompanionPokeSnapshot()
 
-        if (current.stage == CompanionAngerStage.GONE_FOR_SESSION) {
+        if (current.stage == CompanionAngerStage.APOLOGY_FORGIVE) {
             return current
         }
 
-        val updated = when (current.stage) {
-            CompanionAngerStage.CALM -> {
-                val rapid = if (current.lastTapMs != 0L && (nowMs - current.lastTapMs) <= RAPID_POKE_WINDOW_MS) {
-                    current.rapidTapCount + 1
-                } else {
-                    1
-                }
-                if (rapid >= CALM_TO_FIRST_ANGER_TAPS) {
-                    current.copy(
-                        stage = CompanionAngerStage.ANNOYED_FIRST,
-                        stagePokeCount = 0,
-                        rapidTapCount = rapid,
-                        lastTapMs = nowMs,
-                        lineIndex = 0
-                    )
-                } else {
-                    current.copy(
-                        rapidTapCount = rapid,
-                        lastTapMs = nowMs,
-                        lineIndex = current.lineIndex + 1
-                    )
-                }
+        if (current.stage == CompanionAngerStage.POUTING) {
+            if (nowMs - current.poutEnteredMs < POUT_SETTLE_GUARD_MS) {
+                return current
             }
+            val forgiven = current.copy(
+                stage = CompanionAngerStage.APOLOGY_FORGIVE,
+                lastTapMs = nowMs,
+                lineIndex = 0
+            )
+            snapshots[key] = forgiven
+            return forgiven
+        }
 
-            CompanionAngerStage.ANNOYED_FIRST -> {
-                val nextStagePokes = current.stagePokeCount + 1
-                if (nextStagePokes >= POKES_TO_ESCALATE_STAGE) {
-                    current.copy(
-                        stage = CompanionAngerStage.FURIOUS_SECOND,
-                        stagePokeCount = 0,
-                        rapidTapCount = current.rapidTapCount + 1,
-                        lastTapMs = nowMs,
-                        lineIndex = 0
-                    )
-                } else {
-                    current.copy(
-                        stagePokeCount = nextStagePokes,
-                        rapidTapCount = current.rapidTapCount + 1,
-                        lastTapMs = nowMs,
-                        lineIndex = current.lineIndex + 1
-                    )
-                }
-            }
+        val nextTap = current.tapCount + 1
+        val updated = when {
+            nextTap <= PLAYFUL_MAX_TAPS -> current.copy(
+                stage = CompanionAngerStage.CALM,
+                tapCount = nextTap,
+                lastTapMs = nowMs,
+                lineIndex = current.lineIndex + 1
+            )
 
-            CompanionAngerStage.FURIOUS_SECOND -> {
-                val nextStagePokes = current.stagePokeCount + 1
-                if (nextStagePokes >= POKES_TO_ESCALATE_STAGE) {
-                    current.copy(
-                        stage = CompanionAngerStage.GONE_FOR_SESSION,
-                        stagePokeCount = 0,
-                        rapidTapCount = current.rapidTapCount + 1,
-                        lastTapMs = nowMs,
-                        lineIndex = 0,
-                        exitDirection = if (current.exitDirection < 0f) -1f else 1f,
-                        exitAnimationFinished = false
-                    )
-                } else {
-                    current.copy(
-                        stagePokeCount = nextStagePokes,
-                        rapidTapCount = current.rapidTapCount + 1,
-                        lastTapMs = nowMs,
-                        lineIndex = current.lineIndex + 1
-                    )
-                }
-            }
+            nextTap == FRUSTRATED_1_TAP -> current.copy(
+                stage = CompanionAngerStage.ANNOYED_FIRST,
+                tapCount = nextTap,
+                lastTapMs = nowMs,
+                lineIndex = 0
+            )
 
-            CompanionAngerStage.GONE_FOR_SESSION -> current
+            nextTap == FRUSTRATED_2_TAP -> current.copy(
+                stage = CompanionAngerStage.FURIOUS_SECOND,
+                tapCount = nextTap,
+                lastTapMs = nowMs,
+                lineIndex = 0
+            )
+
+            else -> current.copy(
+                stage = CompanionAngerStage.POUTING,
+                tapCount = POUT_TAP,
+                lastTapMs = nowMs,
+                poutEnteredMs = nowMs,
+                lineIndex = 0
+            )
         }
 
         snapshots[key] = updated
@@ -167,49 +129,50 @@ class CompanionSessionState {
     }
 
     /**
-     * Marks the storm-off exit animation complete so returning to the screen never flickers
-     * the companion back into view before process restart.
+     * Triggers apology forgiveness transition (used on auto-cooldown from POUTING).
      */
-    fun markStormOffExitFinished(speciesKey: String) {
+    fun triggerForgive(speciesKey: String, nowMs: Long): CompanionPokeSnapshot {
         val key = CompanionPersonalityCatalog.resolveKey(speciesKey)
-        val current = snapshots[key] ?: return
-        if (current.stage == CompanionAngerStage.GONE_FOR_SESSION && !current.exitAnimationFinished) {
-            snapshots[key] = current.copy(exitAnimationFinished = true)
-        }
+        val current = snapshots[key] ?: return CompanionPokeSnapshot()
+        if (current.stage != CompanionAngerStage.POUTING) return current
+        val forgiven = current.copy(
+            stage = CompanionAngerStage.APOLOGY_FORGIVE,
+            lastTapMs = nowMs,
+            lineIndex = 0
+        )
+        snapshots[key] = forgiven
+        return forgiven
     }
 
     /**
-     * Calms the companion back down (after cooldown or gentle petting/dragging).
-     * Never undoes GONE_FOR_SESSION.
+     * Calms the companion cleanly back to CALM with tapCount = 0.
      */
     fun calmDown(speciesKey: String): CompanionPokeSnapshot {
         val key = CompanionPersonalityCatalog.resolveKey(speciesKey)
         val current = snapshots[key] ?: return CompanionPokeSnapshot()
-        if (current.stage == CompanionAngerStage.GONE_FOR_SESSION) {
-            return current
-        }
         val calmed = current.copy(
             stage = CompanionAngerStage.CALM,
-            stagePokeCount = 0,
-            rapidTapCount = 0,
+            tapCount = 0,
+            poutEnteredMs = 0L,
             lineIndex = 0
         )
         snapshots[key] = calmed
         return calmed
     }
 
-    /**
-     * Clears in-memory state (used only by unit tests to simulate a cold process restart).
-     */
     internal fun resetAll() {
         snapshots.clear()
     }
 
     companion object {
-        const val RAPID_POKE_WINDOW_MS = 1600L
-        const val CALM_TO_FIRST_ANGER_TAPS = 3
-        const val POKES_TO_ESCALATE_STAGE = 2
+        const val PLAYFUL_MAX_TAPS = 6
+        const val FRUSTRATED_1_TAP = 7
+        const val FRUSTRATED_2_TAP = 8
+        const val POUT_TAP = 9
+        const val IDLE_DECAY_MS = 5500L
+        const val POUT_SETTLE_GUARD_MS = 400L
         const val ANGER_COOLDOWN_MS = 4500L
+        const val FORGIVE_DURATION_MS = 750L
     }
 }
 
@@ -240,14 +203,6 @@ object CompanionSessionStore {
 
     fun stageFor(speciesKey: String): CompanionAngerStage = snapshotFor(speciesKey).stage
 
-    fun hasGoneForSession(speciesKey: String): Boolean =
-        stageFor(speciesKey) == CompanionAngerStage.GONE_FOR_SESSION
-
-    fun hasFinishedStormOffExit(speciesKey: String): Boolean =
-        snapshotFor(speciesKey).let {
-            it.stage == CompanionAngerStage.GONE_FOR_SESSION && it.exitAnimationFinished
-        }
-
     fun registerPoke(
         speciesKey: String,
         nowMs: Long = System.currentTimeMillis()
@@ -261,9 +216,13 @@ object CompanionSessionStore {
         return snap
     }
 
-    fun markStormOffExitFinished(speciesKey: String) {
-        state.markStormOffExitFinished(speciesKey)
+    fun triggerForgive(
+        speciesKey: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): CompanionPokeSnapshot {
+        val snap = state.triggerForgive(speciesKey, nowMs)
         revision++
+        return snap
     }
 
     fun calmDown(speciesKey: String): CompanionPokeSnapshot {
@@ -311,14 +270,15 @@ object CompanionPersonalityCatalog {
                 "Dim the screen, drink water, wrap up soon."
             ),
             firstAngerLines = listOf(
-                "Hey. Stop poking.",
+                "You paused the track. Bold move.",
                 "Do you mind? My headphones are on."
             ),
             secondAngerLines = listOf(
-                "Last warning. One more poke and I slide out.",
-                "Seriously? Keep tapping and this corner stays empty."
+                "ANC: MAX. Cannot hear pokes anymore.",
+                "Seriously? One more tap and I turn my back."
             ),
-            stormOffLine = "Nope. Catch you next launch."
+            poutLine = "Turning down the world... tap to apologize.",
+            forgiveLine = "Fine... truce. Unmuting now."
         ),
         CompanionPersonality(
             key = "cat",
@@ -354,14 +314,15 @@ object CompanionPersonalityCatalog {
                 "Wrap up the notes and go sleep, human."
             ),
             firstAngerLines = listOf(
-                "Hands off. That was strike one.",
+                "Airplane ears deployed. Hands off.",
                 "Excuse me? I did not authorize pokes."
             ),
             secondAngerLines = listOf(
-                "Touch me again and I vanish for the night.",
-                "Final warning before I knock your mood off the table."
+                "Oops, your yarn ball fell off. Final warning.",
+                "Final warning before I turn my back on you."
             ),
-            stormOffLine = "Unbelievable. I'm gone."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce. Bring the yarn back."
         ),
         CompanionPersonality(
             key = "fox",
@@ -397,14 +358,15 @@ object CompanionPersonalityCatalog {
                 "Quick wrap-up, then lights out."
             ),
             firstAngerLines = listOf(
-                "Easy there. Poking has consequences.",
-                "Cute reflex. Stop before I bite back."
+                "Strike one. Watch the tail.",
+                "Cute reflex. Stop before I glare harder."
             ),
             secondAngerLines = listOf(
-                "One more tap and I bolt to the woods.",
+                "Yip! That is your final warning.",
                 "You're really testing my patience. Last chance."
             ),
-            stormOffLine = "Too slow, too annoying. Bye."
+            poutLine = "Ignoring you from my tail... tap to apologize.",
+            forgiveLine = "Fine... truce. Clever recovery."
         ),
         CompanionPersonality(
             key = "rabbit",
@@ -440,14 +402,15 @@ object CompanionPersonalityCatalog {
                 "My ears are drooping just looking at the clock. Sleep soon?"
             ),
             firstAngerLines = listOf(
-                "O-oh! Please stop poking me.",
+                "Thump thump! Please watch the ears!",
                 "Ack, that startled me! Hands off, please."
             ),
             secondAngerLines = listOf(
-                "I'm really asking politely - one more poke and I'm leaving!",
-                "Stop! Please! I really will hop away for the session."
+                "Hiding behind my ears - last warning!",
+                "Stop! Please! I really will pout right here."
             ),
-            stormOffLine = "Sorry, that's it. Hopping out!"
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Okay, truce! Gentle pats only."
         ),
         CompanionPersonality(
             key = "panda",
@@ -487,10 +450,11 @@ object CompanionPersonalityCatalog {
                 "Not cool. Let me nap in peace."
             ),
             secondAngerLines = listOf(
-                "Seriously waking me up again? I'm about to roll out.",
-                "Last warning before I leave this screen to you."
+                "Seriously waking me up again? Final warning.",
+                "Last warning before I turn around and nap."
             ),
-            stormOffLine = "Too noisy. Rolling away."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce. Back to snacks."
         ),
         CompanionPersonality(
             key = "platypus",
@@ -530,10 +494,11 @@ object CompanionPersonalityCatalog {
                 "Excuse me. Back off a bit."
             ),
             secondAngerLines = listOf(
-                "One more tap and I dive straight out of here.",
+                "One more tap and I face the wall.",
                 "Final warning. Do not test a venomous-spurred mammal."
             ),
-            stormOffLine = "Splash. Gone."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce. Smooth paddling ahead."
         ),
 
         // Remaining 18 Wildlife Companions from the 29-Icon Pack
@@ -576,9 +541,10 @@ object CompanionPersonalityCatalog {
             ),
             secondAngerLines = listOf(
                 "Last warning. I have zero tolerance left.",
-                "One more tap and you lose my company."
+                "One more tap and I turn my back."
             ),
-            stormOffLine = "Done. Leaving."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce. For now."
         ),
         CompanionPersonality(
             key = "slow_loris",
@@ -618,10 +584,11 @@ object CompanionPersonalityCatalog {
                 "Stop... you're startling me."
             ),
             secondAngerLines = listOf(
-                "One more poke... and I slip into the dark...",
-                "Please stop... I'm leaving if you do that again."
+                "One more poke... and I look away quietly...",
+                "Please stop... I'm going to pout if you do that again."
             ),
-            stormOffLine = "Too loud. Disappearing..."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Okay... soft truce."
         ),
         CompanionPersonality(
             key = "kiwi",
@@ -661,10 +628,11 @@ object CompanionPersonalityCatalog {
                 "Oof, stop tapping my feathers."
             ),
             secondAngerLines = listOf(
-                "Seriously, last warning before I waddle off.",
-                "One more poke and I'm headed into the bush."
+                "Seriously, last warning before I turn away.",
+                "One more poke and I sulk right here."
             ),
-            stormOffLine = "That's it. Running off."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce. Steady steps again."
         ),
         CompanionPersonality(
             key = "amur_leopard",
@@ -704,10 +672,11 @@ object CompanionPersonalityCatalog {
                 "Do not push your luck."
             ),
             secondAngerLines = listOf(
-                "Final warning. I will vanish into the forest.",
-                "One more tap and this spot stays empty."
+                "Final warning. I am turning my back.",
+                "One more tap and I ignore you."
             ),
-            stormOffLine = "Enough. Gone."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "axolotl",
@@ -747,10 +716,11 @@ object CompanionPersonalityCatalog {
                 "Whoa - stop tapping so much."
             ),
             secondAngerLines = listOf(
-                "Last warning! I'll swim away for the session.",
-                "One more poke and I disappear under the lily pad."
+                "Last warning! I'll pout right here.",
+                "One more poke and I'm hiding my smile."
             ),
-            stormOffLine = "Bloop. Swimming away."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce! Big smiles again."
         ),
         CompanionPersonality(
             key = "kakapo",
@@ -790,10 +760,11 @@ object CompanionPersonalityCatalog {
                 "Careful there - stop tapping."
             ),
             secondAngerLines = listOf(
-                "Final warning before I storm off the island!",
-                "Keep poking and I'm really gone."
+                "Final warning before I turn around and pout!",
+                "Keep poking and I'm giving you the cold shoulder."
             ),
-            stormOffLine = "Hmph. Out of here."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce!"
         ),
         CompanionPersonality(
             key = "javan_rhino",
@@ -833,10 +804,11 @@ object CompanionPersonalityCatalog {
                 "Back off. First warning."
             ),
             secondAngerLines = listOf(
-                "Last warning. I am leaving this screen.",
-                "One more tap and I walk."
+                "Last warning. I am turning around.",
+                "One more tap and I sulk."
             ),
-            stormOffLine = "Done with this. Bye."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "vaquita",
@@ -876,10 +848,11 @@ object CompanionPersonalityCatalog {
                 "Easy - that's too much tapping."
             ),
             secondAngerLines = listOf(
-                "Final warning. I will vanish right now.",
-                "One more poke and I dive away."
+                "Final warning. I am turning my back.",
+                "One more poke and I ignore you."
             ),
-            stormOffLine = "Gone under. Bye."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "pangolin",
@@ -919,10 +892,11 @@ object CompanionPersonalityCatalog {
                 "Hey... back off a bit."
             ),
             secondAngerLines = listOf(
-                "One more poke and I curl up and leave!",
+                "One more poke and I curl up in a sulk!",
                 "Last warning. Seriously, stop."
             ),
-            stormOffLine = "Nope. Rolling away."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce. Uncurling now."
         ),
         CompanionPersonality(
             key = "philippine_eagle",
@@ -933,7 +907,7 @@ object CompanionPersonalityCatalog {
                 "No lectures today - rare vantage point."
             ),
             breakLines = listOf(
-                "Break approved. Rest your wings.",
+                "Break approved. Enjoy the clear view.",
                 "Holiday - enjoy the wide open sky.",
                 "Zero lectures. You earned the altitude."
             ),
@@ -962,10 +936,11 @@ object CompanionPersonalityCatalog {
                 "Hands off the crest."
             ),
             secondAngerLines = listOf(
-                "Final warning before I take off.",
-                "One more tap and I leave this perch empty."
+                "Final warning before I turn my back.",
+                "One more tap and you get the silent treatment."
             ),
-            stormOffLine = "Taking off. Bye."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "red_panda",
@@ -1005,10 +980,11 @@ object CompanionPersonalityCatalog {
                 "Not funny - hands off!"
             ),
             secondAngerLines = listOf(
-                "Last warning! I will climb away right now.",
-                "One more poke and I'm gone for the session!"
+                "Last warning! I will pout right here.",
+                "One more poke and I turn my fluffy tail on you!"
             ),
-            stormOffLine = "Bye! Going to a quieter branch."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce! Snack time."
         ),
         CompanionPersonality(
             key = "tree_kangaroo",
@@ -1048,10 +1024,11 @@ object CompanionPersonalityCatalog {
                 "Hey - give me some space."
             ),
             secondAngerLines = listOf(
-                "Final warning before I hop to another tree!",
-                "Keep tapping and I'm really leaving."
+                "Final warning before I turn away!",
+                "Keep tapping and I'm really pouting."
             ),
-            stormOffLine = "Alright, bouncing out."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce!"
         ),
         CompanionPersonality(
             key = "pika",
@@ -1091,10 +1068,11 @@ object CompanionPersonalityCatalog {
                 "Hey. Not cool."
             ),
             secondAngerLines = listOf(
-                "Final warning before I duck under a rock!",
-                "One more poke and I'm gone."
+                "Final warning before I turn around!",
+                "One more poke and I'm pouting."
             ),
-            stormOffLine = "Gone under the rocks."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "sea_otter",
@@ -1134,10 +1112,11 @@ object CompanionPersonalityCatalog {
                 "Easy there - hands off."
             ),
             secondAngerLines = listOf(
-                "Last warning before I float right off screen.",
-                "Keep poking and I'm drifting out."
+                "Last warning before I turn my back.",
+                "Keep poking and I'm pouting."
             ),
-            stormOffLine = "Drifting away. Bye."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "quokka",
@@ -1177,10 +1156,11 @@ object CompanionPersonalityCatalog {
                 "Hey, easy on the taps!"
             ),
             secondAngerLines = listOf(
-                "Seriously, last warning before I bounce off!",
-                "One more poke and I'm out for this session."
+                "Seriously, last warning before I pout!",
+                "One more poke and I stop smiling for a second."
             ),
-            stormOffLine = "Mood ruined. Leaving!"
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce! Smiles restored."
         ),
         CompanionPersonality(
             key = "snow_leopard",
@@ -1220,10 +1200,11 @@ object CompanionPersonalityCatalog {
                 "Back off. Warning one."
             ),
             secondAngerLines = listOf(
-                "Final warning. I will fade into the mist.",
-                "One more tap and I leave."
+                "Final warning. I am turning my back.",
+                "One more tap and I sulk."
             ),
-            stormOffLine = "Vanished into the snow."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "saiga",
@@ -1263,10 +1244,11 @@ object CompanionPersonalityCatalog {
                 "Stop tapping my nose."
             ),
             secondAngerLines = listOf(
-                "Last warning before I sprint off screen.",
-                "One more poke and I'm leaving."
+                "Last warning before I turn away.",
+                "One more poke and I'm pouting."
             ),
-            stormOffLine = "Gone across the steppe."
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce."
         ),
         CompanionPersonality(
             key = "fennec_fox",
@@ -1306,11 +1288,12 @@ object CompanionPersonalityCatalog {
                 "Ouch - hands off!"
             ),
             secondAngerLines = listOf(
-                "Last warning! I will dart away for the session.",
-                "One more poke and I disappear!"
+                "Last warning! Big ears are turning away.",
+                "One more poke and I'm pouting!"
             ),
-            stormOffLine = "Nope, zooming off!"
-        )
+            poutLine = "Not talking to you... tap to apologize.",
+            forgiveLine = "Fine... truce!"
+        ),
     ).associateBy { it.key }
 
     private val legacyAliasMap: Map<String, String> = mapOf(
@@ -1383,7 +1366,8 @@ object CompanionPersonalityCatalog {
         return when (angerStage) {
             CompanionAngerStage.ANNOYED_FIRST -> pick(p.firstAngerLines, lineIndex)
             CompanionAngerStage.FURIOUS_SECOND -> pick(p.secondAngerLines, lineIndex)
-            CompanionAngerStage.GONE_FOR_SESSION -> p.stormOffLine
+            CompanionAngerStage.POUTING -> p.poutLine
+            CompanionAngerStage.APOLOGY_FORGIVE -> p.forgiveLine
             CompanionAngerStage.CALM -> pick(linesForSituation(speciesKey, situation), lineIndex)
         }
     }

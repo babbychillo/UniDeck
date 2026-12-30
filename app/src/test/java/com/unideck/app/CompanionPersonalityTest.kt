@@ -1,6 +1,5 @@
 package com.unideck.app
 
-import com.unideck.app.ui.components.COMPANION_GONE_HINT
 import com.unideck.app.ui.components.CompanionAngerStage
 import com.unideck.app.ui.components.CompanionPersonalityCatalog
 import com.unideck.app.ui.components.CompanionSessionState
@@ -14,43 +13,43 @@ import org.junit.Test
 class CompanionPersonalityTest {
 
     @Test
-    fun `state machine escalates calm to annoyed to furious to gone and stays gone`() {
+    fun `session state follows 1-6 playful 7 annoyed 8 furious 9 pout and apology forgive`() {
         val state = CompanionSessionState()
         val species = "penguin"
 
         assertEquals(CompanionAngerStage.CALM, state.stageFor(species))
 
-        // Rapid pokes 1 and 2 stay CALM
-        assertEquals(CompanionAngerStage.CALM, state.registerPoke(species, 1_000L).stage)
-        assertEquals(CompanionAngerStage.CALM, state.registerPoke(species, 1_300L).stage)
+        // Taps 1..6 stay CALM (playful phase)
+        for (i in 1..6) {
+            val snap = state.registerPoke(species, i * 300L)
+            assertEquals("tap $i should stay CALM", CompanionAngerStage.CALM, snap.stage)
+            assertEquals(i, snap.tapCount)
+        }
 
-        // Rapid poke 3 triggers 1st anger stage
-        assertEquals(CompanionAngerStage.ANNOYED_FIRST, state.registerPoke(species, 1_600L).stage)
+        // Tap 7 -> ANNOYED_FIRST
+        assertEquals(CompanionAngerStage.ANNOYED_FIRST, state.registerPoke(species, 2_100L).stage)
 
-        // Poke 4 stays in 1st anger (cycles line); poke 5 triggers 2nd anger
-        assertEquals(CompanionAngerStage.ANNOYED_FIRST, state.registerPoke(species, 2_000L).stage)
+        // Tap 8 -> FURIOUS_SECOND
         assertEquals(CompanionAngerStage.FURIOUS_SECOND, state.registerPoke(species, 2_400L).stage)
 
-        // Poke 6 stays in 2nd anger (final warning #2); poke 7 storms off for session
-        assertEquals(CompanionAngerStage.FURIOUS_SECOND, state.registerPoke(species, 2_800L).stage)
-        val gone = state.registerPoke(species, 3_200L)
-        assertEquals(CompanionAngerStage.GONE_FOR_SESSION, gone.stage)
-        assertFalse(gone.exitAnimationFinished)
+        // Tap 9 -> POUTING (never permanent departure)
+        val pout = state.registerPoke(species, 2_700L)
+        assertEquals(CompanionAngerStage.POUTING, pout.stage)
 
-        // Marking exit complete keeps companion hidden and calmDown never revives it
-        state.markStormOffExitFinished(species)
-        assertTrue(state.hasFinishedStormOffExit(species))
-        assertEquals(CompanionAngerStage.GONE_FOR_SESSION, state.calmDown(species).stage)
-        assertEquals(CompanionAngerStage.GONE_FOR_SESSION, state.registerPoke(species, 50_000L).stage)
+        // Stray rapid tap within 400ms settle guard is ignored
+        assertEquals(CompanionAngerStage.POUTING, state.registerPoke(species, 2_950L).stage)
 
-        // Simulated cold start (fresh state instance) brings companion back CALM
-        val freshSession = CompanionSessionState()
-        assertEquals(CompanionAngerStage.CALM, freshSession.stageFor(species))
-        assertFalse(freshSession.hasGoneForSession(species))
+        // Tap after 400ms triggers APOLOGY_FORGIVE
+        assertEquals(CompanionAngerStage.APOLOGY_FORGIVE, state.registerPoke(species, 3_200L).stage)
+
+        // Calming back completes reset
+        val calmed = state.calmDown(species)
+        assertEquals(CompanionAngerStage.CALM, calmed.stage)
+        assertEquals(0, calmed.tapCount)
     }
 
     @Test
-    fun `anger stage overrides break holiday and exam dialogue lines`() {
+    fun `anger and pout stages override break holiday and exam dialogue lines`() {
         val breakLine = CompanionPersonalityCatalog.resolveDialogue(
             speciesKey = "cat",
             situation = CompanionSituation.SEMESTER_BREAK,
@@ -66,22 +65,28 @@ class CompanionPersonalityTest {
             situation = CompanionSituation.SEMESTER_BREAK,
             angerStage = CompanionAngerStage.FURIOUS_SECOND
         )
-        val stormOff = CompanionPersonalityCatalog.resolveDialogue(
+        val pout = CompanionPersonalityCatalog.resolveDialogue(
             speciesKey = "cat",
             situation = CompanionSituation.SEMESTER_BREAK,
-            angerStage = CompanionAngerStage.GONE_FOR_SESSION
+            angerStage = CompanionAngerStage.POUTING
+        )
+        val forgive = CompanionPersonalityCatalog.resolveDialogue(
+            speciesKey = "cat",
+            situation = CompanionSituation.SEMESTER_BREAK,
+            angerStage = CompanionAngerStage.APOLOGY_FORGIVE
         )
 
         assertNotEquals(breakLine, anger1)
         assertNotEquals(breakLine, anger2)
         assertNotEquals(anger1, anger2)
-        assertEquals(CompanionPersonalityCatalog.forSpecies("cat").stormOffLine, stormOff)
-        assertTrue(COMPANION_GONE_HINT.contains("restart UniDeck"))
-        assertFalse(COMPANION_GONE_HINT.contains("\u2014"))
+        assertNotEquals(anger2, pout)
+        assertNotEquals(pout, forgive)
+        assertEquals(CompanionPersonalityCatalog.forSpecies("cat").poutLine, pout)
+        assertEquals(CompanionPersonalityCatalog.forSpecies("cat").forgiveLine, forgive)
     }
 
     @Test
-    fun `all 24 companion keys and legacy aliases resolve with distinct escalation lines`() {
+    fun `all 24 companion keys and legacy aliases resolve with ascii hyphens and pout copy`() {
         val expectedKeys = listOf(
             "penguin", "cat", "fox", "rabbit", "panda", "platypus",
             "amur_leopard", "axolotl", "kakapo", "javan_rhino", "vaquita",
@@ -101,15 +106,24 @@ class CompanionPersonalityTest {
             assertTrue("$key lateNightLines", p.lateNightLines.isNotEmpty())
             assertTrue("$key firstAngerLines", p.firstAngerLines.size >= 2)
             assertTrue("$key secondAngerLines", p.secondAngerLines.size >= 2)
-            assertTrue("$key stormOffLine", p.stormOffLine.isNotBlank())
+            assertTrue("$key poutLine", p.poutLine.isNotBlank())
+            assertTrue("$key forgiveLine", p.forgiveLine.isNotBlank())
             val allText = (
                 p.normalLines + p.breakLines + p.lowAttendanceLines +
                     p.safeAttendanceLines + p.examLines + p.lateNightLines +
-                    p.firstAngerLines + p.secondAngerLines + listOf(p.stormOffLine)
+                    p.firstAngerLines + p.secondAngerLines + listOf(p.poutLine, p.forgiveLine)
                 ).joinToString(" ")
             assertFalse("$key must not contain em dash", allText.contains("\u2014"))
             assertFalse("$key must not contain en dash", allText.contains("\u2013"))
+            assertFalse("$key must not contain restart UniDeck", allText.contains("restart UniDeck", ignoreCase = true))
         }
+
+        // Fox has cozy Semester Break copy
+        assertTrue(
+            CompanionPersonalityCatalog.forSpecies("fox").breakLines.any {
+                it.contains("Holiday break!", ignoreCase = true)
+            }
+        )
 
         // Legacy alias fallbacks map cleanly to character-matched archetypes
         assertEquals("cat", CompanionPersonalityCatalog.resolveKey("kitty"))

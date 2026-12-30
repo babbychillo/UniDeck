@@ -5,9 +5,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -33,36 +34,20 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.sin
 
-val CAT_STORY_BEATS = listOf(
-    "Claimed the best sunbeam. This yarn ball isn't going to bat itself.",
-    "No classes on radar - switching straight to airplane-ears mode.",
-    "Tangled in yarn, untangled from deadlines. Pure bliss.",
-    "Checking the schedule... nope, still my nap window.",
-    "Official decree: hydrate, stretch, and loaf like a pro."
-)
-
-const val CAT_WARNING_CAPTION = "Hands off the yarn!"
-const val CAT_TANTRUM_CAPTION = "Hiss! Personal space, please!"
-const val CAT_PEEK_CAPTION = "Are you done poking me yet?"
-
-// Cached Strokes in normalized 72-unit cat space (2.4f == 2.4.dp at 72.dp buddy height)
-private val STROKE_OUTLINE = Stroke(width = 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-private val STROKE_PAW = Stroke(width = 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-private val STROKE_TAIL_INK = Stroke(width = 8.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val STROKE_OUTLINE = Stroke(width = 2.35f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val STROKE_PAW = Stroke(width = 1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val STROKE_TAIL_INK = Stroke(width = 8.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private val STROKE_TAIL_COAT = Stroke(width = 4.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-private val STROKE_TAIL_BRISTLE = Stroke(width = 10.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-private val STROKE_WHISKER = Stroke(width = 1.35f, cap = StrokeCap.Round)
-private val STROKE_FEATURE = Stroke(width = 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-private val STROKE_NOSE = Stroke(width = 1.25f, join = StrokeJoin.Round)
+private val STROKE_TAIL_PUFF = Stroke(width = 11.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val STROKE_FEATURE = Stroke(width = 1.95f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val STROKE_NOSE = Stroke(width = 1.2f, join = StrokeJoin.Round)
 private val STROKE_YARN_THREAD = Stroke(width = 2.0f, cap = StrokeCap.Round)
 private val STROKE_YARN_ARC = Stroke(width = 1.65f, cap = StrokeCap.Round)
-private val STROKE_PARTICLE = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val STROKE_SLASH = Stroke(width = 2.4f, cap = StrokeCap.Round)
 
 private class CatRenderCache {
-    // Cat geometry paths
     val headPath = Path()
     val leftEarPath = Path()
     val leftEarInnerPath = Path()
@@ -71,11 +56,12 @@ private class CatRenderCache {
     val tailPath = Path()
     val nosePath = Path()
     val mouthPath = Path()
-    val browPath = Path()
     val eyePath = Path()
+    val browPath = Path()
     val yarnClipPath = Path()
     val yarnThreadPath = Path()
-    val particlePath = Path()
+    val fxPath = Path()
+    val slashPath = Path()
 }
 
 private data class CatPalette(
@@ -86,8 +72,12 @@ private data class CatPalette(
     val ink: Color,
     val yarnMain: Color,
     val yarnHighlight: Color,
+    val purrRipple: Color,
     val heart: Color,
     val warning: Color,
+    val laserCore: Color,
+    val laserGlow: Color,
+    val sparkle: Color,
     val isDark: Boolean
 )
 
@@ -95,420 +85,661 @@ private data class CatPalette(
 fun CatFreeDayCompanionCanvas(
     state: FreeDayCompanionFrameState,
     onTap: () -> Unit,
+    onPoseSample: (x: Float, y: Float, rotDeg: Float, stretch: Float) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnPoseSample by rememberUpdatedState(onPoseSample)
     val cs = MaterialTheme.colorScheme
     val isDark = cs.background.luminance() < 0.5f
-    val palette = remember(cs, isDark) {
-        val coat = lerp(Color(0xFFFFC2D4), cs.primary, 0.18f)
+
+    val palette = remember(cs.primary, cs.primaryContainer, cs.tertiary, cs.error, isDark) {
+        val coat = lerp(Color(0xFFFFC2D4), cs.primary, 0.16f)
         CatPalette(
             coat = coat,
-            coatShade = lerp(coat, Color(0xFFD6869E), 0.32f),
-            earInner = lerp(Color(0xFFFF85A1), cs.tertiary, 0.25f),
+            coatShade = lerp(coat, Color(0xFFD6869E), 0.34f),
+            earInner = lerp(Color(0xFFFF85A1), cs.tertiary, 0.24f),
             belly = Color(0xFFFFF5F8),
             ink = Color(0xFF281A2B),
-            yarnMain = lerp(Color(0xFF7C6CF6), cs.primary, 0.38f),
-            yarnHighlight = lerp(Color(0xFFC8BFFF), cs.primaryContainer, 0.45f),
+            yarnMain = lerp(Color(0xFF7E66F5), cs.primary, 0.34f),
+            yarnHighlight = lerp(Color(0xFFCBBFFF), cs.primaryContainer, 0.35f),
+            purrRipple = Color(0xFFB79CFF),
             heart = Color(0xFFFF6B95),
-            warning = lerp(Color(0xFFFF8A47), cs.error, 0.35f),
+            warning = lerp(Color(0xFFFF7A45), cs.error, 0.35f),
+            laserCore = Color(0xFFFF3B6B),
+            laserGlow = Color(0xFFFF78A8),
+            sparkle = Color(0xFFD8C9FF),
             isDark = isDark
         )
     }
-
     val cache = remember { CatRenderCache() }
 
-    // Direct transparent Canvas: companion + subtle contact shadow + Yarn Ball prop only
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .semantics {
                 role = Role.Button
-                contentDescription = "Cat study buddy"
+                contentDescription = "Cat study companion"
             }
-            .pointerInput(onTap) {
-                detectTapGestures { onTap() }
+            .pointerInput(Unit) {
+                detectTapGestures { currentOnTap() }
             }
     ) {
-        drawCatForeground(
-            state = state,
-            palette = palette,
-            cache = cache
-        )
-    }
-}
+        val w = size.width
+        val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
 
-private fun DrawScope.drawCatForeground(
-    state: FreeDayCompanionFrameState,
-    palette: CatPalette,
-    cache: CatRenderCache
-) {
-    val w = size.width
-    val h = size.height
-    if (w <= 1f || h <= 1f) return
+        val u = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
+        val centerX = w * 0.5f
+        val baseY = h * 0.56f
+        val t = state.idleTimeSec
+        val p = state.trickProgress.coerceIn(0f, 1f)
+        val ap = state.apologyProgress.coerceIn(0f, 1f)
 
-    val unit = (76.dp.toPx() / 72f).coerceAtLeast(0.5f)
-    val baseY = h * 0.52f
+        var bodyX = 0f
+        var bodyY = sin(t * 1.85f) * 1.35f
+        var bodyRotDeg = 0f
+        var stretch = sin(t * 1.85f) * 0.018f
+        var puffScale = 1f
+        var headTiltDeg = sin(t * 1.05f) * 1.6f
+        var leftEarDeg = sin(t * 1.4f) * 2.2f
+        var rightEarDeg = sin(t * 1.4f - 0.5f) * 2.2f
+        var tailPhase = sin(t * 2.05f)
+        var tailTipLag = sin(t * 2.05f - 0.72f)
+        var tailBristle = false
+        var leftPawX = 0f
+        var leftPawY = 0f
+        var rightPawX = 0f
+        var rightPawY = 0f
+        var eyeMode = 0 // 0=neutral, 1=happy(^ ^), 2=glare, 3=smug half-lid, 4=surprised
+        var eyeLookX = 0f
+        var eyeLookY = 0f
+        var yawnOpen = 0f
+        var blink = state.blinkAmount.coerceIn(0f, 1f)
+        var cheekPuff = 0f
+        var archStretch = 0f
 
-    if (state.mood == FreeDayCompanionMood.PEEKING) {
-        drawPeekingCat(
-            state = state,
-            palette = palette,
-            cache = cache,
-            unit = unit,
-            w = w,
-            h = h
-        )
-        return
-    }
+        var yarnOffsetX = 0f
+        var yarnOffsetY = 0f
+        var yarnRollDeg = sin(t * 1.35f) * 4f
+        var yarnThreadLoop = 0f
 
-    val centerX = w * 0.5f + state.offsetXFraction * (w * 0.5f)
+        // Special Hero & FX flags
+        var showLaserDot = false
+        var laserX = 0f
+        var laserY = 0f
+        var showAfterimage = false
+        var afterimageDx = 0f
+        var showQuestion = false
+        var questionAlpha = 0f
+        var showPurrFx = false
+        var showSlashFx = false
+        var showDustPuffs = false
+        var dustP = 0f
+        var showSteamPuffs = false
+        var showAlert = false
+        var backFacing = false
+        var peekTurnDeg = 0f
+        var showForgiveHeart = false
 
-    // Compute 12-principles kinematics per mood & trick
-    var bodyOffsetX = 0f
-    var bodyOffsetY = 0f
-    var bodyRotationDeg = 0f
-    var stretch = 0f
-    var headTiltDeg = 0f
-    var leftEarDeg = 0f
-    var rightEarDeg = 0f
-    var tailPhase = sin(state.idleTimeSec * 2.1f)
-    var tailTipLag = sin(state.idleTimeSec * 2.1f - 0.75f)
-    var tailBristle = false
-    var leftPawOffsetY = 0f
-    var rightPawOffsetY = 0f
-    var rightPawToYarn = false
-    var yarnOffsetX = 0f
-    var yarnOffsetY = 0f
-    var yarnRollDeg = sin(state.idleTimeSec * 1.4f) * 4f
-    var yarnThreadLoop = 0f
-    var eyeMode = 0 // 0=neutral, 1=happy(^ ^), 2=grumpy(> <), 3=furrowed
-    var blink = state.blinkAmount.coerceIn(0f, 1f)
-    var cheekPuff = 0f
-
-    // Quiet idle subtle breathing (+-1.5.dp)
-    val breathWave = sin(state.idleTimeSec * 1.8f)
-    stretch += breathWave * 0.018f
-
-    when (state.mood) {
-        FreeDayCompanionMood.IDLE -> {
-            bodyOffsetY += breathWave * 1.5f
-            headTiltDeg = sin(state.idleTimeSec * 1.0f) * 1.4f
-        }
-
-        FreeDayCompanionMood.TRICK -> {
-            val p = state.trickProgress.coerceIn(0f, 1f)
-            when (state.activeTrickIndex % 7) {
-                0 -> {
-                    // Trick 0: Yarn Pounce & Reel-In (bats yarn rolling -> wiggling crouch -> pounce -> reel back)
-                    if (p < 0.22f) {
-                        val ap = p / 0.22f
-                        val wiggle = sin(ap * 24f) * 3.5f
-                        stretch = -0.18f * sin(ap * PI.toFloat() * 0.5f)
-                        bodyOffsetY += 3.5f * sin(ap * PI.toFloat() * 0.5f)
-                        bodyRotationDeg = wiggle
-                        headTiltDeg = 6f * sin(ap * PI.toFloat())
-                    } else if (p < 0.62f) {
-                        val jp = (p - 0.22f) / 0.40f
-                        val arc = sin(jp * PI.toFloat())
-                        bodyOffsetX = arc * 12f
-                        bodyOffsetY = -arc * 16f
-                        stretch += if (jp < 0.5f) arc * 0.18f else -((jp - 0.5f) * 2f) * 0.14f
-                        bodyRotationDeg = sin(jp * 2f * PI.toFloat()) * 7f
-                        rightPawToYarn = jp in 0.45f..0.95f
-                    } else {
-                        val lp = (p - 0.62f) / 0.38f
-                        stretch -= sin(lp * PI.toFloat()) * 0.12f * (1f - lp)
-                        bodyOffsetX = (1f - lp) * 6f
-                    }
-                    if (p in 0.18f..0.96f) {
-                        val yp = (p - 0.18f) / 0.78f
-                        val rollOut = sin(yp * PI.toFloat())
-                        yarnOffsetX = rollOut * 22f
-                        yarnOffsetY = -abs(sin(yp * 3f * PI.toFloat())) * 3.2f * rollOut
-                        yarnRollDeg = yp * 420f
-                        yarnThreadLoop = rollOut
-                    }
+        when (state.mood) {
+            CompanionInteractionMood.CALM -> {
+                if (state.isCalmIdle) {
+                    headTiltDeg = sin(t * 0.7f) * 2.4f
                 }
+            }
 
-                1 -> {
-                    // Trick 1: Belly-Up Air Knead (rolls onto back, curled paws knead, ^ ^ purr-squint + hearts)
-                    val flopAngle = when {
-                        p < 0.20f -> (p / 0.20f) * 165f
-                        p < 0.82f -> 165f + sin((p - 0.20f) * 8f) * 2.5f
-                        else -> (1f - (p - 0.82f) / 0.18f) * 165f
+            CompanionInteractionMood.PLAYFUL -> {
+                when (state.activeTrickIndex % 5) {
+                    0 -> {
+                        // Trick 0: Yarn Bat & Bounce (smacks yarn in parabolic arc, eyes track bounce)
+                        if (p < 0.18f) {
+                            val ap0 = p / 0.18f
+                            stretch = -0.10f * sin(ap0 * PI.toFloat())
+                            rightPawX = -4f * ap0
+                            rightPawY = -8f * ap0
+                            headTiltDeg = 6f * ap0
+                        } else {
+                            val bp = (p - 0.18f) / 0.82f
+                            // Crisp batting paw follow-through
+                            if (bp < 0.24f) {
+                                val sw = bp / 0.24f
+                                rightPawX = 11f * sin(sw * PI.toFloat())
+                                rightPawY = -7f * sin(sw * PI.toFloat())
+                                bodyRotDeg = 5f * sin(sw * PI.toFloat())
+                            }
+                            // Parabolic arc out & clean bounce back
+                            val outEnv = sin(bp * PI.toFloat())
+                            val bounce1 = abs(sin(bp * 2.5f * PI.toFloat()))
+                            yarnOffsetX = outEnv * 28f
+                            yarnOffsetY = -bounce1 * 18f * outEnv
+                            yarnRollDeg = bp * 540f
+                            yarnThreadLoop = outEnv
+                            // Eyes track the yarn ball
+                            eyeLookX = (yarnOffsetX / 28f) * 2.1f
+                            eyeLookY = (yarnOffsetY / 18f) * 1.4f
+                            headTiltDeg = outEnv * 10f
+                        }
                     }
-                    bodyRotationDeg = flopAngle
-                    val knead = sin(p * 6f * PI.toFloat())
-                    leftPawOffsetY = max(0f, knead) * 3.6f
-                    rightPawOffsetY = max(0f, -knead) * 3.6f
-                    if (p in 0.20f..0.82f) {
+
+                    1 -> {
+                        // Trick 1: Smug Slow-Blink & Purr (^ ^ eyes + soft squash + purple purr ripples & heart)
+                        val env = sin(p * PI.toFloat())
+                        stretch = -0.09f * env + sin(p * 6f * PI.toFloat()) * 0.025f * env
+                        bodyY = 2.4f * env
+                        headTiltDeg = 4.5f * sin(p * 2f * PI.toFloat())
                         eyeMode = 1
-                        tailTipLag = sin(p * 10f) * 1.8f
+                        tailPhase = sin(p * 3f * PI.toFloat()) * 0.85f
+                        showPurrFx = true
+                    }
+
+                    2 -> {
+                        // Trick 2: Big Arch Stretch (arched back, outstretched front paws, lifted tail, tiny yawn)
+                        val env = sin(p * PI.toFloat())
+                        archStretch = env
+                        stretch = -0.14f * env
+                        bodyY = 4.2f * env
+                        bodyRotDeg = -11f * env
+                        leftPawX = -4.5f * env
+                        leftPawY = 2.2f * env
+                        rightPawX = 8.5f * env
+                        rightPawY = 2.2f * env
+                        headTiltDeg = 12f * env
+                        leftEarDeg = -10f * env
+                        rightEarDeg = 10f * env
+                        tailPhase = -1.35f * env
+                        tailTipLag = -1.8f * env
+                        eyeMode = if (env > 0.3f) 1 else 0
+                        yawnOpen = if (p in 0.25f..0.75f) sin(((p - 0.25f) / 0.5f) * PI.toFloat()) else 0f
+                    }
+
+                    3 -> {
+                        // Trick 3: Nimble Backflip (crouch -> snappy 360 spin -> landing dust puffs, unbothered)
+                        when {
+                            p < 0.20f -> {
+                                val c = p / 0.20f
+                                stretch = -0.22f * sin(c * PI.toFloat() * 0.5f)
+                                bodyY = 5.0f * c
+                                leftEarDeg = -16f * c
+                                rightEarDeg = 16f * c
+                            }
+                            p < 0.72f -> {
+                                val jp = (p - 0.20f) / 0.52f
+                                val arc = sin(jp * PI.toFloat())
+                                bodyY = -arc * 31f
+                                bodyRotDeg = -jp * 360f
+                                stretch = 0.14f * arc
+                                leftEarDeg = -12f * arc
+                                rightEarDeg = 12f * arc
+                            }
+                            else -> {
+                                val lp = (p - 0.72f) / 0.28f
+                                val sq = sin(lp * PI.toFloat())
+                                stretch = -0.16f * sq * (1f - lp * 0.4f)
+                                bodyY = 2.5f * sq
+                                eyeMode = 3 // unbothered smug landing
+                                showDustPuffs = true
+                                dustP = lp
+                            }
+                        }
+                    }
+
+                    else -> {
+                        // Trick 4: Playful Paw Swipe (curious head tilt + fast paw swipe + lavender sparkle slash)
+                        if (p < 0.30f) {
+                            val cp = p / 0.30f
+                            headTiltDeg = -14f * sin(cp * PI.toFloat() * 0.5f)
+                            rightPawX = -5f * cp
+                            rightPawY = -12f * cp
+                        } else {
+                            val sp = (p - 0.30f) / 0.70f
+                            val slash = sin(sp.coerceAtMost(0.6f) / 0.6f * PI.toFloat())
+                            headTiltDeg = -14f * (1f - sp)
+                            bodyRotDeg = 8f * slash
+                            rightPawX = 14f * slash
+                            rightPawY = -10f * slash + 4f * sp
+                            showSlashFx = sp in 0.05f..0.78f
+                        }
                     }
                 }
+            }
 
-                2 -> {
-                    // Trick 2: High-Spring Air Swat (crouches low -> springs twisting mid-air to swat -> lands)
-                    when {
-                        p < 0.18f -> {
-                            val c = p / 0.18f
-                            stretch = -0.20f * sin(c * PI.toFloat() * 0.5f)
-                            bodyOffsetY = 4f * c
-                        }
-                        p < 0.72f -> {
-                            val jp = (p - 0.18f) / 0.54f
-                            val arc = sin(jp * PI.toFloat())
-                            bodyOffsetY = -arc * 24f
-                            bodyRotationDeg = sin(jp * 2f * PI.toFloat()) * 24f
-                            stretch = 0.18f * arc
-                            rightPawOffsetY = -10f * arc
-                            leftEarDeg = -14f * arc
-                            rightEarDeg = 14f * arc
-                        }
-                        else -> {
-                            val lp = (p - 0.72f) / 0.28f
-                            stretch = -0.14f * sin(lp * PI.toFloat())
-                            bodyOffsetY = 2f * sin(lp * PI.toFloat())
-                        }
+            CompanionInteractionMood.HERO -> {
+                // Laser-Dot Zoomies: figure-8 red/magenta dot, rapid chase with afterimages,
+                // pounce leap, peek under paw (dot gone!), confused "?" blink, smug recovery.
+                when {
+                    p < 0.50f -> {
+                        val lp = p / 0.50f
+                        val theta = lp * 2f * PI.toFloat()
+                        laserX = sin(theta) * 44f
+                        laserY = 18f + sin(theta * 2f) * 10f
+                        showLaserDot = true
+
+                        val lagTheta = (lp - 0.08f).coerceAtLeast(0f) * 2f * PI.toFloat()
+                        bodyX = sin(lagTheta) * 28f
+                        bodyY = -abs(sin(lagTheta * 2f)) * 9f
+                        bodyRotDeg = cos(lagTheta) * 14f
+                        stretch = 0.08f * abs(cos(lagTheta))
+                        eyeLookX = (laserX - bodyX).coerceIn(-12f, 12f) / 5f
+                        eyeMode = 4
+                        showAfterimage = true
+                        afterimageDx = -cos(lagTheta) * 13f
+                        tailPhase = sin(lp * 28f) * 1.4f
+                    }
+                    p < 0.66f -> {
+                        val jp = (p - 0.50f) / 0.16f
+                        val arc = sin(jp * PI.toFloat())
+                        bodyX = (1f - jp) * 8f
+                        bodyY = -arc * 24f
+                        stretch = if (jp < 0.5f) 0.18f * arc else -0.18f * arc
+                        bodyRotDeg = 10f * arc
+                        leftPawY = -4f * arc
+                        rightPawY = 4f * arc
+                        eyeMode = 4
+                        laserX = 6f
+                        laserY = 29f
+                        showLaserDot = jp < 0.72f
+                    }
+                    p < 0.84f -> {
+                        // Peek under paw: dot is gone, brief confused "?" blink
+                        val kp = (p - 0.66f) / 0.18f
+                        stretch = -0.10f
+                        bodyY = 2.6f
+                        rightPawX = 3f
+                        rightPawY = -7.5f * sin(kp * PI.toFloat())
+                        headTiltDeg = 16f * sin(kp * PI.toFloat())
+                        eyeLookX = 1.6f
+                        eyeLookY = 1.6f
+                        showQuestion = true
+                        questionAlpha = sin(kp * PI.toFloat()).coerceIn(0f, 1f)
+                    }
+                    else -> {
+                        // Shake it off & act totally smug like it meant to do that
+                        val sp = (p - 0.84f) / 0.16f
+                        val shake = sin(sp * 3f * PI.toFloat()) * (1f - sp) * 8f
+                        headTiltDeg = shake
+                        leftEarDeg = -shake * 1.2f
+                        rightEarDeg = shake * 1.2f
+                        eyeMode = 3
+                        stretch = sin(sp * PI.toFloat()) * 0.06f
                     }
                 }
+            }
 
-                3 -> {
-                    // Trick 3: Tail-Chase Spin (spins twice chasing tail tip -> stops abruptly -> slow blink)
-                    if (p < 0.70f) {
-                        val sp = p / 0.70f
-                        bodyRotationDeg = sp * 720f
-                        tailPhase = sin(sp * 16f) * 1.8f
-                        tailTipLag = cos(sp * 16f) * 2.0f
-                        bodyOffsetY = -sin(sp * PI.toFloat()) * 6f
-                        headTiltDeg = 18f
-                    } else {
-                        val bp = (p - 0.70f) / 0.30f
-                        blink = sin(bp * PI.toFloat())
+            CompanionInteractionMood.FRUSTRATED_1 -> {
+                // Airplane Ears & Tail Lash: flattened ears, narrowed glare, "!", fast tail whip
+                val lash = sin(t * 20f)
+                bodyX = sin(t * 42f) * 1.3f
+                leftEarDeg = -58f
+                rightEarDeg = 58f
+                eyeMode = 2
+                tailPhase = lash * 1.65f
+                tailTipLag = -lash * 1.8f
+                showAlert = true
+                yarnOffsetX = -3f
+            }
+
+            CompanionInteractionMood.FRUSTRATED_2 -> {
+                // Puffed-Up Table-Knock: puffs ~18% larger + grumpy steam + bats yarn off-stage
+                val puffEnv = sin((p.coerceAtMost(0.85f) / 0.85f) * PI.toFloat()).coerceIn(0.4f, 1f)
+                puffScale = 1f + 0.18f * puffEnv
+                tailBristle = true
+                cheekPuff = 1f
+                leftEarDeg = -48f
+                rightEarDeg = 48f
+                eyeMode = 2
+                bodyX = sin(t * 46f) * 1.6f
+                rightPawX = 12f * sin(p.coerceAtMost(0.5f) / 0.5f * PI.toFloat())
+                rightPawY = -5f * sin(p.coerceAtMost(0.5f) / 0.5f * PI.toFloat())
+                showSteamPuffs = true
+            }
+
+            CompanionInteractionMood.POUTING -> {
+                // Turn back in place: drooped ears/tail + subtle grumpy cloud overhead
+                backFacing = state.poutWeight > 0.35f
+                leftEarDeg = -28f * state.poutWeight
+                rightEarDeg = 28f * state.poutWeight
+                bodyY += 2.2f * state.poutWeight
+                tailPhase = sin(t * 0.9f) * 0.25f
+                tailTipLag = -0.35f
+                stretch = -0.06f * state.poutWeight
+            }
+
+            CompanionInteractionMood.APOLOGY_FORGIVE -> {
+                // Heart pop -> over-the-shoulder peek -> spring back facing forward
+                showForgiveHeart = true
+                when {
+                    ap < 0.35f -> {
+                        backFacing = true
+                        leftEarDeg = -18f
+                        rightEarDeg = 18f
+                        peekTurnDeg = (ap / 0.35f) * 14f
                     }
-                }
-
-                4 -> {
-                    // Trick 4: Cat Loaf & Tuck (tucks into compact loaf with ^ ^ sleepy eyes + S-curve tail curl)
-                    val loaf = sin(p * PI.toFloat())
-                    stretch = -0.22f * loaf
-                    bodyOffsetY = 5.5f * loaf
-                    leftPawOffsetY = -3f * loaf
-                    rightPawOffsetY = -3f * loaf
-                    tailPhase = -1.2f * loaf
-                    tailTipLag = 0.8f * loaf
-                    eyeMode = if (loaf > 0.45f) 1 else 0
-                }
-
-                5 -> {
-                    // Trick 5: Dramatic Stretch & Yawn (long downward bow stretch with arched back -> snap back)
-                    val bow = sin(p * PI.toFloat())
-                    stretch = -0.18f * bow
-                    bodyRotationDeg = -16f * bow
-                    bodyOffsetY = 4f * bow
-                    headTiltDeg = 14f * bow
-                    leftEarDeg = -10f * bow
-                    rightEarDeg = 10f * bow
-                    tailTipLag = -1.6f * bow
-                    eyeMode = if (bow > 0.4f) 1 else 0
-                }
-
-                else -> {
-                    // Trick 6: Yarn-Tangle Untangle (yarn hops onto head briefly -> quick head-shake drops it)
-                    if (p < 0.65f) {
-                        val hp = p / 0.65f
-                        val arc = sin(hp * PI.toFloat())
-                        yarnOffsetX = -17f * arc
-                        yarnOffsetY = -38f * arc
-                        yarnRollDeg = hp * 260f
-                        yarnThreadLoop = arc
-                        headTiltDeg = sin(hp * 12f) * 8f
-                        stretch = -0.06f * arc
-                    } else {
-                        val sh = (p - 0.65f) / 0.35f
-                        headTiltDeg = sin(sh * 34f) * 18f * (1f - sh)
-                        leftEarDeg = sin(sh * 34f) * 14f
-                        rightEarDeg = -sin(sh * 34f) * 14f
+                    ap < 0.65f -> {
+                        backFacing = false
+                        peekTurnDeg = (1f - (ap - 0.35f) / 0.30f) * -14f
+                        headTiltDeg = 12f
+                        eyeLookX = 1.5f
+                        stretch = 0.08f
+                    }
+                    else -> {
+                        val sp = (ap - 0.65f) / 0.35f
+                        val bounce = sin(sp * PI.toFloat())
+                        backFacing = false
+                        stretch = 0.12f * bounce
+                        bodyY -= 6f * bounce
+                        eyeMode = 1
                     }
                 }
             }
         }
 
-        FreeDayCompanionMood.ANNOYED_WARNING -> {
-            // Furrowed brows, jitter, "!" particle, protective yarn tug
-            val jitter = sin(state.idleTimeSec * 46f) * 1.4f
-            bodyOffsetX = jitter
-            leftEarDeg = -22f
-            rightEarDeg = 22f
-            eyeMode = 3
-            rightPawToYarn = true
-            yarnOffsetX = -6.5f
-            tailPhase = sin(state.idleTimeSec * 8f) * 0.9f
-        }
+        // Seamless rapid-tap blending from previous live pose into newly triggered move
+        val bw = state.blendWeight
+        val finalX = blendFromPrevious(state.blendFromX, bodyX, bw)
+        val finalY = blendFromPrevious(state.blendFromY, bodyY, bw)
+        val finalRot = blendFromPrevious(state.blendFromRotDeg, bodyRotDeg, bw) + peekTurnDeg
+        val finalStretch = blendFromPrevious(state.blendFromStretch, stretch, bw)
+        currentOnPoseSample(finalX, finalY, finalRot, finalStretch)
 
-        FreeDayCompanionMood.TANTRUM -> {
-            // Puffed cheeks, frustration squiggle, steam puffs, tail-bristle, ~25 deg turn away
-            val dir = if (state.exitDirection >= 0f) -1f else 1f
-            bodyRotationDeg = dir * 25f
-            headTiltDeg = dir * 8f
-            leftEarDeg = -28f
-            rightEarDeg = 28f
-            eyeMode = 2
-            cheekPuff = 1f
-            tailBristle = true
-            tailPhase = sin(state.idleTimeSec * 12f) * 0.7f
-            yarnOffsetX = -8f
-        }
+        // Yarn ball rolls off-stage during FRUSTRATED_2 & rolls smoothly back on APOLOGY_FORGIVE
+        val knock = state.propKnockedProgress.coerceIn(0f, 1f)
+        val yarnAlpha = (1f - (knock - 0.55f).coerceAtLeast(0f) / 0.45f).coerceIn(0f, 1f)
+        val finalYarnX = yarnOffsetX + knock * 78f
+        val finalYarnY = yarnOffsetY + knock * knock * 14f
+        val finalYarnRoll = yarnRollDeg + knock * 460f
 
-        FreeDayCompanionMood.OFF_SCREEN -> {
-            // Tugs yarn ball and stalks off-screen
-            val stride = sin(state.idleTimeSec * 14f)
-            bodyOffsetY = -abs(stride) * 2.4f
-            leftPawOffsetY = stride * 2.8f
-            rightPawOffsetY = -stride * 2.8f
-            leftEarDeg = -18f
-            rightEarDeg = 18f
-            eyeMode = 3
-            rightPawToYarn = true
-            yarnOffsetX = -7f
-        }
+        val scaleY = volumePreservingScaleY(finalStretch) * puffScale
+        val scaleX = volumePreservingScaleX(finalStretch) * puffScale
 
-        FreeDayCompanionMood.PEEKING -> Unit
-    }
-
-    val scaleY = (1f + stretch).coerceIn(0.75f, 1.32f)
-    val scaleX = (1f / (1f + stretch * 0.85f)).coerceIn(0.76f, 1.32f)
-
-    // Soft diffused ground shadow ellipse beneath paws and yarn ball (zero hard border)
-    val shadowFade = (1f - (abs(state.offsetXFraction) - 0.65f).coerceAtLeast(0f) / 0.5f).coerceIn(0f, 1f)
-    if (shadowFade > 0.01f) {
-        val jumpShrink = (1f - abs(bodyOffsetY) / 48f).coerceIn(0.65f, 1f)
-        val shadowCenterX = centerX + (bodyOffsetX + 6f) * unit
-        val shadowCenterY = baseY + 35.5f * unit
-        drawDiffusedGroundShadow(
-            center = Offset(shadowCenterX, shadowCenterY),
-            halfWidth = 36f * unit * jumpShrink,
-            halfHeight = 6.2f * unit * jumpShrink,
-            alpha = (if (palette.isDark) 0.28f else 0.20f) * shadowFade
+        // 1. Diffused ground shadow (no #000000)
+        val liftRatio = (abs(finalY) / 48f).coerceIn(0f, 1f)
+        drawSoftGroundShadow(
+            center = Offset(centerX + (finalX + 2f) * u, baseY + 35.5f * u),
+            halfWidth = 34f * u * (1f - liftRatio * 0.35f),
+            halfHeight = 5.8f * u * (1f - liftRatio * 0.25f),
+            isDark = palette.isDark,
+            alphaScale = 1f - liftRatio * 0.45f
         )
-    }
 
-    translate(left = centerX + bodyOffsetX * unit, top = baseY + bodyOffsetY * unit) {
-        scale(scale = unit, pivot = Offset.Zero) {
-            // Pivot squash & stretch at ground contact (0f, 34f)
-            scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(0f, 34f)) {
-                rotate(degrees = bodyRotationDeg, pivot = Offset(0f, 16f)) {
-                    // 1. Articulated phase-lagged S-curve tail behind body
-                    drawArticulatedTail(
+        // 2. Faint motion afterimage during Hero laser zoomies
+        if (showAfterimage) {
+            translate(left = centerX + (finalX + afterimageDx) * u, top = baseY + finalY * u) {
+                scale(scale = u, pivot = Offset.Zero) {
+                    drawOval(
+                        color = palette.coat.copy(alpha = 0.26f),
+                        topLeft = Offset(-16f, 2f),
+                        size = Size(32f, 28f)
+                    )
+                    drawCircle(
+                        color = palette.coat.copy(alpha = 0.22f),
+                        radius = 16f,
+                        center = Offset(0f, -2f)
+                    )
+                }
+            }
+        }
+
+        // 3. Cat character + Yarn Ball prop
+        translate(left = centerX + finalX * u, top = baseY + finalY * u) {
+            scale(scale = u, pivot = Offset.Zero) {
+                // Grounded yarn ball (stays on stage even when cat jumps/flips)
+                if (yarnAlpha > 0.02f) {
+                    drawYarnBallProp(
                         palette = palette,
                         cache = cache,
-                        tailPhase = tailPhase,
-                        tailTipLag = tailTipLag,
-                        bristled = tailBristle
-                    )
-
-                    // 2. Sitting kitty body + belly patch
-                    drawOval(color = palette.coat, topLeft = Offset(-17f, 6f), size = Size(34f, 26.5f))
-                    drawOval(color = palette.belly, topLeft = Offset(-9.5f, 11f), size = Size(19f, 19f))
-                    drawOval(
-                        color = palette.ink,
-                        topLeft = Offset(-17f, 6f),
-                        size = Size(34f, 26.5f),
-                        style = STROKE_OUTLINE
-                    )
-
-                    // 3. Head, independent ears, whiskers, cheeks, eyes, brows, nose, mouth
-                    rotate(degrees = headTiltDeg, pivot = Offset(0f, 4f)) {
-                        drawCatHeadAndFace(
-                            palette = palette,
-                            cache = cache,
-                            leftEarDeg = leftEarDeg,
-                            rightEarDeg = rightEarDeg,
-                            eyeMode = eyeMode,
-                            blink = blink,
-                            cheekPuff = cheekPuff
-                        )
-                    }
-
-                    // 4. Front paws (supporting kneading / yarn tug / flopped curled paws)
-                    val isFlopped = abs(bodyRotationDeg) > 100f
-                    val pawLift = if (isFlopped) -4f else 0f
-                    drawCatPaw(
-                        topLeft = Offset(-11f, 25.5f + leftPawOffsetY + pawLift),
-                        palette = palette
-                    )
-                    val rightPawX = if (rightPawToYarn) 9.5f else 2.5f
-                    drawCatPaw(
-                        topLeft = Offset(rightPawX, 25.5f + rightPawOffsetY + pawLift),
-                        palette = palette
+                        offsetX = finalYarnX,
+                        offsetY = finalYarnY,
+                        rollDeg = finalYarnRoll,
+                        threadLoop = yarnThreadLoop * (1f - knock),
+                        alpha = yarnAlpha
                     )
                 }
 
-                // 5. Yarn Ball Prop + Dynamic Bezier Trailing Thread
-                drawYarnBallProp(
-                    palette = palette,
-                    cache = cache,
-                    offsetX = yarnOffsetX,
-                    offsetY = yarnOffsetY,
-                    rollDeg = yarnRollDeg,
-                    threadLoop = yarnThreadLoop
-                )
+                // Articulated Cat body pivoted at feet (0f, 34f)
+                scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(0f, 34f)) {
+                    rotate(degrees = finalRot, pivot = Offset(0f, 16f)) {
+                        if (backFacing) {
+                            drawCatBackView(
+                                palette = palette,
+                                cache = cache,
+                                leftEarDeg = leftEarDeg,
+                                rightEarDeg = rightEarDeg,
+                                tailPhase = tailPhase,
+                                tailTipLag = tailTipLag
+                            )
+                        } else {
+                            drawCatTail(
+                                palette = palette,
+                                cache = cache,
+                                tailPhase = tailPhase,
+                                tailTipLag = tailTipLag,
+                                bristled = tailBristle
+                            )
+
+                            val bodyWidth = 34f + archStretch * 8f
+                            val bodyHeight = 26.5f - archStretch * 5f
+                            val bodyTop = 6f - archStretch * 6f
+                            drawOval(
+                                color = palette.coat,
+                                topLeft = Offset(-bodyWidth * 0.5f, bodyTop),
+                                size = Size(bodyWidth, bodyHeight)
+                            )
+                            drawOval(
+                                color = palette.belly,
+                                topLeft = Offset(-9.5f, bodyTop + 5f),
+                                size = Size(19f, (bodyHeight - 7f).coerceAtLeast(10f))
+                            )
+                            drawOval(
+                                color = palette.ink,
+                                topLeft = Offset(-bodyWidth * 0.5f, bodyTop),
+                                size = Size(bodyWidth, bodyHeight),
+                                style = STROKE_OUTLINE
+                            )
+
+                            rotate(degrees = headTiltDeg, pivot = Offset(0f, 4f)) {
+                                drawCatHeadAndFace(
+                                    palette = palette,
+                                    cache = cache,
+                                    leftEarDeg = leftEarDeg,
+                                    rightEarDeg = rightEarDeg,
+                                    eyeMode = eyeMode,
+                                    eyeLookX = eyeLookX,
+                                    eyeLookY = eyeLookY,
+                                    blink = blink,
+                                    cheekPuff = cheekPuff,
+                                    yawnOpen = yawnOpen
+                                )
+                            }
+
+                            drawCatPaw(Offset(-11f + leftPawX, 25.5f + leftPawY), palette)
+                            drawCatPaw(Offset(2.5f + rightPawX, 25.5f + rightPawY), palette)
+                        }
+                    }
+                }
+
+                // 4. Micro-particles & signature move FX
+                if (showPurrFx) {
+                    for (i in 0 until 2) {
+                        val rp = (p * 1.4f + i * 0.35f) % 1f
+                        val r = 20f + rp * 16f
+                        val a = sin(rp * PI.toFloat()).coerceIn(0f, 1f) * 0.55f
+                        drawArc(
+                            color = palette.purrRipple.copy(alpha = a),
+                            startAngle = 210f,
+                            sweepAngle = 120f,
+                            useCenter = false,
+                            topLeft = Offset(-r, -12f - r * 0.6f),
+                            size = Size(r * 2f, r * 1.4f),
+                            style = Stroke(width = 1.6f, cap = StrokeCap.Round)
+                        )
+                    }
+                    val hp = p
+                    drawTinyHeartShape(
+                        center = Offset(14f + sin(hp * 6f) * 3f, -24f - hp * 18f),
+                        size = 4.2f,
+                        color = palette.heart.copy(alpha = sin(hp * PI.toFloat()).coerceIn(0f, 1f)),
+                        path = cache.fxPath
+                    )
+                }
+
+                if (showSlashFx) {
+                    val sa = sin(((p - 0.30f) / 0.50f).coerceIn(0f, 1f) * PI.toFloat())
+                    cache.slashPath.reset()
+                    cache.slashPath.moveTo(12f, -18f)
+                    cache.slashPath.quadraticTo(28f, -6f, 22f, 10f)
+                    drawPath(cache.slashPath, color = palette.sparkle.copy(alpha = sa * 0.9f), style = STROKE_SLASH)
+                    drawFourPointStar(Offset(24f, -4f), 4.0f * sa, palette.yarnHighlight.copy(alpha = sa), cache.fxPath)
+                }
+
+                if (showDustPuffs) {
+                    val a = sin(dustP * PI.toFloat()).coerceIn(0f, 1f) * 0.55f
+                    drawCircle(palette.coatShade.copy(alpha = a), radius = 3.2f + dustP * 4f, center = Offset(-16f - dustP * 10f, 32f))
+                    drawCircle(palette.coatShade.copy(alpha = a), radius = 3.0f + dustP * 4f, center = Offset(16f + dustP * 10f, 32f))
+                }
+
+                if (showSteamPuffs) {
+                    for (i in 0 until 4) {
+                        val sp = (t * 1.25f + i * 0.25f) % 1f
+                        val a = sin(sp * PI.toFloat()).coerceIn(0f, 1f) * 0.65f
+                        drawCircle(
+                            color = palette.belly.copy(alpha = a),
+                            radius = 2.6f + sp * 3.0f,
+                            center = Offset(-18f + i * 12f + sin(sp * 5f) * 2.5f, -20f - sp * 18f)
+                        )
+                    }
+                    drawCrossVeinBadge(Offset(22f, -24f), 1f, palette.warning, cache.fxPath, pulse = 1f + sin(t * 14f) * 0.14f)
+                }
+
+                if (showAlert) {
+                    drawAlertExclamation(
+                        center = Offset(22f, -28f),
+                        u = 1f,
+                        color = palette.warning,
+                        outlineColor = palette.ink,
+                        bob = sin(t * 14f) * 2.0f
+                    )
+                }
+
+                if (showQuestion) {
+                    drawQuestionGlyph(
+                        center = Offset(22f, -28f),
+                        u = 1.15f,
+                        color = palette.yarnHighlight,
+                        path = cache.fxPath,
+                        alpha = questionAlpha
+                    )
+                }
+
+                if (state.mood == CompanionInteractionMood.POUTING && state.poutWeight > 0.2f) {
+                    drawGrumpyCloud(
+                        center = Offset(0f, -34f),
+                        u = 1.1f,
+                        timeSec = t,
+                        isDark = palette.isDark,
+                        tintColor = palette.purrRipple,
+                        alpha = state.poutWeight
+                    )
+                }
+
+                if (showForgiveHeart) {
+                    val ha = sin(ap * PI.toFloat()).coerceIn(0f, 1f)
+                    drawTinyHeartShape(
+                        center = Offset(0f, -30f - ap * 18f),
+                        size = 4.6f + ha * 1.6f,
+                        color = palette.heart.copy(alpha = ha),
+                        path = cache.fxPath
+                    )
+                }
             }
 
-            // 6. Mood & Trick Particles (zero-allocation deterministic slots)
-            drawCatParticles(state = state, palette = palette, cache = cache)
+            // 5. Laser dot glowing across full stage (outside body scale transform)
+            if (showLaserDot) {
+                translate(left = laserX * u, top = laserY * u) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                palette.laserGlow.copy(alpha = 0.72f),
+                                palette.laserCore.copy(alpha = 0.24f),
+                                Color.Transparent
+                            ),
+                            center = Offset.Zero,
+                            radius = 12f * u
+                        ),
+                        radius = 12f * u,
+                        center = Offset.Zero
+                    )
+                    drawCircle(color = palette.laserCore, radius = 3.2f * u, center = Offset.Zero)
+                    drawCircle(color = Color.White, radius = 1.1f * u, center = Offset.Zero)
+                }
+            }
         }
     }
 }
 
-private fun DrawScope.drawDiffusedGroundShadow(
-    center: Offset,
-    halfWidth: Float,
-    halfHeight: Float,
-    alpha: Float
+private fun DrawScope.drawCatBackView(
+    palette: CatPalette,
+    cache: CatRenderCache,
+    leftEarDeg: Float,
+    rightEarDeg: Float,
+    tailPhase: Float,
+    tailTipLag: Float
 ) {
-    // Layered soft-alpha ovals for a ring-free diffused contact shadow
-    for (layer in 0..2) {
-        val expand = 1f + layer * 0.28f
-        val layerAlpha = alpha * (0.48f - layer * 0.14f)
-        if (layerAlpha > 0.005f) {
-            drawOval(
-                color = Color.Black.copy(alpha = layerAlpha),
-                topLeft = Offset(center.x - halfWidth * expand, center.y - halfHeight * expand),
-                size = Size(halfWidth * 2f * expand, halfHeight * 2f * expand)
-            )
-        }
+    // Sleek back-turned cat silhouette for POUTING
+    drawOval(color = palette.coat, topLeft = Offset(-16.5f, 6f), size = Size(33f, 26f))
+    drawOval(color = palette.coatShade.copy(alpha = 0.26f), topLeft = Offset(-10f, 10f), size = Size(20f, 18f))
+    drawOval(color = palette.ink, topLeft = Offset(-16.5f, 6f), size = Size(33f, 26f), style = STROKE_OUTLINE)
+
+    rotate(degrees = leftEarDeg, pivot = Offset(-11.5f, -13f)) {
+        cache.leftEarPath.reset()
+        cache.leftEarPath.moveTo(-17f, -6f)
+        cache.leftEarPath.lineTo(-18f, -21f)
+        cache.leftEarPath.lineTo(-6.5f, -15.5f)
+        cache.leftEarPath.close()
+        drawPath(cache.leftEarPath, color = palette.coat)
+        drawPath(cache.leftEarPath, color = palette.ink, style = STROKE_OUTLINE)
     }
+    rotate(degrees = rightEarDeg, pivot = Offset(11.5f, -13f)) {
+        cache.rightEarPath.reset()
+        cache.rightEarPath.moveTo(17f, -6f)
+        cache.rightEarPath.lineTo(18f, -21f)
+        cache.rightEarPath.lineTo(6.5f, -15.5f)
+        cache.rightEarPath.close()
+        drawPath(cache.rightEarPath, color = palette.coat)
+        drawPath(cache.rightEarPath, color = palette.ink, style = STROKE_OUTLINE)
+    }
+
+    drawOval(color = palette.coat, topLeft = Offset(-18.5f, -15f), size = Size(37f, 32f))
+    drawOval(color = palette.ink, topLeft = Offset(-18.5f, -15f), size = Size(37f, 32f), style = STROKE_OUTLINE)
+
+    // Back-view curled drooping tail
+    cache.tailPath.reset()
+    cache.tailPath.moveTo(0f, 26f)
+    cache.tailPath.cubicTo(-12f, 28f, -19f + tailPhase * 4f, 19f, -15f + tailTipLag * 6f, 12f)
+    drawPath(cache.tailPath, color = palette.ink, style = STROKE_TAIL_INK)
+    drawPath(cache.tailPath, color = palette.coatShade, style = STROKE_TAIL_COAT)
 }
 
-private fun DrawScope.drawArticulatedTail(
+private fun DrawScope.drawCatTail(
     palette: CatPalette,
     cache: CatRenderCache,
     tailPhase: Float,
     tailTipLag: Float,
     bristled: Boolean
 ) {
-    val baseX = -13.0f
-    val baseY = 23.5f
-    val midX = -20.5f + tailPhase * 2.6f
-    val midY = 17.5f - abs(tailPhase) * 2.0f
-    val tipX = -24.5f + tailTipLag * 6.0f
-    val tipY = if (bristled) -2f else 3.5f - tailTipLag * 2.2f
-
     cache.tailPath.reset()
-    cache.tailPath.moveTo(baseX, baseY)
+    cache.tailPath.moveTo(-13f, 23.5f)
     cache.tailPath.cubicTo(
-        baseX - 8.5f, baseY + 1.2f,
-        midX - 3.5f, midY + 4.2f,
-        tipX, tipY
+        -21.5f, 24.5f,
+        -24f + tailPhase * 3.5f, 18.5f - abs(tailPhase) * 2.2f,
+        -24.5f + tailTipLag * 8.5f, if (bristled) -3f else 3f - tailTipLag * 2.2f
     )
-
     if (bristled) {
-        drawPath(path = cache.tailPath, color = palette.ink, style = STROKE_TAIL_BRISTLE)
-        drawPath(path = cache.tailPath, color = palette.coatShade, style = STROKE_TAIL_COAT)
+        drawPath(cache.tailPath, color = palette.ink, style = STROKE_TAIL_PUFF)
+        drawPath(cache.tailPath, color = palette.coatShade, style = STROKE_TAIL_COAT)
     } else {
-        drawPath(path = cache.tailPath, color = palette.ink, style = STROKE_TAIL_INK)
-        drawPath(path = cache.tailPath, color = palette.coat, style = STROKE_TAIL_COAT)
+        drawPath(cache.tailPath, color = palette.ink, style = STROKE_TAIL_INK)
+        drawPath(cache.tailPath, color = palette.coat, style = STROKE_TAIL_COAT)
     }
 }
 
@@ -518,10 +749,12 @@ private fun DrawScope.drawCatHeadAndFace(
     leftEarDeg: Float,
     rightEarDeg: Float,
     eyeMode: Int,
+    eyeLookX: Float,
+    eyeLookY: Float,
     blink: Float,
-    cheekPuff: Float
+    cheekPuff: Float,
+    yawnOpen: Float
 ) {
-    // Left Ear (articulated independently for ear-flick & airplane-ears)
     rotate(degrees = leftEarDeg, pivot = Offset(-11.5f, -13f)) {
         cache.leftEarPath.reset()
         cache.leftEarPath.moveTo(-17.5f, -6f)
@@ -540,7 +773,6 @@ private fun DrawScope.drawCatHeadAndFace(
         drawPath(cache.leftEarInnerPath, color = palette.earInner)
     }
 
-    // Right Ear (articulated independently)
     rotate(degrees = rightEarDeg, pivot = Offset(11.5f, -13f)) {
         cache.rightEarPath.reset()
         cache.rightEarPath.moveTo(17.5f, -6f)
@@ -559,46 +791,30 @@ private fun DrawScope.drawCatHeadAndFace(
         drawPath(cache.rightEarInnerPath, color = palette.earInner)
     }
 
-    // Rounded cat head
-    val cheekSpread = cheekPuff * 2.2f
+    val cs = cheekPuff * 2.2f
     cache.headPath.reset()
     cache.headPath.moveTo(-18f, -7f)
     cache.headPath.cubicTo(-12f, -17f, 12f, -17f, 18f, -7f)
-    cache.headPath.cubicTo(21f + cheekSpread, -2f, 21f + cheekSpread, 4f, 19.5f + cheekSpread, 7f)
+    cache.headPath.cubicTo(21f + cs, -2f, 21f + cs, 4f, 19.5f + cs, 7f)
     cache.headPath.cubicTo(17f, 15.5f, 9f, 18.5f, 0f, 18.5f)
-    cache.headPath.cubicTo(-9f, 18.5f, -17f, 15.5f, -19.5f - cheekSpread, 7f)
-    cache.headPath.cubicTo(-21f - cheekSpread, 4f, -21f - cheekSpread, -2f, -18f, -7f)
+    cache.headPath.cubicTo(-9f, 18.5f, -17f, 15.5f, -19.5f - cs, 7f)
+    cache.headPath.cubicTo(-21f - cs, 4f, -21f - cs, -2f, -18f, -7f)
     cache.headPath.close()
     drawPath(cache.headPath, color = palette.coat)
     drawPath(cache.headPath, color = palette.ink, style = STROKE_OUTLINE)
 
-    // Whiskers
-    val whiskerColor = palette.ink.copy(alpha = 0.55f)
-    drawLine(whiskerColor, Offset(-16.5f, 3.5f), Offset(-25.5f, 2f), strokeWidth = 1.35f, cap = StrokeCap.Round)
-    drawLine(whiskerColor, Offset(-16.5f, 6.5f), Offset(-25.5f, 8f), strokeWidth = 1.35f, cap = StrokeCap.Round)
-    drawLine(whiskerColor, Offset(16.5f, 3.5f), Offset(25.5f, 2f), strokeWidth = 1.35f, cap = StrokeCap.Round)
-    drawLine(whiskerColor, Offset(16.5f, 6.5f), Offset(25.5f, 8f), strokeWidth = 1.35f, cap = StrokeCap.Round)
+    val wc = palette.ink.copy(alpha = 0.56f)
+    drawLine(wc, Offset(-16.5f, 3.5f), Offset(-25.5f, 2f), strokeWidth = 1.3f, cap = StrokeCap.Round)
+    drawLine(wc, Offset(-16.5f, 6.5f), Offset(-25.5f, 8f), strokeWidth = 1.3f, cap = StrokeCap.Round)
+    drawLine(wc, Offset(16.5f, 3.5f), Offset(25.5f, 2f), strokeWidth = 1.3f, cap = StrokeCap.Round)
+    drawLine(wc, Offset(16.5f, 6.5f), Offset(25.5f, 8f), strokeWidth = 1.3f, cap = StrokeCap.Round)
 
-    // Cheek blush
-    val blushColor = if (eyeMode == 2 || cheekPuff > 0f) {
-        palette.warning.copy(alpha = 0.45f)
-    } else {
-        palette.earInner.copy(alpha = 0.48f)
-    }
-    drawOval(color = blushColor, topLeft = Offset(-15.5f, 4f), size = Size(6.2f + cheekPuff * 2f, 3.6f))
-    drawOval(color = blushColor, topLeft = Offset(9.3f - cheekPuff * 2f, 4f), size = Size(6.2f + cheekPuff * 2f, 3.6f))
+    val blush = if (eyeMode == 2 || cheekPuff > 0f) palette.warning.copy(alpha = 0.45f) else palette.earInner.copy(alpha = 0.48f)
+    drawOval(blush, topLeft = Offset(-15.5f, 4f), size = Size(6.2f + cheekPuff * 2f, 3.6f))
+    drawOval(blush, topLeft = Offset(9.3f - cheekPuff * 2f, 4f), size = Size(6.2f + cheekPuff * 2f, 3.6f))
 
-    // Eyes (neutral, blink, happy ^ ^, grumpy > <, furrowed)
-    drawCatEyes(
-        leftCenter = Offset(-8.2f, 0.2f),
-        rightCenter = Offset(8.2f, 0.2f),
-        palette = palette,
-        cache = cache,
-        eyeMode = eyeMode,
-        blink = blink
-    )
+    drawCatEyes(Offset(-8.2f, 0.2f), Offset(8.2f, 0.2f), palette, cache, eyeMode, eyeLookX, eyeLookY, blink)
 
-    // Tiny triangle nose
     cache.nosePath.reset()
     cache.nosePath.moveTo(-2.3f, 4.2f)
     cache.nosePath.lineTo(2.3f, 4.2f)
@@ -607,17 +823,30 @@ private fun DrawScope.drawCatHeadAndFace(
     drawPath(cache.nosePath, color = palette.earInner)
     drawPath(cache.nosePath, color = palette.ink, style = STROKE_NOSE)
 
-    // Mouth ("w" cat smile or hiss/frown in warning/tantrum)
-    cache.mouthPath.reset()
-    if (eyeMode == 2 || eyeMode == 3) {
-        cache.mouthPath.moveTo(-3.4f, 10.6f)
-        cache.mouthPath.quadraticTo(0f, 8.2f, 3.4f, 10.6f)
+    if (yawnOpen > 0.15f) {
+        drawOval(
+            color = palette.earInner,
+            topLeft = Offset(-2.6f, 8.2f),
+            size = Size(5.2f, 3.2f + yawnOpen * 3.8f)
+        )
+        drawOval(
+            color = palette.ink,
+            topLeft = Offset(-2.6f, 8.2f),
+            size = Size(5.2f, 3.2f + yawnOpen * 3.8f),
+            style = Stroke(width = 1.5f)
+        )
     } else {
-        cache.mouthPath.moveTo(-4.2f, 9.2f)
-        cache.mouthPath.quadraticTo(-2.1f, 11.4f, 0f, 9.2f)
-        cache.mouthPath.quadraticTo(2.1f, 11.4f, 4.2f, 9.2f)
+        cache.mouthPath.reset()
+        if (eyeMode == 2) {
+            cache.mouthPath.moveTo(-3.4f, 10.6f)
+            cache.mouthPath.quadraticTo(0f, 8.0f, 3.4f, 10.6f)
+        } else {
+            cache.mouthPath.moveTo(-4.2f, 9.2f)
+            cache.mouthPath.quadraticTo(-2.1f, 11.4f, 0f, 9.2f)
+            cache.mouthPath.quadraticTo(2.1f, 11.4f, 4.2f, 9.2f)
+        }
+        drawPath(cache.mouthPath, color = palette.ink, style = STROKE_FEATURE)
     }
-    drawPath(cache.mouthPath, color = palette.ink, style = STROKE_FEATURE)
 }
 
 private fun DrawScope.drawCatEyes(
@@ -626,75 +855,76 @@ private fun DrawScope.drawCatEyes(
     palette: CatPalette,
     cache: CatRenderCache,
     eyeMode: Int,
+    lookX: Float,
+    lookY: Float,
     blink: Float
 ) {
     when {
         eyeMode == 1 -> {
-            // Happy ^ ^ purr-squint eyes
-            cache.eyePath.reset()
-            cache.eyePath.moveTo(leftCenter.x - 3.2f, leftCenter.y + 1f)
-            cache.eyePath.quadraticTo(leftCenter.x, leftCenter.y - 3f, leftCenter.x + 3.2f, leftCenter.y + 1f)
-            drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
-
-            cache.eyePath.reset()
-            cache.eyePath.moveTo(rightCenter.x - 3.2f, rightCenter.y + 1f)
-            cache.eyePath.quadraticTo(rightCenter.x, rightCenter.y - 3f, rightCenter.x + 3.2f, rightCenter.y + 1f)
-            drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
-        }
-
-        eyeMode == 2 -> {
-            // Grumpy > < eyes
-            cache.eyePath.reset()
-            cache.eyePath.moveTo(leftCenter.x - 2.8f, leftCenter.y - 2.2f)
-            cache.eyePath.lineTo(leftCenter.x + 2.2f, leftCenter.y)
-            cache.eyePath.lineTo(leftCenter.x - 2.8f, leftCenter.y + 2.2f)
-            drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
-
-            cache.eyePath.reset()
-            cache.eyePath.moveTo(rightCenter.x + 2.8f, rightCenter.y - 2.2f)
-            cache.eyePath.lineTo(rightCenter.x - 2.2f, rightCenter.y)
-            cache.eyePath.lineTo(rightCenter.x + 2.8f, rightCenter.y + 2.2f)
-            drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
-        }
-
-        blink > 0.72f -> {
-            // Closed blink arc
-            cache.eyePath.reset()
-            cache.eyePath.moveTo(leftCenter.x - 3f, leftCenter.y + 0.4f)
-            cache.eyePath.quadraticTo(leftCenter.x, leftCenter.y + 2.4f, leftCenter.x + 3f, leftCenter.y + 0.4f)
-            drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
-
-            cache.eyePath.reset()
-            cache.eyePath.moveTo(rightCenter.x - 3f, rightCenter.y + 0.4f)
-            cache.eyePath.quadraticTo(rightCenter.x, rightCenter.y + 2.4f, rightCenter.x + 3f, rightCenter.y + 0.4f)
-            drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
-        }
-
-        else -> {
-            // Neutral open eyes (with partial blink compression)
-            val ry = (2.9f * (1f - blink * 0.75f)).coerceAtLeast(0.7f)
-            drawOval(
-                color = palette.ink,
-                topLeft = Offset(leftCenter.x - 2.8f, leftCenter.y - ry),
-                size = Size(5.6f, ry * 2f)
-            )
-            drawOval(
-                color = palette.ink,
-                topLeft = Offset(rightCenter.x - 2.8f, rightCenter.y - ry),
-                size = Size(5.6f, ry * 2f)
-            )
-            if (ry > 1.5f) {
-                drawCircle(Color.White, radius = 0.95f, center = Offset(leftCenter.x - 0.8f, leftCenter.y - 0.8f))
-                drawCircle(Color.White, radius = 0.95f, center = Offset(rightCenter.x - 0.8f, rightCenter.y - 0.8f))
+            for (c in 0..1) {
+                val pt = if (c == 0) leftCenter else rightCenter
+                cache.eyePath.reset()
+                cache.eyePath.moveTo(pt.x - 3.2f, pt.y + 1f)
+                cache.eyePath.quadraticTo(pt.x, pt.y - 3f, pt.x + 3.2f, pt.y + 1f)
+                drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
             }
-            if (eyeMode == 3) {
-                // Furrowed brows
-                cache.browPath.reset()
-                cache.browPath.moveTo(leftCenter.x - 3.6f, leftCenter.y - 4.4f)
-                cache.browPath.lineTo(leftCenter.x + 2.6f, leftCenter.y - 2.4f)
-                cache.browPath.moveTo(rightCenter.x + 3.6f, rightCenter.y - 4.4f)
-                cache.browPath.lineTo(rightCenter.x - 2.6f, rightCenter.y - 2.4f)
-                drawPath(cache.browPath, color = palette.ink, style = STROKE_FEATURE)
+        }
+        eyeMode == 2 -> {
+            // Narrowed glare + angry brows
+            for (c in 0..1) {
+                val pt = if (c == 0) leftCenter else rightCenter
+                drawOval(
+                    color = palette.ink,
+                    topLeft = Offset(pt.x - 2.9f, pt.y - 1.3f),
+                    size = Size(5.8f, 2.7f)
+                )
+            }
+            cache.browPath.reset()
+            cache.browPath.moveTo(leftCenter.x - 3.8f, leftCenter.y - 4.2f)
+            cache.browPath.lineTo(leftCenter.x + 2.8f, leftCenter.y - 1.8f)
+            cache.browPath.moveTo(rightCenter.x + 3.8f, rightCenter.y - 4.2f)
+            cache.browPath.lineTo(rightCenter.x - 2.8f, rightCenter.y - 1.8f)
+            drawPath(cache.browPath, color = palette.ink, style = STROKE_FEATURE)
+        }
+        eyeMode == 3 -> {
+            // Smug half-lid eyes
+            for (c in 0..1) {
+                val pt = if (c == 0) leftCenter else rightCenter
+                drawOval(
+                    color = palette.ink,
+                    topLeft = Offset(pt.x - 2.8f, pt.y - 0.6f),
+                    size = Size(5.6f, 2.6f)
+                )
+                drawLine(palette.ink, Offset(pt.x - 3.2f, pt.y - 0.6f), Offset(pt.x + 3.2f, pt.y - 0.6f), strokeWidth = 1.7f, cap = StrokeCap.Round)
+            }
+        }
+        eyeMode == 4 -> {
+            // Wide excited zoomies eyes
+            for (c in 0..1) {
+                val pt = if (c == 0) leftCenter else rightCenter
+                drawCircle(palette.ink, radius = 3.5f, center = Offset(pt.x + lookX * 0.4f, pt.y + lookY * 0.4f))
+                drawCircle(Color.White, radius = 1.25f, center = Offset(pt.x - 1.0f + lookX * 0.3f, pt.y - 1.0f + lookY * 0.3f))
+            }
+        }
+        blink > 0.7f -> {
+            for (c in 0..1) {
+                val pt = if (c == 0) leftCenter else rightCenter
+                cache.eyePath.reset()
+                cache.eyePath.moveTo(pt.x - 3f, pt.y + 0.4f)
+                cache.eyePath.quadraticTo(pt.x, pt.y + 2.4f, pt.x + 3f, pt.y + 0.4f)
+                drawPath(cache.eyePath, color = palette.ink, style = STROKE_FEATURE)
+            }
+        }
+        else -> {
+            val ry = (2.9f * (1f - blink * 0.75f)).coerceAtLeast(0.8f)
+            for (c in 0..1) {
+                val pt = if (c == 0) leftCenter else rightCenter
+                val cx = pt.x + lookX * 0.5f
+                val cy = pt.y + lookY * 0.5f
+                drawOval(palette.ink, topLeft = Offset(cx - 2.8f, cy - ry), size = Size(5.6f, ry * 2f))
+                if (ry > 1.5f) {
+                    drawCircle(Color.White, radius = 0.95f, center = Offset(cx - 0.8f, cy - 0.8f))
+                }
             }
         }
     }
@@ -711,37 +941,29 @@ private fun DrawScope.drawYarnBallProp(
     offsetX: Float,
     offsetY: Float,
     rollDeg: Float,
-    threadLoop: Float
+    threadLoop: Float,
+    alpha: Float
 ) {
     val yarnCenter = Offset(25.5f + offsetX, 24.5f + offsetY)
     val yarnRadius = 8.4f
 
-    // Dynamic Bezier trailing thread (unrolls into a loop during Trick 1 pounce)
     cache.yarnThreadPath.reset()
     cache.yarnThreadPath.moveTo(yarnCenter.x - 4f, yarnCenter.y + 7f)
     if (threadLoop > 0.05f) {
-        val loopLift = threadLoop * 12f
-        cache.yarnThreadPath.cubicTo(
-            yarnCenter.x - 10f, yarnCenter.y + 12f - loopLift,
-            10f, 34f - loopLift * 1.1f,
-            8f, 31f
-        )
+        val lift = threadLoop * 12f
+        cache.yarnThreadPath.cubicTo(yarnCenter.x - 10f, yarnCenter.y + 12f - lift, 10f, 34f - lift, 8f, 31f)
     } else {
-        cache.yarnThreadPath.cubicTo(
-            yarnCenter.x - 9f, yarnCenter.y + 10.5f,
-            yarnCenter.x - 13f, yarnCenter.y + 6.5f,
-            yarnCenter.x - 17f, yarnCenter.y + 8.5f
-        )
+        cache.yarnThreadPath.cubicTo(yarnCenter.x - 9f, yarnCenter.y + 10.5f, yarnCenter.x - 13f, yarnCenter.y + 6.5f, yarnCenter.x - 17f, yarnCenter.y + 8.5f)
     }
-    drawPath(cache.yarnThreadPath, color = palette.yarnMain, style = STROKE_YARN_THREAD)
+    drawPath(cache.yarnThreadPath, color = palette.yarnMain.copy(alpha = alpha), style = STROKE_YARN_THREAD)
 
     rotate(degrees = rollDeg, pivot = yarnCenter) {
         cache.yarnClipPath.reset()
         cache.yarnClipPath.addOval(Rect(center = yarnCenter, radius = yarnRadius))
         clipPath(cache.yarnClipPath) {
-            drawCircle(color = palette.yarnMain, radius = yarnRadius, center = yarnCenter)
+            drawCircle(color = palette.yarnMain.copy(alpha = alpha), radius = yarnRadius, center = yarnCenter)
             drawArc(
-                color = palette.yarnHighlight,
+                color = palette.yarnHighlight.copy(alpha = alpha),
                 startAngle = 210f,
                 sweepAngle = 120f,
                 useCenter = false,
@@ -750,7 +972,7 @@ private fun DrawScope.drawYarnBallProp(
                 style = STROKE_YARN_ARC
             )
             drawArc(
-                color = palette.yarnHighlight.copy(alpha = 0.85f),
+                color = palette.yarnHighlight.copy(alpha = 0.85f * alpha),
                 startAngle = 20f,
                 sweepAngle = 125f,
                 useCenter = false,
@@ -759,7 +981,7 @@ private fun DrawScope.drawYarnBallProp(
                 style = STROKE_YARN_ARC
             )
             drawArc(
-                color = palette.yarnHighlight.copy(alpha = 0.65f),
+                color = palette.yarnHighlight.copy(alpha = 0.65f * alpha),
                 startAngle = 110f,
                 sweepAngle = 110f,
                 useCenter = false,
@@ -768,217 +990,6 @@ private fun DrawScope.drawYarnBallProp(
                 style = STROKE_YARN_ARC
             )
         }
-        drawCircle(
-            color = palette.ink,
-            radius = yarnRadius,
-            center = yarnCenter,
-            style = STROKE_PAW
-        )
-    }
-}
-
-private fun DrawScope.drawCatParticles(
-    state: FreeDayCompanionFrameState,
-    palette: CatPalette,
-    cache: CatRenderCache
-) {
-    when (state.mood) {
-        FreeDayCompanionMood.TRICK -> {
-            if (state.activeTrickIndex % 7 == 1) {
-                // 4 floating heart slots during paw-kneading
-                for (i in 0 until 4) {
-                    val phase = (state.trickProgress * 1.4f + i * 0.25f) % 1f
-                    val alpha = sin(phase * PI.toFloat()).coerceIn(0f, 1f)
-                    val hx = -18f + i * 12f + sin(phase * 6f + i) * 3f
-                    val hy = -22f - phase * 24f
-                    drawMiniHeart(
-                        center = Offset(hx, hy),
-                        size = 3.2f + (i % 2) * 0.8f,
-                        color = palette.heart.copy(alpha = alpha * 0.9f),
-                        cache = cache
-                    )
-                }
-            }
-        }
-
-        FreeDayCompanionMood.ANNOYED_WARNING -> {
-            // Exclamation "!" particle above head
-            val bob = sin(state.idleTimeSec * 12f) * 2f
-            val exX = 20f
-            val exY = -28f + bob
-            drawLine(
-                color = palette.warning,
-                start = Offset(exX, exY - 8f),
-                end = Offset(exX, exY - 1.5f),
-                strokeWidth = 2.6f,
-                cap = StrokeCap.Round
-            )
-            drawCircle(color = palette.warning, radius = 1.4f, center = Offset(exX, exY + 2f))
-        }
-
-        FreeDayCompanionMood.TANTRUM -> {
-            // Frustration squiggle + 4 steam puffs
-            val sqX = 20f
-            val sqY = -22f
-            val pulse = 1f + sin(state.idleTimeSec * 14f) * 0.14f
-            scale(scale = pulse, pivot = Offset(sqX, sqY)) {
-                cache.particlePath.reset()
-                cache.particlePath.moveTo(sqX - 4f, sqY - 1f)
-                cache.particlePath.quadraticTo(sqX - 1f, sqY - 1f, sqX - 1f, sqY - 4f)
-                cache.particlePath.moveTo(sqX + 4f, sqY - 1f)
-                cache.particlePath.quadraticTo(sqX + 1f, sqY - 1f, sqX + 1f, sqY - 4f)
-                cache.particlePath.moveTo(sqX - 4f, sqY + 1f)
-                cache.particlePath.quadraticTo(sqX - 1f, sqY + 1f, sqX - 1f, sqY + 4f)
-                cache.particlePath.moveTo(sqX + 4f, sqY + 1f)
-                cache.particlePath.quadraticTo(sqX + 1f, sqY + 1f, sqX + 1f, sqY + 4f)
-                drawPath(cache.particlePath, color = palette.warning, style = STROKE_PARTICLE)
-            }
-            for (i in 0 until 4) {
-                val phase = (state.idleTimeSec * 0.9f + i * 0.25f) % 1f
-                val alpha = sin(phase * PI.toFloat()).coerceIn(0f, 1f) * 0.55f
-                val px = -20f + i * 13f + sin(phase * 5f + i) * 2.5f
-                val py = -22f - phase * 18f
-                drawCircle(
-                    color = Color.White.copy(alpha = alpha),
-                    radius = 2.2f + phase * 2.4f,
-                    center = Offset(px, py)
-                )
-            }
-        }
-
-        FreeDayCompanionMood.IDLE -> {
-            if (state.isCalmIdle) {
-                // 3 tiny floating Zzzs in sunbeam
-                for (i in 0 until 3) {
-                    val phase = (state.idleTimeSec * 0.45f + i * 0.33f) % 1f
-                    val alpha = sin(phase * PI.toFloat()).coerceIn(0f, 1f) * 0.78f
-                    val zx = 16f + i * 6.5f + sin(phase * 4f) * 1.8f
-                    val zy = -18f - phase * 24f
-                    val zs = 2.6f + i * 0.5f
-                    cache.particlePath.reset()
-                    cache.particlePath.moveTo(zx - zs, zy - zs)
-                    cache.particlePath.lineTo(zx + zs, zy - zs)
-                    cache.particlePath.lineTo(zx - zs, zy + zs)
-                    cache.particlePath.lineTo(zx + zs, zy + zs)
-                    drawPath(
-                        path = cache.particlePath,
-                        color = palette.yarnHighlight.copy(alpha = alpha),
-                        style = STROKE_PARTICLE
-                    )
-                }
-            }
-        }
-
-        else -> Unit
-    }
-}
-
-private fun DrawScope.drawMiniHeart(
-    center: Offset,
-    size: Float,
-    color: Color,
-    cache: CatRenderCache
-) {
-    cache.particlePath.reset()
-    cache.particlePath.moveTo(center.x, center.y + size * 0.85f)
-    cache.particlePath.cubicTo(
-        center.x - size * 1.4f, center.y - size * 0.1f,
-        center.x - size * 0.8f, center.y - size * 1.15f,
-        center.x, center.y - size * 0.35f
-    )
-    cache.particlePath.cubicTo(
-        center.x + size * 0.8f, center.y - size * 1.15f,
-        center.x + size * 1.4f, center.y - size * 0.1f,
-        center.x, center.y + size * 0.85f
-    )
-    cache.particlePath.close()
-    drawPath(cache.particlePath, color = color)
-}
-
-private fun DrawScope.drawPeekingCat(
-    state: FreeDayCompanionFrameState,
-    palette: CatPalette,
-    cache: CatRenderCache,
-    unit: Float,
-    w: Float,
-    h: Float
-) {
-    // Peek back from exitDirection edge with ONE pointed ear + ONE paw gripping edge + ONE narrowed eye
-    val fromRight = state.exitDirection >= 0f
-    val edgeX = if (fromRight) w else 0f
-    val mirrorX = if (fromRight) 1f else -1f
-    val peekY = h * 0.54f + sin(state.idleTimeSec * 2.2f) * 1.5f * unit
-
-    translate(left = edgeX, top = peekY) {
-        scale(scaleX = unit * mirrorX, scaleY = unit, pivot = Offset.Zero) {
-            // Partial head peeking from screen edge (x=0 is screen edge, negative x is inward)
-            cache.headPath.reset()
-            cache.headPath.moveTo(2f, -15f)
-            cache.headPath.cubicTo(-13f, -15f, -19f, -6f, -19f, 3f)
-            cache.headPath.cubicTo(-19f, 12f, -11f, 18f, 2f, 18f)
-            cache.headPath.close()
-            drawPath(cache.headPath, color = palette.coat)
-            drawPath(cache.headPath, color = palette.ink, style = STROKE_OUTLINE)
-
-            // ONE pointed ear
-            cache.leftEarPath.reset()
-            cache.leftEarPath.moveTo(-14f, -10f)
-            cache.leftEarPath.lineTo(-16.5f, -25f)
-            cache.leftEarPath.cubicTo(-16.5f, -26.8f, -14.2f, -27.4f, -12.6f, -26f)
-            cache.leftEarPath.lineTo(-5f, -15f)
-            cache.leftEarPath.close()
-            drawPath(cache.leftEarPath, color = palette.coat)
-            drawPath(cache.leftEarPath, color = palette.ink, style = STROKE_OUTLINE)
-
-            cache.leftEarInnerPath.reset()
-            cache.leftEarInnerPath.moveTo(-14f, -21.5f)
-            cache.leftEarInnerPath.lineTo(-8.4f, -15.2f)
-            cache.leftEarInnerPath.lineTo(-13.4f, -12.8f)
-            cache.leftEarInnerPath.close()
-            drawPath(cache.leftEarInnerPath, color = palette.earInner)
-
-            // ONE narrowed suspicious eye
-            val eyeX = -9.5f
-            val eyeY = 0f
-            val blink = state.blinkAmount.coerceIn(0f, 1f)
-            if (blink > 0.72f) {
-                drawLine(
-                    color = palette.ink,
-                    start = Offset(eyeX - 3.2f, eyeY),
-                    end = Offset(eyeX + 3.2f, eyeY),
-                    strokeWidth = 2f,
-                    cap = StrokeCap.Round
-                )
-            } else {
-                drawRoundRect(
-                    color = palette.ink,
-                    topLeft = Offset(eyeX - 3.2f, eyeY - 1.5f * (1f - blink * 0.6f)),
-                    size = Size(6.4f, 3.0f * (1f - blink * 0.6f)),
-                    cornerRadius = CornerRadius(1.5f, 1.5f)
-                )
-                drawCircle(Color.White, radius = 0.8f, center = Offset(eyeX - 1f, eyeY - 0.3f))
-            }
-            // Suspicious brow
-            drawLine(
-                color = palette.ink,
-                start = Offset(eyeX - 4f, eyeY - 3.5f),
-                end = Offset(eyeX + 3f, eyeY - 2.4f),
-                strokeWidth = 1.8f,
-                cap = StrokeCap.Round
-            )
-
-            // ONE paw gripping the screen edge
-            drawOval(
-                color = palette.coat,
-                topLeft = Offset(-7.5f, 15.5f),
-                size = Size(8.5f, 6.2f)
-            )
-            drawOval(
-                color = palette.ink,
-                topLeft = Offset(-7.5f, 15.5f),
-                size = Size(8.5f, 6.2f),
-                style = STROKE_PAW
-            )
-        }
+        drawCircle(color = palette.ink.copy(alpha = alpha), radius = yarnRadius, center = yarnCenter, style = STROKE_PAW)
     }
 }
