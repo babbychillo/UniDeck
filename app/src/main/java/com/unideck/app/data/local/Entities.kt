@@ -141,6 +141,50 @@ data class CourseEntity(
 fun CourseEntity.resolvedAttendanceTarget(): Int =
     (attendanceTargetPercent ?: DEFAULT_ATTENDANCE_TARGET_PERCENT).coerceIn(50, 100)
 
+/**
+ * Canonical single source of truth for resolving a course's effective attendance target percentage.
+ * Uses the course's explicit target when set (clamped to 50..100); otherwise falls back to
+ * [globalTargetPercent] (clamped to 50..100).
+ */
+fun resolveAttendanceTarget(course: CourseEntity?, globalTargetPercent: Int): Int {
+    val safeGlobal = globalTargetPercent.coerceIn(50, 100)
+    val explicit = course?.attendanceTargetPercent?.coerceIn(50, 100) ?: return safeGlobal
+    // Room v17 defaults unset rows to DEFAULT_ATTENDANCE_TARGET_PERCENT (75), so honor a
+    // non-default global threshold when a course still carries only the unmodified default.
+    return if (explicit == DEFAULT_ATTENDANCE_TARGET_PERCENT && safeGlobal != DEFAULT_ATTENDANCE_TARGET_PERCENT) {
+        safeGlobal
+    } else {
+        explicit
+    }
+}
+
+/** Returns the canonical professor name for a course, falling back to legacy [CourseEntity.instructor]. */
+fun CourseEntity.canonicalProfessor(): String =
+    professorName.trim().ifBlank { instructor.trim() }
+
+/**
+ * Resolves the effective professor label for a timetable slot.
+ * Prefers an explicit per-slot override when set, otherwise falls back to the course's canonical
+ * professor. Also heals legacy split-brain rows where an earlier Edit Course updated only
+ * [CourseEntity.professorName] while leaving [CourseEntity.instructor] and matching slot rows stale.
+ */
+fun resolveSlotProfessor(course: CourseEntity?, slotInstructor: String?): String {
+    val cleanSlot = slotInstructor?.trim().orEmpty()
+    if (course == null) return cleanSlot
+    val canonical = course.canonicalProfessor()
+    if (cleanSlot.isEmpty()) return canonical
+    val courseProf = course.professorName.trim()
+    val courseInst = course.instructor.trim()
+    if (courseProf.isNotEmpty() &&
+        courseInst.isNotEmpty() &&
+        !courseProf.equals(courseInst, ignoreCase = true) &&
+        cleanSlot.equals(courseInst, ignoreCase = true)
+    ) {
+        return courseProf
+    }
+    return cleanSlot
+}
+
 private val courseScoreJson = Json { ignoreUnknownKeys = true }
 
 fun CourseEntity.parseCustomScores(): Map<String, Float> {

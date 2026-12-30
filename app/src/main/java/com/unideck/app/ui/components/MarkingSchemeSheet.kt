@@ -149,7 +149,7 @@ fun MarkingSchemeBottomSheet(
             initialLabComponents.ifEmpty { MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS }
         )
     }
-    var courseDraft by remember(targetCourse?.id, initialCourseComponents) {
+    var courseDraft by remember(targetCourse?.id, targetCourse?.isLab, initialCourseComponents) {
         val fallbackDefaults = if (targetCourse?.isLab == true) {
             MarkingSchemeDefaults.DEFAULT_LAB_COMPONENTS
         } else {

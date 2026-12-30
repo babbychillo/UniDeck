@@ -60,6 +60,9 @@ interface UniDeckDao {
     @Query("SELECT * FROM courses WHERE id = :courseId LIMIT 1")
     fun observeCourse(courseId: Long): Flow<CourseEntity?>
 
+    @Query("SELECT * FROM courses WHERE id = :courseId LIMIT 1")
+    suspend fun getCourseByIdSync(courseId: Long): CourseEntity?
+
     @Query("SELECT DISTINCT professorName FROM courses WHERE TRIM(professorName) != '' ORDER BY professorName ASC")
     fun observeDistinctProfessors(): Flow<List<String>>
 
@@ -68,6 +71,86 @@ interface UniDeckDao {
 
     @Update
     suspend fun updateCourse(course: CourseEntity)
+
+    @Query(
+        """
+        UPDATE class_schedules
+        SET instructor = :newInstructor
+        WHERE courseId = :courseId
+          AND (
+            TRIM(instructor) = ''
+            OR LOWER(TRIM(instructor)) = LOWER(:previousProfessorName)
+            OR LOWER(TRIM(instructor)) = LOWER(:previousInstructor)
+          )
+        """
+    )
+    suspend fun syncScheduleInstructorsForCourse(
+        courseId: Long,
+        previousProfessorName: String,
+        previousInstructor: String,
+        newInstructor: String
+    )
+
+    @Query(
+        """
+        UPDATE one_off_classes
+        SET instructor = :newInstructor
+        WHERE courseId = :courseId
+          AND (
+            TRIM(instructor) = ''
+            OR LOWER(TRIM(instructor)) = LOWER(:previousProfessorName)
+            OR LOWER(TRIM(instructor)) = LOWER(:previousInstructor)
+          )
+        """
+    )
+    suspend fun syncOneOffInstructorsForCourse(
+        courseId: Long,
+        previousProfessorName: String,
+        previousInstructor: String,
+        newInstructor: String
+    )
+
+    /**
+     * Inserts or updates a course with [CourseEntity.professorName] and [CourseEntity.instructor]
+     * kept synchronized, and atomically cascades non-overridden timetable/one-off slots whose
+     * instructor is blank or matched the previous course professor.
+     */
+    @Transaction
+    suspend fun saveCourseAndSyncProfessor(course: CourseEntity): Long {
+        if (course.id == 0L) {
+            val canonical = course.canonicalProfessor()
+            return insertCourse(course.copy(professorName = canonical, instructor = canonical))
+        }
+        val previous = getCourseByIdSync(course.id)
+        val newProf = when {
+            previous != null && course.professorName.trim() != previous.professorName.trim() ->
+                course.professorName.trim()
+            previous != null && course.instructor.trim() != previous.instructor.trim() ->
+                course.instructor.trim()
+            else -> course.canonicalProfessor()
+        }
+        val normalized = course.copy(professorName = newProf, instructor = newProf)
+        updateCourse(normalized)
+        if (previous != null) {
+            val prevProf = previous.professorName.trim()
+            val prevInst = previous.instructor.trim()
+            if (prevProf != newProf || prevInst != newProf) {
+                syncScheduleInstructorsForCourse(
+                    courseId = course.id,
+                    previousProfessorName = prevProf,
+                    previousInstructor = prevInst,
+                    newInstructor = newProf
+                )
+                syncOneOffInstructorsForCourse(
+                    courseId = course.id,
+                    previousProfessorName = prevProf,
+                    previousInstructor = prevInst,
+                    newInstructor = newProf
+                )
+            }
+        }
+        return course.id
+    }
 
     @Delete
     suspend fun deleteCourse(course: CourseEntity)
@@ -1271,7 +1354,8 @@ data class BackupMergeResult(
     val classNotesAdded: Int = 0,
     val holidaysAdded: Int = 0,
     val examDatesAdded: Int = 0,
-    val semesterIdMap: Map<Long, Long>
+    val semesterIdMap: Map<Long, Long>,
+    val fileConflicts: List<String> = emptyList()
 )
 
 data class SharedSemesterImportResult(

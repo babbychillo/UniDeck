@@ -717,7 +717,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     private companion object {
-        val VALID_COMPANION_SPECIES = setOf("rabbit", "bee", "penguin", "cat")
+        val VALID_COMPANION_SPECIES = setOf("rabbit", "fox", "penguin", "cat")
 
         fun normalizeCompanionSpecies(species: String?): String =
             species?.trim()?.lowercase()?.takeIf { it in VALID_COMPANION_SPECIES } ?: "rabbit"
@@ -898,6 +898,17 @@ class UserPreferencesRepository(private val context: Context) {
             if (prefs.labComponents.isNotEmpty()) {
                 it[Keys.LAB_COMPONENTS_JSON] = hubJson.encodeToString(prefs.labComponents)
             }
+            if (prefs.courseGradingConfigs.isNotEmpty()) {
+                it[Keys.COURSE_GRADING_CONFIGS_JSON] = hubJson.encodeToString(prefs.courseGradingConfigs)
+            } else {
+                it.remove(Keys.COURSE_GRADING_CONFIGS_JSON)
+            }
+            val safeTargetCgpa = prefs.targetCgpa?.takeIf { v -> v.isFinite() && v in 0.0f..10.0f }
+            if (safeTargetCgpa != null) {
+                it[Keys.TARGET_CGPA] = safeTargetCgpa
+            } else {
+                it.remove(Keys.TARGET_CGPA)
+            }
             it[Keys.USER_NAME] = prefs.userName.trim().take(40)
             if (prefs.birthMonth != null && prefs.birthDay != null) {
                 it[Keys.BIRTH_MONTH] = prefs.birthMonth.coerceIn(1, 12)
@@ -927,7 +938,8 @@ class UserPreferencesRepository(private val context: Context) {
      */
     suspend fun mergeBackupPreferences(
         incoming: UserPreferences,
-        semesterIdMap: Map<Long, Long>
+        semesterIdMap: Map<Long, Long>,
+        courseIdMap: Map<Long, Long> = emptyMap()
     ) {
         context.dataStore.edit { prefs ->
             val existingCompleted = prefs[Keys.COMPLETED_SEMESTER_IDS]
@@ -1029,6 +1041,27 @@ class UserPreferencesRepository(private val context: Context) {
                 if (changed) {
                     prefs[Keys.WEEKEND_DAY_SWAPS_JSON] = hubJson.encodeToString(existingSwaps)
                 }
+            }
+            if (incoming.courseGradingConfigs.isNotEmpty()) {
+                val existingConfigs = prefs[Keys.COURSE_GRADING_CONFIGS_JSON]?.let { raw ->
+                    runCatching { hubJson.decodeFromString<Map<Long, CourseGradingConfig>>(raw) }
+                        .getOrDefault(emptyMap())
+                }.orEmpty().toMutableMap()
+                var changed = false
+                for ((oldCourseId, cfg) in incoming.courseGradingConfigs) {
+                    val mappedCourseId = if (courseIdMap.isEmpty()) oldCourseId else (courseIdMap[oldCourseId] ?: continue)
+                    if (mappedCourseId !in existingConfigs) {
+                        existingConfigs[mappedCourseId] = cfg
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    prefs[Keys.COURSE_GRADING_CONFIGS_JSON] = hubJson.encodeToString(existingConfigs)
+                }
+            }
+            val incomingTargetCgpa = incoming.targetCgpa?.takeIf { v -> v.isFinite() && v in 0.0f..10.0f }
+            if (prefs[Keys.TARGET_CGPA] == null && incomingTargetCgpa != null) {
+                prefs[Keys.TARGET_CGPA] = incomingTargetCgpa
             }
         }
     }

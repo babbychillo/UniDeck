@@ -14,6 +14,8 @@ import com.unideck.app.data.local.ClassNoteEntity
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.canonicalProfessor
+import com.unideck.app.data.local.parseCustomScores
 import com.unideck.app.data.local.DEFAULT_ATTENDANCE_TARGET_PERCENT
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamPaperEntity
@@ -767,51 +769,49 @@ class BackupManager(
     }
 
     /**
-     * Reads an incoming `content://` or `file://` URI safely, auto-detecting ZIP-backed `.unideck`
-     * containers (`0x50 0x4B`) vs plain-text JSON backups (`{`), and validates the payload.
+     * Reads an incoming `content://` or `file://` URI safely, immediately staging the stream into
+     * app cache while `FLAG_GRANT_READ_URI_PERMISSION` is live (important for WhatsApp and other
+     * providers with short-lived temporary grants). Recognizes ZIP-backed `.unideck` containers
+     * vs plain-text JSON backups strictly from bytes rather than raw URI path extensions.
      */
     suspend fun inspectBackupUri(uri: Uri): Result<PendingBackupImport> = withContext(Dispatchers.IO) {
-        runCatching {
+        var stagedFile: File? = null
+        var keepStagedFile = false
+        try {
             val scheme = uri.scheme?.lowercase()
             require(scheme == "content" || scheme == "file") {
                 "Unsupported backup URI scheme"
             }
             val displayName = resolveFileDisplayName(context, uri)
-            val (rawText, isZip) = context.contentResolver.openInputStream(uri)?.use { rawStream ->
-                val buffered = BufferedInputStream(rawStream, STREAM_BUFFER_BYTES)
-                when (detectContainerFormat(buffered)) {
-                    ContainerFormat.ZIP -> {
-                        val jsonText = readBackupJsonFromZip(buffered)
-                        jsonText to true
-                    }
-                    ContainerFormat.JSON -> {
-                        val rawBytes = readBoundedBytes(buffered, MAX_BACKUP_BYTES)
-                        rawBytes.toString(Charsets.UTF_8) to false
-                    }
-                    ContainerFormat.UNKNOWN -> {
-                        error("Not a valid UniDeck backup file")
-                    }
-                }
+            val importsDir = pendingImportsDir(context.cacheDir)
+            pruneStalePendingImports(importsDir)
+            val targetFile = File(importsDir, "import_${System.nanoTime()}.$EXTENSION_UNIDECK")
+            stagedFile = targetFile
+
+            context.contentResolver.openInputStream(uri)?.use { rawStream ->
+                copyStreamWithLimit(rawStream, targetFile, MAX_STAGED_BACKUP_BYTES)
             } ?: error("Could not read backup file")
 
-            when (val parsed = parseAndValidateImportJson(rawText).getOrThrow()) {
-                is PendingBackupImport.FullBackup -> parsed.copy(
+            val parsed = FileInputStream(targetFile).use { fis ->
+                inspectBackupStream(
+                    input = fis,
                     displayName = displayName,
-                    isZipContainer = isZip,
-                    sourceUri = if (isZip) uri else null
-                )
-                is PendingBackupImport.TimetableShare -> parsed.copy(
-                    displayName = displayName,
-                    isZipContainer = isZip,
-                    sourceUri = if (isZip) uri else null
-                )
-                is PendingBackupImport.MultiTimetableShare -> parsed.copy(
-                    displayName = displayName,
-                    isZipContainer = isZip,
-                    sourceUri = if (isZip) uri else null
-                )
+                    sourceUri = Uri.fromFile(targetFile)
+                ).getOrThrow()
+            }
+            keepStagedFile = parsed.isZipContainer
+            Result.success(parsed)
+        } catch (err: Throwable) {
+            Result.failure(err)
+        } finally {
+            if (!keepStagedFile) {
+                runCatching { stagedFile?.delete() }
             }
         }
+    }
+
+    fun cleanupStagedImport(sourceUri: Uri?) {
+        cleanupStagedImportFile(sourceUri, context.cacheDir)
     }
 
     private data class InternalBackupImportResult(
@@ -831,17 +831,36 @@ class BackupManager(
         isZipContainer: Boolean = false
     ): Result<BackupMergeResult> = withContext(Dispatchers.IO) {
         runCatching {
+            val localPrefs = preferences.getPreferencesSync()
+            val preferIncomingMetadata = shouldPreferIncomingMetadata(
+                backupExportedAtMs = payload.exportedAtEpochMs,
+                localLastAutoBackupMs = localPrefs.lastAutoBackupTimestamp
+            )
+            // Snapshot existing attachments and IDs BEFORE Replace All clears Room tables.
+            val preReplaceSnapshot = if (mode == ImportMode.REPLACE_ALL) {
+                val oldSemesters = dao.getAllSemestersSync()
+                val oldCourses = dao.getAllCoursesSync()
+                val oldPyqs = dao.getAllPyqFilesSync().filter { pyq ->
+                    resolveLocalPyqFile(pyq.semesterId, pyq.courseId, pyq.fileName).let { it.isFile && it.length() > 0L }
+                }
+                PreReplaceFileSnapshot(oldSemesters, oldCourses, oldPyqs)
+            } else {
+                null
+            }
             val internal = db.withTransaction {
                 when (mode) {
                     ImportMode.REPLACE_ALL -> replaceAllInTransaction(payload)
-                    ImportMode.MERGE -> mergeInTransaction(payload)
+                    ImportMode.MERGE -> mergeInTransaction(payload, preferIncomingMetadata)
                 }
             }
             val result = internal.result
+            val fileConflicts = mutableListOf<String>()
+            val replacedPyqKeys = HashSet<String>()
+            val replacedTimetableSemIds = HashSet<Long>()
             if (isZipContainer && sourceUri != null &&
                 (payload.timetableAttachments.isNotEmpty() || payload.pyqAttachments.isNotEmpty())
             ) {
-                extractFullBackupAttachments(
+                val extractOutcome = extractFullBackupAttachments(
                     sourceUri = sourceUri,
                     timetableRefs = payload.timetableAttachments,
                     pyqRefs = payload.pyqAttachments,
@@ -849,8 +868,26 @@ class BackupManager(
                     courseIdMap = internal.courseIdMap,
                     replaceAll = mode == ImportMode.REPLACE_ALL
                 )
+                fileConflicts.addAll(extractOutcome.conflicts)
+                replacedPyqKeys.addAll(extractOutcome.extractedPyqKeys)
+                replacedTimetableSemIds.addAll(extractOutcome.extractedTimetableSemIds)
+            }
+            if (preReplaceSnapshot != null) {
+                preserveAttachmentsAfterReplaceAll(
+                    snapshot = preReplaceSnapshot,
+                    newSemesters = dao.getAllSemestersSync(),
+                    newCourses = dao.getAllCoursesSync(),
+                    replacedPyqKeys = replacedPyqKeys,
+                    replacedTimetableSemIds = replacedTimetableSemIds
+                )
             }
             if (mode == ImportMode.REPLACE_ALL) {
+                val remappedGradingConfigs = payload.preferences.courseGradingConfigs
+                    .mapNotNull { (oldCourseId, cfg) ->
+                        val newCourseId = internal.courseIdMap[oldCourseId] ?: return@mapNotNull null
+                        newCourseId to cfg
+                    }
+                    .toMap()
                 val remappedPrefs = payload.preferences.copy(
                     completedSemesterIds = payload.preferences.completedSemesterIds
                         .mapNotNull { result.semesterIdMap[it] }
@@ -864,18 +901,32 @@ class BackupManager(
                         task.copy(
                             semesterId = if (task.semesterId == 0L) 0L else (result.semesterIdMap[task.semesterId] ?: 0L)
                         )
-                    }
+                    },
+                    courseGradingConfigs = remappedGradingConfigs
                 )
                 preferences.applyBackupPreferences(remappedPrefs)
             } else {
                 preferences.mergeBackupPreferences(
                     incoming = payload.preferences,
-                    semesterIdMap = result.semesterIdMap
+                    semesterIdMap = result.semesterIdMap,
+                    courseIdMap = internal.courseIdMap
                 )
             }
-            result
+            if (fileConflicts.isEmpty()) result else result.copy(fileConflicts = fileConflicts)
         }
     }
+
+    private data class PreReplaceFileSnapshot(
+        val oldSemesters: List<SemesterEntity>,
+        val oldCourses: List<CourseEntity>,
+        val oldPyqFiles: List<PyqFileEntity>
+    )
+
+    private data class AttachmentExtractionOutcome(
+        val conflicts: List<String> = emptyList(),
+        val extractedPyqKeys: Set<String> = emptySet(),
+        val extractedTimetableSemIds: Set<Long> = emptySet()
+    )
 
     /**
      * Non-destructive merge import directly from a full backup payload.
@@ -918,7 +969,10 @@ class BackupManager(
         )
     }
 
-    private suspend fun mergeInTransaction(payload: UniDeckBackupPayload): InternalBackupImportResult {
+    private suspend fun mergeInTransaction(
+        payload: UniDeckBackupPayload,
+        preferIncomingMetadata: Boolean = false
+    ): InternalBackupImportResult {
         val existingSemesters = dao.getAllSemestersSync().toMutableList()
         val existingCourses = dao.getAllCoursesSync()
         val existingNamesLower = existingSemesters.mapTo(HashSet()) { it.name.trim().lowercase() }
@@ -1018,11 +1072,8 @@ class BackupManager(
             }
         }
 
-        val childCounts = mergeChildEntitiesForMappedSemesters(payload, semesterIdMap)
-        val prunedIds = pruneEmptySemestersIfNonEmptyExists()
-        if (prunedIds.isNotEmpty()) {
-            semesterIdMap.entries.removeAll { it.value in prunedIds }
-        }
+        val childCounts = mergeChildEntitiesForMappedSemesters(payload, semesterIdMap, preferIncomingMetadata)
+        // Preserve user-created empty semesters during merge imports instead of pruning them.
         ensureSingleCurrentSemester()
 
         return InternalBackupImportResult(
@@ -1057,51 +1108,45 @@ class BackupManager(
 
     private suspend fun mergeChildEntitiesForMappedSemesters(
         payload: UniDeckBackupPayload,
-        semesterIdMap: Map<Long, Long>
+        semesterIdMap: Map<Long, Long>,
+        preferIncomingMetadata: Boolean = false
     ): InsertedChildCounts {
-        val existingCoursesBySem = dao.getAllCoursesSync().groupBy { it.semesterId }
+        val existingCoursesBySem = dao.getAllCoursesSync()
+            .groupBy { it.semesterId }
+            .mapValuesTo(HashMap()) { (_, list) -> list.toMutableList() }
         val courseIdMap = LinkedHashMap<Long, Long>()
         var coursesAdded = 0
         var coursesMatched = 0
 
         for (inCourse in payload.courses) {
             val targetSemId = semesterIdMap[inCourse.semesterId] ?: continue
-            val semCourses = existingCoursesBySem[targetSemId].orEmpty()
-            val normCode = inCourse.code.trim().lowercase()
-            val normName = inCourse.name.trim().lowercase()
-            val matched = semCourses.firstOrNull {
-                it.code.trim().lowercase() == normCode && it.name.trim().lowercase() == normName
-            } ?: if (normCode.isNotEmpty()) {
-                semCourses.firstOrNull { it.code.trim().lowercase() == normCode }
-            } else {
-                null
-            }
+            val semCourses = existingCoursesBySem.getOrPut(targetSemId) { mutableListOf() }
+            val matched = findMatchingCourseForMerge(semCourses, inCourse)
 
             if (matched != null) {
-                val mergedCourse = matched.copy(
-                    name = inCourse.name.trim().ifBlank { matched.name },
-                    shortName = inCourse.shortName?.trim()?.ifBlank { null } ?: matched.shortName,
-                    professorName = inCourse.professorName.trim().ifBlank { matched.professorName },
-                    instructor = inCourse.instructor.trim().ifBlank { matched.instructor },
-                    credits = inCourse.credits.coerceAtLeast(0.0),
-                    isLab = inCourse.isLab,
-                    midSemExamEpochDay = inCourse.midSemExamEpochDay ?: matched.midSemExamEpochDay,
-                    endSemExamEpochDay = inCourse.endSemExamEpochDay ?: matched.endSemExamEpochDay,
-                    syllabusJson = matched.syllabusJson?.takeIf { it.isNotBlank() } ?: inCourse.syllabusJson
+                val mergedCourse = mergeCourseEntity(
+                    local = matched,
+                    incoming = inCourse,
+                    preferIncomingMetadata = preferIncomingMetadata
                 )
                 if (mergedCourse != matched) {
                     dao.updateCourse(mergedCourse)
+                    val idx = semCourses.indexOfFirst { it.id == matched.id }
+                    if (idx >= 0) semCourses[idx] = mergedCourse
                 }
                 courseIdMap[inCourse.id] = matched.id
                 coursesMatched++
             } else {
-                val newCourseId = dao.insertCourse(
-                    inCourse.copy(
-                        id = 0L,
-                        semesterId = targetSemId,
-                        credits = inCourse.credits.coerceAtLeast(0.0)
-                    )
+                val canonicalProf = inCourse.canonicalProfessor()
+                val inserted = inCourse.copy(
+                    id = 0L,
+                    semesterId = targetSemId,
+                    professorName = canonicalProf,
+                    instructor = canonicalProf,
+                    credits = inCourse.credits.coerceAtLeast(0.0)
                 )
+                val newCourseId = dao.insertCourse(inserted)
+                semCourses.add(inserted.copy(id = newCourseId))
                 courseIdMap[inCourse.id] = newCourseId
                 coursesAdded++
             }
@@ -1472,7 +1517,7 @@ class BackupManager(
         semesterIdMap: Map<Long, Long>,
         courseIdMap: Map<Long, Long>,
         replaceAll: Boolean
-    ) {
+    ): AttachmentExtractionOutcome {
         val ttByArchivePath = timetableRefs.associateBy { it.archivePath }
         val pyqByArchivePath = pyqRefs.associateBy { it.archivePath }
         val existingPyqsByKey = if (replaceAll) {
@@ -1486,66 +1531,208 @@ class BackupManager(
         val canonicalTimetablesDir = timetablesDir.canonicalFile
         val pyqVaultRoot = File(context.filesDir, PYQ_VAULT_DIR).apply { if (!exists()) mkdirs() }
         val canonicalPyqRoot = pyqVaultRoot.canonicalFile
+        val stagingRoot = File(context.cacheDir, "unideck_extract_stage_${System.nanoTime()}").apply { mkdirs() }
+        val conflicts = mutableListOf<String>()
+        val extractedPyqKeys = HashSet<String>()
+        val extractedTimetableSemIds = HashSet<Long>()
 
         val buffer = ByteArray(STREAM_BUFFER_BYTES)
         var totalExtracted = 0L
 
-        runCatching {
-            context.contentResolver.openInputStream(sourceUri)?.use { raw ->
-                ZipInputStream(BufferedInputStream(raw, STREAM_BUFFER_BYTES)).use { zis ->
-                    while (true) {
-                        val entry = zis.nextEntry ?: break
-                        val name = entry.name
-                        if (!entry.isDirectory && isSafeZipEntryPath(name)) {
-                            val ttRef = ttByArchivePath[name]
-                            val pyqRef = pyqByArchivePath[name]
-                            if (ttRef != null) {
-                                val mappedSemId = semesterIdMap[ttRef.semesterId]
-                                if (mappedSemId != null) {
-                                    val targetFileName = remapTimetableFileName(ttRef.fileName, mappedSemId)
-                                    val dest = File(timetablesDir, targetFileName)
-                                    if (dest.canonicalPath.startsWith(canonicalTimetablesDir.path + File.separator)) {
-                                        val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
-                                        if (written != null) totalExtracted += written
-                                    }
-                                }
-                            } else if (pyqRef != null) {
-                                val mappedSemId = semesterIdMap[pyqRef.semesterId]
-                                val mappedCourseId = courseIdMap[pyqRef.courseId]
-                                if (mappedSemId != null && mappedCourseId != null) {
-                                    val key = "$mappedSemId|$mappedCourseId|${pyqRef.label.trim().lowercase()}|${pyqRef.yearTag.trim().lowercase()}|${pyqRef.fileName.trim().lowercase()}"
-                                    if (existingPyqsByKey.add(key)) {
-                                        val destDir = File(pyqVaultRoot, "sem_${mappedSemId}_course_${mappedCourseId}").apply {
-                                            if (!exists()) mkdirs()
+        try {
+            runCatching {
+                context.contentResolver.openInputStream(sourceUri)?.use { raw ->
+                    ZipInputStream(BufferedInputStream(raw, STREAM_BUFFER_BYTES)).use { zis ->
+                        while (true) {
+                            val entry = zis.nextEntry ?: break
+                            val name = entry.name
+                            if (!entry.isDirectory && isSafeZipEntryPath(name)) {
+                                val ttRef = ttByArchivePath[name]
+                                val pyqRef = pyqByArchivePath[name]
+                                if (ttRef != null) {
+                                    val mappedSemId = semesterIdMap[ttRef.semesterId]
+                                    if (mappedSemId != null) {
+                                        val targetFileName = remapTimetableFileName(ttRef.fileName, mappedSemId)
+                                        val staged = File(stagingRoot, "tt_${mappedSemId}_$targetFileName")
+                                        val written = streamZipEntryToFile(zis, staged, buffer, totalExtracted)
+                                        if (written != null && written > 0L && staged.isFile && staged.length() > 0L) {
+                                            totalExtracted += written
+                                            val (dest, conflictMsg) = resolveNonClobberingTimetableDest(
+                                                timetablesDir = timetablesDir,
+                                                targetFileName = targetFileName,
+                                                allowOverwrite = replaceAll
+                                            )
+                                            if (dest.canonicalPath.startsWith(canonicalTimetablesDir.path + File.separator)) {
+                                                if (commitStagedFileAtomically(staged, dest)) {
+                                                    extractedTimetableSemIds.add(mappedSemId)
+                                                    if (conflictMsg != null) conflicts.add(conflictMsg)
+                                                }
+                                            }
                                         }
-                                        val safeName = sanitizeArchiveSegment(pyqRef.fileName)
-                                        val dest = File(destDir, safeName)
-                                        if (dest.canonicalPath.startsWith(canonicalPyqRoot.path + File.separator)) {
-                                            val written = streamZipEntryToFile(zis, dest, buffer, totalExtracted)
-                                            if (written != null && written > 0L) {
+                                    }
+                                } else if (pyqRef != null) {
+                                    val mappedSemId = semesterIdMap[pyqRef.semesterId]
+                                    val mappedCourseId = courseIdMap[pyqRef.courseId]
+                                    if (mappedSemId != null && mappedCourseId != null) {
+                                        val key = "$mappedSemId|$mappedCourseId|${pyqRef.label.trim().lowercase()}|${pyqRef.yearTag.trim().lowercase()}|${pyqRef.fileName.trim().lowercase()}"
+                                        if (existingPyqsByKey.add(key)) {
+                                            val safeName = sanitizeArchiveSegment(pyqRef.fileName)
+                                            val staged = File(stagingRoot, "pyq_${mappedSemId}_${mappedCourseId}_$safeName")
+                                            val written = streamZipEntryToFile(zis, staged, buffer, totalExtracted)
+                                            if (written != null && written > 0L && staged.isFile && staged.length() > 0L) {
                                                 totalExtracted += written
-                                                dao.insertPyqFile(
-                                                    PyqFileEntity(
-                                                        id = 0L,
-                                                        courseId = mappedCourseId,
-                                                        semesterId = mappedSemId,
-                                                        label = pyqRef.label.trim().ifBlank { "PYQ Paper" },
-                                                        yearTag = pyqRef.yearTag.trim(),
-                                                        fileName = safeName,
-                                                        fileType = pyqRef.fileType.trim().ifBlank { "PDF" },
-                                                        createdAtEpochMs = if (pyqRef.createdAtEpochMs > 0L) pyqRef.createdAtEpochMs else System.currentTimeMillis()
-                                                    )
-                                                )
+                                                val destDir = File(pyqVaultRoot, "sem_${mappedSemId}_course_${mappedCourseId}").apply {
+                                                    if (!exists()) mkdirs()
+                                                }
+                                                val dest = File(destDir, safeName)
+                                                if (dest.canonicalPath.startsWith(canonicalPyqRoot.path + File.separator)) {
+                                                    if (commitStagedFileAtomically(staged, dest)) {
+                                                        extractedPyqKeys.add(key)
+                                                        dao.insertPyqFile(
+                                                            PyqFileEntity(
+                                                                id = 0L,
+                                                                courseId = mappedCourseId,
+                                                                semesterId = mappedSemId,
+                                                                label = pyqRef.label.trim().ifBlank { "PYQ Paper" },
+                                                                yearTag = pyqRef.yearTag.trim(),
+                                                                fileName = safeName,
+                                                                fileType = pyqRef.fileType.trim().ifBlank { "PDF" },
+                                                                createdAtEpochMs = if (pyqRef.createdAtEpochMs > 0L) pyqRef.createdAtEpochMs else System.currentTimeMillis()
+                                                            )
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                            zis.closeEntry()
                         }
-                        zis.closeEntry()
                     }
                 }
             }
+        } finally {
+            runCatching { stagingRoot.deleteRecursively() }
+        }
+        return AttachmentExtractionOutcome(
+            conflicts = conflicts,
+            extractedPyqKeys = extractedPyqKeys,
+            extractedTimetableSemIds = extractedTimetableSemIds
+        )
+    }
+
+    /**
+     * Preserves pre-existing PYQ entries, board-note directories, and timetable files across
+     * `REPLACE_ALL` whenever the incoming backup did not supply verified replacement files.
+     * Remaps old IDs to new IDs through a staging directory to prevent ID-swap collisions.
+     */
+    private suspend fun preserveAttachmentsAfterReplaceAll(
+        snapshot: PreReplaceFileSnapshot,
+        newSemesters: List<SemesterEntity>,
+        newCourses: List<CourseEntity>,
+        replacedPyqKeys: Set<String>,
+        replacedTimetableSemIds: Set<Long>
+    ) {
+        val semIdRemap = LinkedHashMap<Long, Long>()
+        for (oldSem in snapshot.oldSemesters) {
+            val match = newSemesters.firstOrNull {
+                it.name.trim().equals(oldSem.name.trim(), ignoreCase = true)
+            }
+            if (match != null) semIdRemap[oldSem.id] = match.id
+        }
+
+        val newCoursesBySem = newCourses.groupBy { it.semesterId }
+        val courseIdRemap = LinkedHashMap<Long, Long>()
+        for (oldCourse in snapshot.oldCourses) {
+            val mappedSemId = semIdRemap[oldCourse.semesterId] ?: continue
+            val candidates = newCoursesBySem[mappedSemId].orEmpty()
+            val match = findMatchingCourseForMerge(candidates, oldCourse)
+            if (match != null) courseIdRemap[oldCourse.id] = match.id
+        }
+
+        val stagingRoot = File(context.filesDir, ".replace_all_preserve_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            // 1. Preserve & remap existing PYQ files not replaced by the backup
+            val pyqRoot = File(context.filesDir, PYQ_VAULT_DIR).apply { if (!exists()) mkdirs() }
+            val preservedPyqs = mutableListOf<Pair<PyqFileEntity, File>>()
+            for (oldPyq in snapshot.oldPyqFiles) {
+                val mappedSemId = semIdRemap[oldPyq.semesterId] ?: continue
+                val mappedCourseId = courseIdRemap[oldPyq.courseId] ?: continue
+                val key = "$mappedSemId|$mappedCourseId|${oldPyq.label.trim().lowercase()}|${oldPyq.yearTag.trim().lowercase()}|${oldPyq.fileName.trim().lowercase()}"
+                if (key in replacedPyqKeys) continue
+                val oldFile = resolveLocalPyqFile(oldPyq.semesterId, oldPyq.courseId, oldPyq.fileName)
+                if (!oldFile.isFile || oldFile.length() <= 0L) continue
+                val stagedCopy = File(stagingRoot, "pyq_${mappedSemId}_${mappedCourseId}_${sanitizeArchiveSegment(oldPyq.fileName)}")
+                runCatching { oldFile.copyTo(stagedCopy, overwrite = true) }.onSuccess {
+                    preservedPyqs.add(
+                        oldPyq.copy(
+                            id = 0L,
+                            semesterId = mappedSemId,
+                            courseId = mappedCourseId
+                        ) to stagedCopy
+                    )
+                }
+            }
+            for ((entity, stagedCopy) in preservedPyqs) {
+                val destDir = File(pyqRoot, "sem_${entity.semesterId}_course_${entity.courseId}").apply {
+                    if (!exists()) mkdirs()
+                }
+                val dest = File(destDir, sanitizeArchiveSegment(entity.fileName))
+                if (commitStagedFileAtomically(stagedCopy, dest)) {
+                    dao.insertPyqFile(entity)
+                }
+            }
+
+            // 2. Preserve & remap board_notes/course_<oldId> directories without ID-swap clobbering
+            val boardRoot = File(context.filesDir, BOARD_NOTES_DIR)
+            if (boardRoot.isDirectory) {
+                val stagedBoardMoves = mutableListOf<Pair<Long, File>>()
+                for ((oldCourseId, newCourseId) in courseIdRemap) {
+                    if (oldCourseId == newCourseId) continue
+                    val oldDir = File(boardRoot, "course_$oldCourseId")
+                    if (!oldDir.isDirectory || oldDir.listFiles().isNullOrEmpty()) continue
+                    val stagedDir = File(stagingRoot, "board_course_$newCourseId")
+                    if (oldDir.copyRecursively(stagedDir, overwrite = true)) {
+                        stagedBoardMoves.add(newCourseId to stagedDir)
+                    }
+                }
+                for ((newCourseId, stagedDir) in stagedBoardMoves) {
+                    val destDir = File(boardRoot, "course_$newCourseId").apply { if (!exists()) mkdirs() }
+                    stagedDir.listFiles()?.forEach { file ->
+                        if (file.isFile && file.length() > 0L) {
+                            val target = File(destDir, file.name)
+                            if (!target.exists()) {
+                                commitStagedFileAtomically(file, target)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Preserve existing timetable files for semesters that had no verified replacement
+            val timetablesDir = File(context.filesDir, TIMETABLES_DIR)
+            if (timetablesDir.isDirectory) {
+                val stagedTimetableMoves = mutableListOf<Pair<String, File>>()
+                for ((oldSemId, newSemId) in semIdRemap) {
+                    if (oldSemId == newSemId || newSemId in replacedTimetableSemIds) continue
+                    for (oldFile in resolveTimetableFilesForSemester(oldSemId)) {
+                        val remappedName = remapTimetableFileName(oldFile.name, newSemId)
+                        val staged = File(stagingRoot, "tt_$remappedName")
+                        runCatching { oldFile.copyTo(staged, overwrite = true) }.onSuccess {
+                            stagedTimetableMoves.add(remappedName to staged)
+                        }
+                    }
+                }
+                for ((remappedName, staged) in stagedTimetableMoves) {
+                    val dest = File(timetablesDir, remappedName)
+                    if (!dest.exists()) {
+                        commitStagedFileAtomically(staged, dest)
+                    }
+                }
+            }
+        } finally {
+            runCatching { stagingRoot.deleteRecursively() }
         }
     }
 
@@ -1816,13 +2003,15 @@ class BackupManager(
         sharedCourses: List<SharedCourseItem>
     ): Map<Long, Long> {
         val existing = dao.getCoursesBySemesterSync(targetSemesterId)
-        val byKey = existing.associateBy { "${it.code.trim().lowercase()}|${it.name.trim().lowercase()}" }
-        val byCode = existing.filter { it.code.trim().isNotEmpty() }.associateBy { it.code.trim().lowercase() }
         val map = LinkedHashMap<Long, Long>()
         for (c in sharedCourses) {
-            val normCode = c.code.trim().lowercase()
-            val match = byKey["$normCode|${c.name.trim().lowercase()}"]
-                ?: if (normCode.isNotEmpty()) byCode[normCode] else null
+            val probe = CourseEntity(
+                semesterId = targetSemesterId,
+                code = c.code,
+                name = c.name,
+                isLab = c.isLab
+            )
+            val match = findMatchingCourseForMerge(existing, probe)
             if (match != null) {
                 map[c.localId] = match.id
             }
@@ -1974,12 +2163,16 @@ class BackupManager(
     suspend fun importBackupFromUri(uri: Uri): Result<BackupMergeResult> = withContext(Dispatchers.IO) {
         inspectBackupUri(uri).fold(
             onSuccess = { pending ->
-                when (pending) {
-                    is PendingBackupImport.FullBackup -> mergeBackupPayload(pending.payload)
-                    is PendingBackupImport.TimetableShare,
-                    is PendingBackupImport.MultiTimetableShare -> Result.failure(
-                        IllegalArgumentException("Use importSharedTimetablePayload for TIMETABLE_SHARE files")
-                    )
+                try {
+                    when (pending) {
+                        is PendingBackupImport.FullBackup -> mergeBackupPayload(pending.payload)
+                        is PendingBackupImport.TimetableShare,
+                        is PendingBackupImport.MultiTimetableShare -> Result.failure(
+                            IllegalArgumentException("Use importSharedTimetablePayload for TIMETABLE_SHARE files")
+                        )
+                    }
+                } finally {
+                    cleanupStagedImport(pending.sourceUri)
                 }
             },
             onFailure = { err -> Result.failure(err) }
@@ -2059,69 +2252,368 @@ class BackupManager(
         }
     }
 
-    private enum class ContainerFormat {
+    internal enum class ContainerFormat {
         ZIP, JSON, UNKNOWN
     }
 
-    private fun detectContainerFormat(input: BufferedInputStream): ContainerFormat {
-        input.mark(64)
-        val probe = ByteArray(64)
-        val read = input.read(probe)
-        input.reset()
-        if (read <= 0) return ContainerFormat.UNKNOWN
-        if (read >= 2 && probe[0] == 0x50.toByte() && probe[1] == 0x4B.toByte()) {
-            return ContainerFormat.ZIP
-        }
-        var idx = 0
-        // Skip optional UTF-8 BOM (EF BB BF)
-        if (read >= 3 &&
-            probe[0] == 0xEF.toByte() &&
-            probe[1] == 0xBB.toByte() &&
-            probe[2] == 0xBF.toByte()
-        ) {
-            idx = 3
-        }
-        while (idx < read) {
-            val b = probe[idx].toInt() and 0xFF
-            if (b == ' '.code || b == '\t'.code || b == '\n'.code || b == '\r'.code) {
-                idx++
-                continue
-            }
-            return if (b == '{'.code) ContainerFormat.JSON else ContainerFormat.UNKNOWN
-        }
-        return ContainerFormat.UNKNOWN
-    }
+    private fun detectContainerFormat(input: BufferedInputStream): ContainerFormat =
+        detectContainerFormatFromStream(input)
 
-    private fun readBackupJsonFromZip(input: BufferedInputStream): String {
-        try {
-            ZipInputStream(input).use { zis ->
-                while (true) {
-                    val entry = zis.nextEntry ?: break
-                    val entryName = entry.name
-                    if (!entry.isDirectory && isSafeZipEntryPath(entryName) && entryName == ARCHIVE_JSON_ENTRY) {
-                        val bytes = readBoundedBytes(zis, MAX_BACKUP_BYTES)
-                        zis.closeEntry()
-                        return bytes.toString(Charsets.UTF_8)
-                    }
-                    zis.closeEntry()
-                }
-            }
-        } catch (e: ZipException) {
-            throw IllegalArgumentException("Backup archive appears corrupted or incomplete", e)
-        }
-        throw IllegalArgumentException("Backup archive is missing $ARCHIVE_JSON_ENTRY")
-    }
+    private fun readBackupJsonFromZip(input: BufferedInputStream): String =
+        readBackupJsonEntryFromZip(input)
 
     companion object {
         const val MAX_ROLLING_DAILY_BACKUPS = 3
         const val MAX_BACKUP_BYTES = 20 * 1024 * 1024 // 20 MB upper bound for JSON payload
         const val MAX_ZIP_ENTRY_BYTES = 100L * 1024 * 1024 // 100 MB per single attachment
         const val MAX_ZIP_TOTAL_BYTES = 500L * 1024 * 1024 // 500 MB total extracted guard
+        const val MAX_STAGED_BACKUP_BYTES = MAX_ZIP_TOTAL_BYTES + MAX_BACKUP_BYTES
+        const val STAGED_IMPORT_TTL_MS = 60L * 60L * 1000L // 1 hour stale cache sweep
         const val STREAM_BUFFER_BYTES = 8192
         const val ARCHIVE_JSON_ENTRY = "backup.json"
         const val TIMETABLES_DIR = "timetables"
         const val PYQ_VAULT_DIR = "pyq_vault"
+        const val BOARD_NOTES_DIR = "board_notes"
+        const val PENDING_IMPORTS_CACHE_DIR = "pending_backup_imports"
         const val ARCHIVE_TIMETABLES_PREFIX = "attachments/timetables/"
+
+        private val mergeJson = Json { ignoreUnknownKeys = true }
+
+        /**
+         * Sniffs container format from header bytes:
+         * - ZIP archive signatures: PK\x03\x04 (local header), PK\x05\x06 (empty EOCD), PK\x07\x08 (spanned)
+         * - JSON object payload: optional UTF-8 BOM + whitespace followed by '{'
+         */
+        internal fun sniffBackupContainerFormat(probe: ByteArray, length: Int = probe.size): ContainerFormat {
+            val count = length.coerceIn(0, probe.size)
+            if (count <= 0) return ContainerFormat.UNKNOWN
+            if (count >= 4 &&
+                probe[0] == 0x50.toByte() &&
+                probe[1] == 0x4B.toByte() &&
+                (
+                    (probe[2] == 0x03.toByte() && probe[3] == 0x04.toByte()) ||
+                        (probe[2] == 0x05.toByte() && probe[3] == 0x06.toByte()) ||
+                        (probe[2] == 0x07.toByte() && probe[3] == 0x08.toByte())
+                    )
+            ) {
+                return ContainerFormat.ZIP
+            }
+            var idx = 0
+            // Skip optional UTF-8 BOM (EF BB BF)
+            if (count >= 3 &&
+                probe[0] == 0xEF.toByte() &&
+                probe[1] == 0xBB.toByte() &&
+                probe[2] == 0xBF.toByte()
+            ) {
+                idx = 3
+            }
+            while (idx < count) {
+                val b = probe[idx].toInt() and 0xFF
+                if (b == ' '.code || b == '\t'.code || b == '\n'.code || b == '\r'.code) {
+                    idx++
+                    continue
+                }
+                return if (b == '{'.code) ContainerFormat.JSON else ContainerFormat.UNKNOWN
+            }
+            return ContainerFormat.UNKNOWN
+        }
+
+        internal fun detectContainerFormatFromStream(input: BufferedInputStream): ContainerFormat {
+            input.mark(64)
+            val probe = ByteArray(64)
+            val read = input.read(probe)
+            input.reset()
+            return sniffBackupContainerFormat(probe, read)
+        }
+
+        internal fun readBackupJsonEntryFromZip(input: BufferedInputStream): String {
+            try {
+                ZipInputStream(input).use { zis ->
+                    while (true) {
+                        val entry = zis.nextEntry ?: break
+                        val entryName = entry.name
+                        if (!entry.isDirectory && isSafeZipEntryPath(entryName) && entryName == ARCHIVE_JSON_ENTRY) {
+                            val bytes = readBoundedBytes(zis, MAX_BACKUP_BYTES)
+                            zis.closeEntry()
+                            return bytes.toString(Charsets.UTF_8)
+                        }
+                        zis.closeEntry()
+                    }
+                }
+            } catch (e: ZipException) {
+                throw IllegalArgumentException("Backup archive appears corrupted or incomplete", e)
+            }
+            throw IllegalArgumentException("Backup archive is missing $ARCHIVE_JSON_ENTRY")
+        }
+
+        /**
+         * Sniffs and validates a backup stream purely from its bytes (ignoring raw URI path
+         * extensions so opaque WhatsApp `content://` URIs are recognized reliably).
+         */
+        internal fun inspectBackupStream(
+            input: InputStream,
+            displayName: String? = null,
+            sourceUri: Uri? = null
+        ): Result<PendingBackupImport> = runCatching {
+            val buffered = input as? BufferedInputStream ?: BufferedInputStream(input, STREAM_BUFFER_BYTES)
+            val (rawText, isZip) = when (detectContainerFormatFromStream(buffered)) {
+                ContainerFormat.ZIP -> readBackupJsonEntryFromZip(buffered) to true
+                ContainerFormat.JSON -> readBoundedBytes(buffered, MAX_BACKUP_BYTES).toString(Charsets.UTF_8) to false
+                ContainerFormat.UNKNOWN -> error("Not a valid UniDeck backup file")
+            }
+            when (val parsed = parseAndValidateImportJson(rawText).getOrThrow()) {
+                is PendingBackupImport.FullBackup -> parsed.copy(
+                    displayName = displayName,
+                    isZipContainer = isZip,
+                    sourceUri = if (isZip) sourceUri else null
+                )
+                is PendingBackupImport.TimetableShare -> parsed.copy(
+                    displayName = displayName,
+                    isZipContainer = isZip,
+                    sourceUri = if (isZip) sourceUri else null
+                )
+                is PendingBackupImport.MultiTimetableShare -> parsed.copy(
+                    displayName = displayName,
+                    isZipContainer = isZip,
+                    sourceUri = if (isZip) sourceUri else null
+                )
+            }
+        }
+
+        internal fun pendingImportsDir(cacheDir: File): File =
+            File(cacheDir, PENDING_IMPORTS_CACHE_DIR).apply { if (!exists()) mkdirs() }
+
+        internal fun pruneStalePendingImports(
+            importsDir: File,
+            nowEpochMs: Long = System.currentTimeMillis(),
+            ttlMs: Long = STAGED_IMPORT_TTL_MS
+        ) {
+            importsDir.listFiles()?.forEach { file ->
+                if (file.isFile && (nowEpochMs - file.lastModified()) > ttlMs) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+
+        internal fun cleanupStagedImportFile(sourceUri: Uri?, cacheDir: File) {
+            if (sourceUri == null || !sourceUri.scheme.equals("file", ignoreCase = true)) return
+            val path = sourceUri.path ?: return
+            val importsDir = File(cacheDir, PENDING_IMPORTS_CACHE_DIR)
+            val canonicalImports = runCatching { importsDir.canonicalPath }.getOrNull() ?: return
+            val candidate = File(path)
+            val canonicalCandidate = runCatching { candidate.canonicalPath }.getOrNull() ?: return
+            if (canonicalCandidate.startsWith(canonicalImports + File.separator) && candidate.isFile) {
+                runCatching { candidate.delete() }
+            }
+        }
+
+        internal fun copyStreamWithLimit(input: InputStream, dest: File, maxBytes: Long): Long {
+            val buffer = ByteArray(STREAM_BUFFER_BYTES)
+            var total = 0L
+            FileOutputStream(dest).use { out ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    total += read
+                    require(total <= maxBytes) { "Backup file exceeds maximum supported size" }
+                    out.write(buffer, 0, read)
+                }
+                out.flush()
+            }
+            return total
+        }
+
+        /**
+         * Builds a deterministic semester-scoped composite course merge key pairing normalized
+         * code (or name when code is blank) with `isLab` so Theory and Lab courses never fold.
+         */
+        internal fun courseMergeKey(course: CourseEntity): String {
+            val typeTag = if (course.isLab) "LAB" else "THEORY"
+            val normCode = course.code.trim().lowercase()
+            return if (normCode.isNotEmpty()) {
+                "code:$normCode|$typeTag"
+            } else {
+                "name:${course.name.trim().lowercase()}|$typeTag"
+            }
+        }
+
+        internal fun findMatchingCourseForMerge(
+            semCourses: List<CourseEntity>,
+            inCourse: CourseEntity
+        ): CourseEntity? {
+            val normCode = inCourse.code.trim().lowercase()
+            val normName = inCourse.name.trim().lowercase()
+            val sameType = semCourses.filter { it.isLab == inCourse.isLab }
+            if (sameType.isEmpty()) return null
+            if (normCode.isNotEmpty()) {
+                return sameType.firstOrNull {
+                    it.code.trim().lowercase() == normCode && it.name.trim().lowercase() == normName
+                } ?: sameType.firstOrNull {
+                    it.code.trim().lowercase() == normCode
+                }
+            }
+            return sameType.firstOrNull { it.name.trim().lowercase() == normName }
+        }
+
+        internal fun shouldPreferIncomingMetadata(
+            backupExportedAtMs: Long,
+            localLastAutoBackupMs: Long?
+        ): Boolean = backupExportedAtMs > 0L &&
+            localLastAutoBackupMs != null &&
+            backupExportedAtMs > localLastAutoBackupMs
+
+        /**
+         * Deterministic, non-destructive merge of an incoming backup course into an existing local course:
+         * - Preserves populated local metadata unless [preferIncomingMetadata] is true.
+         * - Never overwrites populated local scores, baseline attendance, target grade, or custom schemes
+         *   with empty/zero/stale backup values.
+         * - Fills missing/null local fields from the backup and merges non-duplicate `customScoresJson` keys.
+         */
+        internal fun mergeCourseEntity(
+            local: CourseEntity,
+            incoming: CourseEntity,
+            preferIncomingMetadata: Boolean = false
+        ): CourseEntity {
+            val localProf = local.canonicalProfessor()
+            val incomingProf = incoming.canonicalProfessor()
+            val mergedProf = if (preferIncomingMetadata && incomingProf.isNotBlank()) {
+                incomingProf
+            } else {
+                localProf.ifBlank { incomingProf }
+            }
+
+            val mergedCustomScoresMap = LinkedHashMap<String, Float>()
+            val incomingScores = incoming.parseCustomScores()
+            val localScores = local.parseCustomScores()
+            for ((k, v) in localScores) {
+                mergedCustomScoresMap[k] = v
+            }
+            for ((k, v) in incomingScores) {
+                if (k !in mergedCustomScoresMap) {
+                    mergedCustomScoresMap[k] = v
+                }
+            }
+            val mergedCustomScoresJson = when {
+                mergedCustomScoresMap.isEmpty() -> ""
+                mergedCustomScoresMap == localScores && local.customScoresJson.isNotBlank() -> local.customScoresJson
+                else -> mergeJson.encodeToString(mergedCustomScoresMap)
+            }
+
+            val localHasBaseline = local.initialTotal > 0 || local.initialAttended > 0
+            val incomingHasBaseline = incoming.initialTotal > 0 || incoming.initialAttended > 0
+            val mergedInitAttended = if (localHasBaseline || !incomingHasBaseline) local.initialAttended else incoming.initialAttended
+            val mergedInitTotal = if (localHasBaseline || !incomingHasBaseline) local.initialTotal else incoming.initialTotal
+
+            return local.copy(
+                name = if (preferIncomingMetadata && incoming.name.isNotBlank()) {
+                    incoming.name.trim()
+                } else {
+                    local.name.ifBlank { incoming.name.trim() }
+                },
+                shortName = if (preferIncomingMetadata && !incoming.shortName.isNullOrBlank()) {
+                    incoming.shortName.trim()
+                } else {
+                    local.shortName?.trim()?.ifBlank { null } ?: incoming.shortName?.trim()?.ifBlank { null }
+                },
+                professorName = mergedProf,
+                instructor = mergedProf,
+                credits = if (preferIncomingMetadata && incoming.credits > 0.0) {
+                    incoming.credits
+                } else if (local.credits > 0.0) {
+                    local.credits
+                } else {
+                    incoming.credits.coerceAtLeast(0.0)
+                },
+                isLab = local.isLab,
+                midSem = if (local.midSem > 0f) local.midSem else incoming.midSem,
+                quiz1 = if (local.quiz1 > 0f) local.quiz1 else incoming.quiz1,
+                quiz2 = if (local.quiz2 > 0f) local.quiz2 else incoming.quiz2,
+                assignment = if (local.assignment > 0f) local.assignment else incoming.assignment,
+                endSem = if (local.endSem > 0f) local.endSem else incoming.endSem,
+                relativeGradingEnabled = local.relativeGradingEnabled || incoming.relativeGradingEnabled,
+                isRelativeGrading = local.isRelativeGrading || incoming.isRelativeGrading,
+                isAudit = local.isAudit || incoming.isAudit,
+                customGradeOverride = local.customGradeOverride?.takeIf { it.isNotBlank() }
+                    ?: incoming.customGradeOverride?.takeIf { it.isNotBlank() },
+                targetGrade = local.targetGrade?.takeIf { it.isNotBlank() }
+                    ?: incoming.targetGrade?.takeIf { it.isNotBlank() },
+                manualGrade = local.manualGrade?.takeIf { it.isNotBlank() }
+                    ?: incoming.manualGrade?.takeIf { it.isNotBlank() },
+                initialAttended = mergedInitAttended,
+                initialTotal = mergedInitTotal,
+                customScoresJson = mergedCustomScoresJson,
+                customSchemeJson = local.customSchemeJson.ifBlank { incoming.customSchemeJson },
+                midSemExamEpochDay = if (preferIncomingMetadata && incoming.midSemExamEpochDay != null) {
+                    incoming.midSemExamEpochDay
+                } else {
+                    local.midSemExamEpochDay ?: incoming.midSemExamEpochDay
+                },
+                endSemExamEpochDay = if (preferIncomingMetadata && incoming.endSemExamEpochDay != null) {
+                    incoming.endSemExamEpochDay
+                } else {
+                    local.endSemExamEpochDay ?: incoming.endSemExamEpochDay
+                },
+                attendanceTargetPercent = if (preferIncomingMetadata && incoming.attendanceTargetPercent != null) {
+                    incoming.attendanceTargetPercent
+                } else {
+                    local.attendanceTargetPercent ?: incoming.attendanceTargetPercent
+                },
+                syllabusJson = local.syllabusJson?.takeIf { it.isNotBlank() } ?: incoming.syllabusJson
+            )
+        }
+
+        /**
+         * Resolves a safe destination for an imported timetable file. When [allowOverwrite] is
+         * false and [targetFileName] already exists on disk, preserves the existing file and
+         * writes the incoming copy under a non-clobbering name, returning a conflict warning.
+         */
+        internal fun resolveNonClobberingTimetableDest(
+            timetablesDir: File,
+            targetFileName: String,
+            allowOverwrite: Boolean
+        ): Pair<File, String?> {
+            val primary = File(timetablesDir, targetFileName)
+            if (allowOverwrite || !primary.exists() || primary.length() <= 0L) {
+                return primary to null
+            }
+            val dotIdx = targetFileName.lastIndexOf('.')
+            val baseName = if (dotIdx > 0) targetFileName.substring(0, dotIdx) else targetFileName
+            val ext = if (dotIdx > 0) targetFileName.substring(dotIdx) else ""
+            var suffix = 1
+            var candidate = File(timetablesDir, "${baseName}_imported_$suffix$ext")
+            while (candidate.exists()) {
+                suffix++
+                candidate = File(timetablesDir, "${baseName}_imported_$suffix$ext")
+            }
+            return candidate to "Kept existing $targetFileName - saved incoming copy as ${candidate.name}"
+        }
+
+        internal fun commitStagedFileAtomically(stagedFile: File, dest: File): Boolean {
+            if (!stagedFile.isFile || stagedFile.length() <= 0L) return false
+            dest.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            val backup = if (dest.exists()) File(dest.parentFile, "${dest.name}.bak") else null
+            if (backup != null) {
+                if (backup.exists()) backup.delete()
+                if (!dest.renameTo(backup)) {
+                    runCatching { dest.copyTo(backup, overwrite = true) }.getOrNull() ?: return false
+                }
+            }
+            val moved = stagedFile.renameTo(dest) || runCatching {
+                stagedFile.copyTo(dest, overwrite = true)
+                stagedFile.delete()
+                true
+            }.getOrDefault(false)
+            return if (moved && dest.isFile && dest.length() > 0L) {
+                backup?.delete()
+                true
+            } else {
+                if (backup != null && backup.exists()) {
+                    if (dest.exists()) dest.delete()
+                    backup.renameTo(dest)
+                }
+                false
+            }
+        }
         const val ARCHIVE_PYQS_PREFIX = "attachments/pyqs/"
         const val TYPE_TIMETABLE_SHARE = "TIMETABLE_SHARE"
         const val SCHEMA_VERSION_SINGLE_TIMETABLE_SHARE = 2
@@ -2140,7 +2632,10 @@ class BackupManager(
             "*/*"
         )
 
-        private val DAILY_BACKUP_REGEX = Regex("""^unideck_backup_\d{4}-\d{2}-\d{2}\.(?:unideck|json)$""")
+        private val DAILY_BACKUP_REGEX = Regex(
+            """^unideck_backup_(\d{4}-\d{2}-\d{2})(?:\s*\(\d+\))?\.(unideck|json)$""",
+            RegexOption.IGNORE_CASE
+        )
         private val FILENAME_SANITIZE_REGEX = Regex("""[^A-Za-z0-9_-]+""")
 
         fun isSafeZipEntryPath(entryName: String): Boolean {
@@ -2495,10 +2990,23 @@ class BackupManager(
         }
 
         fun selectFilesToDelete(fileNames: List<String>, maxKeep: Int = MAX_ROLLING_DAILY_BACKUPS): List<String> {
-            val matched = fileNames
-                .filter { DAILY_BACKUP_REGEX.matches(it) }
-                .sortedDescending()
-            return if (matched.size > maxKeep) matched.drop(maxKeep) else emptyList()
+            val safeKeep = maxKeep.coerceAtLeast(0)
+            data class ParsedDailyBackup(
+                val fileName: String,
+                val date: LocalDate,
+                val isZip: Boolean
+            )
+            val parsed = fileNames.mapNotNull { name ->
+                val match = DAILY_BACKUP_REGEX.matchEntire(name) ?: return@mapNotNull null
+                val date = runCatching { LocalDate.parse(match.groupValues[1]) }.getOrNull() ?: return@mapNotNull null
+                val isZip = match.groupValues[2].equals(EXTENSION_UNIDECK, ignoreCase = true)
+                ParsedDailyBackup(fileName = name, date = date, isZip = isZip)
+            }.sortedWith(
+                compareByDescending<ParsedDailyBackup> { it.date }
+                    .thenByDescending { it.isZip }
+                    .thenByDescending { it.fileName }
+            )
+            return if (parsed.size > safeKeep) parsed.drop(safeKeep).map { it.fileName } else emptyList()
         }
 
         fun resolveFolderDisplayName(context: Context, treeUri: Uri): String {
@@ -2506,6 +3014,19 @@ class BackupManager(
             if (!docName.isNullOrBlank()) return docName
             val lastSeg = treeUri.lastPathSegment.orEmpty()
             return lastSeg.substringAfterLast(':').substringAfterLast('/').ifBlank { "Selected Folder" }
+        }
+
+        internal fun resolveDisplayNameCandidate(
+            queriedDisplayName: String?,
+            rawLastPathSegment: String?
+        ): String? {
+            val candidate = queriedDisplayName?.takeIf { it.isNotBlank() } ?: rawLastPathSegment
+            return candidate
+                ?.substringAfterLast('/')
+                ?.substringAfterLast('\\')
+                ?.substringAfterLast(':')
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
         }
 
         fun resolveFileDisplayName(context: Context, uri: Uri): String? {
@@ -2523,13 +3044,7 @@ class BackupManager(
                     } else null
                 }
             }.getOrNull()
-            val candidate = queried ?: uri.lastPathSegment
-            return candidate
-                ?.substringAfterLast('/')
-                ?.substringAfterLast('\\')
-                ?.substringAfterLast(':')
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
+            return resolveDisplayNameCandidate(queried, uri.lastPathSegment)
         }
 
         internal fun readBoundedBytes(input: InputStream, maxBytes: Int): ByteArray {

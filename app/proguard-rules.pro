@@ -39,11 +39,8 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# BroadcastReceivers (Class reminders, birthday wishes, boot reschedule)
+# BroadcastReceivers (Class reminders, boot reschedule)
 -keep class com.unideck.app.notifications.ClassReminderReceiver {
-    public <init>();
-}
--keep class com.unideck.app.notifications.BirthdayNotificationReceiver {
     public <init>();
 }
 -keep class com.unideck.app.notifications.BootCompletedReceiver {

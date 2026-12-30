@@ -493,4 +493,76 @@ class ReminderSchedulerTest {
         assertNotNull(afterVacation)
         assertEquals(nextMondayTrigger, afterVacation!!.triggerMillis)
     }
+
+    @Test
+    fun schedulesExamDayAndBackToBackSameDayExamAlertsIndependently() {
+        val today = LocalDate.of(2026, 12, 10)
+        val tomorrow = today.plusDays(1)
+        val todayMorningBefore7 = LocalDateTime.of(today, java.time.LocalTime.of(6, 15))
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+
+        val exams = listOf(
+            ExamDateEntity(
+                id = 1L,
+                semesterId = 1L,
+                startDateEpochDay = today.toEpochDay(),
+                endDateEpochDay = today.toEpochDay(),
+                type = "MID_SEM",
+                label = "Math Mid-Sem"
+            ),
+            ExamDateEntity(
+                id = 2L,
+                semesterId = 1L,
+                startDateEpochDay = today.toEpochDay(),
+                endDateEpochDay = today.toEpochDay(),
+                type = "MID_SEM",
+                label = "Physics Mid-Sem"
+            ),
+            ExamDateEntity(
+                id = 3L,
+                semesterId = 1L,
+                startDateEpochDay = tomorrow.toEpochDay(),
+                endDateEpochDay = tomorrow.toEpochDay(),
+                type = "END_SEM",
+                label = "CS End-Sem"
+            )
+        )
+
+        val alerts = ReminderScheduler.computeUpcomingExamAlerts(
+            examDates = exams,
+            nowMillis = todayMorningBefore7,
+            zone = zone
+        )
+        assertEquals(3, alerts.size)
+        // Both same-day exams must schedule at 07:00 today with distinct request/show/notification IDs
+        val todayAlert1 = alerts.single { it.examId == 1L }
+        val todayAlert2 = alerts.single { it.examId == 2L }
+        assertTrue(todayAlert1.isExamDay)
+        assertTrue(todayAlert2.isExamDay)
+        assertFalse(todayAlert1.requestCode == todayAlert2.requestCode)
+        assertFalse(todayAlert1.showRequestCode == todayAlert2.showRequestCode)
+        assertFalse(todayAlert1.notificationId == todayAlert2.notificationId)
+        assertFalse(todayAlert1.subtitle.contains("\u2014"))
+
+        // Tomorrow's exam schedules day-before 08:00 (still in future at 06:15 today)
+        val tomorrowAlert = alerts.single { it.examId == 3L }
+        assertFalse(tomorrowAlert.isExamDay)
+
+        // At 09:00 today, day-before 08:00 for tomorrow's exam already passed, so it MUST fall forward
+        // to the exam-day 07:00 alert instead of silently skipping the exam.
+        val todayLateMorning = LocalDateTime.of(today, java.time.LocalTime.of(9, 0))
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+        val afterNine = ReminderScheduler.computeUpcomingExamAlerts(
+            examDates = exams,
+            nowMillis = todayLateMorning,
+            zone = zone
+        )
+        assertEquals(1, afterNine.size)
+        assertEquals(3L, afterNine.single().examId)
+        assertTrue(afterNine.single().isExamDay)
+    }
 }

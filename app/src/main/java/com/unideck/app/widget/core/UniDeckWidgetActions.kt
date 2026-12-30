@@ -132,7 +132,8 @@ class LogClassAttendanceAction : ActionCallback {
             com.unideck.app.notifications.ReminderScheduler.cancelActiveClassNotifications(
                 context = context,
                 courseId = courseId,
-                epochDay = epochDay
+                epochDay = epochDay,
+                startTime = startMinutes
             )
             com.unideck.app.notifications.ReminderScheduler.scheduleNextReminder(context)
         }

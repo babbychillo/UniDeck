@@ -81,15 +81,15 @@ class CompanionPersonalityTest {
     }
 
     @Test
-    fun `all 25 companion keys and legacy aliases resolve with distinct escalation lines`() {
+    fun `all 24 companion keys and legacy aliases resolve with distinct escalation lines`() {
         val expectedKeys = listOf(
-            "penguin", "cat", "fox", "rabbit", "panda", "platypus", "bee",
+            "penguin", "cat", "fox", "rabbit", "panda", "platypus",
             "amur_leopard", "axolotl", "kakapo", "javan_rhino", "vaquita",
             "pangolin", "philippine_eagle", "slow_loris", "red_panda",
             "tree_kangaroo", "pika", "sea_otter", "quokka", "snow_leopard",
             "kiwi", "saiga", "fennec_fox", "manul"
         )
-        assertEquals(25, CompanionPersonalityCatalog.allKnownKeys.size)
+        assertEquals(24, CompanionPersonalityCatalog.allKnownKeys.size)
         expectedKeys.forEach { key ->
             val p = CompanionPersonalityCatalog.forSpecies(key)
             assertEquals(key, p.key)

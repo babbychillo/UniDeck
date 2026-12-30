@@ -978,14 +978,14 @@ private fun StageCharacterName(
         if (trimmed.isNotEmpty()) {
             when (species) {
                 AnimalCompanionSpecies.RABBIT -> "Hop-hop, $trimmed! Ready to keep your semester hopping smoothly!"
-                AnimalCompanionSpecies.BEE -> "Bzzz, $trimmed! Sweet name - let's make this term golden!"
+                AnimalCompanionSpecies.FOX -> "Hey, $trimmed! Clever pick - let's outsmart this term!"
                 AnimalCompanionSpecies.PENGUIN -> "Nice to meet you, $trimmed! We'll glide right through classes!"
                 AnimalCompanionSpecies.CAT -> "Mrrrow, $trimmed! Cozy vibes ahead - let's get started!"
             }
         } else {
             when (species) {
                 AnimalCompanionSpecies.RABBIT -> "Hop-hop! Nice to meet you - what should I call you?"
-                AnimalCompanionSpecies.BEE -> "Bzzz! I'm buzzing to meet you - what's your name?"
+                AnimalCompanionSpecies.FOX -> "Yip! Sharp timing - what should I call you?"
                 AnimalCompanionSpecies.PENGUIN -> "Waddle-hey! What should I call you, friend?"
                 AnimalCompanionSpecies.CAT -> "Mrrrow~ Nice to meet you - what's your name?"
             }

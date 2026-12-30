@@ -25,6 +25,8 @@ object BirthdayNotificationScheduler {
 
     // Internal local-time delivery hour (never surfaced in UI copy).
     private val DELIVERY_TIME: LocalTime = LocalTime.of(9, 0)
+    private const val PREFS_NAME = "unideck_birthday_state"
+    private const val KEY_LAST_NOTIFIED_YEAR = "last_notified_year"
 
     /**
      * Checks whether [date] matches the user's saved birthday (`1..12` month, `1..31` day).
@@ -73,6 +75,29 @@ object BirthdayNotificationScheduler {
     }
 
     /**
+     * Handles late-boot / timezone-change / time-set on the user's birthday itself:
+     * if today is their birthday, 09:00 has already passed, and this year has not yet been
+     * notified, returns a short immediate catch-up delay instead of skipping to next year.
+     */
+    fun shouldFireLateBirthdayCatchUp(
+        context: Context,
+        birthMonth: Int?,
+        birthDay: Int?,
+        now: LocalDateTime = LocalDateTime.now()
+    ): Boolean {
+        if (!isUserBirthday(birthMonth, birthDay, now.toLocalDate())) return false
+        if (now.toLocalTime().isBefore(DELIVERY_TIME)) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastYear = prefs.getInt(KEY_LAST_NOTIFIED_YEAR, -1)
+        return lastYear < now.year
+    }
+
+    fun markBirthdayNotifiedForYear(context: Context, year: Int = LocalDate.now().year) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putInt(KEY_LAST_NOTIFIED_YEAR, year).apply()
+    }
+
+    /**
      * Computes the positive millisecond delay from [now] until the next birthday notification,
      * or null when no valid birthdate is configured.
      */
@@ -111,7 +136,13 @@ object BirthdayNotificationScheduler {
         birthDay: Int?
     ) {
         val appContext = context.applicationContext
-        val delayMillis = computeDelayMillis(birthMonth, birthDay)
+        val now = LocalDateTime.now()
+        val delayMillis = if (shouldFireLateBirthdayCatchUp(appContext, birthMonth, birthDay, now)) {
+            markBirthdayNotifiedForYear(appContext, now.year)
+            5_000L
+        } else {
+            computeDelayMillis(birthMonth, birthDay, now)
+        }
         if (delayMillis == null) {
             cancelBirthdayNotification(appContext)
             return

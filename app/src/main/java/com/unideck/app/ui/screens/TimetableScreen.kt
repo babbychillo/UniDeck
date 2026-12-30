@@ -157,6 +157,8 @@ import androidx.compose.ui.unit.sp
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.canonicalProfessor
+import com.unideck.app.data.local.resolveSlotProfessor
 import com.unideck.app.data.prefs.UserPreferences
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.PdfZoomMath
@@ -322,8 +324,22 @@ fun TimetableScreen(
                 editingSchedule = null
             },
             onSave = { entity, professor ->
-                onUpdateCourseProfessor(entity.courseId, professor)
-                onSaveSchedule(entity)
+                val trimmedProf = professor.trim()
+                val existing = editingSchedule
+                val course = courses.firstOrNull { it.id == entity.courseId }
+                val existingResolved = existing?.let { resolveSlotProfessor(course, it.instructor) }
+                val courseProf = course?.canonicalProfessor().orEmpty()
+                val shouldPreserveExplicitOverride = existing != null &&
+                    existing.courseId == entity.courseId &&
+                    existingResolved != null &&
+                    existingResolved == trimmedProf &&
+                    existingResolved.isNotBlank() &&
+                    courseProf.isNotBlank() &&
+                    !existingResolved.equals(courseProf, ignoreCase = true)
+                if (!shouldPreserveExplicitOverride) {
+                    onUpdateCourseProfessor(entity.courseId, trimmedProf)
+                }
+                onSaveSchedule(entity.copy(instructor = trimmedProf))
                 showAddDialog = false
                 editingSchedule = null
             },
@@ -790,10 +806,8 @@ private fun InAppTimetableTab(
                 val roomText = remember(slot.roomNumber) {
                     slot.roomNumber.takeIf { it.isNotBlank() }?.let { "Room $it" }
                 }
-                val professorText = remember(slot.instructor, course?.instructor, course?.professorName) {
-                    slot.instructor.takeIf { it.isNotBlank() }
-                        ?: course?.instructor?.takeIf { it.isNotBlank() }
-                        ?: course?.professorName?.takeIf { it.isNotBlank() }
+                val professorText = remember(slot.instructor, course?.professorName, course?.instructor) {
+                    resolveSlotProfessor(course, slot.instructor).takeIf { it.isNotBlank() }
                 }
                 ExpressiveGroupedCard(
                     index = idx,
@@ -1601,18 +1615,32 @@ private fun ScheduleEditorDialog(
         courses.filter { it.semesterId == semesterId }
     }
     val initialCourseId = initial?.courseId ?: activeSemesterCourses.firstOrNull()?.id ?: 0L
-    var selectedCourseId by remember(initial, activeSemesterCourses) {
+    var selectedCourseId by remember(initial?.id, semesterId) {
         mutableStateOf(initialCourseId)
     }
     var courseMenuExpanded by remember { mutableStateOf(false) }
-    var professor by remember(initial, courses) {
-        mutableStateOf(
-            initial?.instructor?.takeIf { it.isNotBlank() }
-                ?: courses.firstOrNull { it.id == initialCourseId }?.let { c ->
-                    c.instructor.ifBlank { c.professorName }
-                }
-                ?: ""
-        )
+    val initialCourse = remember(courses, initialCourseId) {
+        courses.firstOrNull { it.id == initialCourseId }
+    }
+    val initialProfessorPrefill = remember(initial, initialCourse) {
+        if (initial != null) {
+            resolveSlotProfessor(initialCourse, initial.instructor)
+        } else {
+            initialCourse?.canonicalProfessor().orEmpty()
+        }
+    }
+    var professor by remember(initial, initialCourseId, initialProfessorPrefill) {
+        mutableStateOf(initialProfessorPrefill)
+    }
+    LaunchedEffect(activeSemesterCourses, initial) {
+        if (initial == null &&
+            activeSemesterCourses.isNotEmpty() &&
+            activeSemesterCourses.none { it.id == selectedCourseId }
+        ) {
+            val fallback = activeSemesterCourses.first()
+            selectedCourseId = fallback.id
+            professor = fallback.canonicalProfessor()
+        }
     }
     var dayOfWeek by remember(initial, defaultDay) { mutableIntStateOf(initial?.dayOfWeek ?: defaultDay) }
     var startMinutes by remember(initial) { mutableIntStateOf(initial?.startTime ?: 540) } // 9:00 AM
@@ -1762,7 +1790,7 @@ private fun ScheduleEditorDialog(
                                 },
                                 onClick = {
                                     selectedCourseId = course.id
-                                    professor = course.instructor.ifBlank { course.professorName }
+                                    professor = course.canonicalProfessor()
                                     courseMenuExpanded = false
                                 },
                                 contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
@@ -1959,10 +1987,11 @@ private fun ScheduleEditorDialog(
                             startTime = startMinutes,
                             endTime = endMinutes.coerceAtLeast(startMinutes),
                             roomNumber = room.trim(),
+                            instructor = professor.trim(),
                             componentType = componentType,
                             weight = weight
                         )
-                        onSave(entity, professor)
+                        onSave(entity, professor.trim())
                     }
                 },
                 enabled = selectedCourseId != 0L,

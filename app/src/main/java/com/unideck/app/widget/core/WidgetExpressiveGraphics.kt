@@ -436,27 +436,32 @@ object WidgetExpressiveGraphics {
             color = detailColor
             style = Paint.Style.FILL
         }
-        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = detailColor
-            style = Paint.Style.STROKE
-            strokeWidth = (size * 0.045f).coerceAtLeast(2.5f)
-            strokeCap = Paint.Cap.ROUND
-        }
 
         when (species.trim().lowercase(Locale.ROOT)) {
-            "bee" -> {
-                // Wings
-                canvas.drawOval(RectF(cx - size * 0.34f, cy - size * 0.34f, cx - size * 0.02f, cy - size * 0.04f), accentPaint)
-                canvas.drawOval(RectF(cx + size * 0.02f, cy - size * 0.34f, cx + size * 0.34f, cy - size * 0.04f), accentPaint)
-                // Round bee body
-                val bodyRect = RectF(cx - size * 0.28f, cy - size * 0.16f, cx + size * 0.28f, cy + size * 0.32f)
-                canvas.drawRoundRect(bodyRect, size * 0.24f, size * 0.24f, bodyPaint)
-                // Stripes
-                canvas.drawLine(cx - size * 0.20f, cy + size * 0.05f, cx + size * 0.20f, cy + size * 0.05f, linePaint)
-                canvas.drawLine(cx - size * 0.18f, cy + size * 0.18f, cx + size * 0.18f, cy + size * 0.18f, linePaint)
-                // Eyes
-                canvas.drawCircle(cx - size * 0.09f, cy - size * 0.04f, size * 0.036f, detailPaint)
-                canvas.drawCircle(cx + size * 0.09f, cy - size * 0.04f, size * 0.036f, detailPaint)
+            "fox" -> {
+                // Pointed fox ears
+                val leftEar = Path().apply {
+                    moveTo(cx - size * 0.28f, cy - size * 0.04f)
+                    lineTo(cx - size * 0.26f, cy - size * 0.36f)
+                    lineTo(cx - size * 0.06f, cy - size * 0.16f)
+                    close()
+                }
+                val rightEar = Path().apply {
+                    moveTo(cx + size * 0.28f, cy - size * 0.04f)
+                    lineTo(cx + size * 0.26f, cy - size * 0.36f)
+                    lineTo(cx + size * 0.06f, cy - size * 0.16f)
+                    close()
+                }
+                canvas.drawPath(leftEar, bodyPaint)
+                canvas.drawPath(rightEar, bodyPaint)
+                // Head
+                canvas.drawOval(RectF(cx - size * 0.32f, cy - size * 0.20f, cx + size * 0.32f, cy + size * 0.28f), bodyPaint)
+                // Cream muzzle / cheeks
+                canvas.drawOval(RectF(cx - size * 0.26f, cy + size * 0.02f, cx + size * 0.26f, cy + size * 0.27f), accentPaint)
+                // Eyes + nose
+                canvas.drawCircle(cx - size * 0.11f, cy - size * 0.01f, size * 0.038f, detailPaint)
+                canvas.drawCircle(cx + size * 0.11f, cy - size * 0.01f, size * 0.038f, detailPaint)
+                canvas.drawCircle(cx, cy + size * 0.09f, size * 0.032f, detailPaint)
             }
             "penguin" -> {
                 // Head & body

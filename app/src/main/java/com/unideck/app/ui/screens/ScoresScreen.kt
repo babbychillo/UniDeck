@@ -1945,7 +1945,7 @@ private fun WhatIfScoreTargetDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val cutoffs = preferences.gradeCutoffs
-    var selectedCourseId by remember(courses) { mutableLongStateOf(courses.first().id) }
+    var selectedCourseId by remember { mutableLongStateOf(courses.first().id) }
     val selectedCourse = remember(courses, selectedCourseId) {
         courses.firstOrNull { it.id == selectedCourseId } ?: courses.first()
     }

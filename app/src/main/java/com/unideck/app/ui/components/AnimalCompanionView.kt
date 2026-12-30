@@ -74,7 +74,7 @@ enum class AnimalCompanionSpecies(
     val traitSubtitle: String
 ) {
     RABBIT("rabbit", "Rabbit", "Snack Tactician", "Guards breaks, timetable & crunch time"),
-    BEE("bee", "Bee", "Chill Patroller", "Breezes through busy days"),
+    FOX("fox", "Fox", "Clever Scout", "Outsmarts busy days with ease"),
     PENGUIN("penguin", "Penguin", "Cozy Strategist", "Zero panic, peak winter vibes"),
     CAT("cat", "Cat", "Nap Tactician", "Untangles deadlines with style");
 
@@ -124,7 +124,7 @@ private data class CompanionVisualState(
 )
 
 /**
- * Classic UniDeck Animal Companions (Rabbit, Bee, Penguin, Cat) drawn in Compose Canvas
+ * Classic UniDeck Animal Companions (Rabbit, Fox, Penguin, Cat) drawn in Compose Canvas
  * with per-animal themed Material You backdrops, unique animated signature props,
  * dead-center proportional geometry, visibility-gated idle life, and interactive physics
  * (tap bounce & burst, finger-glide petting, rapid-poke anger + screen-left dash/peek,
@@ -623,7 +623,7 @@ fun AnimalCompanionView(
                         ) {
                             when (resolvedSpecies) {
                                 AnimalCompanionSpecies.RABBIT -> drawClassicRabbit(palette, visualState)
-                                AnimalCompanionSpecies.BEE -> drawClassicBee(palette, visualState)
+                                AnimalCompanionSpecies.FOX -> drawClassicFox(palette, visualState)
                                 AnimalCompanionSpecies.PENGUIN -> drawClassicPenguin(palette, visualState)
                                 AnimalCompanionSpecies.CAT -> drawClassicCat(palette, visualState)
                             }
@@ -671,7 +671,7 @@ private fun DrawScope.drawSpeciesBackdrop(
 ) {
     val tint = when (species) {
         AnimalCompanionSpecies.RABBIT -> if (palette.isDark) Color(0xFF1F3829) else Color(0xFF4CAF50)
-        AnimalCompanionSpecies.BEE -> if (palette.isDark) Color(0xFF3A2C16) else Color(0xFFFFB300)
+        AnimalCompanionSpecies.FOX -> if (palette.isDark) Color(0xFF3A2416) else Color(0xFFEC8438)
         AnimalCompanionSpecies.PENGUIN -> if (palette.isDark) Color(0xFF1B3142) else Color(0xFF4FC3F7)
         AnimalCompanionSpecies.CAT -> if (palette.isDark) Color(0xFF2D203D) else Color(0xFFCE93D8)
     }
@@ -805,132 +805,167 @@ private fun DrawScope.drawClassicRabbit(
 }
 
 /**
- * 2. Classic Bee + Signature Golden Honey Pot & Blossom Prop
+ * 2. Classic Fox (Single Companion, Red Fox / Fennec Fox Aesthetic)
  */
-private fun DrawScope.drawClassicBee(
+private fun DrawScope.drawClassicFox(
     palette: CompanionPalette,
     state: CompanionVisualState
 ) {
-    val beeGold = Color(0xFFFFD43B)
-    val beeShade = Color(0xFFF5B700)
-    val wingTint = Color(0xFFE3F7FF)
-    val ink = Color(0xFF231F20)
-    val blush = Color(0xFFFF85A1)
-    val potAmber = Color(0xFFD97736)
-    val honeyGold = Color(0xFFFFB703)
+    val coat = if (palette.isDark) Color(0xFFF28E42) else Color(0xFFEC8438)
+    val coatShade = if (palette.isDark) Color(0xFFD26B28) else Color(0xFFC85F1E)
+    val earTip = if (palette.isDark) Color(0xFF6A4430) else Color(0xFF472C1E)
+    val earInner = Color(0xFFF6C8AE)
+    val cream = Color(0xFFFFF6EC)
+    val blush = lerp(Color(0xFFF49A9A), palette.tertiary, 0.14f)
+    val ink = Color(0xFF231610)
 
-    val hoverOffset = state.bob * 1.3f
-    val wingFlap = state.accentMotion * (if (state.isHappy || state.isPetting || state.isAngry) 11f else 6.5f)
-
-    translate(top = hoverOffset) {
-        rotate(degrees = state.sway * 2.6f, pivot = Offset(46f, 52f)) {
-            // Translucent fluttering wings
-            rotate(degrees = -18f - wingFlap, pivot = Offset(44f, 39f)) {
-                drawOval(color = wingTint.copy(alpha = 0.92f), topLeft = Offset(30f, 20f), size = Size(16f, 21f))
-                drawOval(color = ink, topLeft = Offset(30f, 20f), size = Size(16f, 21f), style = Stroke(width = 2.2f))
-            }
-            rotate(degrees = 18f + wingFlap, pivot = Offset(53f, 39f)) {
-                drawOval(color = wingTint.copy(alpha = 0.92f), topLeft = Offset(48f, 20f), size = Size(16f, 21f))
-                drawOval(color = ink, topLeft = Offset(48f, 20f), size = Size(16f, 21f), style = Stroke(width = 2.2f))
-            }
-
-            // Bouncy curly antennae
-            val antennaSway = state.sway * 2.0f
-            val leftAnt = Path().apply {
-                moveTo(39f, 37f)
-                cubicTo(35f, 29f, 29f + antennaSway, 27f, 28f + antennaSway, 30f)
-            }
-            val rightAnt = Path().apply {
-                moveTo(47f, 36f)
-                cubicTo(45f, 28f, 41f + antennaSway, 25f, 39f + antennaSway, 28f)
-            }
-            drawPath(leftAnt, color = ink, style = Stroke(width = 2.0f, cap = StrokeCap.Round))
-            drawPath(rightAnt, color = ink, style = Stroke(width = 2.0f, cap = StrokeCap.Round))
-            drawCircle(color = ink, radius = 2.3f, center = Offset(28f + antennaSway, 30f))
-            drawCircle(color = ink, radius = 2.3f, center = Offset(39f + antennaSway, 28f))
-
-            // Cute tiny stinger on right-rear
-            val stinger = Path().apply {
-                moveTo(65.5f, 52.5f)
-                lineTo(72.5f, 55.5f)
-                lineTo(65.5f, 58.5f)
-                close()
-            }
-            drawPath(stinger, color = ink)
-
-            // Plump golden bee body clipped for clean dark stripes
-            val bodyRect = Rect(left = 24f, top = 36f, right = 68f, bottom = 71f)
-            val bodyClip = Path().apply { addOval(bodyRect) }
-            clipPath(bodyClip) {
-                drawOval(color = beeGold, topLeft = bodyRect.topLeft, size = bodyRect.size)
-                // Soft lower shading
-                drawOval(color = beeShade.copy(alpha = 0.45f), topLeft = Offset(24f, 58f), size = Size(44f, 16f))
-                // Bold curved stripes
-                drawRect(color = ink, topLeft = Offset(44.5f, 34f), size = Size(6.2f, 40f))
-                drawRect(color = ink, topLeft = Offset(55.5f, 34f), size = Size(6.2f, 40f))
-            }
-            drawOval(color = ink, topLeft = bodyRect.topLeft, size = bodyRect.size, style = Stroke(width = 2.4f))
-
-            // Rosy cheeks
-            drawCheekBlush(Offset(29.8f, 57.5f), Offset(41.8f, 57.5f), 2.7f, blush, palette.error, state)
-
-            // Cute face on the front-left of the bee
-            drawCompanionEyes(
-                leftCenter = Offset(31.5f, 51.5f),
-                rightCenter = Offset(40.5f, 51.5f),
-                radius = 2.6f,
-                ink = ink,
-                highlight = Color.White,
-                state = state
-            )
-            drawCompanionMouth(centerX = 36f, y = 57.5f, ink = ink, state = state)
-        }
-    }
-
-    // Signature Prop: Golden Honey Pot with dripping honey & tiny blossom (bottom-right)
-    rotate(degrees = state.accentMotion * 2.8f, pivot = Offset(75f, 73f)) {
-        // Rounded honey pot body
-        drawOval(color = potAmber, topLeft = Offset(66f, 64f), size = Size(18.5f, 16.5f))
-        drawOval(color = ink, topLeft = Offset(66f, 64f), size = Size(18.5f, 16.5f), style = Stroke(width = 2.0f))
-        // Pot neck/rim
-        drawRoundRect(
-            color = potAmber,
-            topLeft = Offset(68.2f, 60.5f),
-            size = Size(14f, 4.8f),
-            cornerRadius = CornerRadius(2.4f, 2.4f)
-        )
-        drawRoundRect(
-            color = ink,
-            topLeft = Offset(68.2f, 60.5f),
-            size = Size(14f, 4.8f),
-            cornerRadius = CornerRadius(2.4f, 2.4f),
-            style = Stroke(width = 1.9f)
-        )
-        // Glossy golden honey drip over the rim
-        val honeyDrip = Path().apply {
-            moveTo(69f, 62.5f)
-            lineTo(81.5f, 62.5f)
-            lineTo(81.5f, 66.5f)
-            cubicTo(80f, 66.5f, 79.5f, 71.5f, 77.8f, 71.5f)
-            cubicTo(76f, 71.5f, 76f, 66.8f, 74.2f, 66.8f)
-            cubicTo(72.5f, 66.8f, 72.2f, 69.5f, 70.6f, 69.5f)
-            cubicTo(69.2f, 69.5f, 69f, 66.5f, 69f, 62.5f)
+    // Fluffy upturned cream-tipped tail attached behind lower-left hip
+    rotate(degrees = state.accentMotion * 6.5f, pivot = Offset(34f, 70f)) {
+        val tailPath = Path().apply {
+            moveTo(35f, 74f)
+            cubicTo(18f, 76f, 12f, 60f, 19f, 47f)
+            cubicTo(22f, 42f, 28f, 43f, 29f, 49f)
+            cubicTo(32f, 58f, 34f, 65f, 38f, 68f)
             close()
         }
-        drawPath(honeyDrip, color = honeyGold)
-        drawPath(honeyDrip, color = ink, style = Stroke(width = 1.5f, join = StrokeJoin.Round))
-
-        // Tiny 5-petal daisy blossom tucked beside the honey pot
-        val flowerCenter = Offset(64.5f, 77.5f)
-        for (i in 0 until 5) {
-            val angle = (i * 72f * PI / 180.0).toFloat()
-            drawCircle(
-                color = Color.White,
-                radius = 2.3f,
-                center = Offset(flowerCenter.x + cos(angle) * 2.8f, flowerCenter.y + sin(angle) * 2.8f)
-            )
+        clipPath(tailPath) {
+            drawPath(tailPath, color = coat)
+            drawOval(color = coatShade.copy(alpha = 0.42f), topLeft = Offset(11f, 62f), size = Size(28f, 16f))
+            drawCircle(color = cream, radius = 9.2f, center = Offset(21f, 48f))
         }
-        drawCircle(color = honeyGold, radius = 2.0f, center = flowerCenter)
+        drawPath(tailPath, color = ink, style = Stroke(width = 2.2f, join = StrokeJoin.Round, cap = StrokeCap.Round))
+    }
+
+    rotate(degrees = state.sway * 2.0f, pivot = Offset(50f, 62f)) {
+        val earTwitch = state.accentMotion * 3.2f
+        val angryEarDroop = if (state.isAngry) 12f else 0f
+
+        // Left perky triangular ear with dark tip
+        rotate(degrees = -6f - earTwitch - angryEarDroop, pivot = Offset(39f, 39f)) {
+            val leftEar = Path().apply {
+                moveTo(31.5f, 41f)
+                lineTo(31.5f, 22f)
+                cubicTo(32f, 19f, 35.5f, 19f, 37.8f, 21.5f)
+                lineTo(45.5f, 33f)
+                close()
+            }
+            clipPath(leftEar) {
+                drawPath(leftEar, color = coat)
+                drawRect(color = earTip, topLeft = Offset(29f, 17f), size = Size(19f, 11.5f))
+            }
+            drawPath(leftEar, color = ink, style = Stroke(width = 2.2f, join = StrokeJoin.Round))
+            val leftInner = Path().apply {
+                moveTo(34.8f, 37f)
+                lineTo(35.2f, 26f)
+                lineTo(41.8f, 34.5f)
+                close()
+            }
+            drawPath(leftInner, color = earInner)
+        }
+
+        // Right perky triangular ear with dark tip
+        rotate(degrees = 6f + earTwitch + angryEarDroop, pivot = Offset(61f, 39f)) {
+            val rightEar = Path().apply {
+                moveTo(68.5f, 41f)
+                lineTo(68.5f, 22f)
+                cubicTo(68f, 19f, 64.5f, 19f, 62.2f, 21.5f)
+                lineTo(54.5f, 33f)
+                close()
+            }
+            clipPath(rightEar) {
+                drawPath(rightEar, color = coat)
+                drawRect(color = earTip, topLeft = Offset(52f, 17f), size = Size(19f, 11.5f))
+            }
+            drawPath(rightEar, color = ink, style = Stroke(width = 2.2f, join = StrokeJoin.Round))
+            val rightInner = Path().apply {
+                moveTo(65.2f, 37f)
+                lineTo(64.8f, 26f)
+                lineTo(58.2f, 34.5f)
+                close()
+            }
+            drawPath(rightInner, color = earInner)
+        }
+
+        // Sitting fox body + cream chest fluff
+        val bodyPath = Path().apply {
+            moveTo(36f, 61f)
+            cubicTo(33.5f, 71f, 35.5f, 79f, 44f, 79f)
+            lineTo(56f, 79f)
+            cubicTo(64.5f, 79f, 66.5f, 71f, 64f, 61f)
+            cubicTo(59.5f, 54f, 40.5f, 54f, 36f, 61f)
+            close()
+        }
+        drawPath(bodyPath, color = coat)
+        val chestPath = Path().apply {
+            moveTo(41.5f, 57f)
+            cubicTo(39f, 66f, 43f, 75.5f, 50f, 76.5f)
+            cubicTo(57f, 75.5f, 61f, 66f, 58.5f, 57f)
+            close()
+        }
+        drawPath(chestPath, color = cream)
+        drawPath(bodyPath, color = ink, style = Stroke(width = 2.2f, join = StrokeJoin.Round))
+
+        // Front dark-tipped fox paws
+        drawOval(color = earTip, topLeft = Offset(39.5f, 73.5f), size = Size(8.0f, 5.8f))
+        drawOval(color = ink, topLeft = Offset(39.5f, 73.5f), size = Size(8.0f, 5.8f), style = Stroke(width = 1.9f))
+        drawOval(color = earTip, topLeft = Offset(52.5f, 73.5f), size = Size(8.0f, 5.8f))
+        drawOval(color = ink, topLeft = Offset(52.5f, 73.5f), size = Size(8.0f, 5.8f), style = Stroke(width = 1.9f))
+
+        // Rounded fox head with crisp cheek tufts
+        val headPath = Path().apply {
+            moveTo(50f, 30.5f)
+            cubicTo(61.5f, 30.5f, 69f, 37.5f, 70f, 46f)
+            lineTo(72.5f, 48.5f)
+            cubicTo(71f, 55f, 61.5f, 60f, 50f, 60f)
+            cubicTo(38.5f, 60f, 29f, 55f, 27.5f, 48.5f)
+            lineTo(30f, 46f)
+            cubicTo(31f, 37.5f, 38.5f, 30.5f, 50f, 30.5f)
+            close()
+        }
+        clipPath(headPath) {
+            drawPath(headPath, color = coat)
+            val maskPath = Path().apply {
+                moveTo(26f, 48.5f)
+                cubicTo(35f, 45f, 42.5f, 48f, 50f, 44f)
+                cubicTo(57.5f, 48f, 65f, 45f, 74f, 48.5f)
+                lineTo(74f, 62f)
+                lineTo(26f, 62f)
+                close()
+            }
+            drawPath(maskPath, color = cream)
+        }
+        drawPath(headPath, color = ink, style = Stroke(width = 2.3f, join = StrokeJoin.Round))
+
+        // Cream brow pips
+        drawOval(color = cream, topLeft = Offset(39.4f, 37.5f), size = Size(4.2f, 2.4f))
+        drawOval(color = cream, topLeft = Offset(56.4f, 37.5f), size = Size(4.2f, 2.4f))
+
+        // Rosy cheeks
+        drawCheekBlush(Offset(36.2f, 51.0f), Offset(63.8f, 51.0f), 3.1f, blush, palette.error, state)
+
+        // Eyes
+        drawCompanionEyes(
+            leftCenter = Offset(41.8f, 45.5f),
+            rightCenter = Offset(58.2f, 45.5f),
+            radius = 2.9f,
+            ink = ink,
+            highlight = Color.White,
+            state = state
+        )
+
+        // Cute rounded fox nose
+        val nose = Path().apply {
+            moveTo(47.3f, 49.8f)
+            cubicTo(47.3f, 48.4f, 52.7f, 48.4f, 52.7f, 49.8f)
+            cubicTo(52.7f, 51.6f, 50.8f, 52.7f, 50f, 52.7f)
+            cubicTo(49.2f, 52.7f, 47.3f, 51.6f, 47.3f, 49.8f)
+            close()
+        }
+        drawPath(nose, color = ink)
+        drawCircle(color = Color.White.copy(alpha = 0.55f), radius = 0.75f, center = Offset(49.1f, 49.7f))
+
+        // Mouth
+        drawCompanionMouth(centerX = 50f, y = 54.6f, ink = ink, state = state)
     }
 }
 
@@ -1375,22 +1410,6 @@ private fun DrawScope.drawCompanionEyes(
             }
         }
     }
-}
-
-private fun DrawScope.drawHexOutline(
-    center: Offset,
-    radius: Float,
-    color: Color
-) {
-    val path = Path()
-    for (i in 0 until 6) {
-        val angle = ((i * 60f - 30f) * PI / 180.0).toFloat()
-        val x = center.x + cos(angle) * radius
-        val y = center.y + sin(angle) * radius
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    path.close()
-    drawPath(path, color = color, style = Stroke(width = 1.4f, join = StrokeJoin.Round))
 }
 
 private fun DrawScope.drawTinySparkle(

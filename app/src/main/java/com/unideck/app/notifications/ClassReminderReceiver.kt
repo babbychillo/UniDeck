@@ -38,6 +38,11 @@ class ClassReminderReceiver : BroadcastReceiver() {
 
                     val isTestReminder = safeIntent.getBooleanExtra(ReminderScheduler.EXTRA_IS_TEST_REMINDER, false)
                     val isDeadlineReminder = safeIntent.getBooleanExtra(ReminderScheduler.EXTRA_IS_DEADLINE_REMINDER, false)
+                    val isReevalWakeup = safeIntent.getBooleanExtra(ReminderScheduler.EXTRA_IS_REEVAL_WAKEUP, false)
+                    if (isReevalWakeup) {
+                        ReminderScheduler.scheduleNextReminder(context = appContext)
+                        return@runCatching
+                    }
                     val subject = safeIntent.getStringExtra(ReminderScheduler.EXTRA_SUBJECT) ?: "Upcoming Class"
                     val courseId = safeIntent.getLongExtra(ReminderScheduler.EXTRA_COURSE_ID, -1L)
                     val courseName = safeIntent.getStringExtra(ReminderScheduler.EXTRA_COURSE_NAME)
@@ -58,8 +63,9 @@ class ClassReminderReceiver : BroadcastReceiver() {
 
                     if (isTestReminder || isDeadlineReminder) {
                         if (ReminderScheduler.hasNotificationPermission(appContext)) {
+                            val explicitNotifId = safeIntent.getIntExtra(ReminderScheduler.EXTRA_NOTIFICATION_ID, -1)
                             val notifId = if (isDeadlineReminder) {
-                                ReminderScheduler.DEADLINE_NOTIFICATION_ID
+                                if (explicitNotifId > 0) explicitNotifId else ReminderScheduler.DEADLINE_NOTIFICATION_ID
                             } else {
                                 ReminderScheduler.TEST_NOTIFICATION_ID
                             }

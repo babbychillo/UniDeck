@@ -21,6 +21,8 @@ import com.unideck.app.data.local.ClassNoteEntity
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.canonicalProfessor
+import com.unideck.app.data.local.resolveAttendanceTarget
 import com.unideck.app.data.local.resolvedAttendanceTarget
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
@@ -451,7 +453,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             val cLogs = logsByCourse[course.id].orEmpty()
             course.id to AcademicCalculator.computeAttendanceStats(
                 logs = cLogs,
-                thresholdPercent = course.resolvedAttendanceTarget(),
+                thresholdPercent = resolveAttendanceTarget(course, threshold),
                 initialAttended = course.initialAttended,
                 initialTotal = course.initialTotal
             )
@@ -669,7 +671,7 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 holidayEpochDays = holidayEpochDays,
                 holidays = extras.holidays,
                 weekendDaySwaps = weekendDaySwaps,
-                thresholdPercent = threshold,
+                thresholdPercent = resolveAttendanceTarget(course, threshold),
                 isSemesterCompleted = isCompleted
             )
         }
@@ -913,6 +915,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 ReminderScheduler.createNotificationChannels(app)
                 ReminderScheduler.scheduleNextReminder(app)
+                com.unideck.app.notifications.SkipTomorrowAlertScheduler.createNotificationChannel(app)
+                com.unideck.app.notifications.SkipTomorrowAlertScheduler.scheduleNextCheck(app)
                 UniDeckWidgetUpdater.updateAll(app)
                 val currentPrefs = prefsRepo.getPreferencesSync()
                 if (currentPrefs.autoBackupEnabled && !currentPrefs.autoBackupFolderUri.isNullOrBlank()) {
@@ -1253,8 +1257,8 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     fun updateCourseProfessorIfChanged(courseId: Long, professorName: String) {
         val trimmed = professorName.trim()
         val course = allCourses.value.firstOrNull { it.id == courseId } ?: return
-        val currentInstructor = course.instructor.ifBlank { course.professorName }.trim()
-        if (currentInstructor != trimmed || course.professorName.trim() != trimmed || course.instructor.trim() != trimmed) {
+        val currentProfessor = course.canonicalProfessor()
+        if (currentProfessor != trimmed || course.professorName.trim() != trimmed || course.instructor.trim() != trimmed) {
             saveCourse(course.copy(professorName = trimmed, instructor = trimmed))
         }
     }
@@ -1493,7 +1497,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 ReminderScheduler.cancelActiveClassNotifications(
                     context = app,
                     courseId = item.course.id,
-                    epochDay = dateEpochDay
+                    epochDay = dateEpochDay,
+                    slotId = item.scheduleId ?: item.oneOffClassId?.let { -it },
+                    startTime = if (item.hasCustomTime) item.startTime else null
                 )
                 ReminderScheduler.scheduleNextReminder(app)
 
@@ -2606,9 +2612,13 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun handleIncomingBackupUri(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val previousStaged = _pendingBackupImport.value?.sourceUri
         _pendingImportUri.value = uri
         repository.inspectBackupUri(uri)
             .onSuccess { pending ->
+                if (previousStaged != pending.sourceUri) {
+                    repository.cleanupStagedBackupImport(previousStaged)
+                }
                 _pendingBackupImport.value = pending
             }
             .onFailure { err ->
@@ -2619,8 +2629,10 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissPendingBackupImport() {
         if (!_isImportingBackup.value) {
+            val staged = _pendingBackupImport.value?.sourceUri
             _pendingImportUri.value = null
             _pendingBackupImport.value = null
+            repository.cleanupStagedBackupImport(staged)
         }
     }
 
@@ -2775,6 +2787,9 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         } finally {
+            if (_pendingBackupImport.value == null) {
+                repository.cleanupStagedBackupImport(pending.sourceUri)
+            }
             _isImportingBackup.value = false
         }
     }
@@ -3034,15 +3049,18 @@ class UniDeckViewModel(application: Application) : AndroidViewModel(application)
                     continue
                 }
 
+                val dayLogs = logsByDay[epochDay].orEmpty()
                 val scheduledWeight = daySchedules.sumOf { it.weight.coerceAtLeast(1) }
-                val adjustedScheduled = if (epochDay == todayEpochDay) {
-                    (scheduledWeight - todayLoggedTimetableCount).coerceAtLeast(0)
+                val loggedCountForDay = if (epochDay == todayEpochDay) {
+                    todayLoggedTimetableCount
                 } else {
-                    scheduledWeight
+                    // Exclude future pre-cancelled or already-logged scheduled classes from remaining/skip math
+                    // while keeping every CANCELLED occurrence visible in `occurrences` below.
+                    dayLogs.size
                 }
+                val adjustedScheduled = (scheduledWeight - loggedCountForDay).coerceAtLeast(0)
                 remaining += adjustedScheduled + extraCount
 
-                val dayLogs = logsByDay[epochDay].orEmpty()
                 var cancelledToMark = dayLogs.count { it.status == AttendanceStatus.CANCELLED }
                 var consumedLogs = dayLogs.count { it.status != AttendanceStatus.CANCELLED }
                 daySchedules.forEach { slot ->

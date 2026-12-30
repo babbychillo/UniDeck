@@ -36,6 +36,7 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
 import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.domain.AcademicCalculator
 import com.unideck.app.domain.PercentageFormatter
 import com.unideck.app.ui.components.AnimalCompanionView
@@ -55,6 +56,7 @@ internal fun LeavePlannerDialog(
     holidayEpochDays: Set<Long>,
     examDates: List<ExamDateEntity>,
     weekendDaySwaps: Map<Long, String> = emptyMap(),
+    oneOffClasses: List<OneOffClassEntity> = emptyList(),
     initialStartDate: LocalDate = LocalDate.now().plusDays(1),
     initialLeaveDays: Int = 3,
     onDismiss: () -> Unit
@@ -73,7 +75,8 @@ internal fun LeavePlannerDialog(
         semesterEndEpochDay,
         holidayEpochDays,
         examDates,
-        weekendDaySwaps
+        weekendDaySwaps,
+        oneOffClasses
     ) {
         AcademicCalculator.simulateMultiDayLeave(
             courses = courses,
@@ -86,7 +89,8 @@ internal fun LeavePlannerDialog(
             semesterEndEpochDay = semesterEndEpochDay,
             holidayEpochDays = holidayEpochDays,
             examDates = examDates,
-            weekendDaySwaps = weekendDaySwaps
+            weekendDaySwaps = weekendDaySwaps,
+            oneOffClasses = oneOffClasses
         )
     }
     val dateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }

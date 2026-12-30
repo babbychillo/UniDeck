@@ -372,9 +372,9 @@ object CompanionPersonalityCatalog {
                 "Use the free time wisely, or cleverly do nothing."
             ),
             breakLines = listOf(
-                "Official break. Hide the textbooks before they spot you.",
-                "Holiday unlocked. Maximum ROI on zero effort.",
-                "Calendar is empty. A tactical masterpiece."
+                "Holiday break! Curled up and off the clock.",
+                "Holiday break! Out of the den for now.",
+                "Calendar is empty - a tactical masterpiece."
             ),
             lowAttendanceLines = listOf(
                 "Cutting it close on attendance - bold play, risky math.",
@@ -534,49 +534,6 @@ object CompanionPersonalityCatalog {
                 "Final warning. Do not test a venomous-spurred mammal."
             ),
             stormOffLine = "Splash. Gone."
-        ),
-        CompanionPersonality(
-            key = "bee",
-            voiceStyle = "upbeat yet clipped when poked",
-            normalLines = listOf(
-                "Clear skies, zero classes. Buzz at your own speed!",
-                "Open day on the calendar - sweet time to reset.",
-                "No lectures buzzing today. Enjoy the calm."
-            ),
-            breakLines = listOf(
-                "Holiday break! Wings officially parked.",
-                "Semester break earned - enjoy the quiet hive.",
-                "No deadlines flying at you today."
-            ),
-            lowAttendanceLines = listOf(
-                "Quick buzz: attendance slipped below target!",
-                "Margin is thin - plan to fly into the next class.",
-                "Let's patch that attendance gap before it stings."
-            ),
-            safeAttendanceLines = listOf(
-                "Buffer looks sweet! Smooth humming ahead.",
-                "Attendance is golden. Nicely done.",
-                "All clear and comfortably above target."
-            ),
-            examLines = listOf(
-                "Exam soon! Short focused sprints beat burnout.",
-                "No classes today - great window to review key topics.",
-                "Steady pace, sharp focus, you've got it."
-            ),
-            lateNightLines = listOf(
-                "Hive is asleep! Wrap up and get some rest.",
-                "Late-night buzz fades fast - sleep helps memory.",
-                "One last check, then lights out."
-            ),
-            firstAngerLines = listOf(
-                "Hey! Watch the finger.",
-                "Buzz off with the poking."
-            ),
-            secondAngerLines = listOf(
-                "Last warning before I sting and bail.",
-                "One more tap and I leave the hive empty."
-            ),
-            stormOffLine = "Nope. Flying out."
         ),
 
         // Remaining 18 Wildlife Companions from the 29-Icon Pack
@@ -1379,9 +1336,9 @@ object CompanionPersonalityCatalog {
         "sheep" to "quokka",
         "mouse" to "pika",
         "beaver" to "sea_otter",
-        "ladybug" to "bee",
-        "beetle" to "bee",
-        "spider" to "bee",
+        "ladybug" to "fox",
+        "beetle" to "fox",
+        "spider" to "fox",
         "chameleon" to "tree_kangaroo"
     )
 

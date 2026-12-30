@@ -59,6 +59,13 @@ object SkipTomorrowAlertScheduler {
             cancelScheduledCheck(appContext)
             return@withContext
         }
+        val activeSem = UniDeckDatabase.getInstance(appContext).uniDeckDao()
+            .getAllSemestersSync()
+            .resolveLiveSemester()
+        if (activeSem == null || activeSem.id in prefs.completedSemesterIds) {
+            cancelScheduledCheck(appContext)
+            return@withContext
+        }
 
         val minutes = prefs.skipTomorrowAlertMinutes.coerceIn(0, 1439)
         val targetTime = LocalTime.of(minutes / 60, minutes % 60)
@@ -96,7 +103,14 @@ object SkipTomorrowAlertScheduler {
         val dao = db.uniDeckDao()
         val today = LocalDate.now()
         val semesters = dao.getAllSemestersSync()
-        val activeSemester = semesters.resolveLiveSemester(today.toEpochDay()) ?: return@withContext
+        val activeSemester = semesters.resolveLiveSemester(today.toEpochDay()) ?: run {
+            cancelScheduledCheck(appContext)
+            return@withContext
+        }
+        if (activeSemester.id in prefs.completedSemesterIds) {
+            cancelScheduledCheck(appContext)
+            return@withContext
+        }
 
         val courses = dao.getCoursesBySemesterSync(activeSemester.id)
         val schedules = dao.getSchedulesBySemesterSync(activeSemester.id)

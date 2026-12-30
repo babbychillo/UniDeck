@@ -8,6 +8,8 @@ import com.unideck.app.data.local.ClassNoteEntity
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.canonicalProfessor
+import com.unideck.app.data.local.resolveSlotProfessor
 import com.unideck.app.data.local.HolidayEntity
 import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
@@ -621,6 +623,68 @@ class AcademicCalculatorTest {
 
         // Exact match (case-insensitive) hides dropdown
         assertTrue(filterProfessorSuggestions("dr. sharma", saved).isEmpty())
+    }
+
+    @Test
+    fun professorCanonicalSourceHealsSplitBrainAndCascadesNonOverriddenSlots() = kotlinx.coroutines.runBlocking {
+        // Legacy split-brain course where Edit Course previously updated professorName only
+        val splitBrain = CourseEntity(
+            id = 1L,
+            semesterId = 1L,
+            code = "CS101",
+            name = "Data Structures",
+            professorName = "Dr. New",
+            instructor = "Dr. Old"
+        )
+        assertEquals("Dr. New", splitBrain.canonicalProfessor())
+        assertEquals("Dr. New", resolveSlotProfessor(splitBrain, ""))
+        assertEquals("Dr. New", resolveSlotProfessor(splitBrain, "Dr. Old"))
+        // Explicit per-slot override is preserved
+        assertEquals("TA Sharma", resolveSlotProfessor(splitBrain, "TA Sharma"))
+
+        // Repository/DAO cascade syncs blank and previous-professor slots while keeping explicit overrides
+        val dao = InMemoryUniDeckDao()
+        dao.insertSemester(SemesterEntity(id = 1L, name = "Sem 1", isCurrent = true))
+        dao.insertCourse(splitBrain)
+        dao.insertSchedule(
+            ClassScheduleEntity(
+                id = 10L, courseId = 1L, semesterId = 1L,
+                dayOfWeek = 1, startTime = 540, endTime = 590,
+                instructor = "Dr. Old"
+            )
+        )
+        dao.insertSchedule(
+            ClassScheduleEntity(
+                id = 11L, courseId = 1L, semesterId = 1L,
+                dayOfWeek = 2, startTime = 540, endTime = 590,
+                instructor = ""
+            )
+        )
+        dao.insertSchedule(
+            ClassScheduleEntity(
+                id = 12L, courseId = 1L, semesterId = 1L,
+                dayOfWeek = 3, startTime = 540, endTime = 590,
+                instructor = "TA Sharma"
+            )
+        )
+        dao.insertOneOffClass(
+            OneOffClassEntity(
+                id = 20L, courseId = 1L, semesterId = 1L,
+                dateEpochDay = 100L, startTime = 600, endTime = 650,
+                instructor = "Dr. Old"
+            )
+        )
+
+        dao.saveCourseAndSyncProfessor(splitBrain.copy(professorName = "Dr. Final", instructor = "Dr. Final"))
+
+        val updatedCourse = dao.getCourseByIdSync(1L)!!
+        assertEquals("Dr. Final", updatedCourse.professorName)
+        assertEquals("Dr. Final", updatedCourse.instructor)
+        val slotsById = dao.getAllSchedulesSync().associateBy { it.id }
+        assertEquals("Dr. Final", slotsById[10L]!!.instructor)
+        assertEquals("Dr. Final", slotsById[11L]!!.instructor)
+        assertEquals("TA Sharma", slotsById[12L]!!.instructor)
+        assertEquals("Dr. Final", dao.getAllOneOffClassesSync().single { it.id == 20L }.instructor)
     }
 
     @Test
@@ -2354,6 +2418,7 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     override suspend fun getAllCoursesSync() = courses.toList()
     override suspend fun getCoursesBySemesterSync(semesterId: Long) = courses.filter { it.semesterId == semesterId }
     override fun observeCourse(courseId: Long) = kotlinx.coroutines.flow.flowOf(courses.firstOrNull { it.id == courseId })
+    override suspend fun getCourseByIdSync(courseId: Long) = courses.firstOrNull { it.id == courseId }
     override fun observeDistinctProfessors() = kotlinx.coroutines.flow.flowOf(emptyList<String>())
     override suspend fun insertCourse(course: CourseEntity): Long {
         val id = if (course.id == 0L) nextCourseId++ else course.id
@@ -2364,6 +2429,34 @@ private class InMemoryUniDeckDao : com.unideck.app.data.local.UniDeckDao {
     override suspend fun updateCourse(course: CourseEntity) {
         val idx = courses.indexOfFirst { it.id == course.id }
         if (idx >= 0) courses[idx] = course
+    }
+    override suspend fun syncScheduleInstructorsForCourse(
+        courseId: Long,
+        previousProfessorName: String,
+        previousInstructor: String,
+        newInstructor: String
+    ) {
+        schedules.replaceAll { slot ->
+            val current = slot.instructor.trim()
+            val matches = current.isEmpty() ||
+                current.equals(previousProfessorName.trim(), ignoreCase = true) ||
+                current.equals(previousInstructor.trim(), ignoreCase = true)
+            if (slot.courseId == courseId && matches) slot.copy(instructor = newInstructor) else slot
+        }
+    }
+    override suspend fun syncOneOffInstructorsForCourse(
+        courseId: Long,
+        previousProfessorName: String,
+        previousInstructor: String,
+        newInstructor: String
+    ) {
+        oneOffs.replaceAll { oneOff ->
+            val current = oneOff.instructor.trim()
+            val matches = current.isEmpty() ||
+                current.equals(previousProfessorName.trim(), ignoreCase = true) ||
+                current.equals(previousInstructor.trim(), ignoreCase = true)
+            if (oneOff.courseId == courseId && matches) oneOff.copy(instructor = newInstructor) else oneOff
+        }
     }
     override suspend fun deleteCourse(course: CourseEntity) { courses.removeAll { it.id == course.id } }
 

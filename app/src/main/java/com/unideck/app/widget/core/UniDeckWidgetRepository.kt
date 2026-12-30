@@ -5,6 +5,8 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.canonicalProfessor
+import com.unideck.app.data.local.resolveAttendanceTarget
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.ExamType
 import com.unideck.app.data.local.UniDeckDatabase
@@ -341,9 +343,10 @@ object UniDeckWidgetRepository {
         val logsByCourse = allLogs.groupBy { it.courseId }
         val courseAttendances = courses
             .map { course ->
+                val courseTarget = resolveAttendanceTarget(course, prefs.minAttendanceThreshold)
                 val stats = AcademicCalculator.computeAttendanceStats(
                     logs = logsByCourse[course.id].orEmpty(),
-                    thresholdPercent = prefs.minAttendanceThreshold,
+                    thresholdPercent = courseTarget,
                     initialAttended = course.initialAttended,
                     initialTotal = course.initialTotal
                 )
@@ -357,7 +360,7 @@ object UniDeckWidgetRepository {
                     percentageRounded = PercentageFormatter.roundToInt(stats.present, stats.totalCounted),
                     canSkipCount = stats.safeBunks,
                     mustAttendCount = stats.classesNeeded,
-                    isAboveTarget = stats.totalCounted == 0 || stats.percentage >= prefs.minAttendanceThreshold
+                    isAboveTarget = stats.totalCounted == 0 || stats.percentage >= courseTarget
                 )
             }
             .sortedWith(compareBy<WidgetCourseAttendance> { it.percentage }.thenBy { it.code })
@@ -527,73 +530,20 @@ object UniDeckWidgetRepository {
 
     suspend fun markAllUnmarkedPresentToday(context: Context): Int = withContext(Dispatchers.IO) {
         val dao = UniDeckDatabase.getInstance(context).uniDeckDao()
-        val prefs = UserPreferencesRepository(context).getPreferencesSync()
+        val prefsRepo = UserPreferencesRepository(context)
+        val prefs = prefsRepo.getPreferencesSync()
         val sem = dao.getAllSemestersSync().resolveLiveSemester() ?: return@withContext 0
         if (sem.id in prefs.completedSemesterIds) return@withContext 0
 
-        val today = LocalDate.now()
-        val todayEpoch = today.toEpochDay()
-        val effectiveDow = prefs.effectiveDayOfWeek(todayEpoch).value
-        val withinSemester = sem.isDateWithinSemester(todayEpoch)
-        val isExamDay = dao.getExamDatesBySemesterSync(sem.id).isExamEpochDay(todayEpoch)
-        val holiday = dao.findHolidayByDate(todayEpoch)
-        val courses = dao.getCoursesBySemesterSync(sem.id).associateBy { it.id }
-
-        var marked = 0
-        if (withinSemester && !isExamDay && holiday == null) {
-            val todayParts = dao.getSchedulesBySemesterSync(sem.id)
-                .filter { it.dayOfWeek == effectiveDow && it.courseId in courses }
-                .flatMap { it.splitByWeight() }
-            val dayLogs = dao.getAllAttendanceLogsSync().filter { it.dateEpochDay == todayEpoch }
-            val matchedPartLogs = matchLogsToDayScheduleParts(todayParts, dayLogs)
-            for (part in todayParts) {
-                if (matchedPartLogs[part.schedule.id to part.partIndex] == null) {
-                    val savedNote = dao.findClassNote(
-                        part.schedule.courseId,
-                        todayEpoch,
-                        part.schedule.componentType
-                    )?.note.orEmpty()
-                    dao.insertAttendanceLog(
-                        AttendanceLogEntity(
-                            courseId = part.schedule.courseId,
-                            dateEpochDay = todayEpoch,
-                            status = AttendanceStatus.PRESENT,
-                            componentType = part.schedule.componentType,
-                            isManualEntry = false,
-                            note = savedNote,
-                            customStartTime = part.startTime,
-                            customEndTime = part.endTime
-                        )
-                    )
-                    marked++
-                }
-            }
-        }
-        if (holiday == null) {
-            val todayOneOffs = dao.getAllOneOffClassesSync()
-                .filter { it.semesterId == sem.id && it.dateEpochDay == todayEpoch && it.courseId in courses }
-            for (extra in todayOneOffs) {
-                val existingLog = extra.attendanceLogId?.let { dao.getAttendanceLogById(it) }
-                if (existingLog == null) {
-                    val newLogId = dao.insertAttendanceLog(
-                        AttendanceLogEntity(
-                            courseId = extra.courseId,
-                            dateEpochDay = todayEpoch,
-                            status = AttendanceStatus.PRESENT,
-                            componentType = extra.componentType,
-                            isManualEntry = true,
-                            note = extra.note,
-                            isExtraClass = true,
-                            customStartTime = extra.startTime,
-                            customEndTime = extra.endTime
-                        )
-                    )
-                    dao.updateOneOffClass(extra.copy(attendanceLogId = newLogId))
-                    marked++
-                }
-            }
-        }
-        marked
+        val repo = UniDeckRepository(context, dao, prefsRepo)
+        val snapshot = repo.bulkMarkDayAttendance(
+            semesterId = sem.id,
+            dateEpochDay = LocalDate.now().toEpochDay(),
+            targetStatus = AttendanceStatus.PRESENT,
+            weekendDaySwaps = prefs.weekendDaySwaps,
+            clearHolidayOnPresent = false
+        )
+        snapshot.affectedCount
     }
 
     private fun findNextScheduledClass(
@@ -690,7 +640,7 @@ object UniDeckWidgetRepository {
             code = course.code.ifBlank { course.name },
             name = course.name,
             shortName = course.shortName,
-            faculty = course.professorName.trim(),
+            faculty = course.canonicalProfessor(),
             room = cleanRoom,
             typeLabel = typeLabel,
             componentType = componentType,
@@ -836,7 +786,7 @@ object UniDeckWidgetRepository {
     }
 
     private fun normalizeCompanionLabel(raw: String?): String = when (raw?.trim()?.lowercase(Locale.ROOT)) {
-        "bee" -> "Bee"
+        "fox" -> "Fox"
         "penguin" -> "Penguin"
         "cat" -> "Cat"
         else -> "Rabbit"

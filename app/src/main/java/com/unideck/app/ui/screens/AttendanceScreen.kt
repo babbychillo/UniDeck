@@ -178,7 +178,9 @@ import com.unideck.app.data.local.AttendanceLogEntity
 import com.unideck.app.data.local.AttendanceStatus
 import com.unideck.app.data.local.ComponentType
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.canonicalProfessor
 import com.unideck.app.data.local.DEFAULT_ATTENDANCE_TARGET_PERCENT
+import com.unideck.app.data.local.resolveAttendanceTarget
 import com.unideck.app.data.local.resolvedAttendanceTarget
 import com.unideck.app.data.local.ExamDateEntity
 import com.unideck.app.data.local.HolidaySpan
@@ -672,6 +674,7 @@ fun AttendanceScreen(
             },
             examDates = projection.examDates,
             weekendDaySwaps = preferences.weekendDaySwaps,
+            oneOffClasses = projection.oneOffClasses,
             initialStartDate = dialogStartDate,
             initialLeaveDays = dialogInitialDays,
             onDismiss = {
@@ -1705,7 +1708,7 @@ fun AttendanceScreen(
                             DailyClassTimelineRow(
                                 item = item,
                                 stats = stats,
-                                thresholdPercent = preferences.minAttendanceThreshold,
+                                thresholdPercent = resolveAttendanceTarget(item.course, preferences.minAttendanceThreshold),
                                 use24Hour = preferences.use24HourFormat,
                                 isFirst = idx == 0,
                                 isLast = idx == timelineItems.lastIndex,
@@ -2200,6 +2203,7 @@ fun AttendanceScreen(
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
+                                        val courseProf = course.canonicalProfessor()
                                         Text(
                                             text = course.name,
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
@@ -2207,6 +2211,15 @@ fun AttendanceScreen(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        if (courseProf.isNotBlank()) {
+                                            Text(
+                                                text = courseProf,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = if (isArchivedSemester) {
@@ -4075,7 +4088,7 @@ fun CourseEditorDialog(
     var code by remember(initialCourse) { mutableStateOf(initialCourse?.code ?: "") }
     var name by remember(initialCourse) { mutableStateOf(initialCourse?.name ?: "") }
     var shortName by remember(initialCourse) { mutableStateOf(initialCourse?.shortName ?: "") }
-    var professor by remember(initialCourse) { mutableStateOf(initialCourse?.professorName ?: "") }
+    var professor by remember(initialCourse) { mutableStateOf(initialCourse?.canonicalProfessor() ?: "") }
     var selectedPresetCredit by remember(initialCourse) {
         mutableStateOf(if (matchesPreset) presetCredits.first { abs(it - initialCreditsVal) < 0.0001 } else null)
     }
@@ -4566,6 +4579,7 @@ fun CourseEditorDialog(
                     val trimmedName = name.trim()
                     val finalCredits = resolvedCredits
                     if (trimmedCode.isNotEmpty() && trimmedName.isNotEmpty() && offsetValid && finalCredits != null) {
+                        val trimmedProfessor = professor.trim()
                         val updated = (initialCourse ?: CourseEntity(
                             semesterId = semesterId,
                             code = trimmedCode,
@@ -4574,7 +4588,8 @@ fun CourseEditorDialog(
                             code = trimmedCode,
                             name = trimmedName,
                             shortName = shortName.trim().takeIf { it.isNotEmpty() },
-                            professorName = professor.trim(),
+                            professorName = trimmedProfessor,
+                            instructor = trimmedProfessor,
                             credits = finalCredits,
                             isLab = isLab,
                             initialAttended = parsedInitAttended,
@@ -4771,10 +4786,10 @@ private fun AddExtraClassBottomSheet(
     val haptics = rememberUniDeckHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var selectedCourseId by remember(courses) { mutableStateOf(courses.first().id) }
+    var selectedCourseId by remember { mutableStateOf(courses.first().id) }
     val selectedCourse = courses.firstOrNull { it.id == selectedCourseId } ?: courses.first()
     var courseMenuExpanded by remember { mutableStateOf(false) }
-    var selectedComponent by remember(selectedCourse.id) {
+    var selectedComponent by remember(selectedCourse.id, selectedCourse.isLab) {
         mutableStateOf(if (selectedCourse.isLab) ComponentType.LAB else ComponentType.LECTURE)
     }
     var startMinutes by remember { mutableIntStateOf(9 * 60) }

@@ -17,7 +17,9 @@ import com.unideck.app.MainActivity
 import com.unideck.app.R
 import com.unideck.app.data.local.ClassScheduleEntity
 import com.unideck.app.data.local.CourseEntity
+import com.unideck.app.data.local.canonicalProfessor
 import com.unideck.app.data.local.ExamDateEntity
+import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.UniDeckDatabase
 import com.unideck.app.data.local.isDateWithinSemester
@@ -72,6 +74,7 @@ object ReminderScheduler {
     const val EXTRA_CLASS_END_MILLIS = "extra_class_end_millis"
     const val EXTRA_IS_TEST_REMINDER = "extra_is_test_reminder"
     const val EXTRA_IS_DEADLINE_REMINDER = "extra_is_deadline_reminder"
+    const val EXTRA_IS_REEVAL_WAKEUP = "extra_is_reeval_wakeup"
 
     private const val ALARM_REQUEST_CODE = 4041
     private const val ALARM_SHOW_REQUEST_CODE = 4042
@@ -81,6 +84,11 @@ object ReminderScheduler {
     private const val DEADLINE_ALARM_REQUEST_CODE = 4061
     private const val DEADLINE_ALARM_SHOW_REQUEST_CODE = 4062
     internal const val DEADLINE_NOTIFICATION_ID = 4063
+    private const val REEVAL_ALARM_REQUEST_CODE = 4071
+    private const val REEVAL_ALARM_SHOW_REQUEST_CODE = 4072
+    private const val MAX_SCHEDULED_EXAM_ALERTS = 16
+    private const val KEY_SCHEDULED_EXAM_ALERT_CODES = "scheduled_exam_alert_codes"
+    private const val KEY_SCHEDULED_CLASS_ALERT_CODES = "scheduled_class_alert_codes"
     internal const val ATTENDANCE_SUMMARY_NOTIFICATION_ID = 4090
     private const val LIVE_CLASS_NOTIFICATION_ID = 4099
     private const val LEGACY_BIRTHDAY_ALARM_REQUEST_CODE = 4201
@@ -239,20 +247,64 @@ object ReminderScheduler {
         return 100_000 + (occurrenceKey.hashCode() and 0x0FFFFFFF)
     }
 
+    internal fun classAlarmRequestCode(
+        slotOrExtraId: Long,
+        epochDay: Long,
+        startTimeMinutes: Int
+    ): Int {
+        val raw = java.util.Objects.hash("class_req", slotOrExtraId, epochDay, startTimeMinutes) and 0x0000FFFF
+        // Disjoint from exam codes (41k..106k / 111k..176k) and legacy codes (4041..4302)
+        return 200_000 + raw
+    }
+
+    internal fun classAlarmShowRequestCode(requestCode: Int): Int = requestCode + 70_000
+
     internal fun notificationIdForClass(
         courseId: Long,
         epochDay: Long,
         slotId: Long,
         startTime: Int
     ): Int {
-        val key = "${courseId}_${epochDay}_${slotId}_${startTime}"
-        return 100_000 + (key.hashCode() and 0x0FFFFFFF)
+        val key = if (slotId != 0L && slotId != -1L && startTime >= 0) {
+            "slot_${slotId}_${epochDay}_${startTime}"
+        } else {
+            "${courseId}_${epochDay}_${slotId}_${startTime}"
+        }
+        return 300_000 + (key.hashCode() and 0x0FFFFFFF)
+    }
+
+    /**
+     * Determines whether an active notification should be dismissed when a specific class session
+     * is marked. When [startTime] is provided, scopes dismissal strictly to that session so other
+     * same-day sessions of the same course remain visible.
+     */
+    internal fun shouldCancelNotificationForSession(
+        notifCourseId: Long,
+        notifEpochDay: Long,
+        notifSlotId: Long,
+        notifStartTime: Int,
+        courseId: Long,
+        epochDay: Long,
+        slotId: Long? = null,
+        startTime: Int? = null
+    ): Boolean {
+        if (notifCourseId != courseId) return false
+        if (epochDay >= 0L && notifEpochDay != epochDay) return false
+        if (slotId != null && slotId != 0L && notifSlotId != -1L && notifSlotId != slotId) {
+            return false
+        }
+        if (startTime != null && startTime >= 0 && notifStartTime >= 0 && notifStartTime != startTime) {
+            return false
+        }
+        return true
     }
 
     internal fun cancelActiveClassNotifications(
         context: Context,
         courseId: Long,
-        epochDay: Long
+        epochDay: Long,
+        slotId: Long? = null,
+        startTime: Int? = null
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         runCatching {
@@ -262,7 +314,20 @@ object ReminderScheduler {
                 val extras = sbn.notification.extras
                 val notifCourseId = extras?.getLong(EXTRA_COURSE_ID, -1L) ?: -1L
                 val notifEpochDay = extras?.getLong(EXTRA_EPOCH_DAY, -1L) ?: -1L
-                if (notifCourseId == courseId && (epochDay < 0L || notifEpochDay == epochDay)) {
+                val notifSlotId = extras?.getLong(EXTRA_SLOT_ID, -1L) ?: -1L
+                val notifStartTime = extras?.getInt(EXTRA_START_TIME, -1) ?: -1
+                if (
+                    shouldCancelNotificationForSession(
+                        notifCourseId = notifCourseId,
+                        notifEpochDay = notifEpochDay,
+                        notifSlotId = notifSlotId,
+                        notifStartTime = notifStartTime,
+                        courseId = courseId,
+                        epochDay = epochDay,
+                        slotId = slotId,
+                        startTime = startTime
+                    )
+                ) {
                     nm.cancel(sbn.id)
                 }
             }
@@ -346,26 +411,29 @@ object ReminderScheduler {
             cancelExistingReminder(appContext, alarmManager)
 
             val leadMinutes = prefs.reminderLeadMinutes
-            if (leadMinutes <= 0) return@withLock
+            if (leadMinutes <= 0) {
+                cancelAllScheduledExamAlerts(appContext, alarmManager)
+                return@withLock
+            }
 
             val dao = UniDeckDatabase.getInstance(appContext).uniDeckDao()
-            val currentSem = dao.getAllSemestersSync().resolveLiveSemester() ?: return@withLock
-            if (currentSem.id in prefs.completedSemesterIds) return@withLock
+            val currentSem = dao.getAllSemestersSync().resolveLiveSemester() ?: run {
+                cancelAllScheduledExamAlerts(appContext, alarmManager)
+                return@withLock
+            }
+            if (currentSem.id in prefs.completedSemesterIds) {
+                cancelAllScheduledExamAlerts(appContext, alarmManager)
+                return@withLock
+            }
 
             val schedules = dao.getSchedulesBySemesterSync(currentSem.id)
-            if (schedules.isEmpty()) return@withLock
-
-            val coursesById = dao.getCoursesBySemesterSync(currentSem.id).associateBy { it.id }
+            val oneOffClasses = dao.getOneOffClassesBySemesterSync(currentSem.id)
             val examDates = dao.getExamDatesBySemesterSync(currentSem.id)
+            val coursesById = dao.getCoursesBySemesterSync(currentSem.id).associateBy { it.id }
             val holidayEpochDays = dao.getAllHolidaysSync()
                 .asSequence()
                 .mapTo(HashSet()) { it.dateEpochDay }
             val nowMillis = System.currentTimeMillis()
-
-            val excludedKeys = buildSet {
-                excludeOccurrenceKey?.let { add(it) }
-                getRecentlyFiredOccurrenceKey(appContext, nowMillis)?.let { add(it) }
-            }
 
             scheduleNextDeadlineReminder(
                 context = appContext,
@@ -374,7 +442,14 @@ object ReminderScheduler {
                 nowMillis = nowMillis
             )
 
-            val next = computeNextReminderOccurrence(
+            if (schedules.isEmpty() && oneOffClasses.isEmpty()) return@withLock
+
+            val excludedKeys = buildSet {
+                excludeOccurrenceKey?.let { add(it) }
+                getRecentlyFiredOccurrenceKey(appContext, nowMillis)?.let { add(it) }
+            }
+
+            val batch = computeNextReminderBatch(
                 semester = currentSem,
                 schedules = schedules,
                 coursesById = coursesById,
@@ -384,51 +459,88 @@ object ReminderScheduler {
                 excludedOccurrenceKeys = excludedKeys,
                 completedSemesterIds = prefs.completedSemesterIds,
                 holidayEpochDays = holidayEpochDays,
-                weekendDaySwaps = prefs.weekendDaySwaps
-            ) ?: return@withLock
-
-            val schedule = next.schedule
-            val course = next.course
-            val timeText = "${AcademicCalculator.formatMinutes(schedule.startTime, prefs.use24HourFormat)} – " +
-                AcademicCalculator.formatMinutes(schedule.endTime, prefs.use24HourFormat)
-            val subjectText = if (course.code.isNotBlank()) {
-                "${course.code} • ${course.name}"
-            } else {
-                course.name
+                weekendDaySwaps = prefs.weekendDaySwaps,
+                oneOffClasses = oneOffClasses
+            )
+            if (batch.isEmpty()) {
+                // 30-day gap recovery: schedule a silent re-evaluation wakeup so reminders
+                // automatically resume after breaks longer than the immediate scheduling window.
+                val reevalMillis = computeReminderWindowReevalTriggerMillis(
+                    semester = currentSem,
+                    nowMillis = nowMillis
+                )
+                if (reevalMillis != null) {
+                    val reevalIntent = Intent(appContext, ClassReminderReceiver::class.java).apply {
+                        putExtra(EXTRA_IS_REEVAL_WAKEUP, true)
+                    }
+                    val reevalPi = PendingIntent.getBroadcast(
+                        appContext,
+                        REEVAL_ALARM_REQUEST_CODE,
+                        reevalIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    scheduleAlarmReliable(
+                        context = appContext,
+                        alarmManager = alarmManager,
+                        triggerMillis = reevalMillis,
+                        pendingIntent = reevalPi,
+                        showRequestCode = REEVAL_ALARM_SHOW_REQUEST_CODE
+                    )
+                }
+                return@withLock
             }
 
-            val intent = Intent(appContext, ClassReminderReceiver::class.java).apply {
-                putExtra(EXTRA_SUBJECT, subjectText)
-                putExtra(EXTRA_COURSE_ID, course.id)
-                putExtra(EXTRA_COURSE_NAME, course.name)
-                putExtra(EXTRA_EPOCH_DAY, next.epochDay)
-                putExtra(EXTRA_SLOT_ID, schedule.id)
-                putExtra(EXTRA_START_TIME, schedule.startTime)
-                putExtra(EXTRA_END_TIME, schedule.endTime)
-                putExtra(EXTRA_TIME, timeText)
-                putExtra(EXTRA_ROOM, schedule.roomNumber.trim())
-                putExtra(EXTRA_PROFESSOR, course.professorName.trim())
-                putExtra(EXTRA_COMPONENT, schedule.componentType)
-                putExtra(EXTRA_OCCURRENCE_KEY, next.occurrenceKey)
-                putExtra(EXTRA_TRIGGER_MILLIS, next.triggerMillis)
-                putExtra(EXTRA_CLASS_START_MILLIS, next.classStartMillis)
-                putExtra(EXTRA_CLASS_END_MILLIS, next.classEndMillis)
+            val activeCodes = HashSet<String>(batch.size)
+            for (next in batch) {
+                val schedule = next.schedule
+                val course = next.course
+                val timeText = "${AcademicCalculator.formatMinutes(schedule.startTime, prefs.use24HourFormat)} - " +
+                    AcademicCalculator.formatMinutes(schedule.endTime, prefs.use24HourFormat)
+                val subjectText = if (course.code.isNotBlank()) {
+                    "${course.code} • ${course.name}"
+                } else {
+                    course.name
+                }
+
+                val intent = Intent(appContext, ClassReminderReceiver::class.java).apply {
+                    putExtra(EXTRA_SUBJECT, subjectText)
+                    putExtra(EXTRA_COURSE_ID, course.id)
+                    putExtra(EXTRA_COURSE_NAME, course.name)
+                    putExtra(EXTRA_EPOCH_DAY, next.epochDay)
+                    putExtra(EXTRA_SLOT_ID, schedule.id)
+                    putExtra(EXTRA_START_TIME, schedule.startTime)
+                    putExtra(EXTRA_END_TIME, schedule.endTime)
+                    putExtra(EXTRA_TIME, timeText)
+                    putExtra(EXTRA_ROOM, schedule.roomNumber.trim())
+                    putExtra(EXTRA_PROFESSOR, course.canonicalProfessor())
+                    putExtra(EXTRA_COMPONENT, schedule.componentType)
+                    putExtra(EXTRA_OCCURRENCE_KEY, next.occurrenceKey)
+                    putExtra(EXTRA_TRIGGER_MILLIS, next.triggerMillis)
+                    putExtra(EXTRA_CLASS_START_MILLIS, next.classStartMillis)
+                    putExtra(EXTRA_CLASS_END_MILLIS, next.classEndMillis)
+                }
+
+                val reqCode = classAlarmRequestCode(schedule.id, next.epochDay, schedule.startTime)
+                val pendingIntent = PendingIntent.getBroadcast(
+                    appContext,
+                    reqCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                scheduleAlarmReliable(
+                    context = appContext,
+                    alarmManager = alarmManager,
+                    triggerMillis = next.triggerMillis,
+                    pendingIntent = pendingIntent,
+                    showRequestCode = classAlarmShowRequestCode(reqCode)
+                )
+                activeCodes.add(reqCode.toString())
             }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                appContext,
-                ALARM_REQUEST_CODE,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            scheduleAlarmReliable(
-                context = appContext,
-                alarmManager = alarmManager,
-                triggerMillis = next.triggerMillis,
-                pendingIntent = pendingIntent,
-                showRequestCode = ALARM_SHOW_REQUEST_CODE
-            )
+            appContext.getSharedPreferences(REMINDER_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putStringSet(KEY_SCHEDULED_CLASS_ALERT_CODES, activeCodes)
+                .apply()
         }
     }
 
@@ -523,88 +635,354 @@ object ReminderScheduler {
         }
     }
 
+    internal data class ScheduledExamAlert(
+        val examId: Long,
+        val title: String,
+        val subtitle: String,
+        val triggerMillis: Long,
+        val requestCode: Int,
+        val showRequestCode: Int,
+        val notificationId: Int,
+        val isExamDay: Boolean
+    )
+
+    internal fun examAlertRequestCode(examId: Long, startEpochDay: Long, isExamDay: Boolean): Int {
+        val raw = java.util.Objects.hash("exam_req", examId, startEpochDay, isExamDay) and 0x0000FFFF
+        // Keep in a dedicated disjoint range (41000..106535) away from class/test/live alarm codes
+        return 41_000 + raw
+    }
+
+    internal fun examAlertNotificationId(examId: Long, startEpochDay: Long, isExamDay: Boolean): Int {
+        val raw = java.util.Objects.hash("exam_notif", examId, startEpochDay, isExamDay) and 0x0000FFFF
+        return 141_000 + raw
+    }
+
+    /**
+     * Computes independent future alerts for upcoming exams (including exam-day alerts when
+     * `startEpochDay == today` and trigger time is still in the future, and back-to-back exams
+     * on the same day with collision-free request codes and notification IDs).
+     */
+    internal fun computeUpcomingExamAlerts(
+        examDates: List<ExamDateEntity>,
+        nowMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        maxAlerts: Int = MAX_SCHEDULED_EXAM_ALERTS
+    ): List<ScheduledExamAlert> {
+        val todayEpoch = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().toEpochDay()
+        val alerts = mutableListOf<ScheduledExamAlert>()
+        val sorted = examDates
+            .map { it to minOf(it.startDateEpochDay, it.endDateEpochDay) }
+            .filter { (_, startEpoch) -> startEpoch >= todayEpoch }
+            .sortedWith(compareBy<Pair<ExamDateEntity, Long>> { it.second }.thenBy { it.first.id })
+
+        for ((exam, startEpoch) in sorted) {
+            val dayBeforeTrigger = if (startEpoch > todayEpoch) {
+                LocalDateTime.of(java.time.LocalDate.ofEpochDay(startEpoch - 1L), LocalTime.of(8, 0))
+                    .atZone(zone)
+                    .toInstant()
+                    .toEpochMilli()
+            } else {
+                Long.MIN_VALUE
+            }
+            val examDayTrigger = LocalDateTime.of(
+                java.time.LocalDate.ofEpochDay(startEpoch),
+                LocalTime.of(7, 0)
+            )
+                .atZone(zone)
+                .toInstant()
+                .toEpochMilli()
+
+            val chosen: Pair<Long, Boolean>? = when {
+                dayBeforeTrigger > nowMillis -> dayBeforeTrigger to false
+                examDayTrigger > nowMillis -> examDayTrigger to true
+                else -> null
+            }
+            val (triggerMillis, isExamDay) = chosen ?: continue
+
+            val examTitle = exam.label.ifBlank { exam.examType.displayLabel }
+            val subtitle = if (!isExamDay) {
+                "Tomorrow - ${exam.examType.shortLabel}"
+            } else {
+                "Today - ${exam.examType.shortLabel}"
+            }
+            val reqCode = examAlertRequestCode(exam.id, startEpoch, isExamDay)
+            val showReqCode = reqCode + 70_000
+            val notifId = examAlertNotificationId(exam.id, startEpoch, isExamDay)
+
+            alerts.add(
+                ScheduledExamAlert(
+                    examId = exam.id,
+                    title = "Upcoming Exam: $examTitle",
+                    subtitle = subtitle,
+                    triggerMillis = triggerMillis,
+                    requestCode = reqCode,
+                    showRequestCode = showReqCode,
+                    notificationId = notifId,
+                    isExamDay = isExamDay
+                )
+            )
+            if (alerts.size >= maxAlerts) break
+        }
+        return alerts
+    }
+
+    private fun cancelAllScheduledExamAlerts(
+        context: Context,
+        alarmManager: AlarmManager
+    ) {
+        val prefs = context.applicationContext.getSharedPreferences(REMINDER_STATE_PREFS, Context.MODE_PRIVATE)
+        val previousCodes = prefs.getStringSet(KEY_SCHEDULED_EXAM_ALERT_CODES, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toMutableSet()
+        // Always clear legacy single-slot deadline alarm code as well
+        previousCodes.add(DEADLINE_ALARM_REQUEST_CODE)
+
+        val cancelIntent = Intent(context, ClassReminderReceiver::class.java)
+        for (oldCode in previousCodes) {
+            val existing = PendingIntent.getBroadcast(
+                context,
+                oldCode,
+                cancelIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (existing != null) {
+                runCatching { alarmManager.cancel(existing) }
+                runCatching { existing.cancel() }
+            }
+        }
+        prefs.edit().remove(KEY_SCHEDULED_EXAM_ALERT_CODES).apply()
+    }
+
     private fun scheduleNextDeadlineReminder(
         context: Context,
         alarmManager: AlarmManager,
         examDates: List<ExamDateEntity>,
         nowMillis: Long
     ) {
-        val cancelIntent = Intent(context, ClassReminderReceiver::class.java)
-        val existing = PendingIntent.getBroadcast(
-            context,
-            DEADLINE_ALARM_REQUEST_CODE,
-            cancelIntent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        cancelAllScheduledExamAlerts(context, alarmManager)
+        val prefs = context.applicationContext.getSharedPreferences(REMINDER_STATE_PREFS, Context.MODE_PRIVATE)
+
+        val alerts = computeUpcomingExamAlerts(
+            examDates = examDates,
+            nowMillis = nowMillis
         )
-        if (existing != null) {
-            runCatching { alarmManager.cancel(existing) }
-            runCatching { existing.cancel() }
+        if (alerts.isEmpty()) {
+            return
         }
 
-        val zone = ZoneId.systemDefault()
-        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-        val todayEpoch = today.toEpochDay()
-
-        val nearestExam = examDates
-            .map { it to minOf(it.startDateEpochDay, it.endDateEpochDay) }
-            .filter { (_, startEpoch) -> startEpoch >= todayEpoch }
-            .minByOrNull { (_, startEpoch) -> startEpoch }
-            ?: return
-
-        val (exam, startEpoch) = nearestExam
-        val alertDate = if (startEpoch > todayEpoch) {
-            java.time.LocalDate.ofEpochDay(startEpoch - 1)
-        } else {
-            java.time.LocalDate.ofEpochDay(startEpoch)
+        val activeCodes = HashSet<String>(alerts.size)
+        for (alert in alerts) {
+            val intent = Intent(context, ClassReminderReceiver::class.java).apply {
+                putExtra(EXTRA_IS_DEADLINE_REMINDER, true)
+                putExtra(EXTRA_SUBJECT, alert.title)
+                putExtra(EXTRA_TIME, alert.subtitle)
+                putExtra(EXTRA_ROOM, "")
+                putExtra(EXTRA_PROFESSOR, "")
+                putExtra(EXTRA_COMPONENT, "EXAM")
+                putExtra(EXTRA_NOTIFICATION_ID, alert.notificationId)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                alert.requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            scheduleAlarmReliable(
+                context = context,
+                alarmManager = alarmManager,
+                triggerMillis = alert.triggerMillis,
+                pendingIntent = pendingIntent,
+                showRequestCode = alert.showRequestCode
+            )
+            activeCodes.add(alert.requestCode.toString())
         }
-        val alertHour = if (startEpoch > todayEpoch) 8 else 7
-        val triggerMillis = LocalDateTime.of(alertDate, LocalTime.of(alertHour, 0))
-            .atZone(zone)
-            .toInstant()
-            .toEpochMilli()
-        if (triggerMillis <= nowMillis) return
-
-        val examTitle = exam.label.ifBlank { exam.examType.displayLabel }
-        val subtitle = if (startEpoch > todayEpoch) {
-            "Tomorrow • ${exam.examType.shortLabel}"
-        } else {
-            "Today • ${exam.examType.shortLabel}"
-        }
-        val intent = Intent(context, ClassReminderReceiver::class.java).apply {
-            putExtra(EXTRA_IS_DEADLINE_REMINDER, true)
-            putExtra(EXTRA_SUBJECT, "Upcoming Exam: $examTitle")
-            putExtra(EXTRA_TIME, subtitle)
-            putExtra(EXTRA_ROOM, "")
-            putExtra(EXTRA_PROFESSOR, "")
-            putExtra(EXTRA_COMPONENT, "EXAM")
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            DEADLINE_ALARM_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        scheduleAlarmReliable(
-            context = context,
-            alarmManager = alarmManager,
-            triggerMillis = triggerMillis,
-            pendingIntent = pendingIntent,
-            showRequestCode = DEADLINE_ALARM_SHOW_REQUEST_CODE
-        )
+        prefs.edit().putStringSet(KEY_SCHEDULED_EXAM_ALERT_CODES, activeCodes).apply()
     }
 
     private fun cancelExistingReminder(context: Context, alarmManager: AlarmManager) {
+        val prefs = context.applicationContext.getSharedPreferences(REMINDER_STATE_PREFS, Context.MODE_PRIVATE)
+        val codes = prefs.getStringSet(KEY_SCHEDULED_CLASS_ALERT_CODES, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toMutableSet()
+        codes.add(ALARM_REQUEST_CODE)
+        codes.add(REEVAL_ALARM_REQUEST_CODE)
+
         val intent = Intent(context, ClassReminderReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            ALARM_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (pendingIntent != null) {
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
+        for (code in codes) {
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                code,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pendingIntent != null) {
+                runCatching { alarmManager.cancel(pendingIntent) }
+                runCatching { pendingIntent.cancel() }
+            }
         }
+        prefs.edit().remove(KEY_SCHEDULED_CLASS_ALERT_CODES).apply()
+    }
+
+    /**
+     * Computes a silent re-evaluation wake-up timestamp when no class falls inside the immediate
+     * 30-day scheduling window so reminders automatically resume after long breaks.
+     */
+    internal fun computeReminderWindowReevalTriggerMillis(
+        semester: SemesterEntity,
+        nowMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        windowDays: Int = 30
+    ): Long? {
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val todayEpoch = today.toEpochDay()
+        val endEpoch = semester.endDateEpochDay
+        if (endEpoch != null && todayEpoch >= endEpoch) return null
+        val targetDate = today.plusDays((windowDays - 1).coerceAtLeast(1).toLong())
+        val cappedDate = if (endEpoch != null && targetDate.toEpochDay() > endEpoch) {
+            java.time.LocalDate.ofEpochDay(endEpoch)
+        } else {
+            targetDate
+        }
+        val triggerMillis = LocalDateTime.of(cappedDate, LocalTime.of(0, 5))
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+        return triggerMillis.takeIf { it > nowMillis }
+    }
+
+    /**
+     * Returns ALL future class/extra occurrences sharing the earliest `triggerMillis` so
+     * simultaneous or overlapping classes each get their own independent reminder alarm.
+     */
+    internal fun computeNextReminderBatch(
+        semester: SemesterEntity,
+        schedules: List<ClassScheduleEntity>,
+        coursesById: Map<Long, CourseEntity>,
+        examDates: List<ExamDateEntity>,
+        leadMinutes: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        excludedOccurrenceKeys: Set<String> = emptySet(),
+        completedSemesterIds: Set<Long> = emptySet(),
+        holidayEpochDays: Set<Long> = emptySet(),
+        weekendDaySwaps: Map<Long, String> = emptyMap(),
+        oneOffClasses: List<OneOffClassEntity> = emptyList()
+    ): List<ScheduledReminderTarget> {
+        if (leadMinutes <= 0 || semester.id in completedSemesterIds || (schedules.isEmpty() && oneOffClasses.isEmpty())) {
+            return emptyList()
+        }
+        val nowDateTime = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDateTime()
+        val today = nowDateTime.toLocalDate()
+        val todayEpoch = today.toEpochDay()
+        if (semester.endDateEpochDay != null && todayEpoch > semester.endDateEpochDay) {
+            return emptyList()
+        }
+        val leadMillis = leadMinutes.toLong() * 60_000L
+        val startOffset = ((semester.startDateEpochDay ?: todayEpoch) - todayEpoch)
+            .coerceIn(0L, 90L)
+            .toInt()
+        val windowDays = if (examDates.isEmpty() && holidayEpochDays.isEmpty() && weekendDaySwaps.isEmpty()) 7 else 30
+
+        var earliestTrigger = Long.MAX_VALUE
+        val earliestBatch = mutableListOf<ScheduledReminderTarget>()
+        fun consider(candidate: ScheduledReminderTarget) {
+            when {
+                candidate.triggerMillis < earliestTrigger -> {
+                    earliestTrigger = candidate.triggerMillis
+                    earliestBatch.clear()
+                    earliestBatch.add(candidate)
+                }
+                candidate.triggerMillis == earliestTrigger -> earliestBatch.add(candidate)
+            }
+        }
+
+        for (dayOffset in startOffset..(startOffset + windowDays)) {
+            val date = today.plusDays(dayOffset.toLong())
+            val epochDay = date.toEpochDay()
+            if (!semester.isDateWithinSemester(epochDay)) continue
+            if (epochDay in holidayEpochDays) continue
+            if (examDates.isExamEpochDay(epochDay)) continue
+            val isoDay = weekendDaySwaps.effectiveDayOfWeek(epochDay).value
+            for (slot in schedules) {
+                if (slot.dayOfWeek != isoDay) continue
+                if (slot.startTime !in 0 until 1440) continue
+                val course = coursesById[slot.courseId] ?: continue
+                val startTime = LocalTime.of(slot.startTime / 60, slot.startTime % 60)
+                val classStartMillis = LocalDateTime.of(date, startTime).atZone(zone).toInstant().toEpochMilli()
+                val classEndMillis = if (slot.endTime in (slot.startTime + 1)..1440) {
+                    val endDateTime = if (slot.endTime == 1440) {
+                        LocalDateTime.of(date.plusDays(1), LocalTime.MIDNIGHT)
+                    } else {
+                        LocalDateTime.of(date, LocalTime.of(slot.endTime / 60, slot.endTime % 60))
+                    }
+                    endDateTime.atZone(zone).toInstant().toEpochMilli()
+                } else {
+                    classStartMillis + 60L * 60_000L
+                }
+                val triggerMillis = classStartMillis - leadMillis
+                if (triggerMillis <= nowMillis) continue
+                val occurrenceKey = "${slot.id}_${epochDay}_${triggerMillis}"
+                if (occurrenceKey in excludedOccurrenceKeys) continue
+                consider(
+                    ScheduledReminderTarget(
+                        occurrenceKey = occurrenceKey,
+                        epochDay = epochDay,
+                        triggerMillis = triggerMillis,
+                        classStartMillis = classStartMillis,
+                        classEndMillis = classEndMillis,
+                        schedule = slot,
+                        course = course
+                    )
+                )
+            }
+            for (extra in oneOffClasses) {
+                if (extra.dateEpochDay != epochDay) continue
+                if (extra.attendanceLogId != null) continue
+                if (extra.startTime !in 0 until 1440) continue
+                val course = coursesById[extra.courseId] ?: continue
+                val startTime = LocalTime.of(extra.startTime / 60, extra.startTime % 60)
+                val classStartMillis = LocalDateTime.of(date, startTime).atZone(zone).toInstant().toEpochMilli()
+                val classEndMillis = if (extra.endTime in (extra.startTime + 1)..1440) {
+                    val endDateTime = if (extra.endTime == 1440) {
+                        LocalDateTime.of(date.plusDays(1), LocalTime.MIDNIGHT)
+                    } else {
+                        LocalDateTime.of(date, LocalTime.of(extra.endTime / 60, extra.endTime % 60))
+                    }
+                    endDateTime.atZone(zone).toInstant().toEpochMilli()
+                } else {
+                    classStartMillis + 60L * 60_000L
+                }
+                val triggerMillis = classStartMillis - leadMillis
+                if (triggerMillis <= nowMillis) continue
+                val occurrenceKey = "extra_${extra.id}_${epochDay}_${triggerMillis}"
+                if (occurrenceKey in excludedOccurrenceKeys) continue
+                val syntheticSchedule = ClassScheduleEntity(
+                    id = -extra.id,
+                    courseId = extra.courseId,
+                    semesterId = extra.semesterId,
+                    dayOfWeek = isoDay,
+                    startTime = extra.startTime,
+                    endTime = extra.endTime,
+                    roomNumber = extra.roomNumber,
+                    instructor = extra.instructor,
+                    componentType = extra.componentType
+                )
+                consider(
+                    ScheduledReminderTarget(
+                        occurrenceKey = occurrenceKey,
+                        epochDay = epochDay,
+                        triggerMillis = triggerMillis,
+                        classStartMillis = classStartMillis,
+                        classEndMillis = classEndMillis,
+                        schedule = syntheticSchedule,
+                        course = course
+                    )
+                )
+            }
+        }
+        return earliestBatch.sortedWith(compareBy({ it.classStartMillis }, { it.schedule.id }))
     }
 
     /**
@@ -622,9 +1000,10 @@ object ReminderScheduler {
         excludedOccurrenceKeys: Set<String> = emptySet(),
         completedSemesterIds: Set<Long> = emptySet(),
         holidayEpochDays: Set<Long> = emptySet(),
-        weekendDaySwaps: Map<Long, String> = emptyMap()
+        weekendDaySwaps: Map<Long, String> = emptyMap(),
+        oneOffClasses: List<OneOffClassEntity> = emptyList()
     ): ScheduledReminderTarget? {
-        if (leadMinutes <= 0 || semester.id in completedSemesterIds || schedules.isEmpty()) {
+        if (leadMinutes <= 0 || semester.id in completedSemesterIds || (schedules.isEmpty() && oneOffClasses.isEmpty())) {
             return null
         }
 
@@ -694,6 +1073,63 @@ object ReminderScheduler {
                         (candidate.classStartMillis < currentBest.classStartMillis ||
                             (candidate.classStartMillis == currentBest.classStartMillis &&
                                 candidate.schedule.id < currentBest.schedule.id)))
+                ) {
+                    best = candidate
+                }
+            }
+
+            // Include unlogged scheduled extra (one-off) classes in reminder selection
+            for (extra in oneOffClasses) {
+                if (extra.dateEpochDay != epochDay) continue
+                if (extra.attendanceLogId != null) continue
+                if (extra.startTime !in 0 until 1440) continue
+                val course = coursesById[extra.courseId] ?: continue
+                val startTime = LocalTime.of(extra.startTime / 60, extra.startTime % 60)
+                val classStartMillis = LocalDateTime.of(date, startTime)
+                    .atZone(zone)
+                    .toInstant()
+                    .toEpochMilli()
+                val classEndMillis = if (extra.endTime in (extra.startTime + 1)..1440) {
+                    val endDateTime = if (extra.endTime == 1440) {
+                        LocalDateTime.of(date.plusDays(1), LocalTime.MIDNIGHT)
+                    } else {
+                        LocalDateTime.of(date, LocalTime.of(extra.endTime / 60, extra.endTime % 60))
+                    }
+                    endDateTime.atZone(zone).toInstant().toEpochMilli()
+                } else {
+                    classStartMillis + 60L * 60_000L
+                }
+                val triggerMillis = classStartMillis - leadMillis
+                if (triggerMillis <= nowMillis) continue
+
+                val occurrenceKey = "extra_${extra.id}_${epochDay}_${triggerMillis}"
+                if (occurrenceKey in excludedOccurrenceKeys) continue
+
+                val syntheticSchedule = ClassScheduleEntity(
+                    id = -extra.id,
+                    courseId = extra.courseId,
+                    semesterId = extra.semesterId,
+                    dayOfWeek = isoDay,
+                    startTime = extra.startTime,
+                    endTime = extra.endTime,
+                    roomNumber = extra.roomNumber,
+                    instructor = extra.instructor,
+                    componentType = extra.componentType
+                )
+                val candidate = ScheduledReminderTarget(
+                    occurrenceKey = occurrenceKey,
+                    epochDay = epochDay,
+                    triggerMillis = triggerMillis,
+                    classStartMillis = classStartMillis,
+                    classEndMillis = classEndMillis,
+                    schedule = syntheticSchedule,
+                    course = course
+                )
+                val currentBest = best
+                if (currentBest == null ||
+                    candidate.triggerMillis < currentBest.triggerMillis ||
+                    (candidate.triggerMillis == currentBest.triggerMillis &&
+                        candidate.classStartMillis < currentBest.classStartMillis)
                 ) {
                     best = candidate
                 }

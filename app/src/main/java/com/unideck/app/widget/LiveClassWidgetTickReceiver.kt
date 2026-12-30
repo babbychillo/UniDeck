@@ -37,6 +37,12 @@ class LiveClassWidgetTickReceiver : BroadcastReceiver() {
                 }
 
                 val now = System.currentTimeMillis()
+                val todayEpoch = java.time.LocalDate.now().toEpochDay()
+                val statePrefs = appContext.getSharedPreferences("unideck_widget_tick_state", Context.MODE_PRIVATE)
+                val lastEpoch = statePrefs.getLong("last_rendered_epoch_day", -1L)
+                val dateRolledOver = lastEpoch != todayEpoch
+                statePrefs.edit().putLong("last_rendered_epoch_day", todayEpoch).apply()
+
                 for (id in ids) {
                     runCatching {
                         updateAppWidgetState(
@@ -50,7 +56,11 @@ class LiveClassWidgetTickReceiver : BroadcastReceiver() {
                         }
                     }
                 }
-                runCatching { LiveClassWidget().updateAll(appContext) }
+                if (dateRolledOver) {
+                    runCatching { UniDeckWidgetUpdater.updateAllNow(appContext) }
+                } else {
+                    runCatching { LiveClassWidget().updateAll(appContext) }
+                }
                 runCatching { LiveClassWidgetScheduler.scheduleNextTick(appContext) }
             } catch (_: Throwable) {
                 // Guard against transient post-reboot / cold-start widget errors

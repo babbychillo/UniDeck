@@ -382,14 +382,6 @@ object AppIconManager {
      */
     val legacyIcons: List<AppIconOption> = listOf(
         AppIconOption(
-            key = "bee",
-            label = "Bee",
-            aliasClassName = "com.unideck.app.IconBee",
-            bgDrawable = R.drawable.ic_bg_bee,
-            fgDrawable = R.drawable.ic_fg_bee,
-            isLegacy = true
-        ),
-        AppIconOption(
             key = "ladybug",
             label = "Ladybug",
             aliasClassName = "com.unideck.app.IconLadybug",

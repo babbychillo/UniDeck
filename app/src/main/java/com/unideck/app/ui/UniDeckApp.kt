@@ -439,7 +439,7 @@ fun UniDeckApp(
             ?.let { minOf(it.startDateEpochDay, it.endDateEpochDay) }
         CourseEditorDialog(
             initialCourse = editingCourse,
-            semesterId = activeSemester?.id ?: 0L,
+            semesterId = editingCourse?.semesterId ?: activeSemester?.id ?: 0L,
             savedProfessors = savedProfessors,
             defaultMidSemEpochDay = semMidSemStart,
             defaultEndSemEpochDay = semEndSemStart,
@@ -1737,10 +1737,14 @@ fun UniDeckApp(
                     val semId = parentSemester?.id
                     if (semId == null) emptyList() else allExamDates.filter { it.semesterId == semId }
                 }
+                val courseSemesterSchedules = remember(allSchedules, parentSemester?.id, activeSchedules) {
+                    val semId = parentSemester?.id
+                    if (semId == null) activeSchedules else allSchedules.filter { it.semesterId == semId }
+                }
                     SubjectDetailScreen(
                         course = course,
                         semester = parentSemester,
-                        schedules = activeSchedules,
+                        schedules = courseSemesterSchedules,
                         logs = allLogs,
                         examDates = courseExamDates,
                         preferences = preferences,

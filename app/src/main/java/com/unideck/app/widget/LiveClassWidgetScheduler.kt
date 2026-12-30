@@ -87,12 +87,13 @@ object LiveClassWidgetScheduler {
                     scheduleAlarm(appContext, alarmManager, wakeMillis, BOUNDARY_REQUEST_CODE)
                 }
                 else -> {
-                    // No more classes today: single wakeup tomorrow at 6:00 AM (zero overnight ticks)
-                    val tomorrowMorning = LocalDateTime.of(today.plusDays(1), LocalTime.of(6, 0))
+                    // No more classes today: wake shortly after local midnight (00:00:05) so Today
+                    // widgets roll over immediately to the new date without overnight minute ticks.
+                    val localMidnight = LocalDateTime.of(today.plusDays(1), LocalTime.of(0, 0, 5))
                         .atZone(zone)
                         .toInstant()
                         .toEpochMilli()
-                    scheduleAlarm(appContext, alarmManager, tomorrowMorning, BOUNDARY_REQUEST_CODE)
+                    scheduleAlarm(appContext, alarmManager, localMidnight, BOUNDARY_REQUEST_CODE)
                 }
             }
         }

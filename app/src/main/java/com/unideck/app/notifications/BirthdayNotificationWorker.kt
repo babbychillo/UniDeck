@@ -36,6 +36,7 @@ class BirthdayNotificationWorker(
 
         if (BirthdayNotificationScheduler.isUserBirthday(month, day, LocalDate.now())) {
             postBirthdayNotification(prefs.userName)
+            BirthdayNotificationScheduler.markBirthdayNotifiedForYear(applicationContext)
         }
 
         // Always chain the next occurrence so the notification repeats yearly offline.

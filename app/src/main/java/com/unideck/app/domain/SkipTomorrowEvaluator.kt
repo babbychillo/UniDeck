@@ -10,6 +10,7 @@ import com.unideck.app.data.local.OneOffClassEntity
 import com.unideck.app.data.local.SemesterEntity
 import com.unideck.app.data.local.containsEpochDay
 import com.unideck.app.data.local.isDateWithinSemester
+import com.unideck.app.data.local.resolveAttendanceTarget
 import com.unideck.app.data.local.splitByWeight
 import com.unideck.app.data.prefs.UserPreferences
 import java.time.LocalDate
@@ -144,7 +145,8 @@ object SkipTomorrowEvaluator {
         val oneOffsTomorrow = oneOffClasses.filter {
             it.semesterId == activeSemester.id &&
                 it.dateEpochDay == tomorrowEpoch &&
-                it.courseId in coursesById
+                it.courseId in coursesById &&
+                it.attendanceLogId == null
         }
         oneOffsTomorrow.forEach { extra ->
             scheduledCounts[extra.courseId] = (scheduledCounts[extra.courseId] ?: 0) + 1
@@ -157,18 +159,23 @@ object SkipTomorrowEvaluator {
             )
         }
 
-        // Subtract any classes on targetDate already marked CANCELLED.
-        val tomorrowLogs = allLogs.filter { it.dateEpochDay == tomorrowEpoch && it.courseId in coursesById }
-        val cancelledCounts = HashMap<Long, Int>()
+        // Subtract any recurring classes on tomorrow already pre-marked (PRESENT, ABSENT, or CANCELLED)
+        // so already-recorded sessions are never double-counted.
+        val tomorrowLogs = allLogs.filter {
+            it.dateEpochDay == tomorrowEpoch && it.courseId in coursesById && !it.isManualEntry
+        }
+        val excludedCounts = HashMap<Long, Int>()
+        var cancelledCountTotal = 0
         tomorrowLogs.forEach { log ->
+            excludedCounts[log.courseId] = (excludedCounts[log.courseId] ?: 0) + 1
             if (AttendanceStatus.normalize(log.status) == AttendanceStatus.CANCELLED) {
-                cancelledCounts[log.courseId] = (cancelledCounts[log.courseId] ?: 0) + 1
+                cancelledCountTotal++
             }
         }
 
         val effectiveCounts = LinkedHashMap<Long, Int>()
         scheduledCounts.forEach { (courseId, count) ->
-            val remaining = (count - (cancelledCounts[courseId] ?: 0)).coerceAtLeast(0)
+            val remaining = (count - (excludedCounts[courseId] ?: 0)).coerceAtLeast(0)
             if (remaining > 0) {
                 effectiveCounts[courseId] = remaining
             }
@@ -177,15 +184,20 @@ object SkipTomorrowEvaluator {
         val totalRemaining = effectiveCounts.values.sum()
         if (totalRemaining == 0) {
             return suppressed(
-                reason = SkipTomorrowSuppressReason.ALL_CANCELLED,
+                reason = if (cancelledCountTotal > 0) {
+                    SkipTomorrowSuppressReason.ALL_CANCELLED
+                } else {
+                    SkipTomorrowSuppressReason.NO_CLASSES
+                },
                 totalScheduled = totalScheduled
             )
         }
 
         val logsByCourse = allLogs.groupBy { it.courseId }
-        val targetPercent = preferences.minAttendanceThreshold
+        val globalTargetPercent = preferences.minAttendanceThreshold
         val risks = effectiveCounts.mapNotNull { (courseId, missCount) ->
             val course = coursesById[courseId] ?: return@mapNotNull null
+            val targetPercent = resolveAttendanceTarget(course, globalTargetPercent)
             val stats = AcademicCalculator.computeAttendanceStats(
                 logs = logsByCourse[courseId].orEmpty(),
                 thresholdPercent = targetPercent,

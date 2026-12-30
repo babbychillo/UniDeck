@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = !systemDark
         }
 
-        pendingLaunchIntent = intent
+        pendingLaunchIntent = if (isRecentsReplayIntent(intent.flags)) null else intent
 
         val app = application as UniDeckApplication
         loadMinimalStartupPreferencesAsync(app)
@@ -164,17 +164,22 @@ class MainActivity : ComponentActivity() {
         if (bootState.value.isLoaded) {
             handleIncomingIntent(intent, viewModel)
         } else {
-            pendingLaunchIntent = intent
+            pendingLaunchIntent = if (isRecentsReplayIntent(intent.flags)) null else intent
         }
     }
 
     private fun handleIncomingIntent(incomingIntent: Intent?, vm: UniDeckViewModel) {
         if (incomingIntent == null) return
+        // Ignore replayed launch intents when returning from Android Recents.
+        if (isRecentsReplayIntent(incomingIntent.flags)) {
+            setIntent(Intent(Intent.ACTION_MAIN))
+            return
+        }
         val shortcutAction = incomingIntent.getStringExtra("EXTRA_SHORTCUT_ACTION")
         val widgetCourseId = incomingIntent.getLongExtra(EXTRA_WIDGET_COURSE_ID, -1L)
         if (widgetCourseId > 0L) {
             vm.navigateToSubjectFromWidget(widgetCourseId)
-            setIntent(Intent())
+            setIntent(Intent(Intent.ACTION_MAIN))
             return
         }
         val widgetDest = WidgetDestination.fromKey(incomingIntent.getStringExtra(EXTRA_WIDGET_DESTINATION))
@@ -185,23 +190,35 @@ class MainActivity : ComponentActivity() {
             }
         if (widgetDest != null) {
             vm.navigateFromWidget(widgetDest)
-            setIntent(Intent())
+            setIntent(Intent(Intent.ACTION_MAIN))
             return
         }
         val uri = extractIncomingBackupUri(incomingIntent) ?: return
         vm.handleIncomingBackupUri(uri)
-        setIntent(Intent())
+        setIntent(Intent(Intent.ACTION_MAIN))
     }
 
-    private fun extractIncomingBackupUri(incomingIntent: Intent?): Uri? {
-        if (incomingIntent == null) return null
-        return when (incomingIntent.action) {
-            Intent.ACTION_VIEW -> incomingIntent.data
-            Intent.ACTION_SEND -> {
-                IntentCompat.getParcelableExtra(incomingIntent, Intent.EXTRA_STREAM, Uri::class.java)
-                    ?: incomingIntent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+    internal companion object {
+        internal fun isRecentsReplayIntent(flags: Int): Boolean =
+            (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+
+        internal fun extractIncomingBackupUri(incomingIntent: Intent?): Uri? {
+            if (incomingIntent == null) return null
+            val firstClipUri = incomingIntent.clipData?.let { clip ->
+                (0 until clip.itemCount)
+                    .asSequence()
+                    .mapNotNull { index -> clip.getItemAt(index)?.uri }
+                    .firstOrNull()
             }
-            else -> null
+            return when (incomingIntent.action) {
+                Intent.ACTION_VIEW -> incomingIntent.data ?: firstClipUri
+                Intent.ACTION_SEND -> {
+                    IntentCompat.getParcelableExtra(incomingIntent, Intent.EXTRA_STREAM, Uri::class.java)
+                        ?: firstClipUri
+                        ?: incomingIntent.data
+                }
+                else -> null
+            }
         }
     }
 }

@@ -87,7 +87,7 @@ fun computeAnticipationCrouch(
 }
 
 /**
- * Phase-lagged sinusoidal wave for secondary motion (ears, wings, scarf tails, whiskers, tail).
+ * Phase-lagged sinusoidal wave for secondary motion (ears, scarf tails, whiskers, tail).
  */
 fun phaseLaggedWave(
     timeSec: Float,
@@ -345,7 +345,7 @@ fun FreeDayCompanionStage(
                     onTap = handleTap,
                     modifier = Modifier.fillMaxSize()
                 )
-                AnimalCompanionSpecies.BEE -> BeeFreeDayCompanionCanvas(
+                AnimalCompanionSpecies.FOX -> FoxFreeDayCompanionCanvas(
                     state = frameState,
                     onTap = handleTap,
                     modifier = Modifier.fillMaxSize()

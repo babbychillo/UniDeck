@@ -166,6 +166,28 @@ Rules:
         return cleaned.trim()
     }
 
+    /**
+     * Stitches wrapped continuation lines back onto the preceding `[Exam]`, `[Q...]`, `[Case]`,
+     * or `- (a)` sub-part line so multi-line titles, questions, passages, and parts are never dropped.
+     */
+    internal fun stitchWrappedLines(rawLines: List<String>): List<String> {
+        val stitched = mutableListOf<String>()
+        for (raw in rawLines) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            val isNewEntry = EXAM_HEADER_REGEX.matches(line) ||
+                QUESTION_REGEX.matches(line) ||
+                CASE_REGEX.matches(line) ||
+                PART_REGEX.matches(line)
+            if (isNewEntry || stitched.isEmpty()) {
+                stitched.add(line)
+            } else {
+                stitched[stitched.lastIndex] = "${stitched.last()} $line"
+            }
+        }
+        return stitched
+    }
+
     fun parse(
         rawInput: String,
         fallbackCategory: ExamPaperCategory? = null,
@@ -174,7 +196,7 @@ Rules:
         val cleaned = stripFencesAndBom(rawInput)
         require(cleaned.isNotEmpty()) { "Paste an extracted exam paper first." }
 
-        val lines = cleaned.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val lines = stitchWrappedLines(cleaned.lines())
         var title = ""
         var headerMaxMarks = 0f
         val questions = mutableListOf<ExamPaperQuestion>()

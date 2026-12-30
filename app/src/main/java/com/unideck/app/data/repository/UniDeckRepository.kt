@@ -158,12 +158,7 @@ class UniDeckRepository(
     }
 
     suspend fun saveCourse(course: CourseEntity): Long {
-        return if (course.id == 0L) {
-            dao.insertCourse(course)
-        } else {
-            dao.updateCourse(course)
-            course.id
-        }
+        return dao.saveCourseAndSyncProfessor(course)
     }
 
     suspend fun deleteCourse(course: CourseEntity) {
@@ -621,12 +616,20 @@ class UniDeckRepository(
         }
     }
 
+    /**
+     * Unified transactional bulk mark for a day's classes & scheduled extra classes.
+     * When [targetStatus] is `PRESENT`:
+     * - Preserves and skips rows already marked `CANCELLED` (never overwrites or hides them).
+     * - Skips rows already marked `PRESENT` with matching start/end times so repeat taps are
+     *   true no-ops (`affectedCount == 0`) and never overwrite a valid Undo snapshot.
+     */
     suspend fun bulkMarkDayAttendance(
         semesterId: Long,
         dateEpochDay: Long,
         targetStatus: String,
         holidayName: String? = null,
-        weekendDaySwaps: Map<Long, String> = emptyMap()
+        weekendDaySwaps: Map<Long, String> = emptyMap(),
+        clearHolidayOnPresent: Boolean = true
     ): BulkAttendanceSnapshot {
         val semester = dao.getAllSemestersSync().firstOrNull { it.id == semesterId }
         val withinSemester = semester?.isDateWithinSemester(dateEpochDay) ?: true
@@ -646,7 +649,7 @@ class UniDeckRepository(
             }
             upsertHoliday(semesterId, dateEpochDay, holidayName.orEmpty())
             holidayModified = true
-        } else if (normalizedTarget == AttendanceStatus.PRESENT && previousHoliday != null) {
+        } else if (normalizedTarget == AttendanceStatus.PRESENT && previousHoliday != null && clearHolidayOnPresent) {
             clearHoliday(semesterId, dateEpochDay)
             holidayModified = true
         }
@@ -681,19 +684,24 @@ class UniDeckRepository(
             }
             val savedNote = dao.findClassNote(courseId, dateEpochDay, componentType)?.note.orEmpty()
             if (existing != null) {
-                scheduledUndo.add(
-                    ScheduledLogUndoEntry(
-                        courseId = courseId,
-                        dateEpochDay = dateEpochDay,
-                        componentType = componentType,
-                        previousLog = existing,
-                        createdLogId = null
-                    )
-                )
-                if (AttendanceStatus.normalize(existing.status) != normalizedTarget ||
+                val existingStatus = AttendanceStatus.normalize(existing.status)
+                // Critical invariant: never overwrite CANCELLED rows when marking all PRESENT
+                if (normalizedTarget == AttendanceStatus.PRESENT && existingStatus == AttendanceStatus.CANCELLED) {
+                    continue
+                }
+                val needsMutation = existingStatus != normalizedTarget ||
                     existing.customStartTime != part.startTime ||
                     existing.customEndTime != part.endTime
-                ) {
+                if (needsMutation) {
+                    scheduledUndo.add(
+                        ScheduledLogUndoEntry(
+                            courseId = courseId,
+                            dateEpochDay = dateEpochDay,
+                            componentType = componentType,
+                            previousLog = existing,
+                            createdLogId = null
+                        )
+                    )
                     dao.updateAttendanceLog(
                         existing.copy(
                             status = normalizedTarget,
@@ -725,6 +733,56 @@ class UniDeckRepository(
                         createdLogId = createdId
                     )
                 )
+            }
+        }
+
+        // Also handle scheduled extra (one-off) classes on the same day when marking all PRESENT
+        if (normalizedTarget == AttendanceStatus.PRESENT && !hasHoliday) {
+            val dayOneOffs = dao.getAllOneOffClassesSync()
+                .filter { it.semesterId == semesterId && it.dateEpochDay == dateEpochDay }
+            for (extra in dayOneOffs) {
+                val existingLog = extra.attendanceLogId?.let { dao.getAttendanceLogById(it) }
+                if (existingLog != null) {
+                    val existingStatus = AttendanceStatus.normalize(existingLog.status)
+                    // Skip already CANCELLED or already PRESENT extra classes
+                    if (existingStatus == AttendanceStatus.CANCELLED || existingStatus == AttendanceStatus.PRESENT) {
+                        continue
+                    }
+                    scheduledUndo.add(
+                        ScheduledLogUndoEntry(
+                            courseId = extra.courseId,
+                            dateEpochDay = dateEpochDay,
+                            componentType = extra.componentType,
+                            previousLog = existingLog,
+                            createdLogId = null
+                        )
+                    )
+                    dao.updateAttendanceLog(existingLog.copy(status = AttendanceStatus.PRESENT))
+                } else {
+                    val newLogId = dao.insertAttendanceLog(
+                        AttendanceLogEntity(
+                            courseId = extra.courseId,
+                            dateEpochDay = dateEpochDay,
+                            status = AttendanceStatus.PRESENT,
+                            componentType = extra.componentType,
+                            isManualEntry = true,
+                            note = extra.note,
+                            isExtraClass = true,
+                            customStartTime = extra.startTime,
+                            customEndTime = extra.endTime
+                        )
+                    )
+                    dao.updateOneOffClass(extra.copy(attendanceLogId = newLogId))
+                    scheduledUndo.add(
+                        ScheduledLogUndoEntry(
+                            courseId = extra.courseId,
+                            dateEpochDay = dateEpochDay,
+                            componentType = extra.componentType,
+                            previousLog = null,
+                            createdLogId = newLogId
+                        )
+                    )
+                }
             }
         }
 
@@ -1042,6 +1100,10 @@ class UniDeckRepository(
 
     suspend fun inspectBackupUri(uri: Uri): Result<com.unideck.app.backup.PendingBackupImport> =
         backupManager.inspectBackupUri(uri)
+
+    fun cleanupStagedBackupImport(sourceUri: Uri?) {
+        backupManager.cleanupStagedImport(sourceUri)
+    }
 
     suspend fun importBackupPayload(
         payload: com.unideck.app.backup.UniDeckBackupPayload,

@@ -103,10 +103,13 @@ object AiTimetableImportParser {
         val coursesByCode = LinkedHashMap<String, ImportedCourseDraft>()
         val warnings = mutableListOf<String>()
 
-        for (rawCourse in payload.courses) {
+        payload.courses.forEachIndexed { idx, rawCourse ->
             val code = rawCourse.code.trim().uppercase(Locale.ROOT)
             val title = rawCourse.title.trim().ifBlank { code }
-            if (code.isBlank() && title.isBlank()) continue
+            if (code.isBlank() && title.isBlank()) {
+                warnings.add("Skipped course #${idx + 1}: missing both code and title.")
+                return@forEachIndexed
+            }
             val finalCode = code.ifBlank { title.take(8).uppercase(Locale.ROOT).replace(" ", "") }
             val credits = (rawCourse.credits ?: 3.0).coerceAtLeast(0.0)
             val isLab = rawCourse.type?.trim()?.equals("LAB", ignoreCase = true) == true
@@ -114,6 +117,10 @@ object AiTimetableImportParser {
                 ?: SubjectNameFormatter.toShortName(title).ifBlank { finalCode }
             val instructor = rawCourse.instructor?.trim()?.takeIf { it.isNotEmpty() }
                 ?: rawCourse.professorName?.trim().orEmpty()
+
+            if (coursesByCode.containsKey(finalCode)) {
+                warnings.add("Duplicate course code $finalCode (#${idx + 1}): kept latest entry.")
+            }
 
             coursesByCode[finalCode] = ImportedCourseDraft(
                 code = finalCode,
@@ -130,19 +137,39 @@ object AiTimetableImportParser {
         }
 
         val parsedSlots = mutableListOf<ImportedSlotDraft>()
-        for (rawSlot in payload.slots) {
-            val dayOfWeek = normalizeDay(rawSlot.day) ?: continue
-            val startMin = normalizeTimeMinutes(rawSlot.startTime) ?: continue
-            val endMin = normalizeTimeMinutes(rawSlot.endTime) ?: continue
-            if (endMin <= startMin) continue
+        payload.slots.forEachIndexed { idx, rawSlot ->
+            val codeHint = rawSlot.courseCode.trim().uppercase(Locale.ROOT).ifBlank { "slot #${idx + 1}" }
+            val dayOfWeek = normalizeDay(rawSlot.day)
+            if (dayOfWeek == null) {
+                warnings.add("Skipped slot #${idx + 1} ($codeHint): invalid day '${rawSlot.day}'.")
+                return@forEachIndexed
+            }
+            val startMin = normalizeTimeMinutes(rawSlot.startTime)
+            if (startMin == null) {
+                warnings.add("Skipped slot #${idx + 1} ($codeHint): invalid startTime '${rawSlot.startTime}'.")
+                return@forEachIndexed
+            }
+            val endMin = normalizeTimeMinutes(rawSlot.endTime)
+            if (endMin == null) {
+                warnings.add("Skipped slot #${idx + 1} ($codeHint): invalid endTime '${rawSlot.endTime}'.")
+                return@forEachIndexed
+            }
+            if (endMin <= startMin) {
+                warnings.add("Skipped slot #${idx + 1} ($codeHint): endTime '${rawSlot.endTime}' must be after startTime '${rawSlot.startTime}'.")
+                return@forEachIndexed
+            }
 
             val code = rawSlot.courseCode.trim().uppercase(Locale.ROOT)
-            if (code.isBlank()) continue
+            if (code.isBlank()) {
+                warnings.add("Skipped slot #${idx + 1}: missing courseCode.")
+                return@forEachIndexed
+            }
 
             val component = normalizeComponent(rawSlot.component)
             var autoCreated = false
             val course = coursesByCode.getOrPut(code) {
                 autoCreated = true
+                warnings.add("Auto-created course $code from slot #${idx + 1} (missing from courses list).")
                 ImportedCourseDraft(
                     code = code,
                     name = code,
